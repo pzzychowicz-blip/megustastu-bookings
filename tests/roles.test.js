@@ -22,6 +22,7 @@ import {
   can, isAdminEntry, effectiveRole, sanitizeRole, sanitizeRoles,
   sanitizeInvite, sanitizeInvites, normalizeEmail, wouldRemoveOwnAdmin,
   matchInvite, applyInviteFields, userRows, displayName,
+  personName, cleanPersonName, emailFirstPart, PERSON_NAME_MAX,
 } from "../src/lib/roles.js";
 import { sanitizeAdminSettings, DEFAULT_ADMIN_SETTINGS, inviteIdFor } from "../src/hooks/useRoles.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
@@ -361,6 +362,60 @@ describe("userRows — what the left pane lists", () => {
     expect(displayName({ uid: "u" })).toBe("u");
     expect(displayName({})).toBe("");
   });
+
+  // v19.0.0 phase 7: the name is typed on this list now, so a sort by name
+  // would move the row being named when its box lost focus, under the tap that
+  // took the focus.
+  it("orders by email within a level, so typing a name never moves its row", () => {
+    const named = sanitizeRoles({
+      u1: { email: "b@b.c", name: "Aaron", role: "staff" },
+      u2: { email: "a@b.c", name: "Zoe",   role: "staff" },
+      u3: { email: "c@b.c", name: "",      role: "staff" },
+    });
+    expect(userRows(named, []).map((r) => r.email)).toEqual(["a@b.c", "b@b.c", "c@b.c"]);
+  });
+});
+
+// v19.0.0 phase 7: how the app names a person — the lock screen's tiles, History,
+// the activity log and the who's-on chip.
+describe("personName — the name People gives them, else their email's first part", () => {
+  const roles = sanitizeRoles({
+    u1: { email: "Ana@B.c", name: "Ana García", role: "staff" },
+    u2: { email: "ben@b.c", name: "", role: "staff" },
+    u3: { email: "cai@b.c", name: "   ", role: "staff" },
+  });
+
+  it("finds them by email, compared as normalizeEmail has it", () => {
+    expect(personName("ana@b.c", roles)).toBe("Ana García");
+    expect(personName(" ANA@b.C ", roles)).toBe("Ana García");
+    expect(personName("ben@b.c", roles)).toBe("ben");
+    expect(personName("cai@b.c", roles), "a name of spaces is no name").toBe("cai");
+    expect(personName("dan@b.c", roles), "somebody People does not list").toBe("dan");
+    expect(personName("dan@b.c", null)).toBe("dan");
+  });
+
+  it("finds them by uid too, and says a line nobody signed as it is", () => {
+    expect(personName("u1", roles)).toBe("Ana García");
+    expect(personName("u2", roles), "no name: their email's first part").toBe("ben");
+    expect(personName("auto", roles)).toBe("auto");
+    expect(personName("staff", roles)).toBe("staff");
+    expect(personName("", roles)).toBe("");
+    expect(personName(undefined, roles)).toBe("");
+  });
+
+  it("an email's first part", () => {
+    expect(emailFirstPart("ana.garcia@b.c")).toBe("ana.garcia");
+    expect(emailFirstPart("@b.c"), "nothing before the @: the whole of it").toBe("@b.c");
+    expect(emailFirstPart(null)).toBe("");
+  });
+
+  it("cleans what an admin types: runs of spaces made one, trimmed, at most PERSON_NAME_MAX", () => {
+    expect(cleanPersonName("  Ana \t  García  ")).toBe("Ana García");
+    expect(cleanPersonName(42)).toBe("");
+    expect(cleanPersonName("x".repeat(80)).length).toBe(PERSON_NAME_MAX);
+    // Cut at the limit, then trimmed again: never a trailing space.
+    expect(cleanPersonName("a".repeat(PERSON_NAME_MAX - 1) + " bcd")).toBe("a".repeat(PERSON_NAME_MAX - 1));
+  });
 });
 
 // ── The hook's two pure exports ─────────────────────────────────────────────
@@ -607,5 +662,13 @@ describe("setCapability writes ONE map, chosen by the level", () => {
     // wrote the row directly would be a second write path past the one guard
     // this whole feature turns on.
     expect(src).toContain("return setRole(targetUid, { extras: extras, denies: denies });");
+  });
+
+  // v19.0.0 phase 7: People's Name box and its Undo write through setRole, so a
+  // name is cleaned at that one door, after the caller's fields and before the
+  // sanitise.
+  it("setRole cleans a name on its way in", () => {
+    expect(src).toContain('const clean = fields && typeof fields.name === "string" ? { name: cleanPersonName(fields.name) } : null;');
+    expect(src).toContain("sanitizeRole(Object.assign({}, stored, fields, clean, { uid: targetUid }), targetUid)");
   });
 });

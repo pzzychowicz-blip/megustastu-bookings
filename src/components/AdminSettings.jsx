@@ -25,7 +25,7 @@ import { BTN, R, T, FW, SP, H, IC } from "../lib/constants";
 import { FoldRows } from "./FoldRows";
 import { Section, Collapsible, Toggle, InlineAlert, ALERT_TONES, OutlineChip, Overlay, ModalTitle, Reveal, AutoHeight, mkInp, mkBtn, mkSolidBtn, mkSel, mkDangerBtn, CountBadge } from "./atoms";
 import { TrashIcon } from "./Icons";
-import { CAPABILITIES, CAP_GROUPS, ROLES, ROLE_GRANTS, RULE_ENFORCED, capState, isGranted, effectiveRole, displayName } from "../lib/roles";
+import { CAPABILITIES, CAP_GROUPS, ROLES, ROLE_GRANTS, RULE_ENFORCED, capState, isGranted, effectiveRole, displayName, cleanPersonName, emailFirstPart, PERSON_NAME_MAX } from "../lib/roles";
 import { MODULES, moduleOn } from "../lib/modules";
 import { RETENTION_CHOICES } from "../lib/activity";
 import { markArmed, armSettled } from "../lib/arm-guard";
@@ -676,6 +676,48 @@ export function RolesModal({ rows, selectedUid, myUid, onSelect, onToggleCap, on
 }
 
 // ── The tab ─────────────────────────────────────────────────────────────────
+// ── v19.0.0 phase 7: a person's name, on their row in People ─────────────────
+// What the lock screen's tiles, History and the activity log call them
+// (`personName`, lib/roles.js); empty, they are the first part of their email,
+// which is the placeholder. Kept as a draft while it is typed and written when
+// the box loses focus or on Enter, like the Restaurant name in General: one
+// write per name, not one per letter. It goes through `onSetName`, which is
+// People's `onSetRole` (so it has Settings' Undo, and `setRole` cleans it). An
+// unsaved name is a draft, so closing Settings over it asks first.
+//
+// The parent keys it on the stored name, so a saved name (or another device's)
+// starts a fresh draft from it: no effect copying the prop into state.
+function PersonNameField({ row, onSetName, onDirty }) {
+  const value = row.name || "";
+  const [draft, setDraft] = useState(value);
+  const dirty = cleanPersonName(draft) !== value;
+  const dirtyId = "people-name-" + row.uid;
+  useEffect(function () { if (onDirty) onDirty(dirtyId, dirty); }, [dirty, onDirty, dirtyId]);
+  useEffect(function () { return function () { if (onDirty) onDirty(dirtyId, false); }; }, [onDirty, dirtyId]);
+  const first = emailFirstPart(row.email);
+  return (
+    <input className="mgt-hover-scale"
+      type="text"
+      value={draft}
+      maxLength={PERSON_NAME_MAX}
+      autoComplete="off"
+      autoCapitalize="words"
+      spellCheck={false}
+      placeholder={first}
+      aria-label={"Name for " + row.email}
+      title={"The name the app shows for " + row.email + ". Left empty, it shows “" + first + "”"}
+      onChange={function (e) { setDraft(e.target.value); }}
+      onBlur={function () {
+        const clean = cleanPersonName(draft);
+        if (clean === value) { if (draft !== value) setDraft(value); return; }
+        onSetName(clean);
+      }}
+      onKeyDown={function (e) { if (e.key === "Enter") e.currentTarget.blur(); }}
+      style={{ ...mkInp(), width: "100%", maxWidth: 260, fontWeight: FW.semi }}
+    />
+  );
+}
+
 export function AdminTabContent({
   can, isAdmin, myUid, rows, enforceRoles, onSetEnforceRoles,
   modules, onSetModule, moduleWarning,
@@ -790,8 +832,12 @@ export function AdminTabContent({
       <IntegrationsSection />
 
       <Section>
-        <div style={{ fontWeight: FW.bold, fontSize: T.body, marginBottom: SP.base, color: "var(--text-primary)" }}>
+        <div style={{ fontWeight: FW.bold, fontSize: T.body, color: "var(--text-primary)" }}>
           People
+        </div>
+        <div style={{ fontSize: T.micro, color: "var(--text-muted)", marginTop: 2, marginBottom: SP.base }}>
+          A name here is what the lock screen, History and the activity log call
+          them. Until they have one, it is the first part of their email.
         </div>
         {rows.length === 0
           ? <p style={{ color: "var(--text-muted)", fontSize: T.body, margin: 0 }}>
@@ -805,11 +851,15 @@ export function AdminTabContent({
               <div style={{ padding: SP.base + "px 0", borderTop: "1px solid var(--border-soft)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: SP.base, flexWrap: "wrap" }}>
                 <div style={{ flex: "1 1 160px", minWidth: 0 }}>
-                  <div style={{ fontWeight: FW.semi, fontSize: T.body, color: "var(--text-primary)" }}>
-                    {displayName(r)}
-                    {self ? <span style={{ color: "var(--text-muted)", fontWeight: FW.regular }}> (you)</span> : null}
+                  {r.kind === "invite"
+                    ? <div style={{ fontWeight: FW.semi, fontSize: T.body, color: "var(--text-primary)" }}>
+                        {displayName(r)}
+                      </div>
+                    : <PersonNameField key={r.uid + ":" + (r.name || "")} row={r} onDirty={onDirty}
+                        onSetName={function (name) { setArmedUid(null); say(onSetRole(r.uid, { name: name })); }} />}
+                  <div style={{ fontSize: T.micro, color: "var(--text-muted)", marginTop: r.kind === "invite" ? 0 : SP.tight }}>
+                    {r.email}{self ? " (you)" : ""}
                   </div>
-                  <div style={{ fontSize: T.micro, color: "var(--text-muted)" }}>{r.email}</div>
                 </div>
 
                 {r.kind === "invite"

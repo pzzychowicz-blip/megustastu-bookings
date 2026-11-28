@@ -373,6 +373,14 @@ describe("describeStep: Settings → Admin", () => {
     expect(say("role:u1", r, { ...r, extras: { voucherRedeem: true } }, { name: "Ana", cap: "voucherRedeem", on: true })).toBe("“Redeem vouchers” given to Ana");
     expect(say("role:u1", r, { ...r, denies: { bookingEdit: true } }, { name: "Ana", cap: "bookingEdit", on: false })).toBe("“Edit bookings” taken from Ana");
   });
+  // v19.0.0 phase 7: People's Name box. The person is named as they were before.
+  it("a person's name, typed in People", () => {
+    const r = { role: "staff", extras: {}, denies: {}, name: "" };
+    expect(say("role:u1", r, { ...r, name: "Ana" }, { name: "ana@b.c" })).toBe("Name changed for ana@b.c");
+    expect(say("role:u1", { ...r, name: "Ana" }, r, { name: "Ana" })).toBe("Name changed for Ana");
+    expect(say("role:u1", { role: "staff", extras: {}, denies: {} }, r, { name: "Ana" }), "an absent name is an empty one").toBe("Access changed for Ana");
+    expect(say("role:u1", { ...r, name: "Ana" }, { ...r, name: "Ana", role: "manager" }, { name: "Ana" })).toBe("Level changed for Ana");
+  });
 });
 
 describe("stableKey compares a value as RTDB stores it", () => {

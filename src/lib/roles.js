@@ -430,10 +430,15 @@ export function applyInviteFields(invite) {
 // only as an invitation and would otherwise be invisible on the screen whose
 // job is "who can use this app".
 //
-// Sorted by LEVEL and then by name — never by anything that changes on its own,
+// Sorted by LEVEL and then by EMAIL — never by anything that changes on its own,
 // so the list cannot reorder under the reader while they are pointing at a row:
 // admins first, then managers, then staff, then unapplied stubs, then pending
-// invitations.
+// invitations. v19.0.0 phase 7: by email, where it was by the name shown, since
+// the name is now typed on this very list. A name sort would move the row being
+// named the moment its box lost focus, and the tap that took the focus (on the
+// next person's box, setting everybody's name in one go) would land on whichever
+// row had moved under the finger. With no names set, which was every row until
+// this version, the two orders are the same.
 //
 // The plan listed a `lastSeenAt` on each row and this deliberately has none.
 // Once a stub exists, `roles/$uid` is admin-only — that is the whole of the
@@ -487,10 +492,50 @@ function rowOrder(a, b) {
   const ga = a.kind === "invite" ? 4 : (a.role === null ? 3 : GROUP[a.role]);
   const gb = b.kind === "invite" ? 4 : (b.role === null ? 3 : GROUP[b.role]);
   if (ga !== gb) return ga - gb;
-  return displayName(a).localeCompare(displayName(b));
+  return (a.email || a.uid || "").localeCompare(b.email || b.uid || "");
 }
 
 export function displayName(row) {
   const r = row || {};
   return r.name || r.email || r.uid || "";
+}
+
+// ── A person's name (v19.0.0 phase 7) ───────────────────────────────────────
+// What an admin types in People's Name box, as it is stored: runs of spaces made
+// one, trimmed, and at most PERSON_NAME_MAX characters, which is also what a PIN
+// device keeps (`pin-store.js`' NAME_MAX, held equal by a test). The output is
+// trimmed and no longer than that, so the device's own sanitising leaves a copy
+// unchanged and `pin-roster.js` does not rewrite it on every read of People.
+export const PERSON_NAME_MAX = 40;
+export function cleanPersonName(s) {
+  return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, PERSON_NAME_MAX).trim() : "";
+}
+
+// What the app calls somebody People has given no name: the first part of their
+// email, "ana" for ana@example.com.
+export function emailFirstPart(email) {
+  const e = typeof email === "string" ? email : "";
+  const at = e.indexOf("@");
+  return at > 0 ? e.slice(0, at) : e;
+}
+
+// How the app names a person in a sentence or a tile: the name People gives
+// them, else the first part of their email. `who` is an email or a uid, the way
+// a history line (`by`) or an activity entry (`email`) stores it, and `roles` is
+// `/roles` as read (useRoles' `roles`). The email is compared as `normalizeEmail`
+// has it, because the stored address is whatever the sign-in said. A `who` that
+// is neither ("auto" or "staff", a history line nobody signed) is said as it is,
+// and an empty one as "".
+export function personName(who, roles) {
+  const w = typeof who === "string" ? who.trim() : "";
+  if (!w) return "";
+  const isEmail = w.indexOf("@") > 0;
+  const key = isEmail ? normalizeEmail(w) : w;
+  const row = (roles || []).find(function (r) {
+    return !!r && (isEmail ? normalizeEmail(r.email) === key : r.uid === key);
+  }) || null;
+  const name = row ? cleanPersonName(row.name) : "";
+  if (name) return name;
+  if (isEmail) return emailFirstPart(w);
+  return row && row.email ? emailFirstPart(row.email) : w;
 }

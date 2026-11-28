@@ -56,6 +56,7 @@ import { countLabel } from "../lib/booking-logic";
 import { markArmed, armSettled } from "../lib/arm-guard";
 import { keyHint } from "../lib/shortcuts";
 import { newCrashesWord } from "../lib/crash-report";
+import { personName, emailFirstPart } from "../lib/roles";
 
 // The kinds a person would filter by, in the order they matter during service.
 // `session` and `data` are deliberately last: signing in and exporting a backup
@@ -97,9 +98,10 @@ function dateOf(ms) {
 // The author, as a person would say it: the local part of the email, which is
 // what staff call each other. The full address is the `title`, because two
 // people can share a first name and the log has to be able to settle that.
-function personOf(email) {
-  const at = String(email || "").indexOf("@");
-  return at > 0 ? String(email).slice(0, at) : (email || "—");
+// v19.0.0 phase 7: the name People gives them first (`personName`), so `roles`
+// is `/roles` as read.
+function personOf(email, roles) {
+  return personName(email, roles) || "—";
 }
 
 export function ActivityLogModal({
@@ -111,6 +113,8 @@ export function ActivityLogModal({
   newCrashes, moreCrashes, onCrashesSeen,
   onOpenCustomer, retentionText,
   bookings, onOpenBooking, onClose,
+  // v19.0.0 phase 7: People, so each author is named as People names them.
+  roles,
 }) {
   const [armed, setArmed] = useState(false);
   const warnId = useId();
@@ -201,10 +205,12 @@ export function ActivityLogModal({
       // searchable too — "created" rows were otherwise unfindable by guest.
       // Its dates are written the house way (C1), as the row shows them, so
       // typing "24.09" finds a row that stored "2026-09-24".
+      // v19.0.0 phase 7: the author by the name shown AND by their email's first
+      // part, which is what this matched before People could name anybody.
       const text = formatDaysIn(rowText(r, byId));
-      return (text + " " + personOf(r.email)).toLowerCase().replace(/\u00a0/g, " ").includes(needle);
+      return (text + " " + personOf(r.email, roles) + " " + emailFirstPart(r.email || "")).toLowerCase().replace(/\u00a0/g, " ").includes(needle);
     });
-  }, [rows, kinds, anyKind, whoActive, peopleOnly, q, byId]);
+  }, [rows, kinds, anyKind, whoActive, peopleOnly, q, byId, roles]);
   // v18.2.0 (the design critique, C1): the date column fits the widest date it
   // holds — "Wed 24.09" is 53px here, "Wed 24.09.2025" 82 (tabular, measured on
   // DEV). The log keeps a year by default, so a range often crosses one.
@@ -299,7 +305,7 @@ export function ActivityLogModal({
         >
           <option value="">Everyone</option>
           {people.map(function (p) {
-            return <option key={p} value={p}>{personOf(p)}</option>;
+            return <option key={p} value={p}>{personOf(p, roles)}</option>;
           })}
         </select>
         {/* v18.0.0 session 11: the search box WAS the third `.mgt-hover-scale`
@@ -439,7 +445,7 @@ export function ActivityLogModal({
                   {timeOf(r.at)}
                 </span>
                 <span title={r.email} style={{ fontSize: T.micro, color: S.muted, minWidth: 76, overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {personOf(r.email)}
+                  {personOf(r.email, roles)}
                 </span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: T.body, color: S.text }}>
                   {live || goneName ? (

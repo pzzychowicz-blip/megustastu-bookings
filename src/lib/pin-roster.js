@@ -3,9 +3,11 @@
 // v19.0.0 phase 6 — this device's PIN people kept in step with People (`/roles`,
 // the Admin tab's list of who may use the app). Pure: the vault (`pin-store.js`'s
 // shape) and the role rows go in, a plan comes out, and BookingApp's
-// `usePinRoster` carries it out on every read of the roles. It imports nothing,
-// so it costs the startup bundle next to nothing.
-//
+// `usePinRoster` carries it out on every read of the roles. It imports only
+// `roles.js`, which the startup bundle holds anyway, so it costs next to nothing.
+
+import { cleanPersonName } from "./roles.js";
+
 // ── Who has LEFT ─────────────────────────────────────────────────────────────
 // Patryk's rule: somebody removed from People is taken off the tablet
 // automatically, once it reads People without them. "Not in People" is not
@@ -19,32 +21,43 @@
 // set up, or was wiped in the console, is not a reason to forget everybody's
 // sign-in, and in every ordinary case the person signed in fills it at once by
 // registering themselves.
+//
+// ── Names (v19.0.0 phase 7) ──────────────────────────────────────────────────
+// The lock screen is drawn before anybody is signed in, when nothing can read
+// People, so each person's name is COPIED onto the device: a person People lists
+// takes the name People gives them on every read (`cleanPersonName`, "" for
+// none, which the lock screen says as the first part of their email), so an
+// admin's rename reaches the tiles the next time the device reads People. A
+// person People does not list keeps the name the device has.
 
 // → `{vault, leavers}`: `vault` with `listedAt` stamped on everybody People lists
-// who has no stamp yet (the SAME vault when there is nothing to stamp, so a caller
-// can tell nothing changed and an effect cannot loop on its own write), and the
-// uids of the people who have left, sorted.
+// who has no stamp yet and each listed person's name as People has it (the SAME
+// vault when nothing changes, so a caller can tell nothing changed and an effect
+// cannot loop on its own write), and the uids of the people who have left, sorted.
 export function rosterPlan(vault, roles, now) {
   const people = vault && vault.people ? vault.people : {};
   const rows = Array.isArray(roles) ? roles : [];
   const inPeople = {};
   rows.forEach(function (r) {
-    if (r && typeof r.uid === "string" && r.uid) inPeople[r.uid] = true;
+    if (r && typeof r.uid === "string" && r.uid) inPeople[r.uid] = r;
   });
-  let stamped = null;
+  let next = null;
   const leavers = [];
   Object.keys(people).forEach(function (uid) {
     const p = people[uid];
-    if (inPeople[uid]) {
-      if (!(p.listedAt > 0)) {
-        if (!stamped) stamped = Object.assign({}, people);
-        stamped[uid] = Object.assign({}, p, { listedAt: now });
+    const row = inPeople[uid];
+    if (row) {
+      const stamp = !(p.listedAt > 0);
+      const name = cleanPersonName(row.name);
+      if (stamp || p.name !== name) {
+        if (!next) next = Object.assign({}, people);
+        next[uid] = Object.assign({}, p, stamp ? { listedAt: now } : null, { name: name });
       }
     } else if (rows.length && p.listedAt > 0) {
       leavers.push(uid);
     }
   });
-  return { vault: stamped ? { people: stamped } : vault, leavers: leavers.sort() };
+  return { vault: next ? { people: next } : vault, leavers: leavers.sort() };
 }
 
 // Is `uid` somebody this PIN device lists as having left People? `useRoles` asks

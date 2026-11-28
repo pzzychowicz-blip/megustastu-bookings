@@ -51,7 +51,7 @@ import { writesBlocked } from "../lib/schema";
 import {
   can as canFor, isAdminEntry, levelGrants, sanitizeRole, sanitizeRoles,
   sanitizeInvite, sanitizeInvites, normalizeEmail, wouldRemoveOwnAdmin,
-  applyInviteFields, userRows,
+  applyInviteFields, userRows, cleanPersonName,
 } from "../lib/roles";
 import { sanitizeModules, withModule, moduleOn, DEFAULT_MODULES } from "../lib/modules";
 import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
@@ -295,10 +295,15 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
   // ask the identical question through `wouldRemoveOwnAdmin` rather than two
   // predicates that merely agree today. A client-only check would be a
   // suggestion; a rule-only one would let the panel offer a control that fails.
+  //
+  // v19.0.0 phase 7: People's Name box writes here too (`{name}`), and so does its
+  // Undo, so a name is cleaned at this one door (`cleanPersonName`): whatever
+  // reaches the database is what every screen and every PIN device shows.
   const setRole = useCallback(function (targetUid, fields) {
     if (!targetUid) return { ok: false, error: "No user." };
     const stored = rolesRef.current.find(function (r) { return r.uid === targetUid; }) || null;
-    const merged = sanitizeRole(Object.assign({}, stored, fields, { uid: targetUid }), targetUid);
+    const clean = fields && typeof fields.name === "string" ? { name: cleanPersonName(fields.name) } : null;
+    const merged = sanitizeRole(Object.assign({}, stored, fields, clean, { uid: targetUid }), targetUid);
     if (wouldRemoveOwnAdmin(uid, targetUid, stored, merged)) {
       return { ok: false, error: "You can't remove your own admin access — ask another admin to do it." };
     }

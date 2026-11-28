@@ -43126,3 +43126,58 @@ the Browser pane drawing (32 frames in 500 ms):
   a forgotten PIN, somebody leaving, turning PIN login off).
 - **Gate:** entry 162.13 kB gz (the startup cost is the +1.1 kB measured above) · 5088 tests · lint 0 errors, 63 warnings
   (each changed file's warnings the same as before; the five new files clean) · style OK.
+
+### Phase 7 — names
+
+- **People's Name box** (`AdminSettings.jsx`, `PersonNameField`): each person's row leads with a box holding the name an
+  admin gives them, its placeholder what the app calls them meanwhile, the first part of their email; "(you)" moved to the
+  email line under it. An invitation keeps its address, having no row to write. The name is a draft until the box loses
+  focus or Enter (the Restaurant name's way: one write per name, not one per letter), then goes through People's
+  `onSetRole`, so it has Settings' Undo ("Name changed for Patryk", the person as they were named before) and is cleaned at
+  `setRole` (`cleanPersonName`: one space, trimmed, at most 40). A typed, unsaved name is a draft, so closing Settings over
+  it asks first. A sentence under People's heading says what the name is for. `roles/{uid}/name` was already in the rules
+  and already written (as `""`), so no rules change and no `SCHEMA` raise.
+- **One way to name a person** (`src/lib/roles.js`): `personName(who, roles)`, the name People gives them, else the first
+  part of their email; `who` is an email (compared as `normalizeEmail` has it) or a uid, and a history line nobody signed
+  ("auto", "staff") is said as it is. **History** (`HistoryPopup`) and **the activity log** (its rows, the person filter,
+  and the search, which matches the name and the email's first part) name authors through it, the full address as the
+  `title`; History showed the whole address before. **The lock screen's tiles** read the name stored with each person on
+  the device, which `rosterPlan` now copies from People on every read of it (the lock screen is drawn while nothing can
+  read People); `shortName` falls back through the same `emailFirstPart`. The who's-on chip (phase 8) will use
+  `personName`.
+- **People is sorted by level and then by EMAIL** (`userRows`), where it was by the name shown: a name sort would move the
+  row being named when its box lost focus, under the tap that took the focus (on the next person's box, naming everybody
+  in one go). With no names set the two orders are the same.
+- **The device's copy cannot loop**: `cleanPersonName`'s output is trimmed and no longer than a PIN device keeps
+  (`PERSON_NAME_MAX` = `pin-store.js`' `NAME_MAX`, held equal by a test), so the vault's own sanitising leaves it as written,
+  and a plan run on its own sanitised result hands back the same vault.
+- **Decisions taken here, each Patryk's to overrule:** the email order; the box in place of the bold name; saved on blur
+  with Undo rather than by a Save button; names cleaned and capped at 40; History by name with the address on hover; the
+  search matching the email's first part as well; the Undo pill naming the person as they were. **Not changed**: Settings →
+  Vouchers still says "Issued … by <email>", which the plan did not list (a question for Patryk, not a ROADMAP entry); the
+  activity entry for a rename is the roles write's own "changed people and roles", as for a level.
+- **Startup cost: +0.5 kB gz** (341,532 → 342,032 bytes, the entry and its preloaded chunks): the three helpers in
+  `roles.js`, the roster's names and History's change, all in the entry already.
+- **Measured on DEV at 998 × 507** (no password typed; the Admin tab with my own admin row):
+  - People shows a box per person, 260px wide and 44px tall like the level menu beside it: Patryk, an empty one with
+    "patryko9996" as its placeholder, Marta and Rubén, in email order within each level;
+  - typing "  Patryk   Z  " and leaving the box stored "Patryk Z", the box started again from it, the row stayed at 195 →
+    195, the device's copy of my name became "Patryk Z" and the pill said "Name changed for Patryk". Undo put "Patryk" back
+    in the database, on the device and in the box, and left my level as it was. The box was left with a dispatched
+    `focusout` (React's `onBlur`): in the hidden pane `blur()` fires nothing, the `mgt-measurement-traps` row on `focus()`;
+  - a typed, unsaved name: Close asked "Unsaved changes", and Discard closed with nothing written;
+  - History of today's booking says "Patryk", with patrykmgtbooking@test.com as its `title`;
+  - the activity log says "Patryk" and "patryko9996" (no name) on its rows and in the person filter; "patrykmgt" found my
+    246 rows by the email's first part, and "zzzz" none.
+- **Not measured**: the tablet; a rename reaching another PIN device; the lock screen's tile drawing a new name (the copy
+  on the device was read; the tile is `shortName` of it, phase 4's).
+- **Tests:** `tests/roles.test.js` +6 (`personName` by email and by uid, `emailFirstPart`, `cleanPersonName`, the email
+  order, `setRole` cleaning a name), `tests/pin-roster.test.js` +4 (names copied, stamped and named in one pass, the copy
+  reading back unchanged, the two limits equal), `tests/settings-undo.test.js` +1 (the rename's sentence). **Five mutations,
+  each caught:** the roster not copying names, no trim after the cut, the name order back, the Undo sentence's name branch
+  gone, and an email compared raw.
+- **Docs:** `src/lib/CLAUDE.md` (`roles.js`' names, `pin-roster` and `lock-screen`), `src/hooks/CLAUDE.md` (`roles.name`,
+  `usePinRoster`), `src/components/CLAUDE.md` (People's Name box, `HistoryPopup`, `ActivityLogModal`), GLOSSARY.md (a
+  person's name).
+- **Gate:** entry 162.63 kB gz (the startup cost is the +0.5 kB measured above) · 5099 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before) · style OK.

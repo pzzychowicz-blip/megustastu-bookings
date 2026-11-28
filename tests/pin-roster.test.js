@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { rosterPlan, isListedLeaver, mainSignInGoes } from "../src/lib/pin-roster.js";
+import { sanitizePinVault, NAME_MAX } from "../src/lib/pin-store.js";
+import { PERSON_NAME_MAX } from "../src/lib/roles.js";
 import { appCode } from "./app-source.js";
 
 const person = (uid, extra) => ({ uid, email: uid + "@x.es", name: "", verifier: null, fails: 0, pausedUntil: 0, listedAt: 0, ...extra });
@@ -48,6 +50,37 @@ describe("who People lists, and who has left", () => {
   });
   it("a vault that is not one is an empty plan", () => {
     expect(rosterPlan(null, [row("ana")], 1)).toEqual({ vault: null, leavers: [] });
+  });
+});
+
+// v19.0.0 phase 7: the lock screen is drawn while nobody can read People, so
+// each person's name is copied onto the device on every read of it.
+describe("each person's name, copied from People", () => {
+  it("a listed person takes People's name, cleaned; somebody People does not list keeps theirs", () => {
+    const v = vaultOf(person("ana", { listedAt: 3 }), person("ben", { listedAt: 3, name: "Ben" }), person("new", { name: "Kept" }));
+    const plan = rosterPlan(v, [{ ...row("ana"), name: "  Ana   García " }, { ...row("ben"), name: "" }], 100);
+    expect(plan.vault.people.ana.name).toBe("Ana García");
+    expect(plan.vault.people.ana.listedAt, "a rename is not a new listing").toBe(3);
+    expect(plan.vault.people.ben.name, "a name cleared in People is cleared here").toBe("");
+    expect(plan.vault.people.new).toBe(v.people.new);
+    expect(plan.leavers).toEqual([]);
+  });
+  it("stamps and names in the same pass", () => {
+    const plan = rosterPlan(vaultOf(person("ana")), [{ ...row("ana"), name: "Ana" }], 100);
+    expect(plan.vault.people.ana).toMatchObject({ listedAt: 100, name: "Ana" });
+  });
+  it("the copy reads back as it was written, so the next read of People changes nothing", () => {
+    // As the device keeps it: `setPinVault` sanitises, and the effect reads that
+    // back. A copy the sanitiser changed would differ again on every read, and
+    // the effect would write the vault for ever.
+    const roles = [{ ...row("ana"), name: "  Ana   " + "x".repeat(60) + " " }];
+    const once = rosterPlan(vaultOf(person("ana", { listedAt: 3 })), roles, 100).vault;
+    const kept = sanitizePinVault(JSON.parse(JSON.stringify(once)));
+    expect(kept.people.ana.name).toBe(once.people.ana.name);
+    expect(rosterPlan(kept, roles, 200).vault).toBe(kept);
+  });
+  it("People's longest name is the longest a device keeps", () => {
+    expect(PERSON_NAME_MAX).toBe(NAME_MAX);
   });
 });
 

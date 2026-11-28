@@ -2041,9 +2041,10 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
       // Settings → Admin. A person's row is compared on what the panel edits,
       // never its stamps (the per-child CAS moves `updatedAt` on every echo).
       "settings/admin": { value: function(){return adminSettings;}, restore: function(k,b){return !!restoreAdmin(b);} },
+      // v19.0.0 phase 7: the name too, since People's Name box writes here.
       "role": {
-        value: function(k){const r=roles.find(function(x){return x.uid===k;});return r?{role:r.role,extras:r.extras,denies:r.denies}:null;},
-        after: function(k,ret){return ret&&ret.ok&&ret.row?{role:ret.row.role,extras:ret.row.extras,denies:ret.row.denies}:null;},
+        value: function(k){const r=roles.find(function(x){return x.uid===k;});return r?{role:r.role,extras:r.extras,denies:r.denies,name:r.name}:null;},
+        after: function(k,ret){return ret&&ret.ok&&ret.row?{role:ret.row.role,extras:ret.row.extras,denies:ret.row.denies,name:ret.row.name}:null;},
         context: function(k,args){const r=roles.find(function(x){return x.uid===k;});return {name:r?(r.name||r.email):"",cap:typeof args[1]==="string"?args[1]:null,on:args[2]===true};},
         // setRole, so wouldRemoveOwnAdmin still refuses an Undo that would take
         // your own admin access away.
@@ -3345,7 +3346,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
     onChange={function(next){setForm(function(f){return Object.assign({},f,{preferredTables:next});});}}
     onClose={function(){setShowPrefPicker(false);}} />:null}</ModalPresence>;
 
-  const historyPopup=<ModalPresence show={!!(showHistory&&editId)}>{(showHistory&&editId)?(function(){const cur=bookings.find(function(b){return b.id===editId;});return cur?<HistoryPopup booking={cur} onClose={function(){setShowHistory(false);}} />:null;})():null}</ModalPresence>;
+  const historyPopup=<ModalPresence show={!!(showHistory&&editId)}>{(showHistory&&editId)?(function(){const cur=bookings.find(function(b){return b.id===editId;});return cur?<HistoryPopup booking={cur} roles={roles} onClose={function(){setShowHistory(false);}} />:null;})():null}</ModalPresence>;
 
 
   // reminderBanners is returned by useReminders (Phase D2) and rendered
@@ -4912,6 +4913,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
           onOpenCustomer={openCustomerByName}
           retentionText={retentionLabel(activityRetentionDays)}
           bookings={bookings}
+          roles={roles}
           onOpenBooking={function(id){const b=bookings.find(function(x){return x.id===id;});if(!b) return;setActivityOpen(null);closeSettings();openEdit(b);}}
           onClose={function(){setActivityOpen(null);}} /></Suspense></div>:null}</ModalPresence>{historyPopup}</div></div>
   );

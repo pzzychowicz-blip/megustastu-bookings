@@ -17,13 +17,19 @@
 // Phase B5 (v15-refactor): extracted from App.jsx (the inline `historyPopup`
 // IIFE) and converted RC() → JSX. Behaviour, output markup, and all inline
 // styles are byte-identical to the original.
+//
+// v19.0.0 phase 7: each line names its author the way the app names a person,
+// `personName` (the name People gives them, else the first part of their
+// email), so `roles` is `/roles` as read. The full address is the name's
+// `title`, as in the activity log: two people can share a first name.
 
 import { BTN, S, R, T, FW } from "../lib/constants";
 import { Overlay, mkBtn } from "./atoms";
 import { formatDay, formatDaysIn, localDay, clockTime } from "../lib/day";
 import { keyHint } from "../lib/shortcuts";
+import { personName } from "../lib/roles";
 
-export function HistoryPopup({ booking, onClose }) {
+export function HistoryPopup({ booking, roles, onClose }) {
   // Defensive check — the parent should already guarantee this, but the
   // original IIFE returned null in this case, so we preserve the same
   // behaviour for safety.
@@ -68,7 +74,7 @@ export function HistoryPopup({ booking, onClose }) {
             >
               <span style={{ fontWeight: FW.semi, color: S.text }}>{dateStr + " " + timeStr}</span>
               {" — "}
-              <span style={{ color: "var(--accent)", fontWeight: FW.semi }}>{h.by || "staff"}</span>
+              <span title={h.by && h.by.indexOf("@") > 0 ? h.by : undefined} style={{ color: "var(--accent)", fontWeight: FW.semi }}>{personName(h.by, roles) || "staff"}</span>
               <div style={{ marginTop: 2, color: S.text }}>{formatDaysIn(h.action)}</div>
             </div>
           );

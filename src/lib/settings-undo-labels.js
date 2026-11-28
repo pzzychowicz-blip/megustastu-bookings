@@ -264,11 +264,13 @@ export function describeAdminStep(before, after, paths) {
   }
   return "Admin settings changed";
 }
-// `role:<uid>`, `{role, extras, denies}`. The person is named by `ctx.name`
-// (their name, else their email), the capability by its grid label.
+// `role:<uid>`, `{role, extras, denies, name}`. The person is named by `ctx.name`
+// (their name, else their email, as it was before the change), the capability by
+// its grid label. v19.0.0 phase 7: People's Name box writes the name.
 export function describeRoleStep(before, after, paths, node, ctx) {
   const who = ctx.name || "this person";
   if ((before || {}).role !== (after || {}).role) return "Level changed for " + who;
+  if (((before || {}).name || "") !== ((after || {}).name || "")) return "Name changed for " + who;
   const cap = ctx.cap ? CAPABILITIES.find(function (c) { return c.id === ctx.cap; }) : null;
   if (cap) return "“" + cap.label + "” " + (ctx.on ? "given to " : "taken from ") + who;
   return "Access changed for " + who;

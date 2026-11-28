@@ -65,7 +65,7 @@ export const VAULT_APP_PREFIX = "mgt-pin-";
 // boot half (`pin-store.js`).
 
 // The people, for a list: by name (else email), then uid, the same on every
-// render. Names come in phase 7; until then the name is whatever was stored.
+// render. The name is People's, copied onto the device (`pin-roster.js`).
 export function peopleOf(vault) {
   const v = vault && vault.people ? vault.people : {};
   return Object.keys(v).map(function (k) { return v[k]; }).sort(function (a, b) {

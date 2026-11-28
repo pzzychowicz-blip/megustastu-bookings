@@ -7,6 +7,7 @@
 
 import { countLabel } from "./booking-logic.js";
 import { pauseLeft, waitText, wrongPinText, CLEAR_AFTER } from "./pin.js";
+import { emailFirstPart } from "./roles.js";
 
 // ── Is the app covered? ──────────────────────────────────────────────────────
 // PIN login is ON when this device has its record and at least one person.
@@ -33,12 +34,13 @@ export function coverOf(state, user, checking) {
 
 // ── Names ────────────────────────────────────────────────────────────────────
 // A person as the lock screen names them: the name stored with them, else
-// their email's first part. Phase 7 brings the admin's names from People.
+// their email's first part. The stored name is People's (v19.0.0 phase 7),
+// copied onto the device on every read of People (`pin-roster.js`), because
+// nothing can read People while nobody is signed in. `personName` (roles.js)
+// says the same for a screen that has People.
 export function shortName(p) {
   if (!p) return "";
-  if (p.name) return p.name;
-  const at = p.email.indexOf("@");
-  return at > 0 ? p.email.slice(0, at) : p.email;
+  return p.name || emailFirstPart(p.email);
 }
 
 // ── Who can unlock now ───────────────────────────────────────────────────────
