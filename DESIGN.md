@@ -2252,7 +2252,25 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   above the person's name, because a device with one person opens straight on its pad
   and must still say which lock it was. Then the warnings as `InlineAlert`s in the
   registered tones: the draft another person's unlock would discard (warn) and offline
-  (offline). The pad's answers go in an always-mounted `role="alert"`.
+  (offline). The pad's answers go in an always-mounted `role="alert"`, the sentence's
+  margin inside its Reveal (v19.0.0 phase 6), so an empty one takes no room.
+- **A person's own place on the device (phase 6).** Under the unlock pad, three quiet
+  buttons at `H.control`: **Forgot PIN**, **Change my PIN**, **Remove me**, the last two
+  greyed while the PIN cannot be typed. On the tablet they sit under the words on ONE line,
+  which is why the pad's card is 660 there: they measure 330.4px, and at 620 the column was
+  330. On a phone they come under the pad. The names gain **Add me** beside Sign in with
+  email (two columns on the tablet), both `H.touch`.
+- **The pad's other modes say what they are for** in the quiet line above the name
+  ("Change your PIN", "Choose a new PIN", "Set a PIN for next time") and what to type under
+  it. After an email sign-in its bottom-left key reads **Not now**, which unlocks without a
+  PIN: the person has signed in, so what is left to choose is a PIN or none (Escape still
+  goes back to the names).
+- **Remove me ends on a question**, as the card's title ("Remove Ana from this device?"):
+  the solid red `mkDangerBtn` with the trash mark, **Confirm — remove me**, full width at
+  `H.touch`, and **Keep me** under it in the quiet look. It takes the arm guard's wait like
+  every two-tap button, since it replaces the pad under the finger that typed the PIN.
+- **A neutral word about what just happened** ("Ana is no longer on this device.") is a
+  muted `T.body` line at the card's foot, in its own always-mounted `role="status"`.
 
 ### Motion — two curves, three durations (v17.8.0)
 

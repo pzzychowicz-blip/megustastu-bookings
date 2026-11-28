@@ -69,7 +69,11 @@ export function sanitizePinDevice(raw) {
 
 // One enrolled person, or null. The key it is stored under must be its own uid,
 // so a record cannot claim to be somebody else. `verifier` is null when no PIN
-// is set (just enrolled, or cleared after too many wrong tries).
+// is set (just enrolled, or cleared after too many wrong tries). `listedAt`
+// (v19.0.0 phase 6) is when this device first saw them in People (`/roles`),
+// 0 until then: only a person People listed and lists no more has LEFT
+// (`pin-roster.js`), because somebody added with their password who has never
+// signed in to the app is in nobody's People yet.
 export function sanitizePinPerson(raw, uid) {
   if (!isPlain(raw) || typeof uid !== "string" || !UID_RE.test(uid) || raw.uid !== uid) return null;
   const email = textOf(raw.email, EMAIL_MAX);
@@ -85,6 +89,7 @@ export function sanitizePinPerson(raw, uid) {
     pausedUntil: stampOf(raw.pausedUntil),
     lastUnlockAt: stampOf(raw.lastUnlockAt),
     addedAt: stampOf(raw.addedAt),
+    listedAt: stampOf(raw.listedAt),
   };
 }
 

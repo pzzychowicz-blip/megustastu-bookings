@@ -35,7 +35,10 @@ const DOT = {
   border: "2px solid var(--text-secondary)",
 };
 
-export function PinPad({ count, onDigit, onDelete, onBack, disabled, shakeKey }) {
+// `backLabel` and `backTitle` (v19.0.0 phase 6) are the bottom-left key's words:
+// "Back" to the names by default, "Not now" on the PIN chosen after an email
+// sign-in, where that key unlocks without one.
+export function PinPad({ count, onDigit, onDelete, onBack, backLabel, backTitle, disabled, shakeKey }) {
   const dots = [];
   for (let i = 0; i < PIN_LENGTH; i++) {
     dots.push(<span key={i} style={Object.assign({}, DOT, i < count ? { background: "var(--text-secondary)" } : null)} />);
@@ -48,9 +51,9 @@ export function PinPad({ count, onDigit, onDelete, onBack, disabled, shakeKey })
         {KEYS.map(function (k) {
           if (k === "back") {
             return (
-              <button key={k} type="button" onClick={onBack} title="Back to the names"
+              <button key={k} type="button" onClick={onBack} title={backTitle || "Back to the names"}
                 className="mgt-hover-scale"
-                style={mkBtn({ minHeight: H.pad, padding: 0, fontSize: T.body })}>Back</button>
+                style={mkBtn({ minHeight: H.pad, padding: 0, fontSize: T.body })}>{backLabel || "Back"}</button>
             );
           }
           if (k === "delete") {

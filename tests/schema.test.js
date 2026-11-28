@@ -196,10 +196,12 @@ const PINNED = {
       // the device record, the people and their PIN check values, the lock),
       // never the database, so no other build reads or writes what they keep.
       // Phase 4 moved them, unchanged (the same prints), to pin-store.js, the
-      // boot half of the vault.
+      // boot half of the vault. Phase 6 re-pinned sanitizePinPerson, again with
+      // no raise: a person gained `listedAt` (when this device first read them
+      // in People, for the leavers), and it is still only this device's.
       "lib/pin-store.js:sanitizeLockState": "9327231740",
       "lib/pin-store.js:sanitizePinDevice": "a60d66b717",
-      "lib/pin-store.js:sanitizePinPerson": "6fbe46ca75",
+      "lib/pin-store.js:sanitizePinPerson": "dec5dac247",
       "lib/pin-store.js:sanitizePinVault": "f1358e5148",
       "lib/pin-store.js:sanitizeReason": "e4ed072b29",
       "lib/recurring.js:sanitizeRule": "b047ce1ebe",

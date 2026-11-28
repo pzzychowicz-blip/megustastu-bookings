@@ -116,6 +116,41 @@ a crash's stack").
 | **Firebase** (the database) | Spark, free | no bill: **over any monthly limit the app is turned off until the next cycle** | Firebase console → Realtime Database → Usage. On 2026-10-09 PROD used 0.15% of storage, 5.5% of a month's downloads and 4 of 100 connections (`ROADMAP.md`, the archive entry) |
 | **GitHub Actions** (backups, digest) | free minutes on the private `mgt-backups` repo | jobs stop when the month's minutes run out, unless a spending limit is set | GitHub → Settings → Billing |
 
+## 6. PIN login: a lost tablet, a forgotten PIN, somebody leaving (v19.0.0)
+
+**A PIN tablet lost or stolen.** It holds a working sign-in for every person on its
+lock screen, and nothing done on another device takes one off it: a sign-out ends
+only the copy it is made on (measured, v19.0.0 step 0). A password change does. For each
+person on that tablet, open the Firebase console → Authentication → Users → the person
+→ ⋮ → **Reset password**, which emails them a link, and have them choose a new
+password. Firebase documents that a password change ends the sessions an account
+already has; a token the tablet already holds stays valid for up to an hour (not
+measured here). To stop an account at once, **Disable account** in the same menu, and
+enable it again once the new password is set. The PINs themselves are only check values
+on the tablet, never in the database. Keep a note of who is on each PIN tablet: the list
+is on the tablet only (Settings → Admin → PIN login).
+
+**A forgotten PIN.** Nothing to do in the console. On the lock screen the person taps
+their name, then **Forgot PIN**, signs in with their email and password and chooses a
+new PIN. An admin can replace it too: Settings → Admin → PIN login → their row →
+**Change PIN**. Fifteen wrong tries in a row clear a PIN by themselves, and the person
+signs in the same way. Somebody paused after wrong tries waits it out, or an admin taps
+**Release** on their row.
+
+**Somebody leaves.** Remove them from People (Settings → Admin → People). Each PIN
+device takes them off its lock screen the next time it reads People without them, and
+signs them out there if they were the one signed in. That does not lock them out of the
+app on their own phone: disable their account in the Firebase console for that.
+
+**Turning PIN login off on a device.** Settings → Admin → PIN login, the admin's
+password, then switch off **Use PIN login on this device**: after asking, every
+sign-in the device keeps is removed, and nobody's account changes. When nobody can
+unlock the tablet at all, **Sign in with email** on the lock screen works for any staff
+account; offline, only the last person can unlock, so wait for the network. As a last
+resort, clearing the site's data in the tablet's Chrome (Settings → Site settings → the
+app → Delete data) turns PIN login off on that device, and with it every preference
+kept there; the next open shows the normal login screen.
+
 ---
 
 *Keep this file current: a change to how the app is deployed, backed up or watched

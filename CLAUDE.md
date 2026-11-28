@@ -162,7 +162,10 @@ while it is up ONE keydown listener, installed on `window` before the first rend
 `onKeyDown`. **When it locks by itself is one synced policy**, `settings/admin.pinLock`
 (SCHEMA 7), asked by `useLockTriggers` only while unlocked; offline nothing locks by itself.
 The app-start lock is decided before anybody signs in, so it reads the device's copy
-(`mgt-pin-policy`, written from every read of the node).
+(`mgt-pin-policy`, written from every read of the node). **Somebody removed from People
+is taken off the device by itself** (`src/lib/pin-roster.js`): only a person the device
+has seen in People (`listedAt`) and then reads without has left, so an empty People
+forgets nobody.
 
 ---
 

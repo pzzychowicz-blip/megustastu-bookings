@@ -877,7 +877,8 @@ export function AdminTabContent({
                 <div id={armed ? removeWarnId : undefined} style={{ paddingTop: SP.base, fontSize: T.body, fontWeight: FW.bold, color: "var(--danger-text)" }}>
                   Deletes {displayName(r)}'s level and capabilities here. It does not lock them
                   out: the next time they open the app they are back on this list with no
-                  level{enforceRoles ? ", which counts as staff" : ""}. Tap again to confirm.
+                  level{enforceRoles ? ", which counts as staff" : ""}. A PIN device takes them
+                  off its lock screen once it reads this list without them. Tap again to confirm.
                 </div>
               </Reveal>
               </div>

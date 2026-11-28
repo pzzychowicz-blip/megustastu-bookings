@@ -43033,3 +43033,96 @@ the Browser pane drawing (32 frames in 500 ms):
   `goOffline`).
 - **Gate:** entry 161.64 kB gz (the startup cost is the +1.1 kB measured above) · 5053 tests · lint 0 errors, 63 warnings
   (each changed file's warnings the same as before; the two new files clean) · style OK.
+
+### Phase 6 — PIN management and self-service
+
+- **On the lock screen, a person's own place on the device** (`LockScreen.jsx`; its sentences and decisions are
+  `src/lib/pin-self.js`): **Add me** beside Sign in with email on the names (their email and password, then a PIN typed
+  twice); under a person's pad **Forgot PIN** (the email view with their email filled in and the cursor in the password,
+  then a new PIN), **Change my PIN** (their PIN, then the new one twice, then the unlock it earned) and **Remove me** (their
+  PIN, then "Remove Ana from this device?" with **Confirm — remove me**, which takes the arm guard's wait like every two-tap
+  button, and **Keep me**). After **Sign in with email** by anybody who is not on the device with a PIN, the pad asks for one
+  ("Set a PIN for next time", or "Choose a new PIN" for a PIN forgotten or cleared), and its bottom-left key becomes **Not
+  now** (`PinPad`'s `backLabel`), which unlocks without one. Back and Escape go one step back: a mode of somebody's pad,
+  Remove me's last step and Forgot PIN's email view to that person's pad; everything else to the names, still locked.
+- **The vault's half** (`src/lib/pin-vault.js`): `unlockAs` is now `checkAs` + `unlockChecked`, the halves Change my PIN and
+  Remove me use apart, so their PIN is checked with the unlock's refusals in the unlock's order and a wrong one is counted
+  exactly as there: neither is a way round the pause. A right PIN resets the count (`withTriesReset`), as an unlock does.
+  `setNewPin`, `keepSignedIn` (after an email sign-in: a copy of the sign-in now on screen, the person added when new, and
+  their PIN, refused as `changed` if somebody else holds the main app by then; it also repairs a copy that stopped working),
+  `removePerson` (the copy forgotten, then the person; a copy that cannot be forgotten keeps the person, turning PIN login
+  off's rule), `signOutMain`, and `signInError` (Add someone's sentences, the login screen's words).
+- **Settings → Admin → PIN login, on each person's row**: **Release** while they are paused (the line now counts down by the
+  second, since the lock screen can pause somebody while the panel stays open under it), and **Remove**, two taps, its
+  sentence under the row. Under the list, **Add someone** beside Add me: their email and password, typed by them and used
+  once by a throwaway sign-in (`enrolWithPassword`, phase 2), then their PIN boxes open. Somebody already listed keeps their
+  PIN and gets a fresh copy of their sign-in. A half-filled form is a draft, so closing Settings over it asks first.
+- **Leavers** (`src/lib/pin-roster.js`, `src/hooks/usePinRoster.js`, in BookingApp): a PIN device stamps each person
+  `listedAt` the first time it reads them in People, and a person stamped and then absent has LEFT. They are taken off the
+  device on that read, locked or not; when they are the person signed in, or nobody would be left on a locked device, the main
+  sign-in goes FIRST (`mainSignInGoes`), because the other order empties the vault while the app still holds a sign-in and
+  shows it unlocked under a cover that is fading away. **An empty People is nobody leaving** (a `/roles` never set up, or
+  wiped in the console, is not a reason to forget everybody's sign-in). `useRoles` does not register a leaver again from a
+  device that lists them as gone (`isListedLeaver`), or one who unlocked it before it read People would put themselves back
+  in People from that very device. People's Remove warning says what a PIN device does.
+- **Decisions taken here, each Patryk's to overrule:** the `listedAt` stamp (Add someone puts a person on the device before
+  People has ever listed them, so "not in People" alone would remove them at once); an empty People removes nobody; the main
+  sign-in signed out first in the two cases above; a plain email sign-in by somebody on the device with a PIN goes straight
+  in, everybody else is offered a PIN with Not now, and Not now leaves somebody new off the device; Change my PIN and Remove
+  me ask the current PIN first; Remove me asks once more after it; Release shows only while paused; Add someone opens the
+  person's PIN boxes at once; an admin may Remove themselves in Settings (they stay signed in, and leave the lock screen);
+  the button reads **Change my PIN** (the plan's words). `personStatus` keeps its words.
+- **`sanitizePinPerson` re-pinned without a `SCHEMA` raise**: `listedAt` is this device's localStorage, read by no other
+  build (phase 2's reason).
+- **Startup cost: +1.1 kB gz** (the entry and its preloaded chunks, gzip -9: 340,477 → 341,532 bytes). The roster is 837 of
+  it (a build without its two call sites: 340,695), because BookingApp runs it on every device; it imports the vault's
+  Firebase half only when there is a leaver. The first build cost +1,657: the lock screen's new sentences had gone into
+  `lock-screen.js`, which App imports at boot for `coverOf`, so they shipped in the entry. **`src/lib/pin-self.js`** holds
+  them now, read only by the lazy lock screen and Settings, and `tests/pin-self.test.js` reads the built startup files for
+  three of them (and the source for any boot module importing it).
+- **Measured on DEV at 998 × 507** (phase 4's rig: my session copied from the console, a test PIN, stand-ins with a PIN and
+  no sign-in; no password typed):
+  - the roster stamped me at its first read, about 50 ms after the vault changed, and left a stand-in People does not list
+    unstamped;
+  - **the pad's three buttons wrapped**: they measure 330.4px and the column under the words was 330 in the 620px card.
+    The pad's card is 660 on the tablet now, with 39.6px to spare (the tablet's Roboto can be wider than San Francisco);
+  - **Change my PIN** on a stand-in: a wrong current PIN counted (1, "4 tries left before a pause."), the right one set the
+    count back to 0, 1234 was refused with its sentence, two different PINs started again, and 1357 typed twice saved it (the
+    new PIN checks, the old one does not). The stand-in has no sign-in, so the pad said "PIN changed. This device no longer
+    holds Stand-in's sign-in…" and stayed locked: the saved-and-refused path. One reading showed the old refusal still under
+    "Type the same PIN again"; it was the Reveal's leaving copy in the hidden pane, gone once a frame was drawn;
+  - **Remove me**: Keep me went back to the pad; a tap 8 ms after "Confirm — remove me" appeared was held back (the stand-in
+    still there 1.2 s later), the next one removed them, the names said "Stand-in is no longer on this device.", and the main
+    sign-in stayed;
+  - **a leaver**: a stand-in stamped as listed and missing from People left within 200 ms, while a never-listed one stayed,
+    I stayed, the main sign-in stayed and the device stayed locked;
+  - **the email views**: Forgot PIN filled in the email and put the cursor in the password, Back went to the pad, Back again
+    to the names, Add me started empty with the cursor in the email, and Escape went to the names. 399px tall of the 507;
+  - **an empty alert line took 12px** (its margin was on the always-mounted wrapper), doubling the gap above the email
+    view's Back: the margin is the sentence's own now;
+  - **Settings** (the panel is behind the admin's password; opened through a local `useState(true)`, reverted before this
+    commit): Release appeared for a paused stand-in, the line counted 29 s then 27 s, and Release cleared the pause and
+    folded away with "Newbie can try a PIN again."; Remove's first tap kept the right edge (859) and grew to 160.1px, a fast
+    second tap was held back and the next removed. **Arming had cleared the note above the list, which moved the row up
+    19px between the two taps** (the first tap's centre stayed inside the armed button by 1px): arming leaves the note now,
+    and the row stayed at 252 → 252. Another button of the row disarms it. Add someone put the cursor in the email, said
+    "Enter their email and password." for an empty form, and Close over a typed email asked "Unsaved changes". Removing
+    myself said "You are no longer on this device.", Add me slid back in, and Add me plus a PIN typed twice said "Your PIN is
+    saved." with the main sign-in kept throughout.
+- **Not measured**: everything behind a password, which is Patryk's to type — Add me, Forgot PIN and Sign in with email
+  through to the new PIN and Not now; Add someone with a real account — and a leaver who is the person signed in (it signs
+  the main DEV session out, which cannot be signed back in without a password; held by `mainSignInGoes`' tests and the
+  order test on `usePinRoster`). And the tablet itself.
+- **Tests:** `tests/pin-roster.test.js` (14) and `tests/pin-self.test.js` (8, one on the build) are new;
+  `tests/pin-vault.test.js` 45 → 58 (Release, the PIN checked on its own, the unlock after it, a new PIN, keeping a sign-in,
+  Remove and a copy that cannot be forgotten, the main sign-out, Add someone's sentences, `listedAt`). `tests/arm-guard.test.js`
+  lists the two new two-tap buttons; `tests/schema.test.js` re-pins `sanitizePinPerson`. **Four mutations, each caught by one
+  test:** an empty People removing everybody, a right PIN at the check leaving the count, the leavers taken off before the
+  main sign-out, and the leaver guard dropped from `useRoles`.
+- **Docs:** root CLAUDE.md (leavers, in PIN login's paragraph; 38,656 → 38,875 characters), `src/lib/CLAUDE.md`
+  (`pin-vault` phase 6, `pin-roster`, `pin-self`), `src/hooks/CLAUDE.md` (`usePinRoster`), `src/components/CLAUDE.md`
+  (`LockScreen`, `PinPad`, `LoginForm`, `PinSettings`), DESIGN.md (the lock screen's new views and the 660 card), GLOSSARY.md
+  (self-service, the PIN after an email sign-in, Add someone · Release · Remove, leaver), RUNBOOK.md (§6, new: a lost tablet,
+  a forgotten PIN, somebody leaving, turning PIN login off).
+- **Gate:** entry 162.13 kB gz (the startup cost is the +1.1 kB measured above) · 5088 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before; the five new files clean) · style OK.

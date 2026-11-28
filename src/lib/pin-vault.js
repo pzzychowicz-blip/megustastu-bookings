@@ -29,7 +29,9 @@
 // The named-app operations (Firebase): enrol the person signed in now, enrol
 // someone by email and password, switch to a person, forget one or everybody,
 // (phase 3) check the admin's own password before Settings opens this device's
-// half of PIN login, and (phase 4) unlock with a PIN. What the device KEEPS
+// half of PIN login, (phase 4) unlock with a PIN, and (phase 6) manage one
+// person: a PIN checked without unlocking, a new PIN, the copy an email login
+// leaves, and taking somebody off the device. What the device KEEPS
 // (the storage shape and the store) is `pin-store.js` since phase 4, which
 // this file re-exports, so the startup bundle can read the store without the
 // Firebase half.
@@ -124,7 +126,7 @@ export function withPerson(vault, person, now) {
   const cur = vault.people[person.uid];
   const people = Object.assign({}, vault.people);
   people[person.uid] = Object.assign(
-    { verifier: null, setAt: 0, fails: 0, pausedUntil: 0, lastUnlockAt: 0, addedAt: now },
+    { verifier: null, setAt: 0, fails: 0, pausedUntil: 0, lastUnlockAt: 0, addedAt: now, listedAt: 0 },
     cur || {},
     { uid: person.uid, email: person.email, name: person.name !== undefined ? person.name : (cur ? cur.name : "") },
   );
@@ -152,6 +154,16 @@ export function withUnlock(vault, uid, now) {
 // the same PIN: nothing else about the person changes, `setAt` included.
 export function withVerifier(vault, uid, verifier) {
   return patchPerson(vault, uid, { verifier: verifier });
+}
+
+// The wrong tries forgotten and any pause over (v19.0.0 phase 6): an admin's
+// Release, and a right PIN that does not unlock (`checkAs`), since a good PIN
+// resets the count (pin.js). The same vault when there is nothing to forget, so
+// a right PIN with a clean count writes nothing.
+export function withTriesReset(vault, uid) {
+  const cur = vault.people[uid];
+  if (!cur || (!cur.fails && !cur.pausedUntil)) return vault;
+  return patchPerson(vault, uid, { fails: 0, pausedUntil: 0 });
 }
 
 // A wrong PIN: `{vault, result}`, where `result` is `pin.js`'s `afterWrongPin`.
@@ -335,8 +347,21 @@ export function passwordError(err) {
 // The checks that need no PIN come first, so a paused or offline try is never
 // counted as wrong. Everything after an await reads the store afresh: the PIN
 // check takes a noticeable time on the tablet, and Settings in another tab can
-// change the vault meanwhile.
+// change the vault meanwhile. Since phase 6 it is `checkAs` and then
+// `unlockChecked`, the two halves the lock screen's Change PIN uses apart.
 export async function unlockAs(uid, pin, ctx) {
+  const c = await checkAs(uid, pin, ctx);
+  if (!c.ok) return c;
+  return unlockChecked(uid, { pin: pin, verifier: c.verifier });
+}
+
+// Is `pin` right for `uid`? The first half of `unlockAs`, and on its own the
+// lock screen's question before Change PIN and Remove me (v19.0.0 phase 6):
+// the same refusals in the same order, and a wrong PIN counted exactly as it is
+// there, so neither is a way round the pause. → `{ok: true, verifier}` (the
+// value it checked), or the errors gone · noPin · paused · offline · wrong. A
+// right PIN resets the count (`withTriesReset`), as a good unlock does.
+export async function checkAs(uid, pin, ctx) {
   const online = !ctx || ctx.online !== false;
   const st = pinState();
   const p = st.vault.people[uid];
@@ -353,17 +378,100 @@ export async function unlockAs(uid, pin, ctx) {
     setPinVault(w.vault);
     return { error: "wrong", result: w.result };
   }
+  setPinVault(withTriesReset(pinState().vault, uid));
+  return { ok: true, verifier: verifier };
+}
+
+// The second half: `uid`'s PIN was right, so make them the person signed in,
+// record the unlock and start a new session. → `{ok: true, switched}`, or
+// `{error: "network" | "signedOut"}` (switchTo's), changing nothing. `rehash`
+// is `{pin, verifier}` when the PIN that was checked is in hand: a check value
+// from an older round count is made again then, AFTER the unlock, so the second
+// PBKDF2 never delays it.
+export async function unlockChecked(uid, rehash) {
   const sw = await switchTo(uid);
   if (sw.error) return { error: sw.error === "offline" ? "network" : sw.error };
   setPinVault(withUnlock(pinState().vault, uid, Date.now()));
   markUnlocked(uid);
-  // A check value from an older round count is made again now that the PIN is
-  // in hand, AFTER the unlock, so the second PBKDF2 never delays it.
-  if (needsRehash(verifier)) {
-    makeVerifier(pin).then(function (v) {
+  const verifier = rehash && rehash.verifier;
+  if (verifier && needsRehash(verifier)) {
+    makeVerifier(rehash.pin).then(function (v) {
       const cur = pinState().vault.people[uid];
       if (cur && cur.verifier && cur.verifier.hash === verifier.hash) setPinVault(withVerifier(pinState().vault, uid, v));
     }).catch(function () { /* the old value still checks */ });
   }
   return { ok: true, switched: !!sw.switched };
+}
+
+// ── 3. PIN management (v19.0.0 phase 6) ─────────────────────────────────────
+// What Settings and the lock screen do to one person beyond unlocking: a new
+// PIN, the sign-in an email login leaves, and taking somebody off the device.
+
+// A new PIN for `uid`, typed in full and checked by `pinRefusal` already
+// (`makeVerifier` refuses an easy one anyway). → `{ok: true}`, or
+// `{error: "gone"}` when they left the device while the hash ran.
+export async function setNewPin(uid, pin) {
+  const v = await makeVerifier(pin);
+  const cur = pinState().vault;
+  const next = withPin(cur, uid, v, Date.now());
+  if (next === cur) return { error: "gone" };
+  setPinVault(next);
+  return { ok: true };
+}
+
+// After somebody signs in with their email on the lock screen, the main app
+// holds THEIR sign-in: keep a copy on this device (`enrolCurrent`), adding
+// them when they are new, and with `pin` give them that PIN. The copy is made
+// for everybody already on the device too, because an email login is how a
+// person whose copy stopped working ("This device no longer holds…") gets one
+// that works. `uid` is who the lock screen saw sign in: if the main app holds
+// somebody else by now, nothing is kept. → `{ok: true}`, or `{error: "changed"
+// | "enrol" | "gone"}`.
+export async function keepSignedIn(uid, pin) {
+  let r;
+  try {
+    r = await enrolCurrent();
+  } catch {
+    return { error: "enrol" };
+  }
+  if (r.uid !== uid) return { error: "changed" };
+  setPinVault(withPerson(pinState().vault, { uid: r.uid, email: r.email }, Date.now()));
+  return pin ? setNewPin(uid, pin) : { ok: true };
+}
+
+// Take `uid` off this device: their sign-in's copy forgotten, then the person.
+// Settings' Remove, the lock screen's Remove me and a leaver (pin-roster.js).
+// A copy that cannot be forgotten keeps the person, so the list never reads
+// "gone" over a sign-in the device still holds (turning PIN login off's rule).
+// → `{ok: true}` or `{error: "forget"}`.
+export async function removePerson(uid) {
+  try {
+    await forget(uid);
+  } catch {
+    return { error: "forget" };
+  }
+  setPinVault(withoutPerson(pinState().vault, uid));
+  return { ok: true };
+}
+
+// Sign the MAIN app out, when the person it holds must not stay on a locked
+// device (`pin-roster.js`'s `mainSignInGoes`): their copy is gone, so nobody
+// could switch back to them, and with nobody left on the device PIN login is
+// off and the app would open on it.
+export async function signOutMain() {
+  await signOut(auth);
+}
+
+// The sentence for Settings' Add someone when the email and password did not
+// sign in (`enrolWithPassword` throws Firebase's error as it came). The wrong
+// email-or-password codes are one fact to a person, in the login screen's words
+// (LoginForm, which the lock screen's own email login uses).
+export function signInError(err) {
+  const code = err && typeof err.code === "string" ? err.code : "";
+  if (WRONG_PASSWORD.indexOf(code) >= 0 || code === "auth/user-not-found") return "Invalid email or password.";
+  if (code === "auth/invalid-email" || code === "auth/missing-email") return "That is not an email address.";
+  if (code === "auth/too-many-requests") return "Too many attempts. Please wait a moment.";
+  if (code === "auth/network-request-failed") return "No connection. Signing in needs the network.";
+  if (code === "auth/user-disabled") return "This account is disabled.";
+  return "Couldn't sign in. Please try again.";
 }

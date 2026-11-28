@@ -22,9 +22,11 @@ import { mkInp, mkBtn, InlineAlert, Reveal } from "./atoms";
 // The email and password fields and the Log in button. `onSignedIn(user)` is
 // told about a sign-in that worked (the lock screen unlocks for that person);
 // `autoFocus` puts the cursor in the email field, for a form the person has
-// just asked for.
-export function LoginForm({ onSignedIn, autoFocus }) {
-  const [email, setEmail] = useState("");
+// just asked for. `initialEmail` (v19.0.0 phase 6) fills the email in, for a
+// person the lock screen already knows (Forgot PIN), and the cursor then
+// starts in the password.
+export function LoginForm({ onSignedIn, autoFocus, initialEmail }) {
+  const [email, setEmail] = useState(initialEmail || "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -66,7 +68,7 @@ export function LoginForm({ onSignedIn, autoFocus }) {
         aria-label="Email"
         title="The email address of your staff account"
         autoComplete="username"
-        autoFocus={!!autoFocus}
+        autoFocus={!!autoFocus && !initialEmail}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="Email"
@@ -82,6 +84,7 @@ export function LoginForm({ onSignedIn, autoFocus }) {
         // accessory bar covers the card's Log in button while this field
         // has focus, and Enter submits the form.
         enterKeyHint="go"
+        autoFocus={!!autoFocus && !!initialEmail}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         placeholder="Password"

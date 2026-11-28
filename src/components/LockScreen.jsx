@@ -1,7 +1,10 @@
 // src/components/LockScreen.jsx
 //
 // v19.0.0 phase 4 — the lock screen: who is unlocking, their PIN, and the way
-// in when no PIN can open it (sign in with email and password).
+// in when no PIN can open it (sign in with email and password). Phase 6 adds
+// what a person does to their own place on the device from here: Add me,
+// Forgot PIN, Change my PIN and Remove me, and a PIN chosen after an email
+// sign-in.
 //
 // ── Where it sits ────────────────────────────────────────────────────────────
 // Lazy (App's `lazyChunk`, preloaded on a PIN device), and drawn INSIDE App's
@@ -20,42 +23,68 @@
 // `aria-modal`, a name (the heading marked as the title), focus taken in and
 // handed back. The card is the login screen's (DESIGN.md, the lock screen).
 //
-// ── Three views ──────────────────────────────────────────────────────────────
-//   names  — one button per person on this device, and "Sign in with email";
-//   pad    — that person's PIN, which submits on the 4th digit;
-//   email  — the login form, for a person with no PIN (never set, or cleared
-//            after 15 wrong tries), a sign-in the device lost, or anybody
-//            not on the list. Signing in this way unlocks for that person.
-// One person on the device opens straight on their pad.
+// ── The views ────────────────────────────────────────────────────────────────
+//   names  — one button per person on this device, then Add me and Sign in
+//            with email;
+//   pad    — one person's pad, in one of three modes:
+//              unlock  their PIN, which unlocks on the 4th digit; under it
+//                      Forgot PIN, Change my PIN and Remove me;
+//              check   their PIN once more, before Change my PIN or Remove me
+//                      (`checkAs`: a wrong one counts as it does at unlock);
+//              new     a new PIN typed twice, after Change my PIN and after an
+//                      email sign-in ("Set a PIN for next time", Not now);
+//   remove — Remove me's last step, after the PIN: "Confirm — remove me";
+//   email  — the login form, for Sign in with email, Add me and Forgot PIN
+//            (`emailCopy`). Signing in this way unlocks for that person, after
+//            the new-PIN steps where `emailNext` says so.
+// One person on the device opens straight on their pad. Back (and Escape) go
+// one step back: a mode of somebody's pad, and Forgot PIN's email view, to
+// their pad; everything else to the names.
 //
-// What each answer of `unlockAs` says, who can unlock offline and the draft
-// warning are `lib/lock-screen.js`'s, tested there.
+// What each answer of the vault says, who can unlock offline and the draft
+// warning are `lib/lock-screen.js`'s; every sentence and decision of the phase 6
+// views is `lib/pin-self.js`'s. Both are tested there.
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { S, R, T, FW, SP, H } from "../lib/constants";
-import { mkBtn, useDialog, InlineAlert, ALERT_TONES, Reveal, MODAL_TITLE_ATTR } from "./atoms";
+import { S, R, T, FW, SP, H, IC } from "../lib/constants";
+import { mkBtn, mkDangerBtn, useDialog, InlineAlert, ALERT_TONES, Reveal, MODAL_TITLE_ATTR } from "./atoms";
+import { TrashIcon } from "./Icons";
 import { PinPad } from "./PinPad";
 import { LoginForm } from "./LoginForm";
 import { useWinW } from "../hooks/useWinW";
 import { useWinH } from "../hooks/useWinH";
 import { readCachedRestaurantName } from "../hooks/useGeneralSettings";
 import { PIN_LENGTH, waitText } from "../lib/pin";
-import { peopleOf, unlockAs, markUnlocked } from "../lib/pin-vault";
+import {
+  peopleOf, pinState, unlockAs, checkAs, unlockChecked, setNewPin, keepSignedIn,
+  removePerson, signOutMain, markUnlocked,
+} from "../lib/pin-vault";
 import { unlockOption, optionText, unlockErrorText, shortName, draftWarning } from "../lib/lock-screen";
+import { emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
+import { mainSignInGoes } from "../lib/pin-roster";
 import { lockReasonText } from "../lib/session-lock";
 import { setLockKeyHandler } from "../lib/lock-keys";
+import { markArmed, armSettled } from "../lib/arm-guard";
 
 const TITLE_ATTR = { [MODAL_TITLE_ATTR]: "" };
 const HEAD = { fontSize: T.title, fontWeight: FW.bold, color: S.text, margin: 0 };
 const LINE = { fontSize: T.lead, color: S.muted, marginTop: SP.tight };
 // v19.0.0 phase 5: why it is locked, above the person's name on the pad. A
 // device with one person opens straight on the pad, so without it the
-// automatic locks would never say which one it was.
+// automatic locks would never say which one it was. Phase 6: in the pad's other
+// modes, what the pad is for ("Change your PIN").
 const REASON = { fontSize: T.body, fontWeight: FW.medium, color: S.muted, marginBottom: SP.hair };
+// A neutral word about what just happened ("Ana is no longer on this device"),
+// in its own always-mounted `role="status"`.
+const NOTE = { fontSize: T.body, color: S.muted, marginTop: SP.wide };
 const WARN = ALERT_TONES.warn;
 const OFFLINE = ALERT_TONES.offline;
+// The pad's own three, under it: smaller than its keys, because they are not
+// what the pad is mostly for.
+const SMALL = mkBtn({ minHeight: H.control, fontSize: T.body });
+const OFF = { opacity: 0.5, cursor: "default" };
 
 function firstView(people, ctx) {
-  if (people.length === 1 && unlockOption(people[0], ctx).ok) return { kind: "pad", uid: people[0].uid };
+  if (people.length === 1 && unlockOption(people[0], ctx).ok) return { kind: "pad", uid: people[0].uid, mode: "unlock" };
   return { kind: "names" };
 }
 
@@ -76,6 +105,7 @@ export default function LockScreen({ state, user, online, draft }) {
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [note, setNote] = useState("");
   const [shakeKey, setShakeKey] = useState(0);
   // The keys act on what is on screen NOW, so the view, the digits and "a
   // check is running" are refs that change the moment they do, as well as
@@ -84,14 +114,18 @@ export default function LockScreen({ state, user, online, draft }) {
   // into the pad that had just closed, and counted a wrong try nobody saw.
   const viewRef = useRef(view);
   const typed = useRef("");
+  // A new PIN's first typing, while the pad asks for it again.
+  const fresh = useRef("");
   const busyRef = useRef(false);
   const ref = useRef(null);
   const dialog = useDialog(ref);
 
-  const person = view.kind === "pad" ? state.vault.people[view.uid] || null : null;
-  // A pad whose person was removed meanwhile (Settings in another tab) shows the
-  // names; the keys find nobody to type for (`padPerson`).
-  const kind = view.kind === "pad" && !person ? "names" : view.kind;
+  const person = view.uid ? state.vault.people[view.uid] || null : null;
+  // A view about somebody who was removed meanwhile (Settings in another tab, a
+  // leaver) shows the names. The new-PIN steps after an email sign-in are the
+  // exception: that person may not be on the device yet.
+  const needsPerson = (view.kind === "pad" && view.mode !== "new") || view.kind === "remove";
+  const kind = needsPerson && !person ? "names" : view.kind;
   const opt = person ? unlockOption(person, ctx) : null;
 
   // A pause counts down on screen and ends by itself: tick while anybody is in one.
@@ -102,62 +136,173 @@ export default function LockScreen({ state, user, online, draft }) {
     return function () { clearInterval(t); };
   }, [anyPaused]);
 
-  function go(next) {
+  function go(next, text) {
     viewRef.current = next;
     typed.current = "";
+    if (!(next.kind === "pad" && next.mode === "new" && next.step === "again")) fresh.current = "";
     setDigits("");
-    setMsg("");
+    setMsg(text || "");
+    setNote("");
     setView(next);
   }
-  function back() { go({ kind: "names" }); }
-  // Whose pad is on screen now, or null.
-  function padPerson() {
-    const v = viewRef.current;
-    return v.kind === "pad" ? state.vault.people[v.uid] || null : null;
+  // The name a view is about: the stored one, else (somebody signing in who is
+  // not on the device yet) their email's first part.
+  function nameOf(v) {
+    const p = v.uid ? state.vault.people[v.uid] : null;
+    return p ? shortName(p) : shortName({ name: "", email: v.email || "" });
   }
-  function onPadOf(uid) {
+  // One step back (and Escape): a mode of somebody's pad, Remove me's last step
+  // and Forgot PIN's email view go back to that person's pad; the rest to the
+  // names. The new-PIN steps after an email sign-in go to the names, still
+  // locked: Not now is the way to unlock without a PIN.
+  function back() {
     const v = viewRef.current;
-    return v.kind === "pad" && v.uid === uid;
+    const toPad = !!v.uid && !!state.vault.people[v.uid] && (
+      (v.kind === "pad" && v.mode !== "unlock" && v.after !== "signin") || v.kind === "remove" || v.kind === "email");
+    go(toPad ? { kind: "pad", uid: v.uid, mode: "unlock" } : { kind: "names" });
+  }
+  // Whether the pad on screen takes a digit now: a new PIN always (no PIN of
+  // theirs is being checked); otherwise only while that person can unlock.
+  function takesDigits(v) {
+    if (v.kind !== "pad") return false;
+    if (v.mode === "new") return true;
+    const p = state.vault.people[v.uid];
+    return !!p && unlockOption(p, { now: Date.now(), online: online, sessionUid: lastUid }).ok;
   }
 
-  function submit(p, pin) {
-    const name = shortName(p);
+  // A step that waits for the vault. Its answer is said only on the view it was
+  // asked from: a person who went back meanwhile has left it.
+  function run(v, promise, then) {
     busyRef.current = true;
     setBusy(true);
     setMsg("");
-    // The answer is said only on the pad it was typed on: a person who went
-    // back meanwhile has left it.
-    function done(text, shake) {
+    function settle() {
       busyRef.current = false;
       setBusy(false);
       setNow(Date.now());
-      if (!onPadOf(p.uid)) return;
-      typed.current = "";
-      setDigits("");
-      if (text) setMsg(text);
-      if (shake) setShakeKey(function (k) { return k + 1; });
     }
-    unlockAs(p.uid, pin, { online: online }).then(function (r) {
-      if (r.ok) { done("", false); return; } // the cover leaves; nothing to say
-      done(unlockErrorText(r, name, owner), r.error === "wrong");
-      if (r.error === "gone" && onPadOf(p.uid)) back();
+    promise.then(function (r) {
+      settle();
+      if (viewRef.current === v) then(r);
     }, function () {
-      done(unlockErrorText({ error: "?" }, name, owner), false);
+      settle();
+      if (viewRef.current === v) fail(unlockErrorText({ error: "?" }, nameOf(v), owner), false);
     });
   }
+  function fail(text, shake) {
+    typed.current = "";
+    setDigits("");
+    setMsg(text);
+    if (shake) setShakeKey(function (k) { return k + 1; });
+  }
+
+  // Four digits typed, on a pad in any of its modes.
+  function full(v, pin) {
+    const name = nameOf(v);
+    if (v.mode === "unlock") {
+      run(v, unlockAs(v.uid, pin, { online: online }), function (r) {
+        if (r.ok) return; // the cover leaves; nothing to say
+        if (r.error === "gone") { go({ kind: "names" }, unlockErrorText(r, name, owner)); return; }
+        fail(unlockErrorText(r, name, owner), r.error === "wrong");
+      });
+      return;
+    }
+    if (v.mode === "check") {
+      run(v, checkAs(v.uid, pin, { online: online }), function (r) {
+        if (!r.ok) {
+          if (r.error === "gone") { go({ kind: "names" }, unlockErrorText(r, name, owner)); return; }
+          fail(unlockErrorText(r, name, owner), r.error === "wrong");
+          return;
+        }
+        if (v.then === "remove") {
+          // The question replaces the pad under the finger that typed the
+          // last digit, so a second tap is held back as on every two-tap
+          // button (lib/arm-guard.js).
+          markArmed();
+          go({ kind: "remove", uid: v.uid });
+        } else {
+          go({ kind: "pad", uid: v.uid, mode: "new", step: "new", after: "change" });
+        }
+      });
+      return;
+    }
+    const n = newPinNext(v.step, fresh.current, pin);
+    if (n.again) {
+      fresh.current = n.again;
+      go(Object.assign({}, v, { step: "again" }));
+      return;
+    }
+    if (n.retry) {
+      go(Object.assign({}, v, { step: "new" }), n.retry);
+      setShakeKey(function (k) { return k + 1; });
+      return;
+    }
+    if (v.after === "change") {
+      // The new PIN, then the unlock its old PIN has earned. A PIN saved and an
+      // unlock refused says both.
+      run(v, setNewPin(v.uid, n.save).then(function (r) {
+        return r.ok ? unlockChecked(v.uid, null).then(function (u) { return Object.assign({ saved: true }, u); }) : r;
+      }), function (r) {
+        if (r.ok) return;
+        if (r.saved) { go({ kind: "pad", uid: v.uid, mode: "unlock" }, "PIN changed. " + unlockErrorText(r, name, owner)); return; }
+        fail(keepErrorText(r, name), false);
+      });
+      return;
+    }
+    run(v, keepSignedIn(v.uid, n.save), function (r) {
+      if (r.ok) { markUnlocked(v.uid); return; }
+      fail(keepErrorText(r, name), false);
+    });
+  }
+
   function press(d) {
-    const p = padPerson();
-    if (!p || busyRef.current || typed.current.length >= PIN_LENGTH) return;
-    if (!unlockOption(p, { now: Date.now(), online: online, sessionUid: lastUid }).ok) return;
+    const v = viewRef.current;
+    if (!takesDigits(v) || busyRef.current || typed.current.length >= PIN_LENGTH) return;
     typed.current += d;
     setDigits(typed.current);
     setMsg("");
-    if (typed.current.length === PIN_LENGTH) submit(p, typed.current);
+    if (typed.current.length === PIN_LENGTH) full(v, typed.current);
   }
   function erase() {
-    if (!padPerson() || busyRef.current || !typed.current) return;
+    if (viewRef.current.kind !== "pad" || busyRef.current || !typed.current) return;
     typed.current = typed.current.slice(0, -1);
     setDigits(typed.current);
+  }
+
+  // After an email sign-in the main app holds that person: straight in, or the
+  // new-PIN steps first (`emailNext`). The copy of their sign-in is kept either
+  // way when they are on the device (`keepSignedIn`), which is also how a copy
+  // that stopped working is replaced.
+  function signedIn(v, u) {
+    if (!u || !u.uid) return;
+    const next = emailNext(pinState().vault.people[u.uid] || null, v.purpose);
+    if (!next) {
+      run(v, keepSignedIn(u.uid, null), function () { markUnlocked(u.uid); });
+      return;
+    }
+    go({ kind: "pad", uid: u.uid, mode: "new", step: "new", after: "signin", first: next.first, set: next.set, email: u.email || "" });
+  }
+  // Not now: unlock without a new PIN. Somebody not on the device stays off it;
+  // somebody on it keeps the PIN they had, with a fresh copy of their sign-in.
+  function notNow(v) {
+    if (busyRef.current) return;
+    if (v.first) { markUnlocked(v.uid); return; }
+    run(v, keepSignedIn(v.uid, null), function () { markUnlocked(v.uid); });
+  }
+  // Remove me's last step. The main sign-in goes FIRST when it must
+  // (`mainSignInGoes`): theirs, or anybody's when nobody would be left, so an
+  // emptied device never shows the app under the lock for a frame.
+  function removeMe(v) {
+    if (!armSettled()) return;
+    if (busyRef.current) return;
+    const name = nameOf(v);
+    const goes = mainSignInGoes(user ? user.uid : null, [v.uid], people.length - 1, true);
+    const out = goes ? signOutMain().then(function () { return true; }, function () { return false; }) : Promise.resolve(true);
+    run(v, out.then(function (ok) { return ok ? removePerson(v.uid) : { error: "forget" }; }), function (r) {
+      if (!r.ok) { setMsg(keepErrorText(r, name)); return; }
+      go({ kind: "names" });
+      setNote(name + " is no longer on this device.");
+    });
   }
 
   // The keys, from the guard. A field of the email form types by itself (its
@@ -169,7 +314,7 @@ export default function LockScreen({ state, user, online, draft }) {
     }
     const t = e.target;
     if (within && t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-    if (!padPerson()) return;
+    if (viewRef.current.kind !== "pad") return;
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); press(e.key); }
     else if (e.key === "Backspace") { e.preventDefault(); erase(); }
   }
@@ -182,16 +327,19 @@ export default function LockScreen({ state, user, online, draft }) {
 
   // A new view takes focus back into the dialog: the button that opened it is
   // gone, and focus left on <body> would leave the screen reader nowhere.
+  const viewKey = kind + "|" + (view.mode || "") + "|" + (view.step || "");
   useEffect(function () {
     if (kind !== "email" && ref.current) ref.current.focus({ preventScroll: true });
-  }, [kind]);
+  }, [kind, viewKey]);
 
   // ── The draft warning: whose draft, and who would discard it.
   const draftUid = user ? user.uid : null;
   const draftOwner = draftUid && state.vault.people[draftUid]
     ? shortName(state.vault.people[draftUid])
     : (user && user.email ? user.email.split("@")[0] : "");
-  const padWarning = draft && person && draftUid && person.uid !== draftUid ? draftWarning(draft, draftOwner, shortName(person)) : "";
+  // On a pad that ends in an unlock as somebody else (unlock, Change my PIN).
+  const padUnlocks = kind === "pad" && (view.mode === "unlock" || (view.mode === "check" && view.then === "change") || view.after === "change");
+  const padWarning = draft && person && draftUid && padUnlocks && person.uid !== draftUid ? draftWarning(draft, draftOwner, shortName(person)) : "";
   const emailWarning = draft && draftUid ? draftWarning(draft, draftOwner, null) : "";
 
   const card = {
@@ -201,7 +349,11 @@ export default function LockScreen({ state, user, online, draft }) {
     boxShadow: "var(--shadow-sheet)",
     padding: side ? "24px 24px" : "32px 24px",
     width: "100%",
-    maxWidth: kind === "pad" && side ? 620 : kind === "names" && side ? 560 : 380,
+    // v19.0.0 phase 6: 660 (was 620), so the pad's own three buttons stay on
+    // one line beside the pad. They measure 330.4px on the Mac, and at 620 the
+    // column under the words is 330: the row broke by under half a pixel, and
+    // the tablet's Roboto can be wider than San Francisco.
+    maxWidth: kind === "pad" && side ? 660 : kind === "names" && side ? 560 : 380,
     margin: "auto",
     boxSizing: "border-box",
     outline: "none",
@@ -213,45 +365,98 @@ export default function LockScreen({ state, user, online, draft }) {
       <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: S.muted, minWidth: 0 }}>{restaurantName}</div>
     </div>
   );
+  // The margin is the sentence's own, inside the Reveal (phase 6): on the
+  // wrapper it was a 12px gap that stayed with no sentence, which doubled the
+  // space above the email view's Back and the pad's own buttons.
   const alertLine = (
-    <div role="alert" style={{ marginTop: SP.wide }}>
-      <Reveal show={!!msg}>{msg ? <InlineAlert>{msg}</InlineAlert> : null}</Reveal>
+    <div role="alert">
+      <Reveal show={!!msg}>{msg ? <InlineAlert style={{ marginTop: SP.wide }}>{msg}</InlineAlert> : null}</Reveal>
     </div>
   );
 
   let body;
   if (kind === "pad") {
-    const name = shortName(person);
-    const status = !opt.ok
+    const name = nameOf(view);
+    const copy = padCopy(view, lockReasonText(state.lock.reason));
+    // Their PIN cannot be typed now (a pause, offline, cleared): the pad and
+    // the two buttons that start with a PIN wait. A new PIN is not theirs yet.
+    const noPad = !!opt && !opt.ok && view.mode !== "new";
+    const status = noPad
       ? (opt.why === "paused" ? "Paused for " + waitText(opt.left) + " after too many wrong tries" : optionText(opt))
-      : busy ? "Checking…" : "Type your PIN";
+      : busy ? (view.mode === "new" ? "Saving…" : "Checking…") : copy.line;
+    const toNames = view.mode === "unlock";
+    const signinStep = view.mode === "new" && view.after === "signin";
+    // Under the unlock pad: what else a person does with their own place on the
+    // device. The two that need their PIN wait for one that can be typed now.
+    const actions = view.mode === "unlock" ? (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: SP.base, marginTop: SP.wide, justifyContent: side ? "flex-start" : "center" }}>
+        <button type="button" className="mgt-hover-scale"
+          onClick={function () { go({ kind: "email", purpose: "forgot", email: person.email, uid: person.uid }); }}
+          title={"Sign in with " + name + "'s email and password, then choose a new PIN"}
+          style={SMALL}>Forgot PIN</button>
+        <button type="button" className="mgt-hover-scale" disabled={busy || noPad}
+          onClick={function () { go({ kind: "pad", uid: view.uid, mode: "check", then: "change" }); }}
+          title={"Type " + name + "'s PIN, then choose a new one"}
+          style={Object.assign({}, SMALL, busy || noPad ? OFF : null)}>Change my PIN</button>
+        <button type="button" className="mgt-hover-scale" disabled={busy || noPad}
+          onClick={function () { go({ kind: "pad", uid: view.uid, mode: "check", then: "remove" }); }}
+          title={"Type " + name + "'s PIN to take " + name + " off this device"}
+          style={Object.assign({}, SMALL, busy || noPad ? OFF : null)}>Remove me</button>
+      </div>
+    ) : null;
     const words = (
       <div style={{ minWidth: 0, flex: side ? 1 : undefined }}>
         {header}
-        <div style={REASON}>{lockReasonText(state.lock.reason)}</div>
+        <div style={REASON}>{copy.top}</div>
         <h2 {...TITLE_ATTR} style={HEAD}>{name}</h2>
         <div style={LINE}>{status}</div>
         {padWarning ? <InlineAlert tone={WARN.tone} tint={WARN.tint} style={{ marginTop: SP.wide }}>{padWarning}</InlineAlert> : null}
         {alertLine}
+        {side ? actions : null}
       </div>
     );
     const pad = (
       <div style={{ marginTop: side ? SP.none : SP.section, flexShrink: 0 }}>
-        <PinPad count={digits.length} onDigit={press} onDelete={erase} onBack={back} disabled={busy || !opt.ok} shakeKey={shakeKey} />
+        <PinPad count={digits.length} onDigit={press} onDelete={erase}
+          onBack={signinStep ? function () { notNow(view); } : back}
+          backLabel={signinStep ? "Not now" : "Back"}
+          backTitle={signinStep ? "Unlock now, without choosing a PIN" : toNames ? "Back to the names" : "Back, without changing anything"}
+          disabled={busy || noPad} shakeKey={shakeKey} />
       </div>
     );
     body = side
       ? <div style={{ display: "flex", gap: SP.section, alignItems: "center" }}>{words}{pad}</div>
-      : <>{words}{pad}</>;
-  } else if (kind === "email") {
+      : <>{words}{pad}{actions}</>;
+  } else if (kind === "remove") {
+    const name = nameOf(view);
+    const copy = removeCopy(name);
     body = (
       <>
         {header}
-        <h2 {...TITLE_ATTR} style={HEAD}>Sign in with email</h2>
-        <div style={{ ...LINE, marginBottom: SP.gutter }}>With your own email and password. It unlocks the tablet for you.</div>
+        <h2 {...TITLE_ATTR} style={HEAD}>{copy.title}</h2>
+        <div style={LINE}>{copy.line}</div>
+        {alertLine}
+        <button type="button" className="mgt-hover-scale" disabled={busy}
+          onClick={function () { removeMe(view); }}
+          title={"Take " + name + " off this device's lock screen"}
+          style={mkDangerBtn({ width: "100%", marginTop: SP.gutter, minHeight: H.touch })}>
+          <TrashIcon size={IC.control} />{busy ? "Removing…" : "Confirm — remove me"}
+        </button>
+        <button type="button" onClick={back} title={"Keep " + name + " on this device"} className="mgt-hover-scale"
+          style={mkBtn({ width: "100%", marginTop: SP.wide, minHeight: H.touch })}>Keep me</button>
+      </>
+    );
+  } else if (kind === "email") {
+    const copy = emailCopy(view.purpose);
+    body = (
+      <>
+        {header}
+        <h2 {...TITLE_ATTR} style={HEAD}>{copy.title}</h2>
+        <div style={{ ...LINE, marginBottom: SP.gutter }}>{copy.line}</div>
         {emailWarning ? <InlineAlert tone={WARN.tone} tint={WARN.tint} style={{ marginBottom: SP.wide }}>{emailWarning}</InlineAlert> : null}
-        <LoginForm autoFocus onSignedIn={function (u) { if (u && u.uid) markUnlocked(u.uid); }} />
-        <button type="button" onClick={back} title="Back to the names" className="mgt-hover-scale"
+        <LoginForm autoFocus initialEmail={view.email || ""} onSignedIn={function (u) { signedIn(view, u); }} />
+        {alertLine}
+        <button type="button" onClick={back} title={view.uid ? "Back to the PIN pad" : "Back to the names"} className="mgt-hover-scale"
           style={mkBtn({ width: "100%", marginTop: SP.wide, minHeight: H.touch })}>Back</button>
       </>
     );
@@ -266,6 +471,7 @@ export default function LockScreen({ state, user, online, draft }) {
             {owner ? "Offline: only " + owner + " can unlock right now." : "Offline: nobody can unlock right now."}
           </InlineAlert>
         )}
+        {alertLine}
         <div style={{ display: "grid", gridTemplateColumns: side ? "repeat(auto-fill, minmax(150px, 1fr))" : "1fr", gap: SP.mid, marginTop: SP.gutter }}>
           {people.map(function (p) {
             const o = unlockOption(p, ctx);
@@ -275,23 +481,38 @@ export default function LockScreen({ state, user, online, draft }) {
             const off = !o.ok && !viaEmail;
             return (
               <button key={p.uid} type="button" disabled={off}
-                onClick={function () { go(o.ok ? { kind: "pad", uid: p.uid } : { kind: "email" }); }}
+                onClick={function () {
+                  go(o.ok ? { kind: "pad", uid: p.uid, mode: "unlock" }
+                    : { kind: "email", purpose: o.why === "cleared" ? "forgot" : "signin", email: p.email });
+                }}
                 title={o.ok ? "Unlock as " + name : viaEmail ? name + " signs in with email and password" : name + " cannot unlock right now"}
                 className="mgt-hover-scale"
-                style={Object.assign(mkBtn({ minHeight: H.pad, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: SP.hair }), off ? { opacity: 0.5, cursor: "default" } : null)}>
+                style={Object.assign(mkBtn({ minHeight: H.pad, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: SP.hair }), off ? OFF : null)}>
                 <span style={{ fontSize: T.lead, fontWeight: FW.semi }}>{name}</span>
                 {why ? <span style={{ fontSize: T.small, fontWeight: FW.medium }}>{why}</span> : null}
               </button>
             );
           })}
         </div>
-        <button type="button" onClick={function () { go({ kind: "email" }); }} title="Sign in with your email and password instead"
-          className="mgt-hover-scale" style={mkBtn({ width: "100%", marginTop: SP.gutter, minHeight: H.touch })}>Sign in with email</button>
+        <div style={{ display: "grid", gridTemplateColumns: side ? "1fr 1fr" : "1fr", gap: SP.mid, marginTop: SP.gutter }}>
+          <button type="button" onClick={function () { go({ kind: "email", purpose: "add" }); }}
+            title="Put yourself on this device: sign in once with your email and password, then choose a PIN"
+            className="mgt-hover-scale" style={mkBtn({ width: "100%", minHeight: H.touch })}>Add me</button>
+          <button type="button" onClick={function () { go({ kind: "email", purpose: "signin" }); }} title="Sign in with your email and password instead"
+            className="mgt-hover-scale" style={mkBtn({ width: "100%", minHeight: H.touch })}>Sign in with email</button>
+        </div>
       </>
     );
   }
 
   return (
-    <div ref={ref} {...dialog} style={card}>{body}</div>
+    <div ref={ref} {...dialog} style={card}>
+      {body}
+      {/* Always mounted: a live region that arrives holding its message
+          announces nothing. */}
+      <div role="status">
+        <Reveal show={!!note}>{note ? <div style={NOTE}>{note}</div> : null}</Reveal>
+      </div>
+    </div>
   );
 }

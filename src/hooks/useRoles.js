@@ -56,7 +56,8 @@ import {
 import { sanitizeModules, withModule, moduleOn, DEFAULT_MODULES } from "../lib/modules";
 import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
 import { sanitizePinLock } from "../lib/session-lock";
-import { writePinPolicy } from "../lib/pin-store";
+import { writePinPolicy, pinState } from "../lib/pin-store";
+import { isListedLeaver } from "../lib/pin-roster";
 
 // The flag's node. `v` is the presence marker every settings node carries —
 // RTDB drops an all-default object, and the scalar keeps the node present once
@@ -397,6 +398,13 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
   useEffect(function () {
     if (!ready || !uid || !userEmail) return;
     if (rolesRef.current.some(function (r) { return r.uid === uid; })) return;
+    // v19.0.0 phase 6: not on a PIN device that lists this person as having
+    // LEFT People (an admin removed them since it last read them there). A
+    // leaver who unlocked it before it read People again would otherwise put
+    // themselves back in People from this very device, undoing the removal
+    // before `usePinRoster` takes them off it and signs them out. Anywhere else
+    // a removed person who signs in is registered again, as before.
+    if (isListedLeaver(pinState(), uid)) return;
     const stub = sanitizeRole({
       uid: uid, email: userEmail, name: "",
       addedAt: Date.now(), addedBy: uid,

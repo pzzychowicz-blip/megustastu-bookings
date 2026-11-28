@@ -253,6 +253,7 @@ import { LoginScreen }     from "./components/LoginScreen";
 import { LockCover }       from "./components/LockCover";
 import { usePinLock }      from "./hooks/usePinLock";
 import { useLockTriggers } from "./hooks/useLockTriggers";
+import { usePinRoster }    from "./hooks/usePinRoster";
 import { draftNoteOf }     from "./lib/lock-screen";
 import { WalkinForm }      from "./components/WalkinForm";
 import { PrefPickerModal } from "./components/PrefPickerModal";
@@ -1217,6 +1218,8 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
     // is off is hidden from everybody including an admin.
     modules, hasModule, setModuleEnabled,
     adminSettings, restoreAdmin, roles,
+    // v19.0.0 phase 6: whether the roles have been read, for usePinRoster below.
+    rolesReady,
     setRole, setCapability, removeUser, inviteUser, withdrawInvite, applyInvite,
   } = useRoles({
     uid: uid,
@@ -2347,6 +2350,10 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // only while it is unlocked: `locked` is App's cover. When is
   // lib/session-lock.js's `dueLock`; the hook only asks it.
   useLockTriggers({on:!!pinOn&&!locked,online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});
+  // v19.0.0 phase 6: a PIN device's people kept in step with People. Somebody
+  // People listed and lists no more (an admin removed them) is taken off the
+  // device, locked or not, so they cannot unlock it (lib/pin-roster.js).
+  usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid});
 
   // ── v17.3.5: doSave split (de-monolith #3) ────────────────────────────────────────
   // The 199-line doSave was split for maintainability (the tech-debt plan's

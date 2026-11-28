@@ -27,19 +27,30 @@
 // A PIN's check value is PBKDF2 through Web Crypto, which only a secure page has
 // (`pinSupported`). The dev server reached by the Mac's LAN address is plain
 // http, so there the section says why instead of offering a switch.
+//
+// ── Phase 6: the people, managed ─────────────────────────────────────────────
+// Add someone (their email and password, typed by them, then their PIN),
+// Release (a person paused after wrong tries may try again now) and Remove (two
+// taps: their sign-in off this device, their account untouched). The same
+// three things a person does for themselves on the lock screen (Add me, Forgot
+// PIN, Remove me) need no admin.
 
-import { useState, useEffect, useRef, useSyncExternalStore } from "react";
-import { T, FW, SP } from "../lib/constants";
-import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, mkInp, mkSel, mkBtn, mkSolidBtn } from "./atoms";
+import { useState, useEffect, useRef, useId, useSyncExternalStore } from "react";
+import { T, FW, SP, IC } from "../lib/constants";
+import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn } from "./atoms";
+import { TrashIcon } from "./Icons";
 import { FoldRows } from "./FoldRows";
 import { countLabel } from "../lib/booking-logic";
 import { hourLabel } from "../lib/time-grid";
-import { PIN_LENGTH, pinRefusal, makeVerifier, pinSupported } from "../lib/pin";
+import { PIN_LENGTH, pinRefusal, makeVerifier, pinSupported, pauseLeft } from "../lib/pin";
 import { PIN_LOCK_DEFAULTS, PIN_LOCK_NAMES, IDLE_MINS_MIN, IDLE_MINS_MAX, END_OF_DAY_MIN, END_OF_DAY_MAX } from "../lib/session-lock";
+import { keepErrorText } from "../lib/pin-self";
+import { markArmed, armSettled } from "../lib/arm-guard";
 import {
   NAME_MAX, pinState, subscribePin, peopleOf, personStatus, stampText,
   setPinDevice, setPinVault, setLockState, clearPinStorage, keepStorage, newDeviceId,
-  withPerson, withPin, enrolCurrent, forgetAll, confirmPassword, passwordError,
+  withPerson, withPin, withTriesReset, enrolCurrent, enrolWithPassword, forgetAll, removePerson,
+  confirmPassword, passwordError, signInError,
 } from "../lib/pin-vault";
 
 const TITLE = { fontWeight: FW.bold, fontSize: T.body, color: "var(--text-primary)" };
@@ -291,6 +302,21 @@ function DevicePanel({ myUid, onDirty }) {
   const [err, setErr] = useState(null);
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(null);
+  // Phase 6: whose Remove is armed (one at a time, People's rule), and whether
+  // the Add someone form is open.
+  const [armed, setArmed] = useState(null);
+  const [adding, setAdding] = useState(false);
+
+  // A pause counts down in its person's line and Release goes when it ends:
+  // tick while anybody is in one. The lock screen can pause somebody while this
+  // panel stays open under it, so the clock is asked again every second rather
+  // than trusted from the last action here.
+  const anyPaused = people.some(function (p) { return p.pausedUntil > now; });
+  useEffect(function () {
+    if (!anyPaused) return undefined;
+    const t = setInterval(function () { setNow(Date.now()); }, 1000);
+    return function () { clearInterval(t); };
+  }, [anyPaused]);
 
   function start() { setErr(null); setNote(""); }
 
@@ -377,6 +403,53 @@ function DevicePanel({ myUid, onDirty }) {
     setEditing(null);
     setNow(Date.now());
     setNote(p.uid === myUid ? "Your PIN is saved." : "The PIN for " + (p.name || p.email) + " is saved.");
+  }
+
+  // ── Phase 6 ──
+  // Somebody else, through their own email and password (`enrolWithPassword`,
+  // a throwaway sign-in that changes nobody's on screen). A person already
+  // listed keeps their PIN and gets a fresh copy of their sign-in, which is
+  // also the repair for one this device no longer holds.
+  function added(r) {
+    const before = pinState().vault.people[r.uid];
+    setPinVault(withPerson(pinState().vault, { uid: r.uid, email: r.email }, Date.now()));
+    setAdding(false);
+    setArmed(null);
+    setNow(Date.now());
+    if (before && before.verifier) {
+      setNote((before.name || r.email) + "'s sign-in on this device is renewed. Their PIN is unchanged.");
+      return;
+    }
+    setEditing(r.uid);
+    setNote(r.uid === myUid ? "You are on this device. Choose your PIN." : r.email + " is on this device. Choose their PIN, best typed by them.");
+  }
+
+  // A pause lifted: the person may try a PIN now, and their count of wrong
+  // tries starts again (`withTriesReset`).
+  function release(p) {
+    start();
+    setArmed(null);
+    setPinVault(withTriesReset(pinState().vault, p.uid));
+    setNow(Date.now());
+    setNote((p.name || p.email) + " can try a PIN again.");
+  }
+
+  // Their sign-in off this device (`removePerson`). The person signed in now
+  // stays signed in: Settings is open, so the device is unlocked, and nothing
+  // shows under a lock.
+  function removeOne(p) {
+    if (busy) return;
+    start();
+    setArmed(null);
+    if (editing === p.uid) setEditing(null);
+    setBusy("remove");
+    const label = p.name || p.email;
+    removePerson(p.uid).then(function (r) {
+      setBusy(null);
+      setNow(Date.now());
+      if (!r.ok) { setErr(keepErrorText(r, label)); return; }
+      setNote(p.uid === myUid ? "You are no longer on this device." : label + " is no longer on this device.");
+    });
   }
 
   const since = device ? stampText(device.since, now) : "";
@@ -468,23 +541,50 @@ function DevicePanel({ myUid, onDirty }) {
                       isMe={p.uid === myUid}
                       now={now}
                       editing={editing === p.uid}
-                      onEdit={function () { start(); setEditing(editing === p.uid ? null : p.uid); }}
+                      onEdit={function () { start(); setArmed(null); setEditing(editing === p.uid ? null : p.uid); }}
                       onSaved={saved}
                       onCancel={function () { setEditing(null); }}
                       onDirty={onDirty}
+                      onRelease={function () { release(p); }}
+                      armed={armed === p.uid}
+                      // Arming leaves the note and the error above the list
+                      // as they are: clearing them folds them, and the row
+                      // would move up under the finger before the second tap
+                      // (measured on DEV: 19px, with one line of note).
+                      onArm={function () { setArmed(p.uid); }}
+                      onRemove={function () { removeOne(p); }}
+                      removing={busy === "remove"}
                     />
                   );
                 }}</FoldRows>
               </div>
-              <Reveal show={!meOn}>
+              {/* Add me while you are not listed, and Add someone always:
+                  one row, Add me folding out of it sideways (RowSlot) so Add
+                  someone slides rather than jumps. */}
+              <div style={{ display: "flex", gap: SP.base, flexWrap: "wrap", marginTop: SP.base }}>
+                <RowSlot show={!meOn} gap={SP.base}>
+                  {!meOn
+                    ? <button
+                        type="button"
+                        className="mgt-hover-scale"
+                        onClick={addMe}
+                        disabled={busy === "add"}
+                        title="Keep your sign-in on this device, so you can unlock it with your own PIN"
+                        style={{ ...mkSolidBtn("var(--accent)"), opacity: busy === "add" ? 0.7 : 1, cursor: busy === "add" ? "wait" : "pointer" }}
+                      >{busy === "add" ? "Adding…" : "Add me"}</button>
+                    : null}
+                </RowSlot>
                 <button
                   type="button"
                   className="mgt-hover-scale"
-                  onClick={addMe}
-                  disabled={busy === "add"}
-                  title="Keep your sign-in on this device, so you can unlock it with your own PIN"
-                  style={{ ...mkSolidBtn("var(--accent)"), marginTop: SP.base, opacity: busy === "add" ? 0.7 : 1, cursor: busy === "add" ? "wait" : "pointer" }}
-                >{busy === "add" ? "Adding…" : "Add me"}</button>
+                  aria-expanded={adding}
+                  onClick={function () { start(); setArmed(null); setAdding(!adding); }}
+                  title="Put somebody else on this device: they type their own email and password, then choose a PIN"
+                  style={mkBtn()}
+                >Add someone</button>
+              </div>
+              <Reveal show={adding}>
+                {adding ? <AddSomeone onAdded={added} onCancel={function () { setAdding(false); }} onDirty={onDirty} /> : null}
               </Reveal>
             </div>
           : null}
@@ -494,10 +594,15 @@ function DevicePanel({ myUid, onDirty }) {
 }
 
 // ── One person on this device ───────────────────────────────────────────────
-function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty }) {
+// Phase 6 adds Release (while paused) and Remove, two taps like People's: the
+// first arms it in place and says what it does UNDER the row, so the button
+// stays under the finger for the second.
+function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty, onRelease, armed, onArm, onRemove, removing }) {
   const st = personStatus(p, now);
   const label = p.name || p.email;
   const verb = p.verifier ? "Change PIN" : "Set PIN";
+  const paused = !!p.verifier && pauseLeft(p.pausedUntil, now) > 0;
+  const warnId = useId();
   return (
     <div style={{ padding: SP.base + "px 0", borderTop: "1px solid var(--border-soft)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: SP.base, flexWrap: "wrap" }}>
@@ -509,19 +614,153 @@ function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty }
           {p.name ? <div style={{ fontSize: T.micro, color: "var(--text-muted)" }}>{p.email}</div> : null}
           <div style={{ fontSize: T.micro, color: TONE_INK[st.tone], marginTop: SP.hair }}>{st.text}</div>
         </div>
-        <button
-          type="button"
-          className="mgt-hover-scale"
-          onClick={onEdit}
-          aria-expanded={editing}
-          aria-label={verb + " for " + label}
-          title={p.verifier ? "Choose a new PIN for " + label + ". The old one stops working." : "Choose a PIN for " + label}
-          style={mkBtn({ marginLeft: "auto" })}
-        >{verb}</button>
+        <div style={{ display: "flex", gap: SP.base, flexWrap: "wrap", alignItems: "center", marginLeft: "auto" }}>
+          <RowSlot show={paused} gap={SP.base}>
+            {paused
+              ? <button
+                  type="button"
+                  className="mgt-hover-scale"
+                  onClick={onRelease}
+                  aria-label={"Release " + label}
+                  title={"Let " + label + " try a PIN again now, with the count of wrong tries started again"}
+                  style={mkBtn()}
+                >Release</button>
+              : null}
+          </RowSlot>
+          <button
+            type="button"
+            className="mgt-hover-scale"
+            onClick={onEdit}
+            aria-expanded={editing}
+            aria-label={verb + " for " + label}
+            title={p.verifier ? "Choose a new PIN for " + label + ". The old one stops working." : "Choose a PIN for " + label}
+            style={mkBtn()}
+          >{verb}</button>
+          <button
+            type="button"
+            className="mgt-hover-scale"
+            disabled={removing}
+            aria-describedby={armed ? warnId : undefined}
+            onClick={function () {
+              if (armed) { if (!armSettled()) return; onRemove(); }
+              else { markArmed(); onArm(); }
+            }}
+            aria-label={(armed ? "Confirm — remove " : "Remove ") + label}
+            title={armed ? "Take " + label + "'s sign-in off this device" : "Take " + label + "'s sign-in off this device (asks for a second tap)"}
+            style={Object.assign(mkDangerBtn(), removing ? { opacity: 0.7, cursor: "wait" } : null)}
+          ><TrashIcon size={IC.control} />{armed ? "Confirm — remove" : "Remove"}</button>
+        </div>
       </div>
+      {/* The id only while armed: Reveal keeps a leaving copy for its exit
+          (People's rule). */}
+      <Reveal show={armed}>
+        <div id={armed ? warnId : undefined} style={{ paddingTop: SP.base, fontSize: T.body, fontWeight: FW.bold, color: "var(--danger-text)" }}>
+          Takes {isMe ? "your" : label + "'s"} sign-in off this device, so {isMe ? "you" : "they"} can
+          no longer unlock it with a PIN. {isMe ? "Your" : "Their"} account is not changed. Tap again to confirm.
+        </div>
+      </Reveal>
       <Reveal show={editing}>
         {editing ? <PinBoxes person={p} isMe={isMe} onSaved={onSaved} onCancel={onCancel} onDirty={onDirty} /> : null}
       </Reveal>
+    </div>
+  );
+}
+
+// ── Add someone: their email and password, then a PIN (phase 6) ─────────────
+// Typed by THEM: the password is used once, by a throwaway sign-in
+// (`enrolWithPassword`), and only the sign-in it gives is kept on the device,
+// never the password. Nobody signed in changes. A half-typed form is a draft,
+// so closing Settings over it asks first.
+function AddSomeone({ onAdded, onCancel, onDirty }) {
+  const [email, setEmail] = useState("");
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const first = useRef(null);
+
+  const dirty = email !== "" || pw !== "";
+  useEffect(function () { if (onDirty) onDirty("pin-add-someone", dirty); }, [dirty, onDirty]);
+  useEffect(function () { return function () { if (onDirty) onDirty("pin-add-someone", false); }; }, [onDirty]);
+  useEffect(function () { if (first.current) first.current.focus({ preventScroll: true }); }, []);
+
+  function submit() {
+    if (busy) return;
+    const e = email.trim();
+    if (!e || !pw) { setErr("Enter their email and password."); return; }
+    setBusy(true);
+    setErr(null);
+    enrolWithPassword(e, pw).then(function (r) {
+      setBusy(false);
+      setEmail("");
+      setPw("");
+      onAdded(r);
+    }, function (x) {
+      setBusy(false);
+      setErr(signInError(x));
+    });
+  }
+  function cancel() {
+    setEmail("");
+    setPw("");
+    onCancel();
+  }
+  function onKey(e) {
+    if (e.key === "Enter") { e.preventDefault(); submit(); }
+  }
+  return (
+    <div style={{ paddingTop: SP.base }}>
+      <div style={HINT}>
+        Hand the device over: they type their own email and password. The password
+        is used once, to keep their sign-in on this device, and is not stored.
+      </div>
+      <div style={{ display: "flex", gap: SP.base, flexWrap: "wrap", alignItems: "center", marginTop: SP.base }}>
+        <input
+          ref={first}
+          className="mgt-hover-scale"
+          type="email"
+          autoComplete="off"
+          aria-label="Their email"
+          title="The email address of their staff account"
+          placeholder="Their email"
+          value={email}
+          onChange={function (e) { setEmail(e.target.value); if (err) setErr(null); }}
+          onKeyDown={onKey}
+          style={{ ...mkInp(), flex: "1 1 200px", minWidth: 0 }}
+        />
+        <input
+          className="mgt-hover-scale"
+          type="password"
+          autoComplete="off"
+          enterKeyHint="go"
+          aria-label="Their password"
+          title="The password of their staff account, typed by them"
+          placeholder="Their password"
+          value={pw}
+          onChange={function (e) { setPw(e.target.value); if (err) setErr(null); }}
+          onKeyDown={onKey}
+          style={{ ...mkInp(), flex: "1 1 160px", minWidth: 0 }}
+        />
+        <button
+          type="button"
+          className="mgt-hover-scale"
+          onClick={submit}
+          disabled={busy}
+          title="Sign them in once and keep their sign-in on this device"
+          style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
+        >{busy ? "Adding…" : "Add"}</button>
+        <button
+          type="button"
+          className="mgt-hover-scale"
+          onClick={cancel}
+          title="Close without adding anybody"
+          style={mkBtn()}
+        >Cancel</button>
+      </div>
+      <div role="alert">
+        <Reveal show={!!err}>
+          {err ? <InlineAlert style={{ marginTop: SP.base }}>{err}</InlineAlert> : null}
+        </Reveal>
+      </div>
     </div>
   );
 }
