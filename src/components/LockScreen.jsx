@@ -56,8 +56,9 @@ import { readCachedRestaurantName } from "../hooks/useGeneralSettings";
 import { PIN_LENGTH, waitText } from "../lib/pin";
 import {
   peopleOf, pinState, unlockAs, checkAs, unlockChecked, setNewPin, keepSignedIn,
-  removePerson, signOutMain, markUnlocked,
+  removePerson, signOutMain, markUnlocked, logAs, tookOverFrom, LOG_WAIT_MS,
 } from "../lib/pin-vault";
+import { sessionLine } from "../lib/session-log";
 import { unlockOption, optionText, unlockErrorText, shortName, draftWarning } from "../lib/lock-screen";
 import { emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
 import { mainSignInGoes } from "../lib/pin-roster";
@@ -239,8 +240,10 @@ export default function LockScreen({ state, user, online, draft }) {
     }
     if (v.after === "change") {
       // The new PIN, then the unlock its old PIN has earned. A PIN saved and an
-      // unlock refused says both.
+      // unlock refused says both. Phase 9: each in the sign-in log, under their
+      // own sign-in (`logAs`; the unlock's is `unlockChecked`'s).
       run(v, setNewPin(v.uid, n.save).then(function (r) {
+        if (r.ok) logAs(v.uid, [sessionLine("pinChange", { self: true })]);
         return r.ok ? unlockChecked(v.uid, null).then(function (u) { return Object.assign({ saved: true }, u); }) : r;
       }), function (r) {
         if (r.ok) return;
@@ -249,8 +252,22 @@ export default function LockScreen({ state, user, online, draft }) {
       });
       return;
     }
+    // A PIN after an email sign-in. What the log is told is read before the
+    // vault changes: whether there was a PIN of theirs to change, and whose
+    // session this takes over.
+    const mine = pinState().vault.people[v.uid];
+    const had = !!(mine && mine.verifier);
+    const from = tookOverFrom(v.uid);
     run(v, keepSignedIn(v.uid, n.save), function (r) {
-      if (r.ok) { markUnlocked(v.uid); return; }
+      if (r.ok) {
+        markUnlocked(v.uid);
+        logAs(v.uid, [
+          sessionLine("unlock", { how: "email", from: from }),
+          v.first ? sessionLine("join") : null,
+          sessionLine(had ? "pinChange" : "pinSet", { self: true }),
+        ]);
+        return;
+      }
       fail(keepErrorText(r, name), false);
     });
   }
@@ -277,7 +294,8 @@ export default function LockScreen({ state, user, online, draft }) {
     if (!u || !u.uid) return;
     const next = emailNext(pinState().vault.people[u.uid] || null, v.purpose);
     if (!next) {
-      run(v, keepSignedIn(u.uid, null), function () { markUnlocked(u.uid); });
+      const from = tookOverFrom(u.uid);
+      run(v, keepSignedIn(u.uid, null), function () { unlockedByEmail(u.uid, from); });
       return;
     }
     go({ kind: "pad", uid: u.uid, mode: "new", step: "new", after: "signin", first: next.first, set: next.set, email: u.email || "" });
@@ -286,8 +304,16 @@ export default function LockScreen({ state, user, online, draft }) {
   // somebody on it keeps the PIN they had, with a fresh copy of their sign-in.
   function notNow(v) {
     if (busyRef.current) return;
-    if (v.first) { markUnlocked(v.uid); return; }
-    run(v, keepSignedIn(v.uid, null), function () { markUnlocked(v.uid); });
+    const from = tookOverFrom(v.uid);
+    if (v.first) { unlockedByEmail(v.uid, from); return; }
+    run(v, keepSignedIn(v.uid, null), function () { unlockedByEmail(v.uid, from); });
+  }
+  // The device is theirs after an email sign-in, and the sign-in log says so
+  // (phase 9). With no copy kept (Not now, for somebody new) `logAs` writes
+  // through the main app, which holds them.
+  function unlockedByEmail(uid, from) {
+    markUnlocked(uid);
+    logAs(uid, [sessionLine("unlock", { how: "email", from: from })]);
   }
   // Remove me's last step. The main sign-in goes FIRST when it must
   // (`mainSignInGoes`): theirs, or anybody's when nobody would be left, so an
@@ -297,7 +323,11 @@ export default function LockScreen({ state, user, online, draft }) {
     if (busyRef.current) return;
     const name = nameOf(v);
     const goes = mainSignInGoes(user ? user.uid : null, [v.uid], people.length - 1, true);
-    const out = goes ? signOutMain().then(function () { return true; }, function () { return false; }) : Promise.resolve(true);
+    // Phase 9: "left PIN login" first, under their own sign-in, which the
+    // removal forgets (waiting at most LOG_WAIT_MS for it).
+    const out = logAs(v.uid, [sessionLine("leave")], LOG_WAIT_MS).then(function () {
+      return goes ? signOutMain().then(function () { return true; }, function () { return false; }) : true;
+    });
     run(v, out.then(function (ok) { return ok ? removePerson(v.uid) : { error: "forget" }; }), function (r) {
       if (!r.ok) { setMsg(keepErrorText(r, name)); return; }
       go({ kind: "names" });

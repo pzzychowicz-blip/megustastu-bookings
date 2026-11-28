@@ -26,6 +26,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { subscribePin, pinState, setPinVault, lockNow } from "../lib/pin-store";
 import { rosterPlan, mainSignInGoes } from "../lib/pin-roster";
+import { shortName } from "../lib/lock-screen";
+import { logSession } from "../lib/session-log";
 
 // `on`: this is a PIN device. `ready`: the roles have been read at least once.
 // `roles`: their rows. `uid`: who the main app holds (BookingApp's).
@@ -44,12 +46,26 @@ export function usePinRoster({ on, ready, roles, uid }) {
     todo.forEach(function (u) { going.current.add(u); });
     const left = Object.keys(pinState().vault.people).length - todo.length;
     const signOut = mainSignInGoes(uid, todo, left, pinState().lock.locked);
+    // v19.0.0 phase 9: each leaver goes in the sign-in log as the device's
+    // doing, under the account it holds, named as the device knew them. Once
+    // they are off it; but before the main sign-in goes, if it goes, since
+    // nobody could sign an entry after that.
+    const names = {};
+    todo.forEach(function (u) {
+      const p = pinState().vault.people[u];
+      names[u] = p ? shortName(p) : "";
+    });
+    function noteLeaver(u) { logSession("leaver", { name: names[u], self: u === uid }); }
     import("../lib/pin-vault").then(async function (V) {
       if (signOut) {
+        todo.forEach(noteLeaver);
         lockNow();
         await V.signOutMain();
       }
-      for (const u of todo) await V.removePerson(u);
+      for (const u of todo) {
+        const r = await V.removePerson(u);
+        if (!signOut && r && r.ok) noteLeaver(u);
+      }
     }).catch(function (err) {
       console.warn("[PIN] Couldn't take a leaver off this device:", err);
     }).finally(function () {

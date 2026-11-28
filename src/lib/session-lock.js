@@ -203,14 +203,23 @@ export function dueLock(ctx) {
 // returned, or `{reason: "appStart"}`, or `{reason: "manual", by: name}`. A
 // heading, so no full stop.
 export function lockReasonText(lock) {
+  const d = lockReasonDetail(lock);
+  return d ? "Locked " + d : "Locked";
+}
+
+// What follows "Locked" in that line: "after 10 minutes without use", "for
+// opening, 13:00", "by Ana", or "" for a lock with no reason. v19.0.0 phase 9:
+// apart, because the sign-in log says it after its own words ("locked · Bar
+// tablet · after 10 minutes without use", `sessionEntry`).
+export function lockReasonDetail(lock) {
   switch (lock && lock.reason) {
-    case "idle": return "Locked after " + countLabel(lock.mins, "minute", "minutes") + " without use";
-    case "open": return "Locked for opening, " + hourLabel(lock.hour);
-    case "split": return "Locked for the evening shift, " + hourLabel(lock.hour);
-    case "close": return "Locked at closing, " + hourLabel(lock.hour);
-    case "endOfDay": return "Locked at the end of the day";
-    case "appStart": return "Locked when the app started";
-    case "manual": return lock.by ? "Locked by " + lock.by : "Locked";
-    default: return "Locked";
+    case "idle": return "after " + countLabel(lock.mins, "minute", "minutes") + " without use";
+    case "open": return "for opening, " + hourLabel(lock.hour);
+    case "split": return "for the evening shift, " + hourLabel(lock.hour);
+    case "close": return "at closing, " + hourLabel(lock.hour);
+    case "endOfDay": return "at the end of the day";
+    case "appStart": return "when the app started";
+    case "manual": return lock.by ? "by " + lock.by : "";
+    default: return "";
   }
 }

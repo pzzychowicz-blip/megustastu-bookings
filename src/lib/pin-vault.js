@@ -40,6 +40,15 @@
 // sign-in still refreshed afterwards), so forgetting a person removes this
 // device's copy and leaves their account working elsewhere. A lost tablet is a
 // password change for each person on it (RUNBOOK).
+//
+// ── A vault app's database (v19.0.0 phase 9) ─────────────────────────────────
+// What a person does on the lock screen goes in the sign-in log under THEIR
+// sign-in, written over their vault app's own connection (`logAs`), never the
+// main one: right after an unlock switches the main app to them, the main
+// connection may still be signed in as the person before, and the rule
+// (`uid === auth.uid`) would refuse the entry with the sink swallowing it. The
+// vault app has held their sign-in all along. Opened for the write and closed
+// once nothing waits on it, so a device keeps one connection at rest.
 
 import { initializeApp, getApps, deleteApp } from "firebase/app";
 import {
@@ -47,11 +56,15 @@ import {
   updateCurrentUser, signInWithEmailAndPassword, signOut,
   reauthenticateWithCredential, EmailAuthProvider,
 } from "firebase/auth";
+import { getDatabase, ref, push, set, serverTimestamp, goOnline, goOffline } from "firebase/database";
 import { auth } from "../firebase";
-import { checkPin, makeVerifier, needsRehash, afterWrongPin, CLEAR_AFTER, pauseLeft, waitText } from "./pin";
+import { checkPin, makeVerifier, needsRehash, afterWrongPin, CLEAR_AFTER, pauseLeft, pauseMs, waitText } from "./pin";
 import { countLabel } from "./booking-logic";
 import { todayStr, localDay, formatDay, clockTime } from "./day";
 import { pinState, setPinVault, sanitizePinVault, markUnlocked } from "./pin-store";
+import { shortName } from "./lock-screen";
+import { sessionLine, logSession } from "./session-log";
+import { emitActivity } from "./activitySink";
 
 export * from "./pin-store";
 
@@ -376,10 +389,23 @@ export async function checkAs(uid, pin, ctx) {
   if (!right) {
     const w = withWrongPin(pinState().vault, uid, Date.now());
     setPinVault(w.vault);
+    noteWrongTry(uid, w.result);
     return { error: "wrong", result: w.result };
   }
   setPinVault(withTriesReset(pinState().vault, uid));
   return { ok: true, verifier: verifier };
+}
+
+// v19.0.0 phase 9: a wrong try that pauses a PIN, or clears it, goes in the
+// sign-in log as the device's doing (`auto`), under the account the device
+// holds: whoever typed is not signed in, and need not be who they picked. Only
+// the tries that change something are logged, not each wrong PIN.
+function noteWrongTry(uid, r) {
+  if (!r || !(r.cleared || r.pausedUntil > 0)) return;
+  const p = pinState().vault.people[uid];
+  const ctx = { name: p ? shortName(p) : "", self: !!auth.currentUser && auth.currentUser.uid === uid };
+  if (r.cleared) logSession("clear", ctx);
+  else logSession("pause", Object.assign(ctx, { fails: r.fails, ms: pauseMs(r.fails) }));
 }
 
 // The second half: `uid`'s PIN was right, so make them the person signed in,
@@ -389,10 +415,13 @@ export async function checkAs(uid, pin, ctx) {
 // from an older round count is made again then, AFTER the unlock, so the second
 // PBKDF2 never delays it.
 export async function unlockChecked(uid, rehash) {
+  const from = tookOverFrom(uid);
   const sw = await switchTo(uid);
   if (sw.error) return { error: sw.error === "offline" ? "network" : sw.error };
   setPinVault(withUnlock(pinState().vault, uid, Date.now()));
   markUnlocked(uid);
+  // v19.0.0 phase 9: under their own sign-in, over their own connection.
+  logAs(uid, [sessionLine("unlock", { how: "pin", from: sw.switched ? from : "" })]);
   const verifier = rehash && rehash.verifier;
   if (verifier && needsRehash(verifier)) {
     makeVerifier(rehash.pin).then(function (v) {
@@ -460,6 +489,91 @@ export async function removePerson(uid) {
 // off and the app would open on it.
 export async function signOutMain() {
   await signOut(auth);
+}
+
+// ── 4. The sign-in log, as a person (v19.0.0 phase 9) ───────────────────────
+
+// Whose session the device held before `uid` unlocks it, for "took over from
+// Ana": the lock's person (`markUnlocked`'s), named as the lock screen names
+// them, or "" when it was `uid`'s own, nobody's, or somebody no longer here.
+// Asked BEFORE the unlock is recorded, which replaces it.
+export function tookOverFrom(uid) {
+  const was = pinState().lock.uid;
+  if (!was || was === uid) return "";
+  const p = pinState().vault.people[was];
+  return p ? shortName(p) : "";
+}
+
+// The writes waiting on each person's connection, so the last to settle closes it.
+const WAITING = new Map();
+
+// How long Remove me waits for its entry before it forgets the sign-in the
+// entry is written with (`logAs`'s `waitMs`). Online it takes a fraction of
+// this; offline the entry is given up rather than the person kept waiting.
+export const LOG_WAIT_MS = 4000;
+
+// Write `entries` under `uid`'s own sign-in: over their vault app's database
+// (the header says why not the main one), or, when the device keeps no working
+// copy of it (somebody who said Not now to a PIN, a copy that stopped working),
+// through the activity sink if the main app is theirs. Resolves true when the
+// server took them or they were handed to the sink, false when nothing could
+// sign them; never rejects. Offline, a write waits for the connection, as the
+// main app's do. `waitMs`: resolve false by then at the latest, for a caller
+// about to forget this sign-in (Remove me), which takes a waiting write with it.
+export function logAs(uid, entries, waitMs) {
+  const done = writeAs(uid, entries);
+  if (!(waitMs > 0)) return done;
+  return new Promise(function (resolve) {
+    const t = setTimeout(function () { resolve(false); }, waitMs);
+    done.then(function (ok) { clearTimeout(t); resolve(ok); });
+  });
+}
+
+async function writeAs(uid, entries) {
+  const list = (Array.isArray(entries) ? entries : []).filter(function (e) { return e && e.kind && e.text; });
+  if (!list.length) return false;
+  if (await overVault(uid, list)) return true;
+  // By now the main connection has caught up with any switch to them.
+  if (auth.currentUser && auth.currentUser.uid === uid) {
+    emitActivity(list);
+    return true;
+  }
+  return false;
+}
+
+// Over the vault app's connection: false when `uid` is not on the device (so no
+// vault app is made for nobody), holds no sign-in there, or the server refused.
+async function overVault(uid, list) {
+  if (!pinState().vault.people[uid]) return false;
+  let vdb = null;
+  try {
+    const a = vaultAuth(uid);
+    await a.authStateReady();
+    const u = a.currentUser;
+    if (!u || u.uid !== uid || !u.email) return false;
+    vdb = getDatabase(a.app);
+    WAITING.set(uid, (WAITING.get(uid) || 0) + 1);
+    goOnline(vdb);
+    await Promise.all(list.map(function (e) {
+      // The three fields `logActivity` adds, from this sign-in: the rules want
+      // the server's clock and the author's own uid and email.
+      return set(push(ref(vdb, "activity")), Object.assign({}, e, { at: serverTimestamp(), uid: u.uid, email: u.email }));
+    }));
+    return true;
+  } catch (err) {
+    console.warn("[activity] a sign-in entry was refused", err);
+    return false;
+  } finally {
+    if (vdb) {
+      const n = (WAITING.get(uid) || 1) - 1;
+      if (n > 0) WAITING.set(uid, n);
+      else {
+        WAITING.delete(uid);
+        // A database deleted meanwhile (`forget`) has no connection to close.
+        try { goOffline(vdb); } catch { /* deleted */ }
+      }
+    }
+  }
 }
 
 // The sentence for Settings' Add someone when the email and password did not

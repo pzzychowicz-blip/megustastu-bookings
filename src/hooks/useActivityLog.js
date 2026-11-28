@@ -12,8 +12,10 @@
 // is a no-op — which is the normal state for every write before the app is
 // ready, and is why the sink stays silent about it.
 //
-// **Three fields are added HERE and nowhere else**, because only this file has
-// the auth context and the server's clock:
+// **Three fields are added HERE, and in one other place** (v19.0.0 phase 9:
+// `pin-vault.js`' `logAs`, which writes a person's sign-in entry over their own
+// vault app's connection and adds the same three from that sign-in), because
+// only a writer holding the author's sign-in can:
 //
 //   at     serverTimestamp()  — the rules require `at === now`, and only the
 //                              SENTINEL satisfies that. A client `Date.now()`

@@ -43220,3 +43220,68 @@ the Browser pane drawing (32 frames in 500 ms):
   section), GLOSSARY.md (the who's-on chip; the dot's Lock).
 - **Gate:** entry 162.93 kB gz (the startup cost is the +0.3 kB measured above) · 5108 tests · lint 0 errors, 63 warnings
   (each changed file's warnings the same as before; the new files clean) · style OK.
+
+### Phase 9 — sign-in entries in the log
+
+- **What the log's Sign-in chip lists now** (`kind: "session"`, already in the rules and the log; nothing wrote it until
+  now): an unlock, with a PIN or by email, with "took over from Ana" when it switched the device to somebody else; a lock
+  by hand; a lock by itself, with its reason (`auto`); joined, added, left and removed; a PIN set or changed, and whose;
+  a pause lifted; a PIN paused after wrong tries and a PIN cleared (`auto`); PIN login turned on or off; a leaver taken off
+  (`auto`). Every entry names the device, because "which tablet" is what a sign-in entry is read for. The words are
+  `sessionEntry` (`src/lib/session-log.js`): "unlocked with their PIN · Bar tablet · took over from Ana", "locked · Bar
+  tablet · after 10 minutes without use", "Ben's PIN paused for 30 seconds after 5 wrong tries · Bar tablet". A lock's
+  reason is the lock screen's own words: `lockReasonDetail`, split out of `lockReasonText` (`session-lock.js`).
+- **Who signs each entry is one rule**: an entry a person causes is written under their own sign-in, one the device causes
+  (`auto`) under the account it holds.
+  - **On the lock screen, the person**, through `logAs(uid, entries)` (`pin-vault.js`), over their vault app's own database
+    connection. Right after an unlock switches the main app to them, the main connection may still be signed in as the
+    person before (the database hears of the new token after `updateCurrentUser` resolves), and the activity rule
+    (`uid === auth.uid`) would refuse the entry while the sink swallowed the refusal. The vault app has held their sign-in
+    all along. Its connection is opened for the write and closed once no write waits on it (a count per person), so a
+    device keeps one connection at rest. With no working copy on the device (somebody new who said Not now to a PIN),
+    `logAs` writes through the main app when it is theirs.
+  - **The device's doings and a lock by hand** go through `logSession`, the activity sink, so under the main app's
+    sign-in: the automatic locks (`lockIfDue`), a pause or a cleared PIN (`checkAs`: whoever typed is not signed in), a
+    leaver (`usePinRoster`) and App's Lock.
+  - **Settings → PIN login** uses `logSession` too, since the admin is the main app there.
+- **Where the author's sign-in goes away, the entry comes first.** Remove me writes "left PIN login" and waits for it (at
+  most `LOG_WAIT_MS`, 4 s; offline the entry is given up rather than the person kept waiting), because the removal
+  forgets the sign-in it is written with. A leaver who is the main sign-in is logged before the main app signs out; any
+  other leaver once the removal went through. Turning PIN login off reads the device's name before its record goes.
+- **Not logged**: the app-start lock at boot (nobody is signed in yet, so there is no honest author); a wrong PIN that
+  neither pauses nor clears; a sign-in renewed through Add someone (it changes nobody on the device).
+- **The builder lives in `session-log.js`, not `activity.js`** (where the plan put it, beside every other entry's words).
+  Built in `activity.js`, the lazy lock screen and Settings importing it made the bundler split two chunks out of the
+  entry (`roles.js`, `pin.js` and `session-lock.js` in one, `special-days.js` in the other), and the startup set grew by
+  1,667 bytes gz. In a file that imports only what the entry and those chunks already share, the phase costs 658. Measured
+  with gzip -9 over the entry and the chunks it preloads, against a build of phase 8's commit in a temporary worktree.
+- **Decisions taken here, each Patryk's to overrule:** every unlock is an entry, the same person's too; "took over from"
+  names whose session the lock held; the device's name in every entry; only the wrong tries that pause or clear a PIN are
+  logged; a renewal is not; the entries' words.
+- **Startup cost: +0.7 kB gz** (342,312 → 342,970 bytes).
+- **Measured on DEV at 998 × 507** (device "Claude test", after the app-start lock):
+  - five wrong PINs for the stand-in "Newbie" paused it and wrote "Newbie's PIN paused for 30 seconds after 5 wrong tries ·
+    Claude test" (Automatic) under my account; the four before it wrote nothing;
+  - my PIN unlocked and wrote "unlocked with their PIN · Claude test" under my sign-in over my vault app's connection:
+    `mgt-pin-<uid>`'s database was opened, nothing was refused, and afterwards that connection was closed
+    (`repo_interrupt`, not connected) while the main one stayed up;
+  - the chip's Lock wrote "locked · Claude test", and an idle lock run through the live `lockIfDue` wrote "locked · Claude
+    test · after 1 minute without use" (Automatic);
+  - read back from `activity` by `at`, all five were accepted by the rules, and the log's Sign-in chip lists them with
+    "Patryk" as the author.
+- **Not measured**, each needing a password Claude does not type or a second real account: the email sign-in paths,
+  Change my PIN and Remove me, Settings' PIN login handlers (behind the password), a leaver, and "took over from" between
+  two real accounts (unit tested with Firebase mocked). They are Patryk's, on the tablet.
+- **Tests:** `tests/session-entries.test.js` (new, 19: the words, the device's half, and who signs each entry, read from
+  the source); `tests/pin-vault.test.js` (+8, with `firebase/database` mocked: an unlock over the person's own connection,
+  closed after; the main app for the same person with no copy; a pause and a clear under the account the device holds;
+  `tookOverFrom`; nobody on the device; a refusal; `LOG_WAIT_MS`; two writes closing the connection once. Its source test
+  now holds that the only database the vault opens is a vault app's); `tests/lock-triggers.test.js` (+1: a lock by itself
+  is one entry); `tests/who-chip.test.js` (the Lock logs). **Mutations: 11 run, 10 caught.** The survivor, reading the
+  lock's person after the switch rather than before, changes nothing: only the unlock record moves it.
+- **Docs:** `src/lib/CLAUDE.md` (`session-log.js`), `src/hooks/CLAUDE.md` (`useLockTriggers`, `usePinRoster`,
+  `useActivityLog`'s three fields), `src/components/CLAUDE.md` (the lock screen,
+  PIN login), `useActivityLog.js`' header (its three fields are no longer added only there), GLOSSARY.md (the sign-in
+  entries).
+- **Gate:** entry 163.58 kB gz (the startup cost is the +0.7 kB measured above) · 5137 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before, by rule) · style OK.

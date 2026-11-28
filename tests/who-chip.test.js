@@ -22,7 +22,8 @@ describe("the chip is a PIN device's, and locks with a name", () => {
   });
   it("names the person as the app does, and locks with that name as the reason", () => {
     expect(APP).toContain('const whoName=pinOn?personName((auth.currentUser&&auth.currentUser.email)||"",roles):"";');
-    expect(APP).toContain('function lockApp(){lockNow({reason:"manual",by:whoName});}');
+    // v19.0.0 phase 9: and the sign-in log says who locked it.
+    expect(APP).toContain('function lockApp(){lockNow({reason:"manual",by:whoName});logSession("lock",{reason:{reason:"manual"}});}');
   });
   it("sits beside the dot in both of the dot's places", () => {
     expect(APP).toContain("{whoChip}{connStatus}");

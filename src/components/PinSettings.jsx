@@ -45,6 +45,8 @@ import { hourLabel } from "../lib/time-grid";
 import { PIN_LENGTH, pinRefusal, makeVerifier, pinSupported, pauseLeft } from "../lib/pin";
 import { PIN_LOCK_DEFAULTS, PIN_LOCK_NAMES, IDLE_MINS_MIN, IDLE_MINS_MAX, END_OF_DAY_MIN, END_OF_DAY_MAX } from "../lib/session-lock";
 import { keepErrorText } from "../lib/pin-self";
+import { shortName } from "../lib/lock-screen";
+import { logSession, deviceName } from "../lib/session-log";
 import { markArmed, armSettled } from "../lib/arm-guard";
 import {
   NAME_MAX, pinState, subscribePin, peopleOf, personStatus, stampText,
@@ -344,6 +346,8 @@ function DevicePanel({ myUid, onDirty }) {
       keepStorage();
       setNow(at);
       setNote("PIN login is on for " + v + ". Add the people who use it below.");
+      // Phase 9: each change here goes in the sign-in log, under the admin.
+      logSession("pinLogin", { on: true, device: v });
       return;
     }
     if (!peopleOf(pinState().vault).length) { turnOff(); return; }
@@ -353,11 +357,14 @@ function DevicePanel({ myUid, onDirty }) {
 
   function turnOff() {
     const uids = peopleOf(pinState().vault).map(function (p) { return p.uid; });
+    // The entry names the device, whose record goes with PIN login.
+    const was = deviceName();
     setAskOff(false);
     setEditing(null);
     if (!uids.length) {
       clearPinStorage();
       setNote("PIN login is off on this device.");
+      logSession("pinLogin", { on: false, device: was });
       return;
     }
     setBusy("off");
@@ -366,6 +373,7 @@ function DevicePanel({ myUid, onDirty }) {
       if (!failed.length) {
         clearPinStorage();
         setNote("PIN login is off on this device.");
+        logSession("pinLogin", { on: false, device: was });
       } else {
         // Keep exactly the people whose sign-in this device still holds: it
         // stays a PIN device and says so, rather than reading "off" over
@@ -389,6 +397,7 @@ function DevicePanel({ myUid, onDirty }) {
     setBusy("add");
     enrolCurrent().then(function (r) {
       setPinVault(withPerson(pinState().vault, { uid: r.uid, email: r.email }, Date.now()));
+      logSession("join");
       setBusy(null);
       setNow(Date.now());
       setEditing(r.uid);
@@ -399,7 +408,9 @@ function DevicePanel({ myUid, onDirty }) {
     });
   }
 
+  // `p` is the person as the boxes opened on, so their old PIN says set or changed.
   function saved(p) {
+    logSession(p.verifier ? "pinChange" : "pinSet", p.uid === myUid ? { self: true } : { name: shortName(p) });
     setEditing(null);
     setNow(Date.now());
     setNote(p.uid === myUid ? "Your PIN is saved." : "The PIN for " + (p.name || p.email) + " is saved.");
@@ -413,6 +424,11 @@ function DevicePanel({ myUid, onDirty }) {
   function added(r) {
     const before = pinState().vault.people[r.uid];
     setPinVault(withPerson(pinState().vault, { uid: r.uid, email: r.email }, Date.now()));
+    // A renewed sign-in changes nobody on the device, so only a new person is logged.
+    if (!before) {
+      const listed = pinState().vault.people[r.uid];
+      logSession(r.uid === myUid ? "join" : "add", { name: listed ? shortName(listed) : "" });
+    }
     setAdding(false);
     setArmed(null);
     setNow(Date.now());
@@ -430,6 +446,7 @@ function DevicePanel({ myUid, onDirty }) {
     start();
     setArmed(null);
     setPinVault(withTriesReset(pinState().vault, p.uid));
+    logSession("release", p.uid === myUid ? { self: true } : { name: shortName(p) });
     setNow(Date.now());
     setNote((p.name || p.email) + " can try a PIN again.");
   }
@@ -448,6 +465,7 @@ function DevicePanel({ myUid, onDirty }) {
       setBusy(null);
       setNow(Date.now());
       if (!r.ok) { setErr(keepErrorText(r, label)); return; }
+      logSession(p.uid === myUid ? "leave" : "remove", { name: shortName(p) });
       setNote(p.uid === myUid ? "You are no longer on this device." : label + " is no longer on this device.");
     });
   }

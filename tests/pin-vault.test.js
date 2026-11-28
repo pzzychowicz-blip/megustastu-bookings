@@ -3,17 +3,20 @@
 //
 // Three parts: the storage shape (pure), the store over localStorage (a Map
 // stands in for it), and the named-app operations, with Firebase mocked at its
-// edges only (`../src/firebase.js`, `firebase/app`, `firebase/auth`) so each
-// call can be read back: which options a vault app is built from, which
-// persistence, and which Auth gets which user. A fourth part reads the source
-// (comments stripped) for what must never be there: a config of its own.
+// edges only (`../src/firebase.js`, `firebase/app`, `firebase/auth` and, since
+// phase 9, `firebase/database`) so each call can be read back: which options a
+// vault app is built from, which persistence, which Auth gets which user, and
+// over whose connection a sign-in entry is written. A fourth part reads the
+// source (comments stripped) for what must never be there: a config of its own.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
 const fb = vi.hoisted(() => {
-  const state = { apps: [], calls: [], tokenError: null, signOutError: null };
+  // `writes`: what reached a database, and over which app's connection.
+  // `setResult`: what each write answers (a refusal, or one that never lands).
+  const state = { apps: [], calls: [], tokenError: null, signOutError: null, writes: [], keys: 0, setResult: null };
   const mainOptions = { apiKey: "main-key", projectId: "main-project" };
   const mainAuth = { app: { name: "[DEFAULT]", options: mainOptions }, currentUser: null, authStateReady: async () => {} };
   const user = (uid, email) => ({ uid, email, getIdToken: async () => { if (state.tokenError) throw state.tokenError; return "t"; } });
@@ -30,6 +33,23 @@ vi.mock("firebase/app", () => ({
   },
   getApps: () => fb.state.apps.filter((a) => !a.deleted),
   deleteApp: async (app) => { app.deleted = true; fb.state.calls.push(["deleteApp", app.name]); },
+}));
+vi.mock("firebase/database", () => ({
+  getDatabase: (app) => {
+    fb.state.calls.push(["getDatabase", app.name]);
+    if (!app.db) app.db = { app };
+    return app.db;
+  },
+  ref: (db, path) => ({ db, path }),
+  push: (r) => ({ db: r.db, path: r.path + "/k" + (++fb.state.keys) }),
+  set: (r, value) => {
+    fb.state.calls.push(["set", r.db.app.name, r.path]);
+    fb.state.writes.push({ app: r.db.app.name, path: r.path, value });
+    return fb.state.setResult ? fb.state.setResult() : Promise.resolve();
+  },
+  serverTimestamp: () => ({ ".sv": "timestamp" }),
+  goOnline: (db) => { fb.state.calls.push(["goOnline", db.app.name]); },
+  goOffline: (db) => { fb.state.calls.push(["goOffline", db.app.name]); },
 }));
 vi.mock("firebase/auth", () => ({
   indexedDBLocalPersistence: "IDB",
@@ -73,7 +93,9 @@ import {
   personStatus, confirmPassword, passwordError,
   withVerifier, markUnlocked, lockNow, lockAtAppStart, unlockAs,
   withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, removePerson, signOutMain, signInError,
+  logAs, tookOverFrom, LOG_WAIT_MS,
 } from "../src/lib/pin-vault.js";
+import { setActivitySink } from "../src/lib/activitySink.js";
 import { makeVerifier, checkPin, PIN_ROUNDS } from "../src/lib/pin.js";
 import { setTimeZone } from "../src/lib/day.js";
 
@@ -614,6 +636,142 @@ describe("PIN management (phase 6)", () => {
   });
 });
 
+describe("the sign-in log (phase 9)", () => {
+  let sunk;
+  beforeEach(() => {
+    store.clear(); resetPinStore();
+    fb.state.apps = []; fb.state.calls = []; fb.state.tokenError = null; fb.state.signOutError = null;
+    fb.state.writes = []; fb.state.keys = 0; fb.state.setResult = null;
+    fb.mainAuth.currentUser = null;
+    sunk = [];
+    setActivitySink((entries) => { sunk.push(...entries); });
+  });
+  // As phase 4's: uidB's sign-in in its vault app, uidA on screen, the device
+  // "Bar" locked from uidA's session.
+  async function twoPeople() {
+    fb.mainAuth.currentUser = fb.user("uidB", "b@x.es");
+    await enrolCurrent();
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    setPinDevice({ id: "dev123", name: "Bar", since: 1 });
+    let v = withPerson(withPerson(EMPTY, person("uidA"), 1), person("uidB"), 1);
+    v = withPin(withPin(v, "uidA", V, 1), "uidB", V, 1);
+    setPinVault(v);
+    setLockState({ locked: true, reason: { reason: "idle", mins: 10 }, uid: "uidA", since: 5 });
+    fb.state.calls = [];
+  }
+  const settled = () => new Promise((r) => setTimeout(r, 0));
+  function patch(uid, extra) {
+    const v = pinState().vault;
+    setPinVault({ people: { ...v.people, [uid]: { ...v.people[uid], ...extra } } });
+  }
+
+  it("an unlock is written under the person's own sign-in, over their vault app's connection, closed after", async () => {
+    await twoPeople();
+    expect(await unlockAs("uidB", "4821", { online: true })).toEqual({ ok: true, switched: true });
+    await vi.waitFor(() => expect(fb.state.writes).toHaveLength(1));
+    expect(fb.state.writes[0]).toEqual({
+      app: "mgt-pin-uidB", path: "activity/k1",
+      value: { kind: "session", text: "unlocked with their PIN · Bar · took over from uidA", at: { ".sv": "timestamp" }, uid: "uidB", email: "b@x.es" },
+    });
+    await vi.waitFor(() => expect(fb.state.calls).toContainEqual(["goOffline", "mgt-pin-uidB"]));
+    const order = fb.state.calls.filter((c) => c[0] === "goOnline" || c[0] === "set" || c[0] === "goOffline").map((c) => c[0]);
+    expect(order).toEqual(["goOnline", "set", "goOffline"]);
+    expect(fb.state.calls.some((c) => c[0] === "getDatabase" && c[1] === "[DEFAULT]"), "never the main app's").toBe(false);
+    expect(sunk).toEqual([]);
+  });
+  it("the same person unlocking took over from nobody; with no copy here, the main app (theirs) signs it", async () => {
+    await twoPeople();
+    // The vault apps outlive a test (the module keeps them), so uidA's copy,
+    // made by an earlier one, is forgotten first.
+    await forget("uidA");
+    // A lock holding somebody else's session while the main app is uidA's: no
+    // sign-in changed hands, so nobody was taken over from.
+    setLockState({ locked: true, reason: null, uid: "uidB", since: 5 });
+    expect(await unlockAs("uidA", "4821", { online: true })).toEqual({ ok: true, switched: false });
+    await vi.waitFor(() => expect(sunk).toHaveLength(1));
+    expect(sunk[0]).toEqual({ kind: "session", text: "unlocked with their PIN · Bar" });
+    expect(fb.state.writes).toEqual([]);
+  });
+  it("a wrong PIN that pauses or clears is the device's, under the account it holds; one that does neither is nothing", async () => {
+    await twoPeople();
+    patch("uidB", { fails: 3 });
+    expect((await checkAs("uidB", "1357", { online: true })).error).toBe("wrong");
+    expect(sunk, "the 4th wrong try changes nothing to log").toEqual([]);
+    expect((await checkAs("uidB", "1357", { online: true })).result).toMatchObject({ fails: 5, cleared: false });
+    expect(sunk).toEqual([{ kind: "session", auto: true, text: "uidB's PIN paused for 30 seconds after 5 wrong tries · Bar" }]);
+    patch("uidB", { fails: 14, pausedUntil: 0 });
+    expect((await checkAs("uidB", "1357", { online: true })).result).toMatchObject({ cleared: true });
+    expect(sunk[1]).toEqual({ kind: "session", auto: true, text: "uidB's PIN cleared after 15 wrong tries · Bar" });
+    // The person whose PIN it is, signed in: their own PIN, said so.
+    patch("uidA", { fails: 4 });
+    await checkAs("uidA", "1357", { online: true });
+    expect(sunk[2].text).toBe("PIN paused for 30 seconds after 5 wrong tries · Bar");
+    expect(fb.state.writes, "never under the person who typed").toEqual([]);
+  });
+  it("whose session the device held: the lock's person, unless it is the one unlocking, or gone", async () => {
+    await twoPeople();
+    expect(tookOverFrom("uidB")).toBe("uidA");
+    expect(tookOverFrom("uidA")).toBe("");
+    patch("uidA", { name: "Ana" });
+    expect(tookOverFrom("uidB")).toBe("Ana");
+    setLockState({ locked: true, reason: null, uid: "uidGone", since: 5 });
+    expect(tookOverFrom("uidB")).toBe("");
+    setLockState({ locked: true, reason: null, uid: null, since: 0 });
+    expect(tookOverFrom("uidB")).toBe("");
+  });
+  it("nobody on the device writes nothing and makes no vault app; the sink only for the main app's own person", async () => {
+    await twoPeople();
+    expect(await logAs("uidZ", [{ kind: "session", text: "x" }])).toBe(false);
+    expect(fb.state.calls.some((c) => c[0] === "initializeApp")).toBe(false);
+    expect(sunk).toEqual([]);
+    fb.mainAuth.currentUser = fb.user("uidZ", "z@x.es");
+    expect(await logAs("uidZ", [{ kind: "session", text: "x" }]), "a newcomer who said Not now").toBe(true);
+    expect(sunk).toEqual([{ kind: "session", text: "x" }]);
+    expect(await logAs("uidB", []), "nothing to write").toBe(false);
+  });
+  it("a refused write is false, closes the connection, and is not written again through the main app", async () => {
+    await twoPeople();
+    fb.state.setResult = () => Promise.reject(new Error("PERMISSION_DENIED"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await logAs("uidB", [{ kind: "session", text: "x" }])).toBe(false);
+    warn.mockRestore();
+    expect(fb.state.calls).toContainEqual(["goOffline", "mgt-pin-uidB"]);
+    expect(sunk, "the main app holds uidA, who cannot sign uidB's entry").toEqual([]);
+  });
+  it("a caller about to forget the sign-in waits LOG_WAIT_MS at most; the write keeps its connection meanwhile", async () => {
+    await twoPeople();
+    let land;
+    fb.state.setResult = () => new Promise((r) => { land = r; });
+    vi.useFakeTimers();
+    try {
+      const p = logAs("uidB", [{ kind: "session", text: "left" }], LOG_WAIT_MS);
+      await vi.advanceTimersByTimeAsync(LOG_WAIT_MS);
+      expect(await p).toBe(false);
+      expect(fb.state.calls.some((c) => c[0] === "goOffline"), "still waiting to land").toBe(false);
+      land();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fb.state.calls).toContainEqual(["goOffline", "mgt-pin-uidB"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("two writes on one connection close it once, after the last", async () => {
+    await twoPeople();
+    const lands = [];
+    fb.state.setResult = () => new Promise((r) => { lands.push(r); });
+    const a = logAs("uidB", [{ kind: "session", text: "a" }]);
+    const b = logAs("uidB", [{ kind: "session", text: "b" }]);
+    await vi.waitFor(() => expect(lands).toHaveLength(2));
+    lands[0]();
+    expect(await a).toBe(true);
+    await settled();
+    expect(fb.state.calls.some((c) => c[0] === "goOffline")).toBe(false);
+    lands[1]();
+    expect(await b).toBe(true);
+    expect(fb.state.calls.filter((c) => c[0] === "goOffline")).toEqual([["goOffline", "mgt-pin-uidB"]]);
+  });
+});
+
 describe("the source", () => {
   const SRC = stripComments(readFileSync(fileURLToPath(new URL("../src/lib/pin-vault.js", import.meta.url)), "utf8")).join("\n");
   it("builds every app from the main app's options and names no config of its own", () => {
@@ -628,8 +786,17 @@ describe("the source", () => {
     expect(STORE).not.toMatch(/from\s+["'](firebase\/|\.\.\/firebase|\.\/pin-vault)/);
     expect(SRC, "and the vault hands it on whole").toContain('export * from "./pin-store";');
   });
-  it("never loads a popup resolver (the auth iframe) and never touches the database", () => {
+  it("never loads a popup resolver (the auth iframe) and never stores a check value by hand", () => {
     expect(SRC).not.toMatch(/popupRedirectResolver|browserPopupRedirectResolver/);
-    expect(SRC).not.toMatch(/firebase\/database|localStorage\.setItem\([^)]*verifier/);
+    expect(SRC).not.toMatch(/localStorage\.setItem\([^)]*verifier/);
+  });
+  // Phase 9: the database a vault app has is used, and only that one. The main
+  // app's would sign an entry as whoever it held a moment ago; a database built
+  // from a URL of its own could reach a database `firebase.js` did not choose.
+  it("opens a database only as a vault app's, and closes each connection it opens", () => {
+    expect(SRC.match(/getDatabase\(/g)).toHaveLength(1);
+    expect(SRC).toContain("vdb = getDatabase(a.app);");
+    expect(SRC).toContain("goOnline(vdb);");
+    expect(SRC).toContain("goOffline(vdb);");
   });
 });

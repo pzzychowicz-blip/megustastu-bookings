@@ -15,8 +15,9 @@ import { appCode } from "./app-source.js";
 import { setTimeZone } from "../src/lib/day.js";
 import { PIN_LOCK_DEFAULTS } from "../src/lib/session-lock.js";
 import {
-  pinState, setLockState, resetPinStore, PIN_POLICY_KEY, readPinPolicy, writePinPolicy,
+  pinState, setLockState, setPinDevice, resetPinStore, PIN_POLICY_KEY, readPinPolicy, writePinPolicy,
 } from "../src/lib/pin-store.js";
+import { setActivitySink } from "../src/lib/activitySink.js";
 import { listenForUse, askEvery, lockIfDue, LOCK_TICK_MS, USE_EVENTS } from "../src/hooks/useLockTriggers.js";
 
 const store = new Map();
@@ -129,6 +130,24 @@ describe("lockIfDue", () => {
     setLockState({ locked: true, reason: { reason: "manual", by: "Ana" }, uid: "uidA", since: START });
     expect(lockIfDue(ctx({ now: START + 60 * MIN, lastInputAt: START }))).toBeNull();
     expect(pinState().lock.reason).toEqual({ reason: "manual", by: "Ana" });
+  });
+  // v19.0.0 phase 9: a lock by itself is one sign-in entry, the device's
+  // (`auto`), with its reason; no lock is no entry.
+  it("a lock goes in the sign-in log as the device's, with its reason, and only a lock does", () => {
+    const sunk = [];
+    setActivitySink((entries) => { sunk.push(...entries); });
+    try {
+      setPinDevice({ id: "dev123", name: "Bar tablet", since: 1 });
+      setLockState({ locked: false, reason: null, uid: "uidA", since: START });
+      lockIfDue(ctx({ now: START + 9 * MIN, lastInputAt: START }));
+      expect(sunk, "not due").toEqual([]);
+      lockIfDue(ctx({ now: START + 11 * MIN, lastInputAt: START }));
+      expect(sunk).toEqual([{ kind: "session", auto: true, text: "locked · Bar tablet · after 10 minutes without use" }]);
+      lockIfDue(ctx({ now: START + 12 * MIN, lastInputAt: START }));
+      expect(sunk, "locked already").toHaveLength(1);
+    } finally {
+      setActivitySink(null);
+    }
   });
 });
 

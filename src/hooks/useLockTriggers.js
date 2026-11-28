@@ -33,6 +33,7 @@
 import { useEffect, useRef } from "react";
 import { dueLock } from "../lib/session-lock";
 import { pinState, lockNow } from "../lib/pin-store";
+import { logSession } from "../lib/session-log";
 import { hoursFor } from "../lib/constants";
 
 export const LOCK_TICK_MS = 15000;
@@ -63,12 +64,16 @@ export function askEvery(win, doc, ms, check) {
 // Lock the device if a lock is due. → what `dueLock` answered, or null. The
 // session's start is read from the store as it is asked, never from a render:
 // the unlock that began the session can be newer than any render. A device the
-// store already holds locked keeps the reason it was locked for.
+// store already holds locked keeps the reason it was locked for. v19.0.0 phase
+// 9: the lock goes in the sign-in log as the device's doing, with its reason.
 export function lockIfDue(ctx) {
   const lock = pinState().lock;
   if (lock.locked) return null;
   const due = dueLock(Object.assign({}, ctx, { sessionStart: lock.since }));
-  if (due) lockNow(due);
+  if (due) {
+    lockNow(due);
+    logSession("lock", { reason: due });
+  }
   return due;
 }
 

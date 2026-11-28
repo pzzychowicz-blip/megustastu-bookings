@@ -258,6 +258,8 @@ import { draftNoteOf }     from "./lib/lock-screen";
 // v19.0.0 phase 8: who is on, and the way to lock, beside the connection dot.
 import { WhoChip }         from "./components/WhoChip";
 import { lockNow }         from "./lib/pin-store";
+// v19.0.0 phase 9: a lock by hand goes in the sign-in log, under the person.
+import { logSession }      from "./lib/session-log";
 import { WalkinForm }      from "./components/WalkinForm";
 import { PrefPickerModal } from "./components/PrefPickerModal";
 import { HistoryPopup }    from "./components/HistoryPopup";
@@ -4260,9 +4262,10 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // v19.0.0 phase 8: on a PIN device, the who's-on chip beside the dot, and Log
   // out in the dot's popover becomes Lock. Both lock with the person's name as
   // the reason ("Locked by Ana" on the lock screen), and keep whose session it
-  // is (`lockNow`): offline, only they can unlock.
+  // is (`lockNow`): offline, only they can unlock. Phase 9: and the sign-in log
+  // says they locked it.
   const whoName=pinOn?personName((auth.currentUser&&auth.currentUser.email)||"",roles):"";
-  function lockApp(){lockNow({reason:"manual",by:whoName});}
+  function lockApp(){lockNow({reason:"manual",by:whoName});logSession("lock",{reason:{reason:"manual"}});}
   const whoChip=pinOn?<WhoChip name={whoName} onLock={lockApp} />:null;
   const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={forceReconnect} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
 
