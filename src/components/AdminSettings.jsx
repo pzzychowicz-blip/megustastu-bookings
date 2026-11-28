@@ -693,7 +693,8 @@ export function AdminTabContent({
   // v19.0.0 phase 3: PIN login. `pinUnlocked` is the admin's password having
   // been given in this visit to Settings (SettingsContent keeps it, so a tab
   // switch does not ask again); `onDirty` is Settings' draft aggregator.
-  pinUnlocked, onPinUnlock, onDirty,
+  // Phase 5: `pinLock` is when every PIN device locks, a synced setting.
+  pinUnlocked, onPinUnlock, onDirty, pinLock, onSetPinLock,
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("staff");
@@ -921,7 +922,8 @@ export function AdminTabContent({
       {/* v19.0.0 phase 3: PIN login, after who may use the app and before what
           they did, because it is how they sign in on a shared device. Its device
           half is this browser's own, behind the admin's password. */}
-      <PinSettings myUid={myUid} unlocked={!!pinUnlocked} onUnlock={onPinUnlock} onDirty={onDirty} />
+      <PinSettings myUid={myUid} unlocked={!!pinUnlocked} onUnlock={onPinUnlock} onDirty={onDirty}
+        policy={pinLock} onSetPolicy={onSetPinLock} />
 
       {/* v18.0.0 session 8 (item 1). AFTER People and before the enforcement
           disclosure, because the reading order of this tab is: the switch, what

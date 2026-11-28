@@ -24,12 +24,17 @@
 //    full quota or blocked storage keeps the state in memory for the session.
 // 3. The lock's three writes that need no Firebase: unlocked for a person,
 //    lock now, and the app-start lock.
+// 4. (phase 5) This device's copy of the synced lock policy
+//    (`mgt-pin-policy`), so the app-start lock is known at boot, before
+//    anybody is signed in to read `settings/admin`.
 
 import { isVerifier } from "./pin";
+import { sanitizePinLock } from "./session-lock";
 
 export const PIN_DEVICE_KEY = "mgt-pin-device";
 export const PIN_VAULT_KEY = "mgt-pin-vault";
 export const PIN_LOCK_KEY = "mgt-pin-lock";
+export const PIN_POLICY_KEY = "mgt-pin-policy";
 
 // ── 1. The storage shape (pure) ──────────────────────────────────────────────
 // Everything read back is untrusted: another version, a hand edit, a broken
@@ -247,11 +252,24 @@ export function lockNow(reason) {
 
 // At boot, once (`main.jsx`): lock a PIN device that was left unlocked, when the
 // policy says the app start locks. A device locked already keeps its reason.
-// `on` is the policy's `onAppStart` (phase 5 reads the synced policy's mirror;
-// until then the default). → whether it locked.
+// `on` is the policy's `onAppStart`, from its mirror below. → whether it locked.
 export function lockAtAppStart(on) {
   const s = pinState();
   if (!on || !s.device || !Object.keys(s.vault.people).length || s.lock.locked) return false;
   lockNow({ reason: "appStart" });
   return true;
+}
+
+// ── 4. The policy's mirror (v19.0.0 phase 5) ─────────────────────────────────
+// `settings/admin.pinLock` as this device last read it. `useRoles` writes it
+// from every read of the node (never from the default its state starts at),
+// and `main.jsx` reads it once, before the first render. Absent or unreadable,
+// it is the defaults, every lock on: a device that has never read the policy
+// locks at the app start, which is the safe side. Not in the store: nothing
+// renders from it, and the hook that locks reads the live policy instead.
+export function readPinPolicy() {
+  return sanitizePinLock(readKey(PIN_POLICY_KEY));
+}
+export function writePinPolicy(policy) {
+  writeKey(PIN_POLICY_KEY, sanitizePinLock(policy));
 }

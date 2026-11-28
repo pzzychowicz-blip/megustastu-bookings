@@ -1,7 +1,9 @@
 // src/lib/session-lock.js
 //
 // v19.0.0 phase 1 — WHEN a PIN device locks by itself, and what the lock
-// screen says about why.
+// screen says about why. Phase 5 added the synced policy's shape
+// (`sanitizePinLock`) and what Settings calls each part of it; the hook that
+// asks `dueLock` is `hooks/useLockTriggers.js`.
 //
 // A PIN device (PIN login, v19.0.0) shows the lock screen until somebody
 // unlocks with their PIN, and goes back to it on its own at the moments Patryk
@@ -43,7 +45,7 @@ import { hourLabel } from "./time-grid.js";
 // The minute of no input a shift-change lock waits for. Fixed (Patryk).
 export const LOCK_GRACE_MS = 60 * 1000;
 
-// What the synced policy (`settings/admin.pinLock`, phase 5) holds before an
+// What the synced policy (`settings/admin.pinLock`) holds before an
 // admin changes it: every switch on, idle after 10 minutes, the end of the day
 // at 04:00 (Patryk), which is after the latest close the hours allow (25, i.e.
 // 01:00), so it can never land in service.
@@ -61,6 +63,50 @@ export const PIN_LOCK_DEFAULTS = Object.freeze({
   endOfDayHour: 4,
   onAppStart: true,
 });
+
+// ── The synced policy (phase 5) ──────────────────────────────────────────────
+// `settings/admin.pinLock`, as `useRoles`' `sanitizeAdminSettings` reads it and
+// this device's mirror keeps it (`pin-store.js`, `mgt-pin-policy`, read at boot
+// for the app-start lock). A switch is off only when it says `false`: absent or
+// junk reads as ON, which is both the default and the safe side for a lock. A
+// number is rounded and held to its range, and anything that is not a number
+// reads as its default, never its floor: `clampStep` turns null into the
+// minimum, which for the idle lock is a tablet that locks every minute.
+function wholeIn(v, min, max, def) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return def;
+  return Math.min(max, Math.max(min, Math.round(v)));
+}
+export function sanitizePinLock(v) {
+  const s = v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  return {
+    idleOn: s.idleOn !== false,
+    idleMins: wholeIn(s.idleMins, IDLE_MINS_MIN, IDLE_MINS_MAX, PIN_LOCK_DEFAULTS.idleMins),
+    atOpen: s.atOpen !== false,
+    atSplit: s.atSplit !== false,
+    atClose: s.atClose !== false,
+    atEndOfDay: s.atEndOfDay !== false,
+    endOfDayHour: wholeIn(s.endOfDayHour, END_OF_DAY_MIN, END_OF_DAY_MAX, PIN_LOCK_DEFAULTS.endOfDayHour),
+    onAppStart: s.onAppStart !== false,
+  };
+}
+
+// What Settings calls each part of the policy: the switch's name, or the list
+// beside it. It is also what Settings' Undo says ("Lock at closing switched
+// off", `settings-undo-labels.js`), so the two are one map and cannot drift.
+export const PIN_LOCK_NAMES = Object.freeze({
+  idleOn: "Lock when not in use",
+  idleMins: "Time without use",
+  atOpen: "Lock at opening",
+  atSplit: "Lock at the shift change",
+  atClose: "Lock at closing",
+  atEndOfDay: "Lock at the end of the day",
+  endOfDayHour: "End of the day",
+  onAppStart: "Lock when the app starts",
+});
+// The parts that are switches (the rest are numbers).
+export const PIN_LOCK_SWITCHES = Object.freeze(Object.keys(PIN_LOCK_DEFAULTS).filter(function (k) {
+  return typeof PIN_LOCK_DEFAULTS[k] === "boolean";
+}));
 
 // The instant of `hour` o'clock on the service date `date` ("YYYY-MM-DD"), at
 // the restaurant. `hour` may pass 24: a close at 25 is 01:00 the next day, and

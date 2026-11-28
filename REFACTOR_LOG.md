@@ -42969,3 +42969,67 @@ the Browser pane drawing (32 frames in 500 ms):
   `lock-keys`, the vault's unlock), `src/hooks/CLAUDE.md` (`usePinLock`), `src/components/CLAUDE.md` (`LockCover`,
   `LockScreen`, `PinPad`, `LoginForm`), DESIGN.md (the lock screen; `H.pad`), GLOSSARY.md (lock screen, PIN pad).
 - **Gate:** entry 160.37 kB gz (the startup cost is the +4.5 kB measured above) · 5030 tests · lint 0 errors, 63 warnings · style OK.
+
+### Phase 5 — automatic locks
+
+- **The policy** (`settings/admin.pinLock`; its shape is `sanitizePinLock` in `src/lib/session-lock.js`, read by
+  `sanitizeAdminSettings`): `{idleOn, idleMins, atOpen, atSplit, atClose, atEndOfDay, endOfDayHour, onAppStart}`, every switch
+  on, 10 minutes and 04:00 by default (Patryk). A switch is off only at `false`; a number is rounded and held to its range
+  (idle 1–60 minutes, the end of the day 0–6), and a non-number is its default, never its floor (`clampStep` turns null into
+  the minimum: a tablet that locks every minute). **`SCHEMA` 6 → 7**: a build without the key rewrites `settings/admin` whole,
+  and every lock an admin switched off reads as on again. A new field on an existing node, so no rules change.
+- **The triggers** (`src/hooks/useLockTriggers.js`, in BookingApp, which holds the policy and the shifts) run only while the
+  device is unlocked (`on` = a PIN device that is not covered). Use is a pointerdown, key, wheel or touch on `window`, in the
+  capture phase and passive, plus the mount and the unlock. It asks `dueLock` at once, every 15 s and when the page is shown
+  again, reading the session's start from the store as it asks, and it never replaces the reason of a device the store already
+  holds locked. Offline pauses it inside `dueLock`; the re-run when `online` turns true catches up.
+- **The app-start lock reads the device's copy of the policy** (`mgt-pin-policy`, `readPinPolicy` in `pin-store.js`), because
+  `main.jsx` decides it before anybody is signed in to read the node. `useRoles` writes the copy from every READ of
+  `settings/admin`, never from the default its state starts at, and on every device, so one that turns PIN login on later
+  already holds it. Absent, it is the defaults, which lock.
+- **Settings → Admin → PIN login → All PIN devices**: six switches, each with what it does under its name; the minutes and the
+  end-of-day hour are `<select>`s under their switch, shown while it is on (the Shifts' split hour's pattern). No password: the
+  rules let only an admin write the node. One part per save (`setPinLock(patch)`, merged onto the `adminRef` mirror like
+  `setModuleEnabled`), so Settings' Undo names it, in the names Settings shows (`PIN_LOCK_NAMES`, one map): "Lock at closing
+  switched off", "Time without use changed".
+- **The pad says why it is locked**: a device with one person opens straight on their pad, which showed their name and "Type
+  your PIN" and never the reason, so an automatic lock did not say which one it was (measured below). The reason is now a quiet
+  line above the name.
+- **A fault found and fixed while measuring**: a key dispatched at `window` itself made the guard's `contains` throw (the DOM
+  throws on a target that is not a node), so the key reached nobody and the crash report filed a TypeError (one entry in DEV's
+  activity log, from this measurement). The keyboard never aims at `window`, but a script or a browser extension can.
+  Anything `contains` cannot read is now outside (`lock-keys.js`).
+- **Startup cost: +1.1 kB gz** (the entry and its preloaded chunks, gzip -9: 339,403 → 340,477 bytes). The Settings section
+  rides the lazy Settings chunk.
+- **Measured on DEV at 998 × 507** (phase 4's rig: a test PIN device set up from the console, a test PIN; no password typed):
+  - the section drew six switches and two lists. "Lock at closing" off wrote the node and came back through the listener (the
+    device copy read `atClose: false`); the pill said "Lock at closing switched off", and Undo put it back;
+  - **idle**, at 1 minute, one press and then nothing: locked between 60.0 and 64.7 s after the press (polled every 4 s), with
+    reason idle, 1 minute, and whose session it was kept. Changing the setting did not lock at once, which also shows the press
+    counted: the session was 2.5 minutes old;
+  - **a moment**: idle off, the session's start moved to 12:59 on a day that opens at 13:00. Locked about a minute after the
+    last press with "Locked for opening, 13:00", through the real `hoursFor`;
+  - **offline**: the connection held down for 90 s with no reconnect (`.info/connected` logged with timestamps), and nothing
+    locked although the opening was due at 60 s. Back online, it connected in 179 ms and locked 72 ms later. A first run
+    without that rig was undone by the app's own reconnect watchdog (a new row in the `mgt-measurement-traps` skill);
+  - **app start**: a reload with "Lock when the app starts" on opened locked, "Locked when the app started" (a Vite full
+    reload, by chance); with it off, a reload opened unlocked;
+  - cleaned up: the policy back to the defaults through the panel, PIN login off, the vault copy gone.
+- **Not measured**: the tablet itself (waking from sleep, where the page is shown before the first touch; the order of that
+  event and the touch is the device's), a moment at its real hour (moved by the session's start instead), and the split and
+  closing during service.
+- **Tests:** `tests/lock-triggers.test.js` is new (14: what counts as use, when it asks, `lockIfDue` locking, measuring from
+  the store, keeping a reason, the device copy, and the wiring from App down to the hook). `tests/session-lock.test.js` 23 → 29
+  (`sanitizePinLock` and the names), `tests/settings-undo.test.js` 43 → 44 (the sentences),
+  `tests/settings-undo-coverage.test.js` 24 → 25 (each part named; a round trip with a switch off), `tests/lock-keys.test.js`
+  8 → 9 (a target that is not a node), and `tests/schema.test.js` re-pinned (`sanitizeAdminSettings`, the new
+  `sanitizePinLock`, `SCHEMA` 7). **Six mutations, each caught by one test:** the locked-store guard removed, the session's
+  start taken from the caller, a hidden page asked, the use listener not passive, no check at once, and the guard's `try`
+  removed.
+- **Docs:** root CLAUDE.md (the policy and the device copy; 38,346 → 38,656 characters), `src/hooks/CLAUDE.md`
+  (`useLockTriggers`, `pinLock` in `settings/admin`), `src/lib/CLAUDE.md` (`sanitizePinLock` and its names, the device copy,
+  the guard's fix), `src/components/CLAUDE.md` (PinSettings' synced half, the reason on the pad), DESIGN.md (the reason line),
+  GLOSSARY.md (lock policy; PIN login's database sentence), the `mgt-measurement-traps` skill (an outage simulated with
+  `goOffline`).
+- **Gate:** entry 161.64 kB gz (the startup cost is the +1.1 kB measured above) · 5053 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before; the two new files clean) · style OK.

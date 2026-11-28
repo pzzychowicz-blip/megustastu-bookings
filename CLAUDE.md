@@ -159,7 +159,10 @@ page** (Web Crypto): the dev server by LAN address is http, so test it on localh
 reverse` on the tablet) or the sandbox. **The lock is App's opaque cover over a still-mounted app**, and
 while it is up ONE keydown listener, installed on `window` before the first render
 (`src/lib/lock-keys.js`), holds every key, so nothing inside the lock may rely on a React
-`onKeyDown`.
+`onKeyDown`. **When it locks by itself is one synced policy**, `settings/admin.pinLock`
+(SCHEMA 7), asked by `useLockTriggers` only while unlocked; offline nothing locks by itself.
+The app-start lock is decided before anybody signs in, so it reads the device's copy
+(`mgt-pin-policy`, written from every read of the node).
 
 ---
 

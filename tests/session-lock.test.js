@@ -10,6 +10,7 @@ import { setTimeZone } from "../src/lib/day.js";
 import {
   LOCK_GRACE_MS, PIN_LOCK_DEFAULTS, IDLE_MINS_MIN, IDLE_MINS_MAX, END_OF_DAY_MIN, END_OF_DAY_MAX,
   momentAt, dayMoments, lastMoment, dueLock, lockReasonText,
+  sanitizePinLock, PIN_LOCK_NAMES, PIN_LOCK_SWITCHES,
 } from "../src/lib/session-lock.js";
 
 beforeAll(() => { setTimeZone("Atlantic/Canary"); });
@@ -185,5 +186,50 @@ describe("lockReasonText — the lock screen's first line", () => {
     for (const reason of ["idle", "open", "split", "close", "endOfDay"]) {
       expect(lockReasonText({ reason, mins: 10, hour: 13 }), reason).not.toBe("Locked");
     }
+  });
+});
+
+// v19.0.0 phase 5: the synced policy, `settings/admin.pinLock`.
+describe("sanitizePinLock — the policy as it is stored", () => {
+  it("absent or junk is the defaults, as a plain object of its own", () => {
+    for (const junk of [undefined, null, 3, "x", [], [false]]) {
+      expect(sanitizePinLock(junk), JSON.stringify(junk)).toEqual(P);
+    }
+    expect(Object.isFrozen(sanitizePinLock(undefined))).toBe(false);
+    expect(Object.keys(sanitizePinLock(undefined))).toEqual(Object.keys(P));
+  });
+  it("a switch is off only when it says false: anything else reads as on, the safe side for a lock", () => {
+    for (const k of PIN_LOCK_SWITCHES) {
+      expect(sanitizePinLock({ [k]: false })[k], k).toBe(false);
+      for (const v of [true, undefined, null, 0, "false", "no"]) {
+        expect(sanitizePinLock({ [k]: v })[k], k + " " + JSON.stringify(v)).toBe(true);
+      }
+    }
+  });
+  it("the numbers are rounded and held to their range, and a non-number is the default, never the floor", () => {
+    expect(sanitizePinLock({ idleMins: 25 }).idleMins).toBe(25);
+    expect(sanitizePinLock({ idleMins: 7.4 }).idleMins).toBe(7);
+    expect(sanitizePinLock({ idleMins: 0 }).idleMins).toBe(IDLE_MINS_MIN);
+    expect(sanitizePinLock({ idleMins: 600 }).idleMins).toBe(IDLE_MINS_MAX);
+    expect(sanitizePinLock({ endOfDayHour: -3 }).endOfDayHour).toBe(END_OF_DAY_MIN);
+    expect(sanitizePinLock({ endOfDayHour: 9 }).endOfDayHour).toBe(END_OF_DAY_MAX);
+    for (const junk of [null, "15", NaN, Infinity, {}, true]) {
+      expect(sanitizePinLock({ idleMins: junk, endOfDayHour: junk }), String(junk)).toMatchObject({ idleMins: P.idleMins, endOfDayHour: P.endOfDayHour });
+    }
+  });
+  it("keeps nothing it does not know", () => {
+    expect(sanitizePinLock({ atClose: false, mystery: 1, idleMins: 5 })).toEqual({ ...P, atClose: false, idleMins: 5 });
+  });
+  it("reading its own answer back changes nothing (the Undo compares the two)", () => {
+    const v = sanitizePinLock({ idleOn: false, idleMins: 30, atSplit: false, endOfDayHour: 6, onAppStart: false });
+    expect(sanitizePinLock(v)).toEqual(v);
+  });
+});
+
+describe("what Settings calls each part of the policy", () => {
+  it("every part has a name, and the switches are exactly the parts that are on or off", () => {
+    expect(Object.keys(PIN_LOCK_NAMES).sort()).toEqual(Object.keys(P).sort());
+    expect(PIN_LOCK_SWITCHES).toEqual(["idleOn", "atOpen", "atSplit", "atClose", "atEndOfDay", "onAppStart"]);
+    for (const k of Object.keys(P)) expect(PIN_LOCK_NAMES[k], k).toMatch(/^[A-Z]/);
   });
 });

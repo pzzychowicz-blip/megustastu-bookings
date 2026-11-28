@@ -2,8 +2,10 @@
 //
 // v19.0.0 phase 3 — Settings → Admin → PIN login, the half about THIS DEVICE:
 // whether this browser is a PIN device, what it is called, who is on it, and
-// their PINs. Phase 5 adds the half every PIN device shares (when it locks),
-// which is synced; this half is the device's own and writes no database node.
+// their PINs. That half is the device's own and writes no database node.
+// Phase 5 added the half every PIN device shares, when it locks by itself
+// (All PIN devices, `settings/admin.pinLock`), which is synced, needs no
+// password (the database lets only an admin write it) and IS in Settings' Undo.
 //
 // ── Behind the admin's password, once each time Settings opens ──────────────
 // "Add me" copies the sign-in on screen and Set PIN puts a PIN on anybody
@@ -14,8 +16,8 @@
 // goes when Settings closes, and when another person signs in (BookingApp is
 // keyed on the uid, so Settings remounts).
 //
-// ── Not in Settings' Undo, and why ──────────────────────────────────────────
-// The Undo takes back a write to a database node, and nothing here writes one:
+// ── The device half is not in Settings' Undo, and why ───────────────────────
+// The Undo takes back a write to a database node, and that half writes none:
 // the device record, the people and their PINs' check values are this
 // browser's localStorage, and each person's sign-in its IndexedDB
 // (`lib/pin-vault.js`). An Undo of turning it off could not bring the sign-ins
@@ -28,10 +30,12 @@
 
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { T, FW, SP } from "../lib/constants";
-import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, mkInp, mkBtn, mkSolidBtn } from "./atoms";
+import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, mkInp, mkSel, mkBtn, mkSolidBtn } from "./atoms";
 import { FoldRows } from "./FoldRows";
 import { countLabel } from "../lib/booking-logic";
+import { hourLabel } from "../lib/time-grid";
 import { PIN_LENGTH, pinRefusal, makeVerifier, pinSupported } from "../lib/pin";
+import { PIN_LOCK_DEFAULTS, PIN_LOCK_NAMES, IDLE_MINS_MIN, IDLE_MINS_MAX, END_OF_DAY_MIN, END_OF_DAY_MAX } from "../lib/session-lock";
 import {
   NAME_MAX, pinState, subscribePin, peopleOf, personStatus, stampText,
   setPinDevice, setPinVault, setLockState, clearPinStorage, keepStorage, newDeviceId,
@@ -52,7 +56,7 @@ function digitsOf(v) {
   return String(v).replace(/\D/g, "").slice(0, PIN_LENGTH);
 }
 
-export function PinSettings({ myUid, unlocked, onUnlock, onDirty }) {
+export function PinSettings({ myUid, unlocked, onUnlock, onDirty, policy, onSetPolicy }) {
   const supported = pinSupported();
   return (
     <Section>
@@ -76,7 +80,121 @@ export function PinSettings({ myUid, unlocked, onUnlock, onDirty }) {
               {unlocked ? <DevicePanel myUid={myUid} onDirty={onDirty} /> : null}
             </Reveal>
           </>}
+      {onSetPolicy ? <LockPolicy policy={policy || PIN_LOCK_DEFAULTS} onSet={onSetPolicy} /> : null}
     </Section>
+  );
+}
+
+// ── All PIN devices: when they lock by itself (v19.0.0 phase 5) ─────────────
+// `settings/admin.pinLock`, one policy for every PIN device, read by each
+// device's `useLockTriggers` (when) and kept on each device for the app-start
+// lock (`pin-store.js`'s mirror). One part per save (`{atClose: false}`), so
+// Settings' Undo names the switch or the list it took back; the names are
+// `PIN_LOCK_NAMES`, which the Undo's sentences read too. The two lists are
+// shown under their switch, like the Shifts' split hour: with the switch off
+// they decide nothing. A list rather than a stepper: a person picks "15
+// minutes", not fifteen taps (the retention lists' reason).
+const IDLE_CHOICES = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60];
+const END_HOURS = [];
+for (let h = END_OF_DAY_MIN; h <= END_OF_DAY_MAX; h++) END_HOURS.push(h);
+// A stored value the list does not offer (another version, a hand edit) is
+// shown as itself, so the list never claims a value the policy does not hold.
+function idleChoices(v) {
+  if (!Number.isInteger(v) || v < IDLE_MINS_MIN || v > IDLE_MINS_MAX || IDLE_CHOICES.indexOf(v) >= 0) return IDLE_CHOICES;
+  return IDLE_CHOICES.concat(v).sort(function (a, b) { return a - b; });
+}
+const LIST_ROW = { display: "flex", gap: SP.base, alignItems: "center", flexWrap: "wrap", marginTop: SP.base };
+const LIST_LABEL = { fontSize: T.body, color: "var(--text-secondary)" };
+
+function LockPolicy({ policy, onSet }) {
+  return (
+    <div style={{ marginTop: SP.wide }}>
+      <div style={SUBTITLE}>All PIN devices</div>
+      <div style={HINT}>
+        When every PIN device locks by itself. Whoever uses it next unlocks it
+        with their own PIN, so what they change carries their name.
+      </div>
+      <div style={{ marginTop: SP.tight }}>
+        <PolicySwitch k="idleOn" policy={policy} onSet={onSet}
+          hint="After a time with nobody touching the screen or the keyboard."
+          description="Lock every PIN device after a time with nobody using it">
+          <label style={LIST_ROW}>
+            <span style={LIST_LABEL}>{PIN_LOCK_NAMES.idleMins}</span>
+            <select
+              className="mgt-hover-scale"
+              value={policy.idleMins}
+              onChange={function (e) { onSet({ idleMins: Number(e.target.value) }); }}
+              title="How long a PIN device waits with nobody using it before it locks"
+              style={{ ...mkSel(), width: "auto" }}
+            >
+              {idleChoices(policy.idleMins).map(function (m) {
+                return <option key={m} value={m}>{countLabel(m, "minute", "minutes")}</option>;
+              })}
+            </select>
+          </label>
+        </PolicySwitch>
+        <PolicySwitch k="atOpen" policy={policy} onSet={onSet}
+          hint="At the day's opening hour."
+          description="Lock every PIN device at the day's opening hour" />
+        <PolicySwitch k="atSplit" policy={policy} onSet={onSet}
+          hint="At the Afternoon / Evening split, on a day the Summary shows the shifts."
+          description="Lock every PIN device at the Afternoon / Evening split" />
+        <PolicySwitch k="atClose" policy={policy} onSet={onSet}
+          hint="At the day's closing hour."
+          description="Lock every PIN device at the day's closing hour" />
+        <PolicySwitch k="atEndOfDay" policy={policy} onSet={onSet}
+          hint="For a device left unlocked overnight: early the next morning."
+          description="Lock a PIN device still unlocked from the day before, early the next morning">
+          <label style={LIST_ROW}>
+            <span style={LIST_LABEL}>{PIN_LOCK_NAMES.endOfDayHour}</span>
+            <select
+              className="mgt-hover-scale"
+              value={policy.endOfDayHour}
+              onChange={function (e) { onSet({ endOfDayHour: Number(e.target.value) }); }}
+              title="The hour, on the morning after, when a device still unlocked from the day before locks"
+              style={{ ...mkSel(), width: "auto" }}
+            >
+              {END_HOURS.map(function (h) {
+                return <option key={h} value={h}>{hourLabel(h)}</option>;
+              })}
+            </select>
+          </label>
+        </PolicySwitch>
+        <PolicySwitch k="onAppStart" policy={policy} onSet={onSet}
+          hint="Each time the app is opened or reloaded."
+          description="Lock a PIN device each time the app opens on it" />
+      </div>
+      <div style={{ ...HINT, marginTop: SP.base }}>
+        Opening, the shift change and closing wait for a minute with nobody using
+        the device, so nobody is locked out in the middle of a booking. Each locks
+        once: whoever unlocks after it is not locked again by it. While a device
+        is offline, nothing locks by itself.
+      </div>
+    </div>
+  );
+}
+
+// One switch of the policy, with what it does under its name, and `children`
+// (its list) shown while it is on.
+function PolicySwitch({ k, hint, description, policy, onSet, children }) {
+  const on = policy[k] === true;
+  const name = PIN_LOCK_NAMES[k];
+  return (
+    <div style={{ padding: SP.base + "px 0", borderTop: "1px solid var(--border-soft)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: SP.wide, flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+          <div style={{ fontWeight: FW.semi, fontSize: T.body, color: "var(--text-primary)" }}>{name}</div>
+          <div style={HINT}>{hint}</div>
+        </div>
+        <Toggle
+          on={on}
+          onClick={function () { onSet({ [k]: !on }); }}
+          label={name}
+          description={description}
+        />
+      </div>
+      {children ? <Reveal show={on}>{on ? children : null}</Reveal> : null}
+    </div>
   );
 }
 

@@ -1637,6 +1637,9 @@ export function SettingsContent({
   onSetActivityRetention,
   waRetentionDays,
   onSetWaRetention,
+  // v19.0.0 phase 5: when PIN devices lock (settings/admin.pinLock).
+  pinLock,
+  onSetPinLock,
   appVersion,
   isDark,
   onToggleDark,
@@ -1809,6 +1812,7 @@ export function SettingsContent({
       onWithdrawInvite={onWithdrawInvite} onApplyInvite={onApplyInvite}
       onOpenCapabilities={onOpenCapabilities} onOpenActivity={onOpenActivity} newCrashes={newCrashes} moreCrashes={moreCrashes} retentionDays={activityRetentionDays} onSetRetention={onSetActivityRetention}
       waRetentionDays={waRetentionDays} onSetWaRetention={onSetWaRetention}
+      pinLock={pinLock} onSetPinLock={onSetPinLock}
       pinUnlocked={pinUnlocked} onPinUnlock={function () { setPinUnlocked(true); }} onDirty={reportDirty} />;
   } else if (cur === "app") {
     content = <AppTabContent isDark={isDark} onToggleDark={onToggleDark} autoTheme={autoTheme} onToggleAutoTheme={onToggleAutoTheme} appWidth={appWidth} onSetAppWidth={onSetAppWidth} appWidthFit={appWidthFit} onToggleAppWidthFit={onToggleAppWidthFit} reduceMotion={reduceMotion} onToggleReduceMotion={onToggleReduceMotion} swEnabled={swEnabled} onToggleSw={onToggleSw} planGestures={planGestures} onTogglePlanGestures={onTogglePlanGestures} planAvail={planAvail} onTogglePlanAvail={onTogglePlanAvail} navLocked={navLocked} onToggleNavLock={onToggleNavLock} splitEnabled={splitEnabled} onToggleSplitEnabled={onToggleSplitEnabled} tlSettings={tlSettings} onSetTlSetting={onSetTlSetting} largeText={largeText} onToggleLargeText={onToggleLargeText} indoorTint={indoorTint} onToggleIndoorTint={onToggleIndoorTint} cellBook={cellBook} onToggleCellBook={onToggleCellBook} vibrateOnDrag={vibrateOnDrag} onToggleVibrate={onToggleVibrate} dragHold={dragHold} onSetDragHold={onSetDragHold} />;

@@ -55,6 +55,8 @@ import {
 } from "../lib/roles";
 import { sanitizeModules, withModule, moduleOn, DEFAULT_MODULES } from "../lib/modules";
 import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
+import { sanitizePinLock } from "../lib/session-lock";
+import { writePinPolicy } from "../lib/pin-store";
 
 // The flag's node. `v` is the presence marker every settings node carries —
 // RTDB drops an all-default object, and the scalar keeps the node present once
@@ -63,6 +65,7 @@ export const DEFAULT_ADMIN_SETTINGS = {
   v: 1, enforceRoles: false, modules: DEFAULT_MODULES,
   activityRetentionDays: DEFAULT_RETENTION_DAYS,
   waRetentionDays: DEFAULT_RETENTION_DAYS,
+  pinLock: sanitizePinLock(undefined),
 };
 
 export function sanitizeAdminSettings(s) {
@@ -113,6 +116,13 @@ export function sanitizeAdminSettings(s) {
     // SCHEMA went 2 → 3: a build without it rewrites `settings/admin` whole and
     // the setting is gone.
     waRetentionDays: retentionDaysOf(src.waRetentionDays),
+    // v19.0.0 phase 5: when a PIN device locks by itself (idle, opening, the
+    // shift change, closing, the end of the day, the app start), one policy
+    // for every PIN device. `lib/session-lock.js` holds its shape and defaults
+    // (all on). A new key on this whitelist, so SCHEMA went 6 → 7: a build
+    // without it rewrites `settings/admin` whole and the policy is gone, which
+    // reads as every lock back on.
+    pinLock: sanitizePinLock(src.pinLock),
   };
 }
 
@@ -247,6 +257,13 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
       adminRef.current = next;
       setAdminSettings(next);
       adminLoaded.current = true;
+      // v19.0.0 phase 5: this device's copy of the lock policy, for the one
+      // question asked before anybody is signed in: does the app start lock
+      // (`main.jsx`)? Written from every READ, never from the default the
+      // state starts at, so a page reloaded before the node arrives keeps the
+      // policy it last read. On every device, so one that turns PIN login on
+      // later already holds it.
+      writePinPolicy(next.pinLock);
     }, dbError("settings/admin"));
     return unsub;
   }, []);
@@ -461,6 +478,15 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
       "Couldn't change how long WhatsApp messages are kept — you may not have permission, or another device changed it first.");
   }, [writeAdmin]);
 
+  // ── When PIN devices lock (v19.0.0 phase 5) ───────────────────────────────
+  // One part of the policy at a time (`{atClose: false}`), merged onto the
+  // stored policy through the mirror, so two switches tapped in one render do
+  // not undo each other — `setModuleEnabled`'s shape.
+  const setPinLock = useCallback(function (patch) {
+    return writeAdmin({ pinLock: Object.assign({}, adminRef.current.pinLock, patch) },
+      "Couldn't change when PIN devices lock — you may not have permission, or another device changed it first.");
+  }, [writeAdmin]);
+
   // ── The module registry ───────────────────────────────────────────────────
   // `withModule` applies one switch to the stored map, so an admin turning
   // WhatsApp on does not restate what vouchers is set to.
@@ -481,6 +507,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     can, isAdmin, myEntry, enforceRoles, setEnforceRoles,
     activityRetentionDays: adminSettings.activityRetentionDays, setActivityRetention,
     waRetentionDays: adminSettings.waRetentionDays, setWaRetention,
+    pinLock: adminSettings.pinLock, setPinLock,
     modules, hasModule, setModuleEnabled,
     adminSettings, restoreAdmin,
     roles, invites, rows, rolesReady: ready,

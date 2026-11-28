@@ -61,6 +61,24 @@ describe("the key guard", () => {
     expect(e).toMatchObject({ stopped: true, prevented: true });
     expect(seen, "the pad still hears it: focus may be on the page body").toEqual([["7", false]]);
   });
+  // v19.0.0 phase 5, measured on DEV: a key dispatched at `window` made the
+  // DOM's `contains` throw inside the guard, so the pad never heard it and the
+  // crash report filed a TypeError.
+  it("a key aimed at something that is not a node is held as outside, and never throws", () => {
+    const strict = node("strict-layer");
+    const inner = strict.contains;
+    strict.contains = (o) => { if (!o || typeof o.name !== "string") throw new TypeError("parameter 1 is not of type 'Node'"); return inner(o); };
+    const seen = [];
+    setLockLayer(strict);
+    setLockKeyHandler((e, within) => seen.push([e.key, within]));
+    const win = {};
+    const e = key("5", win);
+    expect(() => lockKeyGuard(e)).not.toThrow();
+    expect(e).toMatchObject({ stopped: true, prevented: true });
+    expect(seen).toEqual([["5", false]]);
+    expect(() => lockFocusGuard({ target: win })).not.toThrow();
+    expect(strict.focused, "and stray focus is still pulled back in").toBe(1);
+  });
   it("lets Tab through, for the dialog's focus trap", () => {
     setLockLayer(layer);
     const e = key("Tab", padKey);

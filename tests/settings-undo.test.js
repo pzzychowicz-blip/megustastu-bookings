@@ -355,6 +355,18 @@ describe("describeStep: Settings → Admin", () => {
     expect(say("settings/admin", a, { ...a, activityRetentionDays: 90 })).toBe("Activity log retention changed");
     expect(say("settings/admin", a, { ...a, waRetentionDays: 30 })).toBe("WhatsApp retention changed");
   });
+  // v19.0.0 phase 5: a part of the PIN lock policy, by the name Settings shows.
+  it("the PIN lock policy: a switch says which way it went, a list says changed", () => {
+    const pl = { idleOn: true, idleMins: 10, atOpen: true, atSplit: true, atClose: true, atEndOfDay: true, endOfDayHour: 4, onAppStart: true };
+    const b = { ...a, pinLock: pl };
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, atClose: false } })).toBe("Lock at closing switched off");
+    expect(say("settings/admin", { ...b, pinLock: { ...pl, atSplit: false } }, b)).toBe("Lock at the shift change switched on");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, idleOn: false } })).toBe("Lock when not in use switched off");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, onAppStart: false } })).toBe("Lock when the app starts switched off");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, idleMins: 15 } })).toBe("Time without use changed");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, endOfDayHour: 5 } })).toBe("End of the day changed");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, atOpen: false, atClose: false } })).toBe("PIN lock settings changed");
+  });
   it("a person: the level, or the capability ticked, named by the person", () => {
     const r = { role: "staff", extras: {}, denies: {} };
     expect(say("role:u1", r, { ...r, role: "manager" }, { name: "Ana" })).toBe("Level changed for Ana");

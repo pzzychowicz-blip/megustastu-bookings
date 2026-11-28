@@ -2248,7 +2248,9 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   under the name ("Paused for 2 minutes", "Offline"), and one with no PIN opens the email
   sign-in instead.
 - **What it says**: the restaurant's name at the top, then why it is locked
-  (`lockReasonText`) or the person's name, and the warnings as `InlineAlert`s in the
+  (`lockReasonText`): the names' title, and on the pad a quiet line (`T.body`, muted)
+  above the person's name, because a device with one person opens straight on its pad
+  and must still say which lock it was. Then the warnings as `InlineAlert`s in the
   registered tones: the draft another person's unlock would discard (warn) and offline
   (offline). The pad's answers go in an always-mounted `role="alert"`.
 

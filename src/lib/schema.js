@@ -57,7 +57,10 @@
 // 6: v18.15.0, `settings/general.timeZone` (a build without it saves the
 // general settings with the zone gone, and every device reads the tenant's
 // seed again, which is wrong for a restaurant that changed it).
-export const SCHEMA = 6;
+// 7: v19.0.0, `settings/admin.pinLock`, when PIN devices lock by themselves (a
+// build without it saves the admin settings with the policy gone, and every
+// lock an admin switched off reads as on again).
+export const SCHEMA = 7;
 
 export const SCHEMA_ENFORCE_KEY = "mgt.schemaEnforce";
 

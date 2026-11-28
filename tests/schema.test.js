@@ -166,7 +166,9 @@ const PINNED = {
   //    /code-review: a zone-SHAPED value is kept as stored even when this engine
   //    cannot format in it (storedZone), where the first cut replaced it with the
   //    seed. Same key, same meaning, still unreleased, so no second raise.
-  schema: 6,
+  // 7: v19.0.0, `settings/admin.pinLock` (sanitizeAdminSettings), whose shape
+  //    is sanitizePinLock: when PIN devices lock by themselves.
+  schema: 7,
   prints: {
       "hooks/useBookingDefaults.js:sanitizeTiers": "8d1b9808c9",
       "hooks/useBookingDefaults.js:sanitizeBookingDefaults": "7a6d45c5c4",
@@ -175,7 +177,7 @@ const PINNED = {
       "hooks/useLayout.js:sanitizeFloorPlan": "1c43f674f3",
       "hooks/useLayout.js:sanitizeLayout": "317b68da39",
       "hooks/useOptimizerSettings.js:sanitizeOptimizer": "74794693a2",
-      "hooks/useRoles.js:sanitizeAdminSettings": "42a2f8f352",
+      "hooks/useRoles.js:sanitizeAdminSettings": "9e2f0b8058",
       "hooks/useUserPrefs.js:sanitizeUserPrefs": "2fa28e308a",
       "hooks/useVoucherDefaults.js:sanitizeVoucherDefaults": "7abe4b008f",
       "hooks/useWaSettings.js:sanitizeWa": "1964c16116",
@@ -202,6 +204,7 @@ const PINNED = {
       "lib/pin-store.js:sanitizeReason": "e4ed072b29",
       "lib/recurring.js:sanitizeRule": "b047ce1ebe",
       "lib/recurring.js:sanitizeRecurring": "9f3c9986fd",
+      "lib/session-lock.js:sanitizePinLock": "74c4828192",
       "lib/special-days.js:sanitizeException": "d8b74f8542",
       "lib/special-days.js:sanitizeExceptions": "87e01f6ccd",
       "lib/roles.js:sanitizeRole": "fda2bcc13d",

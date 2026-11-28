@@ -47,8 +47,18 @@ export function lockActive() {
   return !!layer;
 }
 
+// Is the event's target inside the lock layer? Anything `contains` cannot read
+// is outside: it throws on a target that is not a node, and a key dispatched
+// at `window` itself (a script, a browser extension; the keyboard always aims
+// at an element) has exactly that target. v19.0.0 phase 5: the throw escaped
+// this listener, so the key reached nobody and the crash report filed it.
 function inside(target) {
-  return !!layer && !!target && typeof layer.contains === "function" && layer.contains(target);
+  if (!layer || !target || typeof layer.contains !== "function") return false;
+  try {
+    return layer.contains(target);
+  } catch {
+    return false;
+  }
 }
 
 export function lockKeyGuard(e) {

@@ -47,6 +47,10 @@ import { setLockKeyHandler } from "../lib/lock-keys";
 const TITLE_ATTR = { [MODAL_TITLE_ATTR]: "" };
 const HEAD = { fontSize: T.title, fontWeight: FW.bold, color: S.text, margin: 0 };
 const LINE = { fontSize: T.lead, color: S.muted, marginTop: SP.tight };
+// v19.0.0 phase 5: why it is locked, above the person's name on the pad. A
+// device with one person opens straight on the pad, so without it the
+// automatic locks would never say which one it was.
+const REASON = { fontSize: T.body, fontWeight: FW.medium, color: S.muted, marginBottom: SP.hair };
 const WARN = ALERT_TONES.warn;
 const OFFLINE = ALERT_TONES.offline;
 
@@ -224,6 +228,7 @@ export default function LockScreen({ state, user, online, draft }) {
     const words = (
       <div style={{ minWidth: 0, flex: side ? 1 : undefined }}>
         {header}
+        <div style={REASON}>{lockReasonText(state.lock.reason)}</div>
         <h2 {...TITLE_ATTR} style={HEAD}>{name}</h2>
         <div style={LINE}>{status}</div>
         {padWarning ? <InlineAlert tone={WARN.tone} tint={WARN.tint} style={{ marginTop: SP.wide }}>{padWarning}</InlineAlert> : null}

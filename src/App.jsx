@@ -252,6 +252,7 @@ import { LoginScreen }     from "./components/LoginScreen";
 // frame a lock starts); the lock screen inside it is a lazy chunk, below.
 import { LockCover }       from "./components/LockCover";
 import { usePinLock }      from "./hooks/usePinLock";
+import { useLockTriggers } from "./hooks/useLockTriggers";
 import { draftNoteOf }     from "./lib/lock-screen";
 import { WalkinForm }      from "./components/WalkinForm";
 import { PrefPickerModal } from "./components/PrefPickerModal";
@@ -738,7 +739,7 @@ console.log(
 // ── Booking App ───────────────────────────────────────────────────────────────
 // v18.5.1: the List's tag filter with nothing chosen, one array for every mount.
 const NO_LIST_TAGS=[];
-export function BookingApp({uid, locked, onDraft}){
+export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // ── Phase D1 (v14.1.8): persistence state lives in ./hooks/usePersistence ──
   // `bookings`, `tableBlocks`, write-guards (bookingsLoaded/blocksLoaded/
   // firstLoadCount/hasConnectedRef), connection-status state, saveBookings/
@@ -1208,6 +1209,9 @@ export function BookingApp({uid, locked, onDraft}){
     can, isAdmin, enforceRoles, setEnforceRoles, rows: roleRows,
     activityRetentionDays, setActivityRetention,
     waRetentionDays, setWaRetention,
+    // v19.0.0 phase 5: when PIN devices lock (useLockTriggers below, and
+    // Settings → Admin → PIN login).
+    pinLock, setPinLock,
     // v18.0.0 phase 4 — the module registry. `hasModule` is the gate every
     // module-owned surface asks, and it is checked BEFORE `can`: a module that
     // is off is hidden from everybody including an admin.
@@ -2093,6 +2097,7 @@ export function BookingApp({uid, locked, onDraft}){
       // outside, Patryk). Capabilities are ticked in RolesModal, over Settings.
       enforceRoles:["settings/admin",setEnforceRoles], module:["settings/admin",setModuleEnabled],
       activityRetention:["settings/admin",setActivityRetention], waRetention:["settings/admin",setWaRetention],
+      pinLock:["settings/admin",setPinLock],
       role:[function(u){return u?"role:"+u:null;},setRole], capability:[function(u){return u?"role:"+u:null;},setCapability],
       // Settings → App
       dark:["app:theme",onToggleDark], autoTheme:["app:theme",onToggleAutoTheme],
@@ -2337,6 +2342,11 @@ export function BookingApp({uid, locked, onDraft}){
     onDraft(draftCount?{what:draftWhat,n:draftCount}:null);
     return function(){onDraft(null);};
   },[onDraft,draftWhat,draftCount]);
+  // v19.0.0 phase 5: a PIN device's automatic locks (after a time without use,
+  // and at opening, the shift change, closing and the end of the day), asked
+  // only while it is unlocked: `locked` is App's cover. When is
+  // lib/session-lock.js's `dueLock`; the hook only asks it.
+  useLockTriggers({on:!!pinOn&&!locked,online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});
 
   // ── v17.3.5: doSave split (de-monolith #3) ────────────────────────────────────────
   // The 199-line doSave was split for maintainability (the tech-debt plan's
@@ -4753,6 +4763,8 @@ export function BookingApp({uid, locked, onDraft}){
             onSetActivityRetention={settingsUndo.save.activityRetention}
             waRetentionDays={waRetentionDays}
             onSetWaRetention={settingsUndo.save.waRetention}
+            pinLock={pinLock}
+            onSetPinLock={settingsUndo.save.pinLock}
             reminders={reminders}
             onAddReminder={openNewReminder}
             onEditReminder={openEditReminder}
@@ -4947,7 +4959,7 @@ export default function App(){
   // v17.6.0: `key={user.uid}` remounts BookingApp on an account switch, so a
   // previous user's per-device state can't survive into the next session; the
   // uid also feeds useUserPrefs' per-account node.
-  if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} onDraft={setDraft} />;
+  if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} pinOn={pin.pinOn} pinOnline={pin.online} onDraft={setDraft} />;
   else if(pin.pinOn) app=null;
   else if(checking) app=<div style={BOOT_STYLE}>Loading...</div>;
   else app=<LoginScreen />;
