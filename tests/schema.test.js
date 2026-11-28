@@ -111,7 +111,8 @@ describe("the writers ask it", () => {
     // first and the number arrives before the bookings any write needs.
     expect(A.indexOf("useSchemaGate();")).toBeGreaterThan(-1);
     expect(A.indexOf("useSchemaGate();")).toBeLessThan(A.indexOf("} = usePersistence({"));
-    expect(A).toContain("const anyModal=modalStack.length>0||schemaBlocked;");
+    // v19.0.0 phase 4: the lock cover (`locked`) joins it, after the card.
+    expect(A).toContain("const anyModal=modalStack.length>0||schemaBlocked||!!locked;");
     expect(A).toContain("{schemaBlocked?<div style={{position:\"relative\",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}");
   });
 });
@@ -192,11 +193,13 @@ const PINNED = {
       // reason. They read the PIN device's own localStorage (the session vault:
       // the device record, the people and their PIN check values, the lock),
       // never the database, so no other build reads or writes what they keep.
-      "lib/pin-vault.js:sanitizeLockState": "9327231740",
-      "lib/pin-vault.js:sanitizePinDevice": "a60d66b717",
-      "lib/pin-vault.js:sanitizePinPerson": "6fbe46ca75",
-      "lib/pin-vault.js:sanitizePinVault": "f1358e5148",
-      "lib/pin-vault.js:sanitizeReason": "e4ed072b29",
+      // Phase 4 moved them, unchanged (the same prints), to pin-store.js, the
+      // boot half of the vault.
+      "lib/pin-store.js:sanitizeLockState": "9327231740",
+      "lib/pin-store.js:sanitizePinDevice": "a60d66b717",
+      "lib/pin-store.js:sanitizePinPerson": "6fbe46ca75",
+      "lib/pin-store.js:sanitizePinVault": "f1358e5148",
+      "lib/pin-store.js:sanitizeReason": "e4ed072b29",
       "lib/recurring.js:sanitizeRule": "b047ce1ebe",
       "lib/recurring.js:sanitizeRecurring": "9f3c9986fd",
       "lib/special-days.js:sanitizeException": "d8b74f8542",

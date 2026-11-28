@@ -15,7 +15,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 const fb = vi.hoisted(() => {
   const state = { apps: [], calls: [], tokenError: null };
   const mainOptions = { apiKey: "main-key", projectId: "main-project" };
-  const mainAuth = { app: { name: "[DEFAULT]", options: mainOptions }, currentUser: null };
+  const mainAuth = { app: { name: "[DEFAULT]", options: mainOptions }, currentUser: null, authStateReady: async () => {} };
   const user = (uid, email) => ({ uid, email, getIdToken: async () => { if (state.tokenError) throw state.tokenError; return "t"; } });
   return { state, mainOptions, mainAuth, user };
 });
@@ -67,8 +67,9 @@ import {
   pinState, setPinDevice, setPinVault, setLockState, clearPinStorage, subscribePin, resetPinStore,
   enrolCurrent, enrolWithPassword, switchTo, hasSession, forget, forgetAll,
   personStatus, confirmPassword, passwordError,
+  withVerifier, markUnlocked, lockNow, lockAtAppStart, unlockAs,
 } from "../src/lib/pin-vault.js";
-import { makeVerifier } from "../src/lib/pin.js";
+import { makeVerifier, checkPin, PIN_ROUNDS } from "../src/lib/pin.js";
 import { setTimeZone } from "../src/lib/day.js";
 
 const store = new Map();
@@ -356,6 +357,114 @@ describe("the named apps", () => {
   });
 });
 
+describe("lock and unlock (phase 4)", () => {
+  beforeEach(() => {
+    store.clear(); resetPinStore();
+    fb.state.apps = []; fb.state.calls = []; fb.state.tokenError = null;
+    fb.mainAuth.currentUser = null;
+  });
+  // Two people with the PIN 4821 (V, made with fewer rounds than this build
+  // uses), uidB's sign-in held in its vault app, uidA on screen and the device
+  // locked from uidA's session.
+  async function twoPeople() {
+    fb.mainAuth.currentUser = fb.user("uidB", "b@x.es");
+    await enrolCurrent();
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    setPinDevice({ id: "dev123", name: "Bar", since: 1 });
+    let v = withPerson(withPerson(EMPTY, person("uidA"), 1), person("uidB"), 1);
+    v = withPin(withPin(v, "uidA", V, 1), "uidB", V, 1);
+    setPinVault(v);
+    setLockState({ locked: true, reason: { reason: "idle", mins: 10 }, uid: "uidA", since: 5 });
+    fb.state.calls = [];
+  }
+  const tries = (uid) => pinState().vault.people[uid].fails;
+
+  it("the right PIN switches to that person, records the unlock and starts a new session", async () => {
+    await twoPeople();
+    const before = Date.now();
+    expect(await unlockAs("uidB", "4821", { online: true })).toEqual({ ok: true, switched: true });
+    expect(fb.mainAuth.currentUser.uid).toBe("uidB");
+    const st = pinState();
+    expect(st.lock).toMatchObject({ locked: false, reason: null, uid: "uidB" });
+    expect(st.lock.since).toBeGreaterThanOrEqual(before);
+    expect(st.vault.people.uidB.lastUnlockAt).toBeGreaterThanOrEqual(before);
+  });
+  it("the person on screen unlocks with no switch at all", async () => {
+    await twoPeople();
+    expect(await unlockAs("uidA", "4821", { online: true })).toEqual({ ok: true, switched: false });
+    expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
+    expect(pinState().lock).toMatchObject({ locked: false, uid: "uidA" });
+  });
+  it("a wrong PIN is counted and stored, and the device stays locked as it was", async () => {
+    await twoPeople();
+    expect(await unlockAs("uidB", "1111", { online: true })).toEqual({ error: "wrong", result: { fails: 1, pausedUntil: 0, cleared: false } });
+    expect(tries("uidB")).toBe(1);
+    expect(pinState().lock).toMatchObject({ locked: true, uid: "uidA", since: 5 });
+    expect(fb.mainAuth.currentUser.uid).toBe("uidA");
+  });
+  it("a pause, no PIN or a missing person is refused before the PIN is checked, and counts nothing", async () => {
+    await twoPeople();
+    const v = pinState().vault;
+    setPinVault({ people: { ...v.people, uidB: { ...v.people.uidB, fails: 5, pausedUntil: Date.now() + 30000 } } });
+    const r = await unlockAs("uidB", "4821", { online: true });
+    expect(r.error).toBe("paused");
+    expect(r.left).toBeGreaterThan(29000);
+    expect(tries("uidB")).toBe(5);
+    setPinVault({ people: { ...v.people, uidB: { ...v.people.uidB, verifier: null } } });
+    expect(await unlockAs("uidB", "4821", { online: true })).toEqual({ error: "noPin" });
+    expect(await unlockAs("nobody", "4821", { online: true })).toEqual({ error: "gone" });
+    expect(pinState().lock.locked).toBe(true);
+  });
+  it("offline, only the last person can unlock: anybody else is refused without a try", async () => {
+    await twoPeople();
+    expect(await unlockAs("uidB", "4821", { online: false })).toEqual({ error: "offline" });
+    expect(tries("uidB")).toBe(0);
+    expect(await unlockAs("uidA", "4821", { online: false })).toEqual({ ok: true, switched: false });
+  });
+  it("a right PIN with a sign-in the device cannot use changes nothing and is not a wrong try", async () => {
+    await twoPeople();
+    fb.state.tokenError = Object.assign(new Error("net"), { code: "auth/network-request-failed" });
+    expect(await unlockAs("uidB", "4821", { online: true })).toEqual({ error: "network" });
+    fb.state.tokenError = Object.assign(new Error("dead"), { code: "auth/user-token-expired" });
+    expect(await unlockAs("uidB", "4821", { online: true })).toEqual({ error: "signedOut" });
+    expect(tries("uidB")).toBe(0);
+    expect(pinState().lock).toMatchObject({ locked: true, uid: "uidA" });
+    expect(fb.mainAuth.currentUser.uid).toBe("uidA");
+  });
+  it("a check value from fewer rounds is made again after the unlock, and the PIN keeps its date", async () => {
+    await twoPeople();
+    expect(V.rounds).toBeLessThan(PIN_ROUNDS);
+    await unlockAs("uidB", "4821", { online: true });
+    await vi.waitFor(() => expect(pinState().vault.people.uidB.verifier.rounds).toBe(PIN_ROUNDS));
+    const p = pinState().vault.people.uidB;
+    expect(p.setAt, "the PIN did not change, so neither does when it was set").toBe(1);
+    expect(await checkPin("4821", p.verifier)).toBe(true);
+    expect(withVerifier(EMPTY, "nobody", V)).toBe(EMPTY);
+  });
+  it("lockNow keeps whose session it was; markUnlocked starts a new one", () => {
+    setLockState({ locked: false, reason: null, uid: "uidA", since: 5 });
+    lockNow({ reason: "manual", by: "Ana" });
+    expect(pinState().lock).toEqual({ locked: true, reason: { reason: "manual", by: "Ana" }, uid: "uidA", since: 5 });
+    markUnlocked("uidB");
+    expect(pinState().lock).toMatchObject({ locked: false, reason: null, uid: "uidB" });
+    expect(pinState().lock.since).toBeGreaterThan(5);
+  });
+  it("the app start locks only an unlocked PIN device with people on it, and only when asked", () => {
+    setLockState({ locked: false, reason: null, uid: "uidA", since: 5 });
+    expect(lockAtAppStart(true), "PIN login off").toBe(false);
+    setPinDevice({ id: "dev123", name: "", since: 1 });
+    expect(lockAtAppStart(true), "nobody on it").toBe(false);
+    setPinVault(withPerson(EMPTY, person("uidA"), 1));
+    expect(lockAtAppStart(false), "the policy says no").toBe(false);
+    expect(pinState().lock.locked).toBe(false);
+    expect(lockAtAppStart(true)).toBe(true);
+    expect(pinState().lock).toEqual({ locked: true, reason: { reason: "appStart" }, uid: "uidA", since: 5 });
+    lockNow({ reason: "idle", mins: 10 });
+    expect(lockAtAppStart(true), "locked already: the reason stays").toBe(false);
+    expect(pinState().lock.reason).toEqual({ reason: "idle", mins: 10 });
+  });
+});
+
 describe("the source", () => {
   const SRC = stripComments(readFileSync(fileURLToPath(new URL("../src/lib/pin-vault.js", import.meta.url)), "utf8")).join("\n");
   it("builds every app from the main app's options and names no config of its own", () => {
@@ -364,6 +473,11 @@ describe("the source", () => {
     for (const banned of ["apiKey", "authDomain", "databaseURL", "projectId", "firebaseConfig", "devConfig", "tenants", "VITE_"]) {
       expect(SRC, banned).not.toContain(banned);
     }
+  });
+  it("the store half imports nothing from Firebase, which is why it is a file of its own", () => {
+    const STORE = stripComments(readFileSync(fileURLToPath(new URL("../src/lib/pin-store.js", import.meta.url)), "utf8")).join("\n");
+    expect(STORE).not.toMatch(/from\s+["'](firebase\/|\.\.\/firebase|\.\/pin-vault)/);
+    expect(SRC, "and the vault hands it on whole").toContain('export * from "./pin-store";');
   });
   it("never loads a popup resolver (the auth iframe) and never touches the database", () => {
     expect(SRC).not.toMatch(/popupRedirectResolver|browserPopupRedirectResolver/);

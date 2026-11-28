@@ -1,0 +1,72 @@
+// src/components/PinPad.jsx
+//
+// v19.0.0 phase 4 — the lock screen's PIN pad: four dots and twelve keys.
+//
+// A controlled component: the lock screen owns the digits typed so far
+// (`count` is how many) and decides what a full PIN does. The keys are
+// `H.pad` (64) tall, the size of a phone's own pad, because they are tapped
+// four times in a row by somebody standing at the pass, often with wet hands
+// (DESIGN.md, the lock screen). They take the quiet button's look, which is a
+// registered pair in both themes, at `T.display`.
+//
+// The dots are a picture of the count, so they are hidden from assistive
+// technology, and an always-mounted `role="status"` says the count in words
+// instead ("2 of 4 digits"). They are also what shakes after a wrong PIN:
+// `shakeKey` changes, the row is a new element, and its animation runs again.
+//
+// Hardware keys (digits, Backspace) do not come through here: on the lock
+// screen every keydown is the key guard's (lib/lock-keys.js), which hands it
+// to the lock screen, which calls the same two functions these keys do.
+import { H, T, FW, SP } from "../lib/constants";
+import { PIN_LENGTH } from "../lib/pin";
+import { mkBtn } from "./atoms";
+
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "back", "0", "delete"];
+
+const GRID = {
+  display: "grid",
+  gridTemplateColumns: "repeat(3, " + H.pad + "px)",
+  gap: SP.wide,
+  justifyContent: "center",
+};
+const DOTS = { display: "flex", justifyContent: "center", gap: SP.gutter, marginBottom: SP.pane };
+const DOT = {
+  width: 14, height: 14, borderRadius: "50%", boxSizing: "border-box",
+  border: "2px solid var(--text-secondary)",
+};
+
+export function PinPad({ count, onDigit, onDelete, onBack, disabled, shakeKey }) {
+  const dots = [];
+  for (let i = 0; i < PIN_LENGTH; i++) {
+    dots.push(<span key={i} style={Object.assign({}, DOT, i < count ? { background: "var(--text-secondary)" } : null)} />);
+  }
+  return (
+    <div>
+      <div key={shakeKey} aria-hidden="true" className={shakeKey ? "mgt-shake" : undefined} style={DOTS}>{dots}</div>
+      <div role="status" className="mgt-sr-only">{count + " of " + PIN_LENGTH + " digits"}</div>
+      <div style={GRID}>
+        {KEYS.map(function (k) {
+          if (k === "back") {
+            return (
+              <button key={k} type="button" onClick={onBack} title="Back to the names"
+                className="mgt-hover-scale"
+                style={mkBtn({ minHeight: H.pad, padding: 0, fontSize: T.body })}>Back</button>
+            );
+          }
+          if (k === "delete") {
+            return (
+              <button key={k} type="button" onClick={onDelete} disabled={disabled || count === 0}
+                title="Delete the last digit" className="mgt-hover-scale"
+                style={Object.assign(mkBtn({ minHeight: H.pad, padding: 0, fontSize: T.body }), disabled || count === 0 ? { opacity: 0.5, cursor: "default" } : null)}>Delete</button>
+            );
+          }
+          return (
+            <button key={k} type="button" onClick={function () { onDigit(k); }} disabled={disabled}
+              title={"Type " + k} className="mgt-hover-scale"
+              style={Object.assign(mkBtn({ minHeight: H.pad, padding: 0, fontSize: T.display, fontWeight: FW.semi }), disabled ? { opacity: 0.5, cursor: "default" } : null)}>{k}</button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

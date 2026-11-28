@@ -13,12 +13,24 @@ import { crashEntry, crashGate, crashView } from "./lib/crash-report";
 import { deviceLabel } from "./lib/presence-state";
 import { profile } from "./firebase";
 import { setTimeZone } from "./lib/day";
+import { installLockKeys } from "./lib/lock-keys";
+import { lockAtAppStart } from "./lib/pin-store";
+import { PIN_LOCK_DEFAULTS } from "./lib/session-lock";
 
 // v18.15.0: the restaurant's clock from the first render. The tenant's zone is
 // the seed; `useGeneralSettings` replaces it with `settings/general.timeZone`
 // the moment that node loads. Set here, before `render`, so no component ever
 // reads "now" in the device's zone while the node is on its way.
 setTimeZone(profile.timeZone);
+
+// v19.0.0 phase 4: PIN login. The key guard goes on `window` before anything
+// renders, so it is the FIRST keydown listener there and runs before all of
+// the app's (lib/lock-keys.js says why that has to be one listener and not a
+// check in each). Then the app-start lock, once per page load: a PIN device
+// left unlocked opens locked when the policy says so. Phase 5 reads the synced
+// policy's local mirror here; until then it is the default (on).
+installLockKeys(window);
+lockAtAppStart(PIN_LOCK_DEFAULTS.onAppStart);
 
 // v18.13.0 (#28): everything uncaught leaves one `activity` entry, so a fault on a device
 // no longer depends on somebody reporting it. What the entry says, and whether it is

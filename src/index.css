@@ -1294,6 +1294,18 @@ html[data-holding] * {
 .mgt-scrim-out { animation: mgt-scrim-out var(--t-move) var(--ease-in) both; }
 .mgt-card-in   { animation: mgt-card-in var(--t-move) var(--ease-out) both; }
 .mgt-card-out  { animation: mgt-card-out var(--t-move) var(--ease-in) both; }
+/* v19.0.0 phase 4: a wrong PIN shakes the lock screen's four dots, the
+   pad's one way of saying "no" that needs no reading. Sideways only, and
+   over in --t-shift; both reduced-motion rules below take it away (it is a
+   keyframe), and the sentence under the pad still says why. */
+@keyframes mgt-shake {
+  0%, 100% { transform: none; }
+  15% { transform: translateX(-8px); }
+  35% { transform: translateX(7px); }
+  55% { transform: translateX(-5px); }
+  75% { transform: translateX(3px); }
+}
+.mgt-shake { animation: mgt-shake var(--t-shift) var(--ease-out) both; }
 /* v18.3.0 (M9): a popover ANCHORED to a trigger grows from the trigger's edge;
    only a centred modal rises from below. The card pair above started the
    connection popover 8px lower than its rest, so it rose toward the dot and

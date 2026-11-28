@@ -60,8 +60,11 @@ describe("the preload", () => {
     expect(effect).toContain("if(!bookingsReady) return undefined;");
     expect(effect).toContain("return afterIdle(function(){SettingsContent.preload();});");
   });
-  it("is Settings' alone: every other lazy surface draws nothing until it is here", () => {
-    expect(app.match(/\.preload\(\)/g)).toHaveLength(1);
+  it("is Settings' and the lock screen's alone: every other lazy surface draws nothing until it is here", () => {
+    // v19.0.0 phase 4: the lock screen is the second surface whose FRAME is
+    // App's (the opaque cover), so it preloads too, on a PIN device only.
+    expect(app.match(/\.preload\(\)/g)).toHaveLength(2);
+    expect(app).toContain("useEffect(function(){if(pin.pinOn) LockScreen.preload();},[pin.pinOn]);");
   });
 });
 

@@ -82,7 +82,9 @@ explaining why is usually the one to read.
   calls, each invisible until someone opened that one screen. **Count the
   DISTINCT VALUES, not the distinct strings, before deciding a scale is missing.**
   Snap DOWNWARD, as `T` does. `H` is mostly v17.8.0's sizing rule written down
-  (44 is a floor, not a target); `/* @canvas */` exempts genuine layout
+  (44 is a floor, not a target), plus one step above the linted range, `H.pad`
+  (64, v19.0.0): the lock screen's PIN keys and name buttons, a phone's own pad
+  size, because they are pressed in fours, standing, often with wet hands; `/* @canvas */` exempts genuine layout
   dimensions — the Toggle track, table-picker cells, the timeline hour strip,
   WeekView's calendar cell, alignment indents, safe-area `calc()`.
   **v18.0.0 makes ONE of those a target rather than a floor: `mkInp` pins
@@ -2219,6 +2221,36 @@ log, Remove person and the invitations, WhatsApp's Disconnect and Check usage.
 - **On a phone the footer is always 46px**, the two-line pill's height, so a step
   arriving never grows the dialog (v18.20.0, Patryk; measured: Close 40, the pill 46).
 - Ctrl+Z / ⌘Z does the same while Settings is open, never inside a text box.
+
+### The lock screen (v19.0.0)
+PIN login's lock (`LockCover`, `LockScreen`, `PinPad`). **A SCREEN, not a modal**: it
+covers the whole app on `--bg-app`, opaque, so nothing of anybody's day shows through,
+and it does not use `Overlay`, whose blurred scrim would blur nothing here and spend one
+of the four blurs. Its card is the login screen's (`--bg-sheet`, `R.auth`, the sheet's
+border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
+- **The cover is App's and synchronous; the screen is lazy inside it.** A lock shows the
+  opaque cover in the frame it starts, so the chunk loading never lets the app show.
+- **It fades in over an app that was on screen and is simply there at boot**
+  (`mgt-scrim-in` / `-out`, `--t-move`): a fade-in over an app that was never shown would
+  show it. Leaving, it takes no taps (PopupShell's rule) and the key guard is off.
+- **z 600, the one layer above the refusal toast (400)**: a refusal is about the app,
+  and nothing of the app shows over the lock.
+- **Keys and buttons are `H.pad` (64)**: twelve round keys in a 3-column grid, `T.display`
+  digits in the quiet button's registered look, Back bottom-left, Delete bottom-right.
+  The four dots are 14px rings in `--text-secondary`, filled as digits arrive, and they
+  SHAKE after a wrong PIN (`mgt-shake`, sideways only, `--t-shift`; both reduced-motion
+  rules remove it, and the sentence under the pad still says why).
+- **On the tablet in landscape (998 × 507) the pad sits beside the words** (width 600 or
+  more and height under 640): stacked, the pad view is about 500px tall and runs out of
+  screen. A phone stacks them in one column.
+- **The names are buttons of the same height**, one column on a phone and a grid of
+  150px-minimum cells on the tablet; one that cannot unlock now is greyed and says why
+  under the name ("Paused for 2 minutes", "Offline"), and one with no PIN opens the email
+  sign-in instead.
+- **What it says**: the restaurant's name at the top, then why it is locked
+  (`lockReasonText`) or the person's name, and the warnings as `InlineAlert`s in the
+  registered tones: the draft another person's unlock would discard (warn) and offline
+  (offline). The pad's answers go in an always-mounted `role="alert"`.
 
 ### Motion — two curves, three durations (v17.8.0)
 

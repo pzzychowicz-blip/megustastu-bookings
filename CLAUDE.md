@@ -156,7 +156,10 @@ localStorage**: never the PIN, and never in the database, where `.read` is
 `auth != null` and 10,000 PINs fall to anyone holding the value. **Signing a vault app out
 revokes nothing**, so a lost tablet means a password change for everyone on it. **It needs a secure
 page** (Web Crypto): the dev server by LAN address is http, so test it on localhost (`adb
-reverse` on the tablet) or the sandbox.
+reverse` on the tablet) or the sandbox. **The lock is App's opaque cover over a still-mounted app**, and
+while it is up ONE keydown listener, installed on `window` before the first render
+(`src/lib/lock-keys.js`), holds every key, so nothing inside the lock may rely on a React
+`onKeyDown`.
 
 ---
 

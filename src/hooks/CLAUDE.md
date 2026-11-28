@@ -23,6 +23,8 @@ the Rule of law; `src/CLAUDE.md` holds the app-code architecture and gotchas.
 
 - **useReminders.jsx** — reminder state, listeners and banner JSX: **the only hook that returns JSX**, so a sweep of `src/components` misses its banner. Its rows go through `BannerRows` (v18.19.0, keyed on `fireKey`), so Done and Snooze fold a row like every other strip section. Ref-mirror saves on a rev pair. It owns `reminderBaseline`/`reminderDirty` for the unsaved-changes guard, diffed through `flatReminder()` (a nested draft must be flattened before `sameDraft`). Which surface is open (`reminderEditor`, `confirmReminderDel`) is App's modal stack, passed in (v17.14.0); the baseline and the save path stay here.
 
+- **usePinLock.js** (v19.0.0 phase 4) — App's view of PIN login: the store (`pin-store.js`, through `useSyncExternalStore`), `coverOf`'s answer and `online`. **App's, not BookingApp's**: the lock outlives the remount a person switch causes, and is there before anybody is signed in. `online` is `.info/connected`, listened to only on a PIN device (so no other login screen opens a connection it did not open before), with `navigator.onLine` standing in until the first connection, because `.info/connected` starts false on every boot.
+
 - **useNowMins.js** — the 15s clock tick.
 
 - **useAutoOptimizer.js** — the optimizer thermostat and its daily reset (cutoff and auto-switch from `useOptimizerSettings`).

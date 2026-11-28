@@ -42898,3 +42898,74 @@ the Browser pane drawing (32 frames in 500 ms):
 - **Docs:** root CLAUDE.md (the secure page; 37,945 → 38,095 characters), `src/lib/CLAUDE.md`, `src/components/CLAUDE.md`,
   GLOSSARY.md (PIN login, PIN device, session vault).
 - **Gate:** entry 152.65 kB gz (unchanged: the section rides in the lazy Admin chunk) · 4996 tests · lint 0 errors, 63 warnings · style OK.
+
+### Phase 4 — the lock screen
+
+- **The lock is App's** (`src/hooks/usePinLock.js`, `src/components/LockCover.jsx`): on a PIN device (a record and at least
+  one person) the app is covered unless it is unlocked AND the person signed in is the one who unlocked it
+  (`coverOf`, `src/lib/lock-screen.js`). "At least one PERSON", not "one person with a PIN": a device whose only PIN was
+  cleared after 15 wrong tries stays locked, or fifteen guesses would open it. App owns the cover so it outlives the remount a
+  person switch causes (`key={uid}`); BookingApp stays mounted under it, its page `inert` and its shortcuts silent through
+  `locked` in `anyModal`; with nobody signed in, the lock screen stands where the login screen would. While Firebase reads
+  the sign-in at boot it covers too, blank when the device was left unlocked, so a boot that opens straight in never flashes
+  the names. Every other device takes the branches it always took.
+- **The cover is synchronous and opaque, the screen lazy inside it** (`LockScreen`, preloaded on a PIN device): a lock shows
+  the cover in the frame it starts. It fades in only over an app that was on screen; up from the first frame it is simply
+  there. z 600, the one layer above the refusal toast (`tests/refusal-toast.test.js` now pins both facts).
+- **The keys** (`src/lib/lock-keys.js`): ONE keydown listener on `window` in the capture phase, installed by `main.jsx`
+  before the first render, so it runs before all fifteen of the app's (several capture-phase, InboxPanel's re-added each
+  render; Escape would have closed the modal under the lock, Ctrl+Z undone a Settings change). While the cover is up it
+  stops every key but Tab (the dialog's focus trap) and hands it to the lock screen; a key aimed outside the lock also loses
+  its default, so a field behind cannot take a digit, and stray focus is pulled back in. Stopping propagation cancels no
+  default action, so the lock's own fields type, Enter submits a `<form>` and a focused button clicks: **`LoginForm.jsx`**
+  is the login screen's fields moved into a component of their own, as a form, so the lock screen offers the same sign-in.
+- **The screen**: one button per person (greyed with the reason when they cannot unlock now: paused, offline; no PIN opens
+  the email sign-in), their pad (`PinPad.jsx`: `H.pad` 64 keys, four dots that shake after a wrong PIN, the count said in a
+  `role="status"`), and **Sign in with email**, which unlocks for whoever signs in and is the way in when no PIN can open
+  the device. One person on the device opens straight on their pad. On the tablet in landscape the pad sits beside the words.
+- **The unlock** (`unlockAs`, `lib/pin-vault.js`): gone, no PIN, a pause and offline are refused before the PIN is checked,
+  so they never count as a wrong try; a wrong PIN is stored through `withWrongPin`; a right one switches (`switchTo`, which
+  now waits for `authStateReady`), records the unlock and starts a new session (`markUnlocked`). A value from fewer rounds is
+  made again after the unlock, never before it. The app-start lock (`lockAtAppStart`, `main.jsx`, once per page load) uses
+  the default policy until phase 5 brings the synced one.
+- **Offline, only the last person can unlock** (`.info/connected`, with `navigator.onLine` until the first connection);
+  the others' buttons are greyed and the screen says who can. **The draft warning**: BookingApp reports what is unsaved
+  (`draftNoteOf`, the seven surfaces of the unsaved-changes guard, a booking named by its time, never the guest) and the pad
+  of a DIFFERENT person says "Ana has an unsaved booking for 20:00. Unlocking as Ben discards it." The same person gets it
+  back.
+- **Startup cost, measured: +4.5 kB gz** for everything that must decide the lock at boot (the entry and its preloaded
+  chunks, gzip -9: 334,874 → 339,403 bytes). The entry alone reads 152.69 → 160.36 kB gz, more than that, because Rolldown
+  moved `shortcuts.js` (10.2 kB minified) from the preloaded `atoms` chunk into it: re-chunking, not weight. The first
+  version cost +5.3 kB; **`src/lib/pin-store.js`** is the boot half of the vault (the record, the people, the lock, the
+  store, the three lock writes, nothing from Firebase, which a test holds), and `pin-vault.js` keeps the Firebase half, the
+  people's transforms and Settings' wording, re-exporting the store so no caller changed.
+- **Measured on DEV at 998 × 507** (a test PIN device set up from the console by copying the session already signed in, a
+  test PIN made in the session; no password typed): PIN login off opens as before; turned on and unlocked, no cover; locked,
+  the cover fades in, takes focus, the page goes inert and stops scrolling, and with one person it opens on their pad; a
+  reload opens locked with no fade and the reason kept; app shortcuts (`n`, `w`, `/`) opened nothing; a wrong PIN typed on the
+  keyboard with a Backspace in it counted once, shook and said "2 tries left before a pause"; the right one on the pad
+  unlocked in 376 ms to the cover gone, with the app's `<main>` the same element (no remount) and guard, scroll lock and
+  `inert` released. With a stand-in second person (a PIN, no sign-in on the device) and a booking form open: their pad
+  warned "…has an unsaved booking for 13:15. Unlocking as Ana discards it."; their right PIN said the device no longer
+  holds their sign-in and counted nothing; my own pad warned nothing and the draft was still in the form after unlocking.
+  Offline (`goOffline` on the app's database): "Offline: only … can unlock right now." and the other button greyed; back
+  online, a pause counted down by the second; the email view focused the email field. A phone width stacks it in one
+  column. Cleaned up afterwards: PIN login off, the vault copy gone, the draft discarded.
+- **A fault found and fixed while measuring**: the lock screen's keys read the view from the last render, so Escape and
+  then four digits arriving before React drew the names typed a PIN into the pad that had just closed and counted a wrong try
+  nobody saw. What a key acts on is now a ref set in the same function as the view (`src/CLAUDE.md`, Gotchas). Real typing
+  gives React a render between keys, but the pad no longer depends on it.
+- **Not measured**: the tablet itself (PBKDF2 time, the person-switch time with PROD data, the pad under a finger), a
+  switch to a second REAL account (enrolling one needs its password, Patryk's step), and Sign in with email (a password).
+- **Tests:** `tests/lock-screen.test.js` (15) and `tests/lock-keys.test.js` (8) are new; `tests/pin-vault.test.js` 35 → 45
+  (`unlockAs` in each answer, the re-hash keeping the PIN's date, `lockNow`, `markUnlocked`, the app-start lock, and the store
+  half importing nothing from Firebase). Four guards amended with their reasons: the refusal toast's top layer (the lock
+  above it), Settings' preload (the lock screen preloads too), the schema gate's `anyModal` line, and the sanitiser pins,
+  re-pointed at `pin-store.js` with the same prints (moved, not changed; localStorage only, so no `SCHEMA` raise). `first-render` mocks
+  the eight SDK exports the vault names. **Three mutations, each caught by one test:** "on" decided by PINs instead of
+  people, a key aimed outside the lock keeping its default, and the unlock without its offline rule.
+- **Docs:** root CLAUDE.md (the lock and its key guard; 38,095 → 38,346 characters), `src/CLAUDE.md` (the auth shell, and a
+  Gotchas row: a key handler that reads the screen from the last render), `src/lib/CLAUDE.md` (`pin-store`, `lock-screen`,
+  `lock-keys`, the vault's unlock), `src/hooks/CLAUDE.md` (`usePinLock`), `src/components/CLAUDE.md` (`LockCover`,
+  `LockScreen`, `PinPad`, `LoginForm`), DESIGN.md (the lock screen; `H.pad`), GLOSSARY.md (lock screen, PIN pad).
+- **Gate:** entry 160.37 kB gz (the startup cost is the +4.5 kB measured above) · 5030 tests · lint 0 errors, 63 warnings · style OK.

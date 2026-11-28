@@ -26,20 +26,13 @@
 // database, used for a manager's approval (phase 10), is WebSocket-only too.
 //
 // ── What this file holds ─────────────────────────────────────────────────────
-// 1. The STORAGE SHAPE (pure, tested): this device's PIN-login record
-//    (`mgt-pin-device`: id and name; present = PIN login on), the people
-//    (`mgt-pin-vault`: uid, email, name, the PIN's check value from `pin.js`,
-//    when it was set, wrong tries, pause, last unlock) and the lock
-//    (`mgt-pin-lock`: locked, why, whose session and since when). All of it in
-//    localStorage, NEVER in the database: `.read` is `auth != null` for every
-//    account, and a 4-digit PIN's check value falls to anyone who holds it.
-// 2. A module store over those three keys, for `useSyncExternalStore`
-//    (`wa-reply-drafts.js`'s shape): every storage access is in a try, so a
-//    full quota or blocked storage keeps the state in memory for the session.
-// 3. The named-app operations (Firebase): enrol the person signed in now,
-//    enrol someone by email and password, switch to a person, forget one or
-//    everybody, and (phase 3) check the admin's own password before Settings
-//    opens this device's half of PIN login.
+// The named-app operations (Firebase): enrol the person signed in now, enrol
+// someone by email and password, switch to a person, forget one or everybody,
+// (phase 3) check the admin's own password before Settings opens this device's
+// half of PIN login, and (phase 4) unlock with a PIN. What the device KEEPS
+// (the storage shape and the store) is `pin-store.js` since phase 4, which
+// this file re-exports, so the startup bundle can read the store without the
+// Firebase half.
 //
 // Signing a vault app out REVOKES NOTHING (measured in step 0: the main
 // sign-in still refreshed afterwards), so forgetting a person removes this
@@ -53,109 +46,21 @@ import {
   reauthenticateWithCredential, EmailAuthProvider,
 } from "firebase/auth";
 import { auth } from "../firebase";
-import { isVerifier, afterWrongPin, CLEAR_AFTER, pauseLeft, waitText } from "./pin";
+import { checkPin, makeVerifier, needsRehash, afterWrongPin, CLEAR_AFTER, pauseLeft, waitText } from "./pin";
 import { countLabel } from "./booking-logic";
 import { todayStr, localDay, formatDay, clockTime } from "./day";
+import { pinState, setPinVault, sanitizePinVault, markUnlocked } from "./pin-store";
 
-export const PIN_DEVICE_KEY = "mgt-pin-device";
-export const PIN_VAULT_KEY = "mgt-pin-vault";
-export const PIN_LOCK_KEY = "mgt-pin-lock";
+export * from "./pin-store";
+
 // A vault app's name is this plus the person's uid. Exported so the main app's
 // name can never be mistaken for one (it is "[DEFAULT]").
 export const VAULT_APP_PREFIX = "mgt-pin-";
 
-// ── 1. The storage shape (pure) ──────────────────────────────────────────────
-// Everything read back is untrusted: another version, a hand edit, a broken
-// write. Each sanitiser keeps the known keys in their known shape.
-
-// A Firebase uid is 28 letters and digits; the range leaves room for an
-// imported account's longer id without admitting a path or a space.
-const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const DEVICE_ID_RE = /^[a-z0-9]{6,24}$/;
-export const NAME_MAX = 40;
-const EMAIL_MAX = 254;
-
-function stampOf(n) {
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-function countOf(n) {
-  return Number.isInteger(n) && n > 0 ? n : 0;
-}
-function textOf(s, max) {
-  return typeof s === "string" ? s.trim().slice(0, max) : "";
-}
-function isPlain(o) {
-  return !!o && typeof o === "object" && !Array.isArray(o);
-}
-
-// This device's PIN-login record, or null (PIN login off). `since` is when it
-// was turned on.
-export function sanitizePinDevice(raw) {
-  if (!isPlain(raw) || typeof raw.id !== "string" || !DEVICE_ID_RE.test(raw.id)) return null;
-  return { id: raw.id, name: textOf(raw.name, NAME_MAX), since: stampOf(raw.since) };
-}
-
-// One enrolled person, or null. The key it is stored under must be its own uid,
-// so a record cannot claim to be somebody else. `verifier` is null when no PIN
-// is set (just enrolled, or cleared after too many wrong tries).
-export function sanitizePinPerson(raw, uid) {
-  if (!isPlain(raw) || typeof uid !== "string" || !UID_RE.test(uid) || raw.uid !== uid) return null;
-  const email = textOf(raw.email, EMAIL_MAX);
-  if (!email) return null;
-  const v = raw.verifier;
-  return {
-    uid: uid,
-    email: email,
-    name: textOf(raw.name, NAME_MAX),
-    verifier: isVerifier(v) ? { alg: v.alg, rounds: v.rounds, salt: v.salt, hash: v.hash } : null,
-    setAt: stampOf(raw.setAt),
-    fails: countOf(raw.fails),
-    pausedUntil: stampOf(raw.pausedUntil),
-    lastUnlockAt: stampOf(raw.lastUnlockAt),
-    addedAt: stampOf(raw.addedAt),
-  };
-}
-
-export function sanitizePinVault(raw) {
-  const people = {};
-  const src = isPlain(raw) && isPlain(raw.people) ? raw.people : {};
-  Object.keys(src).forEach(function (uid) {
-    const p = sanitizePinPerson(src[uid], uid);
-    if (p) people[uid] = p;
-  });
-  return { people: people };
-}
-
-// Why the device is locked, as `session-lock.js` says it. Only the fields a
-// reason uses are kept, so an old record cannot carry junk onto the screen.
-const MOMENT_REASONS = ["open", "split", "close", "endOfDay"];
-const REASONS = ["idle", "appStart", "manual"].concat(MOMENT_REASONS);
-function sanitizeReason(r) {
-  if (!isPlain(r) || REASONS.indexOf(r.reason) < 0) return null;
-  const out = { reason: r.reason };
-  if (r.reason === "idle") out.mins = Number.isInteger(r.mins) && r.mins >= 1 && r.mins <= 60 ? r.mins : 10;
-  if (MOMENT_REASONS.indexOf(r.reason) >= 0 && Number.isInteger(r.hour) && r.hour >= 0 && r.hour <= 30) out.hour = r.hour;
-  if (r.reason === "manual") {
-    const by = textOf(r.by, NAME_MAX);
-    if (by) out.by = by;
-  }
-  return out;
-}
-
-// The lock: `locked`, `reason`, and whose session it is or was (`uid`, the last
-// person to unlock, kept through a lock: offline only they can unlock) with its
-// start (`since`, which the lock moments are measured from). ANYTHING BUT AN
-// EXPLICIT `locked: false` READS AS LOCKED: when the record is unreadable, a
-// lock locks (session-lock.js's rule for junk stamps, for the same reason).
-export function sanitizeLockState(raw) {
-  const src = isPlain(raw) ? raw : {};
-  return {
-    locked: src.locked !== false,
-    reason: sanitizeReason(src.reason),
-    uid: typeof src.uid === "string" && UID_RE.test(src.uid) ? src.uid : null,
-    since: stampOf(src.since),
-  };
-}
+// ── The people (pure) ────────────────────────────────────────────────────────
+// How the vault changes and how Settings words a person: needed only by the
+// lazy screens (Settings, the lock screen's unlock), so here rather than in the
+// boot half (`pin-store.js`).
 
 // The people, for a list: by name (else email), then uid, the same on every
 // render. Names come in phase 7; until then the name is whatever was stored.
@@ -243,6 +148,12 @@ export function withUnlock(vault, uid, now) {
   return patchPerson(vault, uid, { fails: 0, pausedUntil: 0, lastUnlockAt: now });
 }
 
+// A check value made again with this build's round count (`needsRehash`), for
+// the same PIN: nothing else about the person changes, `setAt` included.
+export function withVerifier(vault, uid, verifier) {
+  return patchPerson(vault, uid, { verifier: verifier });
+}
+
 // A wrong PIN: `{vault, result}`, where `result` is `pin.js`'s `afterWrongPin`.
 // The 15th in a row clears the PIN (the person signs in with their password to
 // set a new one) and keeps the count, so the screen can say why.
@@ -265,109 +176,7 @@ export function newDeviceId() {
   return s + Date.now().toString(36).slice(-4);
 }
 
-// ── 2. The store ─────────────────────────────────────────────────────────────
-
-let cache = null;
-const listeners = new Set();
-
-function readKey(key) {
-  try {
-    const s = localStorage.getItem(key);
-    return s ? JSON.parse(s) : null;
-  } catch {
-    // Unreadable JSON or blocked storage: the sanitisers turn null into their
-    // safe answer (no device, nobody enrolled, locked).
-    return null;
-  }
-}
-function writeKey(key, value) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-  } catch { /* kept in memory for this session */ }
-}
-
-function load() {
-  if (cache) return cache;
-  cache = {
-    device: sanitizePinDevice(readKey(PIN_DEVICE_KEY)),
-    vault: sanitizePinVault(readKey(PIN_VAULT_KEY)),
-    lock: sanitizeLockState(readKey(PIN_LOCK_KEY)),
-  };
-  return cache;
-}
-
-function commit(part, value, key, stored) {
-  const cur = load();
-  if (cur[part] === value) return;
-  cache = Object.assign({}, cur, { [part]: value });
-  writeKey(key, stored);
-  listeners.forEach(function (fn) { fn(); });
-}
-
-// `{device, vault, lock}`: the same object until one of them changes, which
-// `useSyncExternalStore` requires of a snapshot.
-export function pinState() {
-  return load();
-}
-
-// Turn PIN login on (a record) or off (null) on this device. Off does not
-// forget anybody's sign-in by itself: `forgetAll` does, and the caller runs it.
-export function setPinDevice(device) {
-  const d = device === null ? null : sanitizePinDevice(device);
-  commit("device", d, PIN_DEVICE_KEY, d);
-}
-
-export function setPinVault(vault) {
-  const v = sanitizePinVault(vault);
-  commit("vault", v, PIN_VAULT_KEY, Object.keys(v.people).length ? v : null);
-}
-
-export function setLockState(lock) {
-  const l = sanitizeLockState(lock);
-  commit("lock", l, PIN_LOCK_KEY, l);
-}
-
-// Everything PIN login keeps in localStorage, gone (turning the device off).
-export function clearPinStorage() {
-  [PIN_DEVICE_KEY, PIN_VAULT_KEY, PIN_LOCK_KEY].forEach(function (k) { writeKey(k, null); });
-  cache = null;
-  listeners.forEach(function (fn) { fn(); });
-}
-
-function onStorage(e) {
-  if (e.key !== null && e.key !== PIN_DEVICE_KEY && e.key !== PIN_VAULT_KEY && e.key !== PIN_LOCK_KEY) return;
-  cache = null;
-  listeners.forEach(function (fn) { fn(); });
-}
-
-export function subscribePin(fn) {
-  listeners.add(fn);
-  if (listeners.size === 1 && typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  return function () {
-    listeners.delete(fn);
-    if (listeners.size === 0 && typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-  };
-}
-
-// For tests: forget the cached reading so the next one reads storage again.
-export function resetPinStore() {
-  cache = null;
-}
-
-// Ask the browser not to evict this origin's storage under pressure: the vault
-// lives in it, and an evicted vault is everybody signing in again. A request,
-// not a guarantee; a browser that says no is answered with false, never a throw.
-export function keepStorage() {
-  try {
-    if (typeof navigator !== "undefined" && navigator.storage && navigator.storage.persist) {
-      return navigator.storage.persist().catch(function () { return false; });
-    }
-  } catch { /* unsupported */ }
-  return Promise.resolve(false);
-}
-
-// ── 3. The named apps (Firebase) ─────────────────────────────────────────────
+// ── 1. The named apps (Firebase) ─────────────────────────────────────────────
 
 const AUTHS = new Map();
 
@@ -434,6 +243,10 @@ export async function enrolWithPassword(email, password) {
 // The token is checked BEFORE the switch, so a dead sign-in can never replace a
 // working one on screen and drop the device to the login screen.
 export async function switchTo(uid) {
+  // v19.0.0 phase 4: the lock screen can be used while Firebase is still
+  // reading the main sign-in at boot, when `currentUser` is null for a moment,
+  // and the same person unlocking would then look like a switch.
+  await auth.authStateReady();
   if (auth.currentUser && auth.currentUser.uid === uid) return { same: true };
   const a = vaultAuth(uid);
   await a.authStateReady();
@@ -505,4 +318,52 @@ export function passwordError(err) {
     return "This account's password cannot be checked here. Log out and sign in again.";
   }
   return "Couldn't check the password. Please try again.";
+}
+
+// ── 2. Unlock (v19.0.0 phase 4) ──────────────────────────────────────────────
+
+// Unlock as `uid` with `pin`. `ctx.online` is the connection as App knows it.
+//   { ok: true, switched }      unlocked (and `switched` when the sign-in changed)
+//   { error: "gone" }           the person is no longer on this device
+//   { error: "noPin" }          no PIN to check (cleared, or never set)
+//   { error: "paused", left }   too many wrong tries; `left` ms of pause
+//   { error: "offline" }        offline, and they are not the last person
+//   { error: "wrong", result }  `withWrongPin`'s result, already stored
+//   { error: "network" }        the PIN was right, but switching needs the network
+//   { error: "signedOut" }      the PIN was right, but this device no longer
+//                               holds a working sign-in for them
+// The checks that need no PIN come first, so a paused or offline try is never
+// counted as wrong. Everything after an await reads the store afresh: the PIN
+// check takes a noticeable time on the tablet, and Settings in another tab can
+// change the vault meanwhile.
+export async function unlockAs(uid, pin, ctx) {
+  const online = !ctx || ctx.online !== false;
+  const st = pinState();
+  const p = st.vault.people[uid];
+  if (!p) return { error: "gone" };
+  if (!p.verifier) return { error: "noPin" };
+  const left = pauseLeft(p.pausedUntil, Date.now());
+  if (left > 0) return { error: "paused", left: left };
+  if (!online && uid !== st.lock.uid) return { error: "offline" };
+  const verifier = p.verifier;
+  const right = await checkPin(pin, verifier);
+  if (!pinState().vault.people[uid]) return { error: "gone" };
+  if (!right) {
+    const w = withWrongPin(pinState().vault, uid, Date.now());
+    setPinVault(w.vault);
+    return { error: "wrong", result: w.result };
+  }
+  const sw = await switchTo(uid);
+  if (sw.error) return { error: sw.error === "offline" ? "network" : sw.error };
+  setPinVault(withUnlock(pinState().vault, uid, Date.now()));
+  markUnlocked(uid);
+  // A check value from an older round count is made again now that the PIN is
+  // in hand, AFTER the unlock, so the second PBKDF2 never delays it.
+  if (needsRehash(verifier)) {
+    makeVerifier(pin).then(function (v) {
+      const cur = pinState().vault.people[uid];
+      if (cur && cur.verifier && cur.verifier.hash === verifier.hash) setPinVault(withVerifier(pinState().vault, uid, v));
+    }).catch(function () { /* the old value still checks */ });
+  }
+  return { ok: true, switched: !!sw.switched };
 }

@@ -770,10 +770,13 @@ export var SP={
 //   control  40  mkBtn. The app-wide standard, and the right default
 //   touch    44  decision surfaces only, where a mis-tap costs something:
 //                modal footers, the quick-status popup
+//   pad      64  the lock screen's PIN keys (v19.0.0): tapped four times in
+//                a row, standing, often with wet hands, by somebody who may
+//                struggle with small text, so the size of a phone's own pad
 //
 // Linted the same way as SP, and exempted the same way (/* @canvas */) — WeekView's
 // 54px calendar day cell is a grid dimension, not a control.
-export var H={chip:28,compact:32,chrome:36,control:40,touch:44};
+export var H={chip:28,compact:32,chrome:36,control:40,touch:44,pad:64};
 
 // The Split View divider's width, in px of LAYOUT (v18.3.0 /code-review).
 // useShellPrefs' `tlPaneOk` takes it out of the width a timeline pane is measured by, and

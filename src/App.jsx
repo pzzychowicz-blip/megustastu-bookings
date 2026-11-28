@@ -187,6 +187,10 @@ function lazyChunk(load,name){
   return chunk;
 }
 const SettingsContent = lazyChunk(function(){return import("./components/Settings").then(function(m){return {default:m.SettingsContent};});},"Settings");
+// v19.0.0 phase 4: the lock screen, lazy and PRELOADED on a PIN device (App's
+// effect), so a lock never waits on the network for it. Until it lands the
+// cover is up and blank, which is the point of drawing the cover in App.
+const LockScreen = lazyChunk(function(){return import("./components/LockScreen");},"Lock screen");
 // v18.0.0 phase 3: LAZY, and measured. A static import here put the whole
 // Admin panel in the STARTUP bundle — 98.74 → 104.13 kB gz — because App
 // imports it while `Settings.jsx` only imports it lazily, so the one static
@@ -244,6 +248,11 @@ import { ConnectionStatus } from "./components/ConnectionStatus";
 // B5 deferral of BookingForm was resolved in Phase E1 (v14.1.12) — see
 // BookingFormModal import below.
 import { LoginScreen }     from "./components/LoginScreen";
+// v19.0.0 phase 4: PIN login's lock. The cover is synchronous (App draws it the
+// frame a lock starts); the lock screen inside it is a lazy chunk, below.
+import { LockCover }       from "./components/LockCover";
+import { usePinLock }      from "./hooks/usePinLock";
+import { draftNoteOf }     from "./lib/lock-screen";
 import { WalkinForm }      from "./components/WalkinForm";
 import { PrefPickerModal } from "./components/PrefPickerModal";
 import { HistoryPopup }    from "./components/HistoryPopup";
@@ -729,7 +738,7 @@ console.log(
 // ── Booking App ───────────────────────────────────────────────────────────────
 // v18.5.1: the List's tag filter with nothing chosen, one array for every mount.
 const NO_LIST_TAGS=[];
-export function BookingApp({uid}){
+export function BookingApp({uid, locked, onDraft}){
   // ── Phase D1 (v14.1.8): persistence state lives in ./hooks/usePersistence ──
   // `bookings`, `tableBlocks`, write-guards (bookingsLoaded/blocksLoaded/
   // firstLoadCount/hasConnectedRef), connection-status state, saveBookings/
@@ -2315,6 +2324,19 @@ export function BookingApp({uid}){
     window.addEventListener("beforeunload",onBeforeUnload);
     return function(){window.removeEventListener("beforeunload",onBeforeUnload);};
   },[anyDirty]);
+  // v19.0.0 phase 4: what is unsaved, told to App for the lock screen, which
+  // warns before somebody ELSE unlocks over it: their unlock remounts this
+  // component as them (`key={uid}`), which discards it; the same person gets it
+  // back. The same seven surfaces as `anyDirty`. Primitives in the deps, so a
+  // keystroke that changes nothing the warning says reports nothing.
+  const draftNote=draftNoteOf({form:formDirty,formTime:form.time,editing:!!editId,walkin:walkinDirty,manual:manualDirty,reminder:reminderDirty,block:blockDirty,special:specialDirty,settings:settingsDirty});
+  const draftWhat=draftNote?draftNote.what:"";
+  const draftCount=draftNote?draftNote.n:0;
+  useEffect(function(){
+    if(!onDraft) return undefined;
+    onDraft(draftCount?{what:draftWhat,n:draftCount}:null);
+    return function(){onDraft(null);};
+  },[onDraft,draftWhat,draftCount]);
 
   // ── v17.3.5: doSave split (de-monolith #3) ────────────────────────────────────────
   // The 199-line doSave was split for maintainability (the tech-debt plan's
@@ -2831,7 +2853,11 @@ export function BookingApp({uid}){
   // v18.6.0: the "refresh this device" card (the schema gate) is not in the
   // stack, because nothing closes it; it makes the page behind inert and
   // silences the single-letter shortcuts like any modal.
-  const anyModal=modalStack.length>0||schemaBlocked;
+  // v19.0.0 phase 4: the lock screen likewise (`locked`, App's cover). It is
+  // App's, over this whole component, and makes the page inert and the
+  // shortcuts silent like any modal; the keys themselves never get here while
+  // it is up (lib/lock-keys.js).
+  const anyModal=modalStack.length>0||schemaBlocked||!!locked;
   const topModalId=topModal(modalStack);
   // v18.14.0 (correction 20): a confirm counts as armed from the moment it is on top.
   useEffect(function(){if(CONFIRM_MODALS.includes(topModalId))markArmed();},[topModalId]);
@@ -4890,6 +4916,11 @@ function SignedOutTheme(){
 }
 
 // ── Auth Wrapper ──────────────────────────────────────────────────────────────
+// The words while Firebase reads the sign-in at boot, on the app's ground.
+const BOOT_STYLE={background:"var(--bg-app)",minHeight:"100dvh",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"var(--font-app)",color:S.text,fontSize: T.lead};
+// The same words inside the lock's cover, which is already the full screen.
+const COVER_WAIT={margin:"auto",fontSize: T.lead};
+
 export default function App(){
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
@@ -4897,13 +4928,38 @@ export default function App(){
     const unsub=onAuthStateChanged(auth,function(u){setUser(u);setChecking(false);});
     return unsub;
   },[]);
-  if(checking) return (
-    <div
-      style={{background:"var(--bg-app)",minHeight:"100dvh",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"var(--font-app)",color:S.text,fontSize: T.lead}}><SignedOutTheme />Loading...</div>
-  );
-  if(!user) return <><SignedOutTheme /><LoginScreen /></>;
+  // v19.0.0 phase 4: PIN login. On a PIN device the app is covered until a
+  // person unlocks it (`coverOf`, lib/lock-screen.js), and the cover is App's,
+  // so it outlives the remount a person switch causes. Every other device
+  // takes the branches it always took: Loading, the login screen, the app.
+  const pin=usePinLock(user,checking);
+  const [draft,setDraft]=useState(null);
+  // The cover fades in only over an app that was on screen. A cover that is up
+  // from the first frame (a PIN device opening) is simply there: fading it in
+  // would show the app under it for a quarter of a second.
+  const [bootCover,setBootCover]=useState(pin.covered);
+  if(bootCover&&!pin.covered) setBootCover(false);
+  useEffect(function(){if(pin.pinOn) LockScreen.preload();},[pin.pinOn]);
+  // A draft belongs to a mounted BookingApp; with none mounted there is none.
+  const draftNow=user?draft:null;
+
+  let app;
   // v17.6.0: `key={user.uid}` remounts BookingApp on an account switch, so a
   // previous user's per-device state can't survive into the next session; the
   // uid also feeds useUserPrefs' per-account node.
-  return <BookingApp uid={user.uid} key={user.uid} />;
+  if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} onDraft={setDraft} />;
+  else if(pin.pinOn) app=null;
+  else if(checking) app=<div style={BOOT_STYLE}>Loading...</div>;
+  else app=<LoginScreen />;
+  return (
+    <>
+      {user?null:<SignedOutTheme />}
+      {app}
+      <ModalPresence show={pin.covered}>{pin.covered?(
+        <LockCover fadeIn={!bootCover}>{pin.screen?(
+          <Suspense fallback={null}><LockScreen state={pin.state} user={user} online={pin.online} draft={draftNow} /></Suspense>
+        ):<div style={COVER_WAIT}>Loading...</div>}</LockCover>
+      ):null}</ModalPresence>
+    </>
+  );
 }
