@@ -42766,3 +42766,71 @@ all five were fixed here, one commit each (Patryk, during the run: nothing goes 
   writer's refusal).
 - **Gate at the ship run's head:** entry 152.65 kB gz (152.30 before the fixes) · 4922 tests · lint 0 errors, 63 warnings ·
   style OK. No rules change, so no `test:rules`.
+
+## v19.0.0 — PIN login on the restaurant tablet
+
+**Date:** 2026-11-28 · **Branch:** `feat/v19.0.0-pin-login`
+
+**Why:** staff sign in with email and password, so the shared tablet stays signed in as one person for days and every change
+is credited to them. Patryk wants a SumUp-style PIN login on the main tablet: quick to use, with every change credited to the
+person who really made it. Every booking-history line (`getUser()`) and every activity entry (the rule
+`uid === auth.uid && email === auth.token.email`) is stamped with the signed-in Firebase account, so "who did it" is only true
+if each PIN unlock really switches the Firebase sign-in to that person. **The PIN is checked on the tablet** (a session vault:
+one named Firebase app per enrolled person, switched into the main app with `updateCurrentUser`), not on a server; the server
+version is a ROADMAP idea. The approved plan, with every decision from five rounds of questions, is
+`/Users/patrykzychowicz/.claude/plans/1-log-in-options-happy-allen-of-c3355372-9177-43bb-b809-c60f9e145fc2.md`.
+**His decisions** (2026-11-28): everyone has their own login; Enforce roles stays on in production; lock moments are idle,
+opening, the Afternoon/Evening split, closing, the end of the day and app start, each behind a switch, admins only; 4-digit
+PINs, easy ones refused; 5 wrong tries pause, doubling, capped at 15 minutes, 15 in a row clear the PIN; the admin replaces a
+PIN and never sees one; each person keeps their own display preferences; a different person unlocking over an unsaved draft is
+warned, then the draft is discarded; offline, automatic locks pause and only the last person can unlock; leavers leave the
+tablet once People loads without them; a manager PIN covers service and money rights plus Delete booking. **`SCHEMA` 6 → 7**
+(`settings/admin.pinLock`, phase 5). No rules change, no CSP change, no endpoint, no service-worker change.
+
+### Step 0 — the spike (DEV, nothing committed)
+
+Run in the page from the console, through the app's own module instances (`getApp() === auth.app` confirmed), at 998×507 with
+the Browser pane drawing (32 frames in 500 ms):
+- **The copy:** `initializeApp(auth.app.options, "mgt-pin-spike")` + `initializeAuth(app, {persistence:
+  indexedDBLocalPersistence})`, then `updateCurrentUser(vaultAuth, auth.currentUser)`: a separate object with the same refresh
+  token, in 108 ms. No iframe loaded (no popup resolver). Its forced token refresh worked on its own (512 ms) and its own
+  database connection read `settings/general`.
+- **The switch:** `signOut(auth)` (the login screen at 63 ms), two seconds there, then `updateCurrentUser(auth,
+  vaultAuth.currentUser)`: resolved in **53 ms**, BookingApp's header back at **149 ms**, the day's bookings drawn at **314
+  ms** (cold: every listener had detached). Under the plan's 1-second line, so **no warm App-level `bookings` listener**.
+- **Writes under the switched sign-in:** an activity entry (`kind: "session"`) was accepted by the rule (uid, email,
+  `at === now`) and read back with this account's uid and email; a booking edit through the form (WA-SIM Klaus Bauer +
+  Birthday) landed in 167 ms with the history line "edited: occasion tags: Birthday" by `patrykmgtbooking@test.com`. Both stay
+  on DEV.
+- **Signing a named app out revokes nothing**: after `signOut(vaultAuth)` + `deleteApp`, the main sign-in's forced refresh
+  still worked (427 ms), and IndexedDB held only the main key. So removing a person from the tablet forgets the local copy and
+  leaves their sign-in valid elsewhere, which is why a lost tablet is a password change (RUNBOOK, phase 6).
+- **Not measurable here:** DEV holds 226 bookings (122 kB of JSON; a fresh download of the node took 106–173 ms against 55 ms
+  for a tiny node). PROD's bookings node is larger, and a person switch re-reads it. **Device check after merge:** time a
+  person switch on the tablet with PROD data; over about a second, the warm listener is the remedy.
+
+### Phase 1 — PIN rules and the lock schedule
+
+- **`src/lib/pin.js`:** `pinRefusal` (4 digits; the 24 easy PINs refused: one digit four times and straight runs up or down,
+  not wrapping, so 7890 is allowed) · the wrong-try schedule, `pauseMs` / `afterWrongPin` / `pauseLeft` (Patryk's reading,
+  asked: the 5th wrong try pauses 30 s and EVERY try after it doubles the pause, capped at 15 min, so the 10th–14th wait 15
+  min each, and the 15th clears the PIN; 90.5 minutes of pauses in all) · the pad's sentences, `wrongPinText` / `waitText`
+  (counts through `countLabel`) · the check value, `makeVerifier` / `checkPin` / `isVerifier` / `needsRehash`: PBKDF2-SHA256,
+  a 16-byte random salt per value, **100,000 rounds** (Patryk's pick over OWASP's 600,000: measured in Node on a Mac at 7.7 ms
+  against 45.4 ms; with 10,000 possible PINs anyone holding the value can try them all whatever the rounds, so the rounds are
+  set for unlock speed, and they are stored with the value so a later raise re-hashes at the next good unlock).
+  `makeVerifier` refuses an easy PIN itself, and `checkPin` reads any junk as a wrong PIN, never a throw.
+- **`src/lib/session-lock.js`:** `PIN_LOCK_DEFAULTS` (Patryk, asked: every switch on, idle after 10 minutes, the end of the
+  day at 04:00, which is after the latest close the hours allow), `momentAt` (the restaurant's wall clock through `day.js`,
+  past 24 onto the next date), `dayMoments` (opening, the split only inside the day's hours as the Summary tests it, closing,
+  the end of the day; a closed day keeps only the end of the day), `lastMoment` (yesterday's late close and end of the day
+  fall on today's date), `dueLock` (a moment locks a session that started before it after a minute without input; idle after
+  `idleMins`; offline pauses both; the reason that came due first wins; junk stamps lock) and `lockReasonText`. Pure: `now`,
+  the last input, the session start, `hoursOf` and the shifts are passed in.
+- **Tests:** `tests/pin.test.js` (the 24 easy PINs out of all 10,000, the schedule and its 90.5-minute total, the sentences,
+  a round trip, a known-answer check against Node's `pbkdf2Sync`, fresh salts, junk) and `tests/session-lock.test.js` (in
+  Atlantic/Canary: the spring-forward day is 23 hours, a special day, a close at 25, each switch, the grace, "once", offline,
+  which reason wins, the session-start floor, junk). 38 tests.
+- **Docs:** `src/lib/CLAUDE.md` (both modules); ROADMAP → Ideas gains the four ideas the plan deferred.
+- **Gate:** entry 152.65 kB gz (unchanged: nothing imports the new modules yet) · 4960 tests · lint 0 errors, 63 warnings ·
+  style OK.

@@ -1,0 +1,170 @@
+// src/lib/session-lock.js
+//
+// v19.0.0 phase 1 — WHEN a PIN device locks by itself, and what the lock
+// screen says about why.
+//
+// A PIN device (PIN login, v19.0.0) shows the lock screen until somebody
+// unlocks with their PIN, and goes back to it on its own at the moments Patryk
+// chose (2026-11-28), each behind its own switch in Settings → Admin:
+//   - idle: nobody has touched the screen for `idleMins` (default 10);
+//   - opening, the Afternoon/Evening split, closing: the day's own hours, so a
+//     special day and a closed day count (`hoursFor(date)`), and the split only
+//     while the shifts are on and the split falls inside that day's hours (the
+//     Summary's `splitInWindow`, the same three comparisons);
+//   - the end of the day: `endOfDayHour` (0–6, default 4) on the NEXT calendar
+//     day, so a day that closes after midnight is still that day;
+//   - app start, which is not a moment and is the caller's (it is asked once,
+//     at boot).
+//
+// ── How a moment locks ───────────────────────────────────────────────────────
+// A moment locks a session that started BEFORE it, once, and only after a
+// minute with no input (`LOCK_GRACE_MS`, fixed): somebody in the middle of a
+// booking at 17:00 finishes it, and the lock comes with their first pause. A
+// person who unlocks after the moment has a session that started after it, so
+// the moment no longer counts: that is what "once" means, with no record of
+// which moments have fired.
+//
+// While the device is OFFLINE no automatic lock fires (Patryk: an outage must
+// not lock out everybody but the last person, who is the only one the tablet
+// can switch to without the network). Nothing is lost by waiting: the same
+// question asked on reconnect finds the idle time and the moment still there.
+//
+// ── Pure ─────────────────────────────────────────────────────────────────────
+// No clock, no Firebase, no live binding: the caller hands in `now`, the
+// person's last input, the session's start, `hoursOf` (App passes the real
+// `hoursFor`) and the day shifts. The instants come from `day.js`, so a moment
+// is the RESTAURANT's wall clock whatever the tablet's zone, and a clock change
+// is handled there.
+
+import { wallToInstant, addDays, todayStr } from "./day.js";
+import { countLabel } from "./booking-logic.js";
+import { hourLabel } from "./time-grid.js";
+
+// The minute of no input a shift-change lock waits for. Fixed (Patryk).
+export const LOCK_GRACE_MS = 60 * 1000;
+
+// What the synced policy (`settings/admin.pinLock`, phase 5) holds before an
+// admin changes it: every switch on, idle after 10 minutes, the end of the day
+// at 04:00 (Patryk), which is after the latest close the hours allow (25, i.e.
+// 01:00), so it can never land in service.
+export const IDLE_MINS_MIN = 1;
+export const IDLE_MINS_MAX = 60;
+export const END_OF_DAY_MIN = 0;
+export const END_OF_DAY_MAX = 6;
+export const PIN_LOCK_DEFAULTS = Object.freeze({
+  idleOn: true,
+  idleMins: 10,
+  atOpen: true,
+  atSplit: true,
+  atClose: true,
+  atEndOfDay: true,
+  endOfDayHour: 4,
+  onAppStart: true,
+});
+
+// The instant of `hour` o'clock on the service date `date` ("YYYY-MM-DD"), at
+// the restaurant. `hour` may pass 24: a close at 25 is 01:00 the next day, and
+// the end of the day is 24 + `endOfDayHour`.
+export function momentAt(date, hour) {
+  let d = date;
+  let h = hour;
+  while (h >= 24) { d = addDays(d, 1); h -= 24; }
+  const p = d.split("-").map(Number);
+  return wallToInstant(p[0], p[1], p[2], h, 0);
+}
+
+// The moments one service date holds under a policy, in the order they come:
+// `[{kind, hour, date, at}]`. `hours` is `hoursFor(date)`, `shifts` the
+// `{split, enabled}` of `settings/dayShifts`. A closed day keeps only its end
+// of the day, which is a fact of the calendar rather than of service.
+export function dayMoments(date, hours, shifts, policy) {
+  const p = policy || PIN_LOCK_DEFAULTS;
+  const open = !!hours && !hours.closed;
+  const out = [];
+  if (open && p.atOpen) out.push({ kind: "open", hour: hours.open });
+  if (open && p.atSplit && shifts && shifts.enabled !== false &&
+      shifts.split > hours.open && shifts.split < hours.close) {
+    out.push({ kind: "split", hour: shifts.split });
+  }
+  if (open && p.atClose) out.push({ kind: "close", hour: hours.close });
+  if (p.atEndOfDay) out.push({ kind: "endOfDay", hour: 24 + p.endOfDayHour });
+  return out.map(function (m) {
+    return { kind: m.kind, hour: m.hour, date: date, at: momentAt(date, m.hour) };
+  });
+}
+
+// How many service dates back `lastMoment` looks, at most. A session older than
+// this (idle locks off, nobody touching the tablet for a week) still finds the
+// latest moment in the window, which is all the question needs: any moment
+// after the session's start locks it.
+const LOOKBACK_DAYS = 9;
+
+// The latest moment `m` with `from < m.at <= to`, or null. Starts at the date
+// BEFORE `from`'s, because yesterday's close (at 25) and yesterday's end of the
+// day both fall on today's calendar date.
+export function lastMoment(from, to, hoursOf, shifts, policy) {
+  if (!(to > from)) return null;
+  const first = addDays(todayStr(from), -1);
+  let date = todayStr(to);
+  let best = null;
+  for (let i = 0; i < LOOKBACK_DAYS && date >= first; i++) {
+    for (const m of dayMoments(date, hoursOf(date), shifts, policy)) {
+      if (m.at > from && m.at <= to && (!best || m.at > best.at)) best = m;
+    }
+    date = addDays(date, -1);
+  }
+  return best;
+}
+
+// A stamp read back from storage may be anything. Junk becomes 0 (1970), which
+// makes the lock DUE: when this cannot tell how long the tablet has been idle,
+// the safe answer for a lock is to lock.
+function stamp(v) {
+  return Number.isFinite(v) ? v : 0;
+}
+
+// Is an automatic lock due, and why?
+//   ctx = { now, lastInputAt, sessionStart, online, policy, hoursOf, shifts }
+// → null, or { reason: "idle", mins, dueAt } or
+//   { reason: "open" | "split" | "close" | "endOfDay", hour, dueAt }.
+// `online === false` pauses every automatic lock. When idle and a moment are
+// both due, the one that came due FIRST is the reason, so the screen says what
+// actually happened to a tablet that slept through both.
+export function dueLock(ctx) {
+  if (ctx.online === false) return null;
+  const p = ctx.policy || PIN_LOCK_DEFAULTS;
+  const now = stamp(ctx.now);
+  const start = stamp(ctx.sessionStart);
+  // Unlocking is input (the pad's taps), so the quiet time never starts before
+  // the session does, even if a stale `lastInputAt` is handed in.
+  const quietSince = Math.max(stamp(ctx.lastInputAt), start);
+  let best = null;
+  if (p.idleOn) {
+    const dueAt = quietSince + p.idleMins * 60000;
+    if (now >= dueAt) best = { reason: "idle", mins: p.idleMins, dueAt: dueAt };
+  }
+  if (now - quietSince >= LOCK_GRACE_MS) {
+    const m = lastMoment(start, now, ctx.hoursOf, ctx.shifts, p);
+    if (m) {
+      const dueAt = Math.max(m.at, quietSince + LOCK_GRACE_MS);
+      if (!best || dueAt < best.dueAt) best = { reason: m.kind, hour: m.hour, dueAt: dueAt };
+    }
+  }
+  return best;
+}
+
+// The lock screen's first line: why it is locked. `lock` is what `dueLock`
+// returned, or `{reason: "appStart"}`, or `{reason: "manual", by: name}`. A
+// heading, so no full stop.
+export function lockReasonText(lock) {
+  switch (lock && lock.reason) {
+    case "idle": return "Locked after " + countLabel(lock.mins, "minute", "minutes") + " without use";
+    case "open": return "Locked for opening, " + hourLabel(lock.hour);
+    case "split": return "Locked for the evening shift, " + hourLabel(lock.hour);
+    case "close": return "Locked at closing, " + hourLabel(lock.hour);
+    case "endOfDay": return "Locked at the end of the day";
+    case "appStart": return "Locked when the app started";
+    case "manual": return lock.by ? "Locked by " + lock.by : "Locked";
+    default: return "Locked";
+  }
+}

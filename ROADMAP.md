@@ -153,3 +153,25 @@ two ideas, deposits reporting and structured guest tags, shipped in v18.5.0.
   iPhone's Contacts sync to a Google account, the Google People API could create or rename
   the contact, and the Business app would then send the name back to MGT. Only workable
   with that Google account; check what the phone syncs to first.
+
+- **The PIN checked by a server instead of on the tablet** (deferred in planning v19.0.0,
+  2026-11-28). v19.0.0 keeps each enrolled person's sign-in on the tablet (the session vault)
+  and checks the PIN there, so anyone with USB debugging on the tablet could act as anyone
+  enrolled, and a lost tablet means a password change for each of them. The server version: a
+  Vercel function checks the PIN against a peppered verifier and returns a Firebase custom
+  token, so the tablet holds no sign-in at all, a PIN can be reset and a device revoked
+  remotely, and nothing is lost with the tablet. Costs: `FIREBASE_SERVICE_ACCOUNT` on PROD, an
+  endpoint and its rate limit, and no unlock while the network is down.
+
+- **An admin overview of the PIN devices** (deferred in planning v19.0.0). Every device with
+  PIN login on, who is enrolled on it and when it was last unlocked, with a remote Lock and a
+  remote turn-off. v19.0.0 manages each device only on the device itself.
+
+- **The lock screen puts today's rostered staff first** (deferred in planning v19.0.0). MGT
+  Scheduling knows who works today; the lock screen could order its name buttons by it. A
+  second Firebase project, so it needs a read path between the two apps.
+
+- **Manager approval for configuration rights** (deferred in planning v19.0.0). v19.0.0's
+  manager PIN covers service and money rights plus Delete booking. Settings writers would need
+  the approver's own connection (the transport Delete booking uses) before a manager could
+  approve a settings change for someone else.
