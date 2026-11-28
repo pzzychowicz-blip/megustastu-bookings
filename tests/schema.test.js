@@ -188,6 +188,15 @@ const PINNED = {
       // prints did not change and SCHEMA was not raised. Only their keys moved.
       "lib/operating-hours.js:sanitizeDay": "a3106dec44",
       "lib/operating-hours.js:sanitizeWeek": "626f2ee9fb",
+      // v19.0.0 phase 2: added WITHOUT a SCHEMA raise, for sanitizeDrafts'
+      // reason. They read the PIN device's own localStorage (the session vault:
+      // the device record, the people and their PIN check values, the lock),
+      // never the database, so no other build reads or writes what they keep.
+      "lib/pin-vault.js:sanitizeLockState": "9327231740",
+      "lib/pin-vault.js:sanitizePinDevice": "a60d66b717",
+      "lib/pin-vault.js:sanitizePinPerson": "6fbe46ca75",
+      "lib/pin-vault.js:sanitizePinVault": "f1358e5148",
+      "lib/pin-vault.js:sanitizeReason": "e4ed072b29",
       "lib/recurring.js:sanitizeRule": "b047ce1ebe",
       "lib/recurring.js:sanitizeRecurring": "9f3c9986fd",
       "lib/special-days.js:sanitizeException": "d8b74f8542",

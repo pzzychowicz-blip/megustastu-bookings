@@ -144,6 +144,18 @@ and the auth shell are in `src/CLAUDE.md`.
 script**: it holds the four, why each is load-bearing, and what cannot be tested
 locally. A shipped worker cannot be withdrawn by deleting it (Gotchas).
 
+### PIN login (v19.0.0) — each person's sign-in kept on the device
+
+History lines and activity entries are stamped with the signed-in Firebase account, so a
+PIN unlock must really switch the sign-in. A PIN device keeps each enrolled person's in a
+named Firebase app (`mgt-pin-<uid>`) and switches the main app to it with
+`updateCurrentUser`: the session vault, `src/lib/pin-vault.js`. Three rules hold it.
+**A vault app is built from `auth.app.options`, never a config of its own**, or it could
+bypass the DEV/PROD split. **The PIN is kept only as a salted PBKDF2 value in
+localStorage**: never the PIN, and never in the database, where `.read` is
+`auth != null` and 10,000 PINs fall to anyone holding the value. **Signing a vault app out
+revokes nothing**, so a lost tablet means a password change for everyone on it.
+
 ---
 
 ## Critical patterns

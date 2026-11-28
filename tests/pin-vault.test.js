@@ -1,0 +1,301 @@
+// tests/pin-vault.test.js — v19.0.0 phase 2: the session vault
+// (src/lib/pin-vault.js).
+//
+// Three parts: the storage shape (pure), the store over localStorage (a Map
+// stands in for it), and the named-app operations, with Firebase mocked at its
+// edges only (`../src/firebase.js`, `firebase/app`, `firebase/auth`) so each
+// call can be read back: which options a vault app is built from, which
+// persistence, and which Auth gets which user. A fourth part reads the source
+// (comments stripped) for what must never be there: a config of its own.
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { stripComments } from "../scripts/strip-comments.mjs";
+
+const fb = vi.hoisted(() => {
+  const state = { apps: [], calls: [], tokenError: null };
+  const mainOptions = { apiKey: "main-key", projectId: "main-project" };
+  const mainAuth = { app: { name: "[DEFAULT]", options: mainOptions }, currentUser: null };
+  const user = (uid, email) => ({ uid, email, getIdToken: async () => { if (state.tokenError) throw state.tokenError; return "t"; } });
+  return { state, mainOptions, mainAuth, user };
+});
+
+vi.mock("../src/firebase", () => ({ auth: fb.mainAuth }));
+vi.mock("firebase/app", () => ({
+  initializeApp: (options, name) => {
+    const app = { name, options, deleted: false };
+    fb.state.apps.push(app);
+    fb.state.calls.push(["initializeApp", name, options]);
+    return app;
+  },
+  getApps: () => fb.state.apps.filter((a) => !a.deleted),
+  deleteApp: async (app) => { app.deleted = true; fb.state.calls.push(["deleteApp", app.name]); },
+}));
+vi.mock("firebase/auth", () => ({
+  indexedDBLocalPersistence: "IDB",
+  inMemoryPersistence: "MEM",
+  initializeAuth: (app, deps) => {
+    fb.state.calls.push(["initializeAuth", app.name, deps]);
+    if (app.auth) { const e = new Error("already"); e.code = "auth/already-initialized"; throw e; }
+    app.auth = { app, currentUser: null, authStateReady: async () => {} };
+    return app.auth;
+  },
+  getAuth: (app) => app.auth,
+  updateCurrentUser: async (a, u) => {
+    fb.state.calls.push(["updateCurrentUser", a.app.name, u && u.uid]);
+    a.currentUser = u ? { ...u } : null;
+  },
+  signInWithEmailAndPassword: async (a, email, pw) => {
+    fb.state.calls.push(["signIn", a.app.name, email]);
+    if (pw !== "right") { const e = new Error("bad"); e.code = "auth/invalid-credential"; throw e; }
+    a.currentUser = fb.user("uidB", email);
+    return { user: a.currentUser };
+  },
+  signOut: async (a) => { fb.state.calls.push(["signOut", a.app.name]); a.currentUser = null; },
+}));
+
+import {
+  PIN_DEVICE_KEY, PIN_VAULT_KEY, PIN_LOCK_KEY, VAULT_APP_PREFIX, NAME_MAX,
+  sanitizePinDevice, sanitizePinPerson, sanitizePinVault, sanitizeLockState, peopleOf,
+  withPerson, withoutPerson, withPin, withUnlock, withWrongPin, newDeviceId,
+  pinState, setPinDevice, setPinVault, setLockState, clearPinStorage, subscribePin, resetPinStore,
+  enrolCurrent, enrolWithPassword, switchTo, hasSession, forget, forgetAll,
+} from "../src/lib/pin-vault.js";
+import { makeVerifier } from "../src/lib/pin.js";
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+
+let V;
+beforeEach(async () => {
+  V = V || await makeVerifier("4821", { rounds: 10000 });
+});
+
+const person = (uid, extra) => ({ uid, email: uid + "@x.es", ...extra });
+const EMPTY = { people: {} };
+
+describe("the storage shape", () => {
+  it("a device record needs a real id; anything else is PIN login off", () => {
+    expect(sanitizePinDevice({ id: "abc123def", name: "  Bar tablet ", since: 5 })).toEqual({ id: "abc123def", name: "Bar tablet", since: 5 });
+    for (const junk of [null, undefined, "x", [], {}, { id: "" }, { id: "AB" }, { id: "has space1" }, { id: 12345678 }]) {
+      expect(sanitizePinDevice(junk), JSON.stringify(junk)).toBeNull();
+    }
+    expect(sanitizePinDevice({ id: "abc123", name: "x".repeat(99), since: "junk" })).toEqual({ id: "abc123", name: "x".repeat(NAME_MAX), since: 0 });
+  });
+  it("a person must be stored under their own uid, with an email", () => {
+    const p = sanitizePinPerson({ uid: "u1", email: "a@x.es", name: "Ana", verifier: V, setAt: 9, fails: 2, pausedUntil: 3, lastUnlockAt: 4, addedAt: 1, extra: "dropped" }, "u1");
+    expect(p).toEqual({ uid: "u1", email: "a@x.es", name: "Ana", verifier: V, setAt: 9, fails: 2, pausedUntil: 3, lastUnlockAt: 4, addedAt: 1 });
+    expect(sanitizePinPerson({ uid: "u1", email: "a@x.es" }, "u2"), "a record claiming another uid").toBeNull();
+    expect(sanitizePinPerson({ uid: "u1", email: "" }, "u1")).toBeNull();
+    expect(sanitizePinPerson({ uid: "../x", email: "a@x.es" }, "../x")).toBeNull();
+  });
+  it("junk counts and stamps read as none, and a junk check value as no PIN", () => {
+    const p = sanitizePinPerson({ uid: "u1", email: "a@x.es", verifier: { ...V, rounds: 5 }, fails: -1, pausedUntil: NaN, setAt: "9" }, "u1");
+    expect(p).toMatchObject({ verifier: null, fails: 0, pausedUntil: 0, setAt: 0, name: "" });
+  });
+  it("a vault keeps the good people and drops the rest", () => {
+    const v = sanitizePinVault({ people: { u1: person("u1"), u2: { uid: "u9", email: "x@x.es" }, u3: "junk" }, other: 1 });
+    expect(Object.keys(v.people)).toEqual(["u1"]);
+    for (const junk of [null, [], { people: [] }, { people: "x" }]) expect(sanitizePinVault(junk)).toEqual(EMPTY);
+  });
+  it("the lock reads as LOCKED unless it says otherwise, and keeps only a reason's own fields", () => {
+    for (const junk of [null, undefined, "x", {}, { locked: "false" }, { locked: 0 }]) {
+      expect(sanitizeLockState(junk).locked, JSON.stringify(junk)).toBe(true);
+    }
+    expect(sanitizeLockState({ locked: false, uid: "u1", since: 7 })).toEqual({ locked: false, reason: null, uid: "u1", since: 7 });
+    expect(sanitizeLockState({ reason: { reason: "idle", mins: 10, hour: 3, by: "x" } }).reason).toEqual({ reason: "idle", mins: 10 });
+    expect(sanitizeLockState({ reason: { reason: "idle", mins: 999 } }).reason).toEqual({ reason: "idle", mins: 10 });
+    expect(sanitizeLockState({ reason: { reason: "split", hour: 17, mins: 2 } }).reason).toEqual({ reason: "split", hour: 17 });
+    expect(sanitizeLockState({ reason: { reason: "manual", by: " Ana " } }).reason).toEqual({ reason: "manual", by: "Ana" });
+    expect(sanitizeLockState({ reason: { reason: "hack" } }).reason).toBeNull();
+    expect(sanitizeLockState({ uid: "a/b" }).uid).toBeNull();
+  });
+  it("lists people by name, else email, then uid", () => {
+    const v = sanitizePinVault({ people: { c: person("c", { name: "ben" }), a: person("a", { name: "Ana" }), b: person("b") } });
+    expect(peopleOf(v).map((p) => p.uid)).toEqual(["a", "b", "c"]);
+    expect(peopleOf(null)).toEqual([]);
+  });
+});
+
+describe("the transforms", () => {
+  it("enrol a new person with no PIN; re-enrol keeps their PIN and history", () => {
+    const one = withPerson(EMPTY, { uid: "u1", email: "a@x.es", name: "Ana" }, 100);
+    expect(one.people.u1).toMatchObject({ verifier: null, setAt: 0, fails: 0, addedAt: 100, name: "Ana" });
+    const pinned = withPin(one, "u1", V, 200);
+    const again = withPerson(pinned, { uid: "u1", email: "a@x.es" }, 300);
+    expect(again.people.u1).toMatchObject({ verifier: V, setAt: 200, addedAt: 100, name: "Ana" });
+  });
+  it("a PIN resets the tries; an unlock resets them and is recorded", () => {
+    let v = withPerson(EMPTY, person("u1"), 1);
+    v = withWrongPin(v, "u1", 10).vault;
+    v = withPin(v, "u1", V, 20);
+    expect(v.people.u1).toMatchObject({ fails: 0, pausedUntil: 0, setAt: 20 });
+    v = withWrongPin(v, "u1", 30).vault;
+    v = withUnlock(v, "u1", 40);
+    expect(v.people.u1).toMatchObject({ fails: 0, pausedUntil: 0, lastUnlockAt: 40 });
+  });
+  it("wrong PINs follow pin.js, and the 15th clears the PIN but keeps the count", () => {
+    let v = withPin(withPerson(EMPTY, person("u1"), 1), "u1", V, 2);
+    let r;
+    for (let i = 0; i < 5; i++) ({ vault: v, result: r } = withWrongPin(v, "u1", 1000));
+    expect(r).toMatchObject({ fails: 5, pausedUntil: 31000 });
+    expect(v.people.u1).toMatchObject({ fails: 5, pausedUntil: 31000, verifier: V });
+    for (let i = 0; i < 10; i++) ({ vault: v, result: r } = withWrongPin(v, "u1", 1000));
+    expect(r.cleared).toBe(true);
+    expect(v.people.u1).toMatchObject({ fails: 15, pausedUntil: 0, verifier: null, setAt: 0 });
+  });
+  it("a missing person changes nothing, and says so by handing the vault back", () => {
+    expect(withPin(EMPTY, "nope", V, 1)).toBe(EMPTY);
+    expect(withUnlock(EMPTY, "nope", 1)).toBe(EMPTY);
+    expect(withoutPerson(EMPTY, "nope")).toBe(EMPTY);
+    expect(withWrongPin(EMPTY, "nope", 1)).toEqual({ vault: EMPTY, result: null });
+    expect(withoutPerson(withPerson(EMPTY, person("u1"), 1), "u1")).toEqual(EMPTY);
+  });
+  it("a device id is short, lower-case and fresh each time", () => {
+    const a = newDeviceId(), b = newDeviceId();
+    expect(a).toMatch(/^[a-z0-9]{6,24}$/);
+    expect(a).not.toBe(b);
+    expect(sanitizePinDevice({ id: a })).not.toBeNull();
+  });
+});
+
+describe("the store", () => {
+  beforeEach(() => { store.clear(); resetPinStore(); });
+  it("nothing stored: PIN login off, nobody enrolled, locked", () => {
+    expect(pinState()).toEqual({ device: null, vault: EMPTY, lock: { locked: true, reason: null, uid: null, since: 0 } });
+  });
+  it("corrupt JSON reads as nothing stored, never a throw", () => {
+    store.set(PIN_DEVICE_KEY, "{oops"); store.set(PIN_VAULT_KEY, "nul"); store.set(PIN_LOCK_KEY, "[1,");
+    expect(pinState()).toEqual({ device: null, vault: EMPTY, lock: { locked: true, reason: null, uid: null, since: 0 } });
+  });
+  it("writes each part to its own key, and the snapshot is the same object until something changes", () => {
+    const seen = [];
+    const off = subscribePin(() => seen.push(1));
+    const s0 = pinState();
+    expect(pinState()).toBe(s0);
+    setPinDevice({ id: "dev123", name: "Tablet", since: 1 });
+    setPinVault(withPerson(EMPTY, person("u1"), 1));
+    setLockState({ locked: false, uid: "u1", since: 5 });
+    const s1 = pinState();
+    expect(s1).not.toBe(s0);
+    expect(JSON.parse(store.get(PIN_DEVICE_KEY))).toEqual({ id: "dev123", name: "Tablet", since: 1 });
+    expect(Object.keys(JSON.parse(store.get(PIN_VAULT_KEY)).people)).toEqual(["u1"]);
+    expect(JSON.parse(store.get(PIN_LOCK_KEY))).toEqual({ locked: false, reason: null, uid: "u1", since: 5 });
+    expect(seen).toHaveLength(3);
+    resetPinStore();
+    expect(pinState(), "read back from storage").toEqual(s1);
+    off();
+  });
+  it("an empty vault and PIN login off remove their keys; clearPinStorage removes all three", () => {
+    setPinVault(withPerson(EMPTY, person("u1"), 1));
+    setPinVault(EMPTY);
+    expect(store.has(PIN_VAULT_KEY)).toBe(false);
+    setPinDevice({ id: "dev123" }); setLockState({ locked: true });
+    setPinDevice(null);
+    expect(store.has(PIN_DEVICE_KEY)).toBe(false);
+    setPinDevice({ id: "dev123" });
+    clearPinStorage();
+    expect([...store.keys()]).toEqual([]);
+    expect(pinState().device).toBeNull();
+  });
+  it("storage that throws keeps the state in memory", () => {
+    const real = globalThis.localStorage;
+    globalThis.localStorage = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); }, removeItem: () => {} };
+    try {
+      resetPinStore();
+      setPinDevice({ id: "dev123" });
+      expect(pinState().device).toEqual({ id: "dev123", name: "", since: 0 });
+    } finally { globalThis.localStorage = real; }
+  });
+});
+
+describe("the named apps", () => {
+  beforeEach(() => {
+    fb.state.apps = []; fb.state.calls = []; fb.state.tokenError = null;
+    fb.mainAuth.currentUser = null;
+  });
+  it("Add me copies the main sign-in into mgt-pin-<uid>, built from the main app's own options", async () => {
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    expect(await enrolCurrent()).toEqual({ uid: "uidA", email: "a@x.es" });
+    const init = fb.state.calls.find((c) => c[0] === "initializeApp");
+    expect(init[1]).toBe(VAULT_APP_PREFIX + "uidA");
+    expect(init[2], "the SAME options object, not a copy or a config").toBe(fb.mainOptions);
+    const ia = fb.state.calls.find((c) => c[0] === "initializeAuth");
+    expect(ia[2]).toEqual({ persistence: "IDB" });
+    expect(fb.state.calls).toContainEqual(["updateCurrentUser", "mgt-pin-uidA", "uidA"]);
+  });
+  it("Add me with nobody signed in refuses", async () => {
+    await expect(enrolCurrent()).rejects.toThrow("Nobody is signed in on this device.");
+  });
+  it("Add someone signs in inside a throwaway in-memory app, copies into theirs, and deletes the throwaway", async () => {
+    expect(await enrolWithPassword("b@x.es", "right")).toEqual({ uid: "uidB", email: "b@x.es" });
+    const tmp = fb.state.apps[0];
+    expect(tmp.name).toMatch(/^mgt-pin-add-/);
+    expect(tmp.options).toBe(fb.mainOptions);
+    expect(fb.state.calls).toContainEqual(["initializeAuth", tmp.name, { persistence: "MEM" }]);
+    expect(fb.state.calls).toContainEqual(["updateCurrentUser", "mgt-pin-uidB", "uidB"]);
+    expect(fb.state.calls).toContainEqual(["deleteApp", tmp.name]);
+    expect(fb.mainAuth.currentUser, "the main sign-in is untouched").toBeNull();
+  });
+  it("a wrong password throws Firebase's error and still deletes the throwaway", async () => {
+    await expect(enrolWithPassword("b@x.es", "wrong")).rejects.toMatchObject({ code: "auth/invalid-credential" });
+    expect(fb.state.calls.filter((c) => c[0] === "deleteApp")).toHaveLength(1);
+    expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
+  });
+  it("switching to the person on screen changes nothing", async () => {
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    expect(await switchTo("uidA")).toEqual({ same: true });
+    expect(fb.state.calls).toEqual([]);
+  });
+  it("switching to an enrolled person puts their sign-in on the main app", async () => {
+    fb.mainAuth.currentUser = fb.user("uidB", "b@x.es");
+    await enrolCurrent();
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    fb.state.calls = [];
+    expect(await switchTo("uidB")).toEqual({ switched: true });
+    expect(fb.state.calls).toEqual([["updateCurrentUser", "[DEFAULT]", "uidB"]]);
+  });
+  it("a dead or unreachable sign-in never replaces the one on screen", async () => {
+    fb.mainAuth.currentUser = fb.user("uidC", "c@x.es");
+    await enrolCurrent();
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    fb.state.calls = [];
+    fb.state.tokenError = Object.assign(new Error("net"), { code: "auth/network-request-failed" });
+    expect(await switchTo("uidC")).toEqual({ error: "offline" });
+    fb.state.tokenError = Object.assign(new Error("dead"), { code: "auth/user-token-expired" });
+    expect(await switchTo("uidC")).toEqual({ error: "signedOut" });
+    expect(await switchTo("nobody")).toEqual({ error: "signedOut" });
+    expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
+    expect(fb.mainAuth.currentUser.uid).toBe("uidA");
+  });
+  it("forget signs the vault app out and deletes it; forgetAll carries on past a failure", async () => {
+    fb.mainAuth.currentUser = fb.user("uidD", "d@x.es");
+    await enrolCurrent();
+    expect(await hasSession("uidD")).toBe(true);
+    await forget("uidD");
+    expect(fb.state.calls).toContainEqual(["signOut", "mgt-pin-uidD"]);
+    expect(fb.state.calls).toContainEqual(["deleteApp", "mgt-pin-uidD"]);
+    expect(await hasSession("uidD"), "a fresh app finds nothing").toBe(false);
+    expect(fb.mainAuth.currentUser.uid, "the main sign-in stays").toBe("uidD");
+    expect(await forgetAll(["uidD", "uidE"])).toEqual([]);
+  });
+});
+
+describe("the source", () => {
+  const SRC = stripComments(readFileSync(fileURLToPath(new URL("../src/lib/pin-vault.js", import.meta.url)), "utf8")).join("\n");
+  it("builds every app from the main app's options and names no config of its own", () => {
+    expect(SRC.match(/initializeApp\(auth\.app\.options, /g)).toHaveLength(2);
+    expect(SRC.match(/initializeApp\(/g)).toHaveLength(2);
+    for (const banned of ["apiKey", "authDomain", "databaseURL", "projectId", "firebaseConfig", "devConfig", "tenants", "VITE_"]) {
+      expect(SRC, banned).not.toContain(banned);
+    }
+  });
+  it("never loads a popup resolver (the auth iframe) and never touches the database", () => {
+    expect(SRC).not.toMatch(/popupRedirectResolver|browserPopupRedirectResolver/);
+    expect(SRC).not.toMatch(/firebase\/database|localStorage\.setItem\([^)]*verifier/);
+  });
+});

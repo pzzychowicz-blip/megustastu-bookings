@@ -42834,3 +42834,28 @@ the Browser pane drawing (32 frames in 500 ms):
 - **Docs:** `src/lib/CLAUDE.md` (both modules); ROADMAP → Ideas gains the four ideas the plan deferred.
 - **Gate:** entry 152.65 kB gz (unchanged: nothing imports the new modules yet) · 4960 tests · lint 0 errors, 63 warnings ·
   style OK.
+
+### Phase 2 — the session vault
+
+- **`src/lib/pin-vault.js`**, one file as planned, in three parts. **The storage shape:** `mgt-pin-device` (this device's
+  PIN-login record: an id, a name, when it was turned on; present means on), `mgt-pin-vault` (the people, keyed by uid: email,
+  name, the PIN's check value, when it was set, wrong tries, pause, last unlock, when added) and `mgt-pin-lock` (locked, the
+  reason, whose session and since when), each with a sanitiser. A person must be stored under their own uid, and **anything but
+  an explicit `locked: false` reads as locked**. Pure transforms (`withPerson`, `withoutPerson`, `withPin`, `withUnlock`,
+  `withWrongPin`) return the same vault when the person is not there. **The store:** `pinState()` / `subscribePin` for
+  `useSyncExternalStore` over the three keys (`wa-reply-drafts.js`'s shape; storage that throws keeps the state in memory;
+  another tab follows through the `storage` event). **The named apps:** `enrolCurrent` (Add me: `updateCurrentUser` into
+  `mgt-pin-<uid>`), `enrolWithPassword` (someone else: signed in inside a throwaway `inMemoryPersistence` app, copied into
+  theirs, the throwaway deleted even when the password is wrong), `switchTo` (`{same}` with no auth change; the vault user's
+  token proven with `getIdToken` BEFORE `updateCurrentUser(auth, …)`, so a dead sign-in answers `signedOut` or `offline` and
+  never replaces the one on screen), `hasSession`, `forget` (signs the vault app out and deletes it) and `forgetAll`.
+- **Every app is built from `auth.app.options`** (the main app's own object) with IndexedDB persistence and no popup
+  resolver, so no auth iframe loads and the DEV/PROD split cannot be bypassed from here.
+- **Tests:** `tests/pin-vault.test.js` (26): the sanitisers and transforms; the store over a Map, corrupt JSON in all three keys
+  reading as nothing stored; the named-app operations with Firebase mocked at its edges (`../src/firebase.js`, `firebase/app`,
+  `firebase/auth`), reading back each call; and the comment-stripped source, which may name no config, no tenant and no popup
+  resolver. **Two mutations, both caught:** a copied options object failed two tests, and a switch without the token check
+  failed one. `tests/schema.test.js` pins the five new sanitisers WITHOUT a `SCHEMA` raise, for `sanitizeDrafts`' reason
+  (localStorage only).
+- **Docs:** root CLAUDE.md gains the architecture decision (37,125 → 37,945 characters); `src/lib/CLAUDE.md` the module.
+- **Gate:** entry 152.65 kB gz (unchanged: nothing imports the vault yet) · 4986 tests · lint 0 errors, 63 warnings · style OK.
