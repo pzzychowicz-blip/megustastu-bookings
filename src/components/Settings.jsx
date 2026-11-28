@@ -1751,6 +1751,11 @@ export function SettingsContent({
     return function () { set.clear(); if (onDirty) onDirty(false); };
   }, [onDirty]);
 
+  // v19.0.0 phase 3: the admin's password opens PIN login's device half once per
+  // visit. Kept here, above the tab bodies, which unmount on a tab switch, so
+  // switching tabs does not ask again and closing Settings forgets it.
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+
   // v17.9.1: the modal's scroll port is reset in `selectTab` below, BEFORE the
   // tab state changes. See that handler for why the ordering is load-bearing.
   const overlayScroll = useOverlayScroll();
@@ -1803,7 +1808,8 @@ export function SettingsContent({
       onSetRole={onSetRole} onRemoveUser={onRemoveUser} onInvite={onInvite}
       onWithdrawInvite={onWithdrawInvite} onApplyInvite={onApplyInvite}
       onOpenCapabilities={onOpenCapabilities} onOpenActivity={onOpenActivity} newCrashes={newCrashes} moreCrashes={moreCrashes} retentionDays={activityRetentionDays} onSetRetention={onSetActivityRetention}
-      waRetentionDays={waRetentionDays} onSetWaRetention={onSetWaRetention} />;
+      waRetentionDays={waRetentionDays} onSetWaRetention={onSetWaRetention}
+      pinUnlocked={pinUnlocked} onPinUnlock={function () { setPinUnlocked(true); }} onDirty={reportDirty} />;
   } else if (cur === "app") {
     content = <AppTabContent isDark={isDark} onToggleDark={onToggleDark} autoTheme={autoTheme} onToggleAutoTheme={onToggleAutoTheme} appWidth={appWidth} onSetAppWidth={onSetAppWidth} appWidthFit={appWidthFit} onToggleAppWidthFit={onToggleAppWidthFit} reduceMotion={reduceMotion} onToggleReduceMotion={onToggleReduceMotion} swEnabled={swEnabled} onToggleSw={onToggleSw} planGestures={planGestures} onTogglePlanGestures={onTogglePlanGestures} planAvail={planAvail} onTogglePlanAvail={onTogglePlanAvail} navLocked={navLocked} onToggleNavLock={onToggleNavLock} splitEnabled={splitEnabled} onToggleSplitEnabled={onToggleSplitEnabled} tlSettings={tlSettings} onSetTlSetting={onSetTlSetting} largeText={largeText} onToggleLargeText={onToggleLargeText} indoorTint={indoorTint} onToggleIndoorTint={onToggleIndoorTint} cellBook={cellBook} onToggleCellBook={onToggleCellBook} vibrateOnDrag={vibrateOnDrag} onToggleVibrate={onToggleVibrate} dragHold={dragHold} onSetDragHold={onSetDragHold} />;
   } else if (cur === "general") {

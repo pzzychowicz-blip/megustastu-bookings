@@ -1,13 +1,13 @@
 // tests/pin.test.js — v19.0.0 phase 1: the PIN's rules, its check value and
 // the wrong-try schedule (src/lib/pin.js).
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { pbkdf2Sync } from "node:crypto";
 import { Buffer } from "node:buffer";
 import {
   PIN_LENGTH, isEasyPin, pinRefusal,
   PAUSE_AFTER, CLEAR_AFTER, FIRST_PAUSE_MS, MAX_PAUSE_MS, pauseMs, afterWrongPin, pauseLeft,
   waitText, wrongPinText,
-  PIN_ROUNDS, isVerifier, makeVerifier, checkPin, needsRehash,
+  PIN_ROUNDS, isVerifier, makeVerifier, checkPin, needsRehash, pinSupported,
 } from "../src/lib/pin.js";
 
 const NB = " ";
@@ -135,5 +135,20 @@ describe("the check value", () => {
     expect(needsRehash(await makeVerifier("4821", { rounds: 50000 }))).toBe(true);
     expect(needsRehash(await makeVerifier("4821"))).toBe(false);
     expect(needsRehash(null)).toBe(false);
+  });
+});
+
+describe("where a PIN can be made at all (phase 3)", () => {
+  it("needs Web Crypto's subtle, which a browser offers only on a secure page", () => {
+    expect(pinSupported()).toBe(true);
+    const real = globalThis.crypto;
+    // An http page by the LAN address: getRandomValues is there, subtle is not.
+    vi.stubGlobal("crypto", { getRandomValues: real.getRandomValues.bind(real) });
+    try {
+      expect(pinSupported()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(pinSupported()).toBe(true);
   });
 });

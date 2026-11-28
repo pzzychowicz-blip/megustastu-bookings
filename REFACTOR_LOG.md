@@ -42859,3 +42859,42 @@ the Browser pane drawing (32 frames in 500 ms):
   (localStorage only).
 - **Docs:** root CLAUDE.md gains the architecture decision (37,125 → 37,945 characters); `src/lib/CLAUDE.md` the module.
 - **Gate:** entry 152.65 kB gz (unchanged: nothing imports the vault yet) · 4986 tests · lint 0 errors, 63 warnings · style OK.
+
+### Phase 3 — PIN login on this device
+
+- **`src/components/PinSettings.jsx`**, Settings → Admin → **PIN login**, after Invite someone (how people sign in on a shared
+  device sits between who may use the app and what they did). This phase is its **This device** half; phase 5 adds the synced
+  half. **Behind the admin's own password, once per visit**: `confirmPassword` re-authenticates the person signed in now and
+  changes nobody's sign-in; the yes is `SettingsContent`'s `pinUnlocked`, above the tab bodies, so a tab switch keeps it and
+  closing Settings forgets it. Without it, anyone at a tablet an admin left signed in could Add me (a copy of the ADMIN's
+  sign-in) with a PIN of their own. Behind it: **Use PIN login on this device** with a **Device name**, required before it
+  turns on; **People on this device**, each with a line from `personStatus` (no PIN yet, paused, cleared, else when it was set
+  and last used, on the restaurant's clock); **Add me** (`enrolCurrent`), which opens the new person's PIN boxes; **Set PIN /
+  Change PIN**: two masked, digits-only boxes, `pinRefusal`, the two must match, `makeVerifier`, `withPin` on the vault read
+  afresh. **Turning it off** asks first when anyone is on it (ModuleRow's question and latch), then `forgetAll` and
+  `clearPinStorage`; a sign-in that could not be removed keeps its person and PIN login stays on, so the screen never reads
+  "off" over sign-ins the device still holds.
+- **It writes no database node**, so nothing here is in Settings' Undo and App's `<SettingsContent` gains no prop. The name box
+  and a half-typed PIN report to `reportDirty`. **`pinSupported()`** (`lib/pin.js`): Web Crypto's `subtle` exists only on a
+  secure page, and the dev server by the Mac's LAN address is plain http, so there the section says why instead of offering
+  the switch.
+- **Four calls made here, open to Patryk:** the device must be named before it turns on (the activity log will name it, phase
+  9), turning it on adds nobody (Add me is its own button, so an admin who does not work the floor is never on the lock
+  screen), a PIN is typed in Settings in two masked boxes (the pad belongs to the lock screen), and the section's place.
+- **Measured on DEV at 998 × 507**, behind a local `useState(true)` for the password, reverted before this commit: the empty
+  password and the empty name refused; on, the device record and the lock state (unlocked, this session's uid, from now);
+  Add me put the account in the vault, its copy at `firebase:authUser:<key>:mgt-pin-<uid>` beside `[DEFAULT]` in IndexedDB, and
+  focused the first PIN box; `1234` and a mismatch refused, letters dropped; the save stored a 100,000-round value with no PIN
+  in it, in 52 ms on the Mac; a half-typed PIN raised "Unsaved changes" on Close; off asked, then left none of the three keys
+  and no vault copy in IndexedDB, with the main sign-in kept; a rename was trimmed and an emptied name refused and put back;
+  off with nobody on it did not ask. **Not measured:** the password check itself (Patryk's step: Claude never types a
+  password) and the PBKDF2 time on the tablet.
+- **A measurement trap, recorded in `mgt-measurement-traps`:** in the Browser pane `focus()` and `blur()` from a script do
+  nothing (`document.hasFocus()` is false), so the name box's commit looked broken until `focusout` was dispatched.
+- **Tests:** `tests/pin-vault.test.js` 26 → 35 (`confirmPassword` for the person signed in now and for nobody, `passwordError`'s
+  sentences, `personStatus` in each state and on the restaurant's day rather than the device's), `tests/pin.test.js` 15 → 16
+  (`pinSupported` with `subtle` taken away). **Two mutations, both caught:** dropping the cleared branch, and checking the
+  password against another email.
+- **Docs:** root CLAUDE.md (the secure page; 37,945 → 38,095 characters), `src/lib/CLAUDE.md`, `src/components/CLAUDE.md`,
+  GLOSSARY.md (PIN login, PIN device, session vault).
+- **Gate:** entry 152.65 kB gz (unchanged: the section rides in the lazy Admin chunk) · 4996 tests · lint 0 errors, 63 warnings · style OK.

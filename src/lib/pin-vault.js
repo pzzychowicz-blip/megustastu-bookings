@@ -38,7 +38,8 @@
 //    full quota or blocked storage keeps the state in memory for the session.
 // 3. The named-app operations (Firebase): enrol the person signed in now,
 //    enrol someone by email and password, switch to a person, forget one or
-//    everybody.
+//    everybody, and (phase 3) check the admin's own password before Settings
+//    opens this device's half of PIN login.
 //
 // Signing a vault app out REVOKES NOTHING (measured in step 0: the main
 // sign-in still refreshed afterwards), so forgetting a person removes this
@@ -49,9 +50,12 @@ import { initializeApp, getApps, deleteApp } from "firebase/app";
 import {
   initializeAuth, getAuth, indexedDBLocalPersistence, inMemoryPersistence,
   updateCurrentUser, signInWithEmailAndPassword, signOut,
+  reauthenticateWithCredential, EmailAuthProvider,
 } from "firebase/auth";
 import { auth } from "../firebase";
-import { isVerifier, afterWrongPin } from "./pin";
+import { isVerifier, afterWrongPin, CLEAR_AFTER, pauseLeft, waitText } from "./pin";
+import { countLabel } from "./booking-logic";
+import { todayStr, localDay, formatDay, clockTime } from "./day";
 
 export const PIN_DEVICE_KEY = "mgt-pin-device";
 export const PIN_VAULT_KEY = "mgt-pin-vault";
@@ -161,6 +165,38 @@ export function peopleOf(vault) {
     const x = (a.name || a.email).toLowerCase(), y = (b.name || b.email).toLowerCase();
     return x < y ? -1 : x > y ? 1 : a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0;
   });
+}
+
+// When something happened, for Settings' lines: "today at 14:05" on the
+// restaurant's today, else the house date ("Thu 26.11"), and "" for no stamp.
+export function stampText(at, now) {
+  if (!(at > 0)) return "";
+  const day = localDay(at);
+  if (!day) return "";
+  const today = todayStr(now);
+  return day === today ? "today at " + clockTime(at) : formatDay(day, { today: today });
+}
+
+// What Settings says under a person on this device (v19.0.0 phase 3), worst
+// state first, with the tone to say it in: a PIN cleared after too many wrong
+// tries and a pause are the admin's to act on (phase 6 releases them), no PIN
+// yet means the person cannot unlock, and the rest is when it was set and used.
+export function personStatus(p, now) {
+  if (!p) return { text: "", tone: "muted" };
+  if (!p.verifier && p.fails >= CLEAR_AFTER) {
+    return { text: "PIN cleared after " + countLabel(p.fails, "wrong try", "wrong tries"), tone: "danger" };
+  }
+  if (!p.verifier) return { text: "No PIN yet", tone: "warn" };
+  const left = pauseLeft(p.pausedUntil, now);
+  if (left > 0) {
+    return { text: "Paused for " + waitText(left) + " after " + countLabel(p.fails, "wrong try", "wrong tries"), tone: "warn" };
+  }
+  const set = stampText(p.setAt, now);
+  const used = stampText(p.lastUnlockAt, now);
+  return {
+    text: (set ? "PIN set " + set : "PIN set") + " · " + (used ? "last unlock " + used : "not used yet"),
+    tone: "muted",
+  };
 }
 
 // ── Pure transforms. Each returns a NEW vault (sanitised), or the same one when
@@ -437,4 +473,36 @@ export async function forgetAll(uids) {
     try { await forget(uid); } catch { failed.push(uid); }
   }
   return failed;
+}
+
+// The admin's own password, asked before Settings opens this device's half of
+// PIN login (v19.0.0 phase 3; once each time Settings opens, which is
+// SettingsContent's to remember). Without it, anyone at a tablet an admin left
+// signed in could "Add me" (copying the ADMIN's sign-in) with a PIN of their
+// choosing, and be the admin from then on. A re-authentication of the person
+// signed in now: it proves the password against Firebase and changes nobody's
+// sign-in. Firebase's error is thrown as it came; `passwordError` words it.
+export async function confirmPassword(password) {
+  const u = auth.currentUser;
+  if (!u || !u.email) {
+    const err = new Error("No signed-in account with an email address.");
+    err.code = "mgt/no-email";
+    throw err;
+  }
+  await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
+}
+
+// The sentence for a password that did not check. The four codes Firebase
+// uses for a wrong password are one fact to a person, as on the login screen.
+const WRONG_PASSWORD = ["auth/invalid-credential", "auth/wrong-password", "auth/invalid-login-credentials", "auth/missing-password"];
+export function passwordError(err) {
+  const code = err && typeof err.code === "string" ? err.code : "";
+  if (WRONG_PASSWORD.indexOf(code) >= 0) return "Wrong password.";
+  if (code === "auth/too-many-requests") return "Too many attempts. Please wait a moment.";
+  if (code === "auth/network-request-failed") return "No connection. A password can only be checked online.";
+  if (code === "auth/user-disabled") return "This account is disabled.";
+  if (code === "auth/user-mismatch" || code === "auth/user-not-found" || code === "mgt/no-email") {
+    return "This account's password cannot be checked here. Log out and sign in again.";
+  }
+  return "Couldn't check the password. Please try again.";
 }

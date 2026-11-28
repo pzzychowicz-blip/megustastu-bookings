@@ -197,3 +197,14 @@ export async function checkPin(pin, verifier) {
 export function needsRehash(verifier) {
   return isVerifier(verifier) && verifier.rounds < PIN_ROUNDS;
 }
+
+// Can this page make and check a PIN at all? Web Crypto's `subtle`, which
+// `derive` needs, exists only on a SECURE page: https, or localhost. The
+// production and sandbox deployments are https; the dev server opened by the
+// Mac's LAN address (http://192.168.…) is not secure, and there `subtle` is
+// undefined (`getRandomValues` is not, so a device id could still be made). v19.0.0
+// phase 3: Settings asks this first and says why, rather than letting PIN login
+// be turned on where the first PIN would fail.
+export function pinSupported() {
+  return typeof crypto !== "undefined" && !!crypto && !!crypto.subtle && typeof crypto.subtle.deriveBits === "function";
+}

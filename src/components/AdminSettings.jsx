@@ -32,6 +32,7 @@ import { markArmed, armSettled } from "../lib/arm-guard";
 import { keyHint } from "../lib/shortcuts";
 import { newCrashesWord } from "../lib/crash-report";
 import { useIntegrationStatus } from "../hooks/useIntegrationStatus";
+import { PinSettings } from "./PinSettings";
 
 const LEVEL_LABEL = { staff: "Staff", manager: "Manager", admin: "Admin" };
 
@@ -689,6 +690,10 @@ export function AdminTabContent({
   // v18.8.0 phase 7: how long WhatsApp messages are kept.
   waRetentionDays,
   onSetWaRetention,
+  // v19.0.0 phase 3: PIN login. `pinUnlocked` is the admin's password having
+  // been given in this visit to Settings (SettingsContent keeps it, so a tab
+  // switch does not ask again); `onDirty` is Settings' draft aggregator.
+  pinUnlocked, onPinUnlock, onDirty,
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("staff");
@@ -912,6 +917,11 @@ export function AdminTabContent({
           >Invite</button>
         </div>
       </Section>
+
+      {/* v19.0.0 phase 3: PIN login, after who may use the app and before what
+          they did, because it is how they sign in on a shared device. Its device
+          half is this browser's own, behind the admin's password. */}
+      <PinSettings myUid={myUid} unlocked={!!pinUnlocked} onUnlock={onPinUnlock} onDirty={onDirty} />
 
       {/* v18.0.0 session 8 (item 1). AFTER People and before the enforcement
           disclosure, because the reading order of this tab is: the switch, what

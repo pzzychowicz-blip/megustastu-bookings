@@ -154,7 +154,9 @@ named Firebase app (`mgt-pin-<uid>`) and switches the main app to it with
 bypass the DEV/PROD split. **The PIN is kept only as a salted PBKDF2 value in
 localStorage**: never the PIN, and never in the database, where `.read` is
 `auth != null` and 10,000 PINs fall to anyone holding the value. **Signing a vault app out
-revokes nothing**, so a lost tablet means a password change for everyone on it.
+revokes nothing**, so a lost tablet means a password change for everyone on it. **It needs a secure
+page** (Web Crypto): the dev server by LAN address is http, so test it on localhost (`adb
+reverse` on the tablet) or the sandbox.
 
 ---
 

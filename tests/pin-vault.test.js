@@ -52,6 +52,12 @@ vi.mock("firebase/auth", () => ({
     return { user: a.currentUser };
   },
   signOut: async (a) => { fb.state.calls.push(["signOut", a.app.name]); a.currentUser = null; },
+  EmailAuthProvider: { credential: (email, password) => ({ email, password }) },
+  reauthenticateWithCredential: async (u, cred) => {
+    fb.state.calls.push(["reauth", u.uid, cred.email]);
+    if (cred.password !== "right") { const e = new Error("bad"); e.code = "auth/invalid-credential"; throw e; }
+    return { user: u };
+  },
 }));
 
 import {
@@ -60,8 +66,10 @@ import {
   withPerson, withoutPerson, withPin, withUnlock, withWrongPin, newDeviceId,
   pinState, setPinDevice, setPinVault, setLockState, clearPinStorage, subscribePin, resetPinStore,
   enrolCurrent, enrolWithPassword, switchTo, hasSession, forget, forgetAll,
+  personStatus, confirmPassword, passwordError,
 } from "../src/lib/pin-vault.js";
 import { makeVerifier } from "../src/lib/pin.js";
+import { setTimeZone } from "../src/lib/day.js";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -160,6 +168,42 @@ describe("the transforms", () => {
     expect(a).toMatch(/^[a-z0-9]{6,24}$/);
     expect(a).not.toBe(b);
     expect(sanitizePinDevice({ id: a })).not.toBeNull();
+  });
+});
+
+describe("a person's line in Settings (phase 3)", () => {
+  const NB = "\u00a0";
+  // Saturday 28 November 2026, 15:00 at the restaurant (Canary winter is UTC).
+  const NOW = Date.UTC(2026, 10, 28, 15, 0);
+  const at = (d, h, m) => Date.UTC(2026, 10, d, h, m);
+  beforeEach(() => { setTimeZone("Atlantic/Canary"); });
+  const p = (extra) => sanitizePinPerson({ uid: "u1", email: "a@x.es", ...extra }, "u1");
+  it("no PIN yet is the admin's to act on", () => {
+    expect(personStatus(p({}), NOW)).toEqual({ text: "No PIN yet", tone: "warn" });
+  });
+  it("a PIN cleared after 15 wrong tries says so, worst first", () => {
+    expect(personStatus(p({ fails: 15 }), NOW)).toEqual({ text: "PIN cleared after 15" + NB + "wrong tries", tone: "danger" });
+  });
+  it("a pause says what is left, rounded up, and how many tries", () => {
+    expect(personStatus(p({ verifier: V, fails: 9, pausedUntil: NOW + 7.5 * 60000, setAt: at(28, 9, 0) }), NOW))
+      .toEqual({ text: "Paused for 8" + NB + "minutes after 9" + NB + "wrong tries", tone: "warn" });
+    expect(personStatus(p({ verifier: V, fails: 5, pausedUntil: NOW - 1, setAt: at(28, 9, 0) }), NOW).text, "a pause that has run out is over")
+      .toBe("PIN set today at 09:00 · not used yet");
+  });
+  it("when it was set and last used: today with the time, another day as the house date", () => {
+    expect(personStatus(p({ verifier: V, setAt: at(26, 10, 0), lastUnlockAt: at(28, 14, 5) }), NOW))
+      .toEqual({ text: "PIN set Thu" + NB + "26.11 · last unlock today at 14:05", tone: "muted" });
+    expect(personStatus(p({ verifier: V }), NOW).text, "a value with no stamp").toBe("PIN set · not used yet");
+  });
+  it("reads the RESTAURANT's day, not the device's", () => {
+    // 23:30 UTC on the 27th is still the 27th in the Canaries, and the 28th in Madrid.
+    const late = Date.UTC(2026, 10, 27, 23, 30);
+    expect(personStatus(p({ verifier: V, setAt: late }), NOW).text).toBe("PIN set Fri" + NB + "27.11 · not used yet");
+    setTimeZone("Europe/Madrid");
+    expect(personStatus(p({ verifier: V, setAt: late }), NOW).text).toBe("PIN set today at 00:30 · not used yet");
+  });
+  it("nobody is no line", () => {
+    expect(personStatus(null, NOW)).toEqual({ text: "", tone: "muted" });
   });
 });
 
@@ -282,6 +326,33 @@ describe("the named apps", () => {
     expect(await hasSession("uidD"), "a fresh app finds nothing").toBe(false);
     expect(fb.mainAuth.currentUser.uid, "the main sign-in stays").toBe("uidD");
     expect(await forgetAll(["uidD", "uidE"])).toEqual([]);
+  });
+  it("the admin's password is checked for the person signed in now, and changes nobody's sign-in", async () => {
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    await expect(confirmPassword("right")).resolves.toBeUndefined();
+    expect(fb.state.calls).toEqual([["reauth", "uidA", "a@x.es"]]);
+    await expect(confirmPassword("wrong")).rejects.toMatchObject({ code: "auth/invalid-credential" });
+    expect(fb.mainAuth.currentUser.uid).toBe("uidA");
+    expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser" || c[0] === "initializeApp")).toBe(false);
+  });
+  it("no account, or one with no email, cannot be checked, and says so", async () => {
+    await expect(confirmPassword("right")).rejects.toMatchObject({ code: "mgt/no-email" });
+    fb.mainAuth.currentUser = { uid: "uidZ", email: null };
+    await expect(confirmPassword("right")).rejects.toMatchObject({ code: "mgt/no-email" });
+    expect(fb.state.calls).toEqual([]);
+  });
+  it("words each way a password check fails, the four wrong-password codes as one", () => {
+    const say = (code) => passwordError({ code });
+    for (const c of ["auth/invalid-credential", "auth/wrong-password", "auth/invalid-login-credentials", "auth/missing-password"]) {
+      expect(say(c), c).toBe("Wrong password.");
+    }
+    expect(say("auth/too-many-requests")).toBe("Too many attempts. Please wait a moment.");
+    expect(say("auth/network-request-failed")).toBe("No connection. A password can only be checked online.");
+    expect(say("auth/user-disabled")).toBe("This account is disabled.");
+    expect(say("mgt/no-email")).toMatch(/cannot be checked here/);
+    for (const junk of [null, undefined, "x", {}, { code: 7 }, { code: "auth/internal-error" }]) {
+      expect(passwordError(junk), JSON.stringify(junk)).toBe("Couldn't check the password. Please try again.");
+    }
   });
 });
 
