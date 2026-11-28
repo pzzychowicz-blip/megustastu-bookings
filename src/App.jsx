@@ -255,6 +255,9 @@ import { usePinLock }      from "./hooks/usePinLock";
 import { useLockTriggers } from "./hooks/useLockTriggers";
 import { usePinRoster }    from "./hooks/usePinRoster";
 import { draftNoteOf }     from "./lib/lock-screen";
+// v19.0.0 phase 8: who is on, and the way to lock, beside the connection dot.
+import { WhoChip }         from "./components/WhoChip";
+import { lockNow }         from "./lib/pin-store";
 import { WalkinForm }      from "./components/WalkinForm";
 import { PrefPickerModal } from "./components/PrefPickerModal";
 import { HistoryPopup }    from "./components/HistoryPopup";
@@ -376,7 +379,7 @@ import { useWaitlist } from "./hooks/useWaitlist";
 // vouchers are.
 import { useVouchers } from "./hooks/useVouchers";
 import { useRoles } from "./hooks/useRoles";
-import { capLabel } from "./lib/roles";
+import { capLabel, personName } from "./lib/roles";
 import { useVoucherDefaults } from "./hooks/useVoucherDefaults";
 // v18.5.0: the tag list (settings/tags), the 10th settings node — the guest and
 // occasion tags a booking can carry. Its decisions are lib/tags.js.
@@ -4254,7 +4257,14 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // WhatsApp on, the controls row was 21px too full at 375px and the dot
   // wrapped onto a third row by itself (header 126px; 84 now). Patryk's pick
   // over showing WhatsApp as its mark alone. On a tablet it ends the controls.
-  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={forceReconnect} onLogout={function(){signOut(auth);}} />;
+  // v19.0.0 phase 8: on a PIN device, the who's-on chip beside the dot, and Log
+  // out in the dot's popover becomes Lock. Both lock with the person's name as
+  // the reason ("Locked by Ana" on the lock screen), and keep whose session it
+  // is (`lockNow`): offline, only they can unlock.
+  const whoName=pinOn?personName((auth.currentUser&&auth.currentUser.email)||"",roles):"";
+  function lockApp(){lockNow({reason:"manual",by:whoName});}
+  const whoChip=pinOn?<WhoChip name={whoName} onLock={lockApp} />:null;
+  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={forceReconnect} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
 
   // v17.1.0: Suspense INSIDE the ModalPresence (fallback null) so the open/close
   // animation contract is untouched — on first open the lazy chunk pops in a
@@ -4325,7 +4335,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
               style={GEAR_BTN}><CogIcon size={IC.chrome} /><CountBadge n={crashes.count} plus={crashes.more} float background="var(--app-danger-solid)" /></button><div style={{minWidth:0}}><h1 style={{fontSize:isMobile||compact?T.title:T.display,fontWeight: FW.bold,margin:0,whiteSpace:compact?"nowrap":undefined}}>{generalSettings.restaurantName}</h1>{compact?null:<div style={{fontSize: T.body,color:S.text,fontWeight: FW.medium}}>{/* v18.2.0: separators. The double spaces between the three facts were
                 collapsed by HTML to one, so it read "4 indoor 9 outdoor 13:00 -
                 22:00" — one run of numbers (the design critique). A middle dot
-                between facts, an en dash in the range. */}{INDOOR.length+" indoor · "+OUTDOOR.length+" outdoor · "+(dayClosed?"Closed":hourLabel(OPEN)+"–"+hourLabel(CLOSE))+(viewHours.special?" · "+(viewHours.note||"special day"):"")}</div>}</div>{isMobile?<div style={{marginLeft:"auto",flexShrink:0}}>{connStatus}</div>:null}</div><div ref={headCtrlRef} style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",justifyContent:"flex-end",flexGrow:1,minWidth:0}}>{/* v18.14.0 (H7): Follow and zoom on a short screen, easing out with the
+                between facts, an en dash in the range. */}{INDOOR.length+" indoor · "+OUTDOOR.length+" outdoor · "+(dayClosed?"Closed":hourLabel(OPEN)+"–"+hourLabel(CLOSE))+(viewHours.special?" · "+(viewHours.note||"special day"):"")}</div>}</div>{isMobile?<div style={{marginLeft:"auto",flexShrink:0,display:"flex",alignItems:"center",gap:6}}>{whoChip}{connStatus}</div>:null}</div><div ref={headCtrlRef} style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",justifyContent:"flex-end",flexGrow:1,minWidth:0}}>{/* v18.14.0 (H7): Follow and zoom on a short screen, easing out with the
               Timeline when the view changes. v18.18.0 (Patryk): first in this group,
               before Timeline/List/Plan, as on a big screen they sit on the right. He
               chose it knowing that where the group takes a line of its own (today,
@@ -4379,7 +4389,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
               style={CHROME_BTN}><SearchIcon size={IC.chrome} /></button>{/* v17.8.0: the Log-out button used to sit here, left of the dot.
               It now lives INSIDE this popover, on the status row — see
               ConnectionStatus. That also drops one item from a header that
-              wrapped to a third row on a phone. */}{isMobile?null:connStatus}</div></div>{isMobile?<div
+              wrapped to a third row on a phone. */}{isMobile?null:whoChip}{isMobile?null:connStatus}</div></div>{isMobile?<div
             role="group" aria-label="Add a booking"
             /* v18.3.1: the timeline drag's edge scroll stops its lower band
                at this bar's top (lib/edge-scroll.js, scrollBounds). */

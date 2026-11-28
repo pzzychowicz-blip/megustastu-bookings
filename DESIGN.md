@@ -2271,6 +2271,13 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   every two-tap button, since it replaces the pad under the finger that typed the PIN.
 - **A neutral word about what just happened** ("Ana is no longer on this device.") is a
   muted `T.body` line at the card's foot, in its own always-mounted `role="status"`.
+- **The who's-on chip (phase 8)**, "Ana · Lock", is the quiet button at `H.chrome`, the
+  height of the search button and the dot it sits between, text only (the padlock is a
+  booking's "locked to its tables" mark). The name is cut with an ellipsis at 72px: at
+  998 × 507 with WhatsApp on and today's zoom controls in the row, the header's line held
+  a name drawn up to 77px and at 78 the actions took a line of their own (+46px). On a
+  phone it shares the title row with the dot, and the restaurant's line under the name
+  wraps: the header is 96px there, 84 without it.
 
 ### Motion — two curves, three durations (v17.8.0)
 

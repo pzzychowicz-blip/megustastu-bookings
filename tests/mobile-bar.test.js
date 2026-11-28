@@ -54,8 +54,10 @@ describe("the connection dot on a phone", () => {
   it("is built once and placed by width: the title row on a phone, the controls on a tablet", () => {
     expect((App.match(/<ConnectionStatus /g) || []).length, "one element, two places").toBe(1);
     expect(App).toMatch(/const connStatus=<ConnectionStatus /);
-    expect(App).toMatch(/\{isMobile\?<div style=\{\{marginLeft:"auto",flexShrink:0\}\}>\{connStatus\}<\/div>:null\}<\/div>/);
-    expect(App).toMatch(/\{isMobile\?null:connStatus\}<\/div>/);
+    // v19.0.0 phase 8: the who's-on chip (a PIN device's, null elsewhere) comes
+    // before the dot in both places, so the phone's wrapper is a row of two.
+    expect(App).toMatch(/\{isMobile\?<div style=\{\{marginLeft:"auto",flexShrink:0,display:"flex",alignItems:"center",gap:6\}\}>\{whoChip\}\{connStatus\}<\/div>:null\}<\/div>/);
+    expect(App).toMatch(/\{isMobile\?null:whoChip\}\{isMobile\?null:connStatus\}<\/div>/);
     // The title block takes the whole first row on a phone, so the dot ends it.
     // v18.4.0: it carries the ref the header's own-line measurement reads.
     expect(App).toMatch(/<div ref=\{headTitleRef\} style=\{\{display:"flex",alignItems:"center",gap:10,minWidth:0,flex:isMobile\?"1 1 100%":undefined\}\}><button/);

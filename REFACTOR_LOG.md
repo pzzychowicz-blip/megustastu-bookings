@@ -43181,3 +43181,42 @@ the Browser pane drawing (32 frames in 500 ms):
   person's name).
 - **Gate:** entry 162.63 kB gz (the startup cost is the +0.5 kB measured above) · 5099 tests · lint 0 errors, 63 warnings
   (each changed file's warnings the same as before) · style OK.
+
+### Phase 8 — the who's-on chip
+
+- **"Ana · Lock" beside the connection dot** (`src/components/WhoChip.jsx`), on a PIN device only (App's `whoChip`, null
+  elsewhere), just before the dot in both of the dot's places: the end of the controls on a tablet, the title row on a
+  phone. One tap locks, `lockNow({reason: "manual", by: name})`: the lock screen says "Locked by Ana", and the session stays
+  hers, so offline only she unlocks and she gets back what she left (a draft included; anybody else is told about it before
+  their unlock discards it, phase 4). Nothing is asked first, since a lock loses nothing. The name is `personName` (phase 7).
+- **The dot's popover: Log out becomes Lock on a PIN device** (`ConnectionStatus`' `onLock`, which wins over `onLogout`).
+  It closes the popover and locks. Logging out there would leave every PIN sign-in on the device and show the lock screen
+  anyway, with nobody's session kept for an offline unlock. The dot's hover description says Lock too.
+- **The chip is the quiet button at `H.chrome`**, the height of the search button and the dot beside it, text only: the
+  padlock (`LockIcon`) is a booking's "locked to its tables" mark. Its `aria-label` is the visible words exactly ("Patryk ·
+  Lock"): the name and "Lock" are separate flex items, and how a browser joins them into one name is its own business.
+- **A long name is cut at 72px** (`CHIP_NAME_MAX`), measured: at 998 × 507 with WhatsApp on and today's zoom controls in the
+  row, the chip with "Patryk" (37.9px) left the header on its line, and growing the name a pixel at a time the line held
+  up to 77px and at 78 the actions took a line of their own (header 84 → 130px). An unnamed "patrykmgtbooking" is 106px.
+  72 leaves 5px for a wider zoom label or the tablet's own font.
+- **Decisions taken here, each Patryk's to overrule:** text only, no padlock; no confirm before the lock; the 72px cut; on
+  a phone the chip in the title row with the dot (the restaurant's line under its name wraps there: header 84 → 96px); the
+  popover's Lock with the chip's words ("Lock the app now, so the next person unlocks it with their PIN").
+- **Startup cost: +0.3 kB gz** (342,032 → 342,312 bytes): the chip and the popover's Lock, both in the header.
+- **Measured on DEV at 998 × 507** (after the app-start lock and my PIN):
+  - the chip is 109 × 36 at the end of the controls line, before the dot (832 → 946), on the same line as Follow; the header
+    stayed 84px;
+  - a tap on the chip locked the device with `{reason: "manual", by: "Patryk"}`, my uid and my session start kept, and the
+    lock screen's title said "Locked by Patryk"; the PIN unlocked it again;
+  - the dot's popover showed one button, **Lock**, where Log out was, and the dot's description ended "… and Lock"; Lock
+    closed the popover and locked the same way;
+  - at 375 × 812 the chip (97px) sits before the dot in the title row, and the header is 96px against 84 without it.
+- **Not measured**: the tablet and its font; a phone as a PIN device in service; a chip on a device that is not a PIN
+  device (held by the source test: App draws it only when `pinOn`).
+- **Tests:** `tests/who-chip.test.js` (new, 9: only on a PIN device, the name and the reason, both places, the lock state
+  kept, the label, the cut, no padlock, Lock in Log out's place, close then lock); `tests/mobile-bar.test.js` follows the
+  dot's two places. **Three mutations, each caught:** the chip on every device, Lock beside Log out, a lock without a name.
+- **Docs:** `src/components/CLAUDE.md` (`WhoChip`, `ConnectionStatus`' Lock), DESIGN.md (the chip, in the lock screen's
+  section), GLOSSARY.md (the who's-on chip; the dot's Lock).
+- **Gate:** entry 162.93 kB gz (the startup cost is the +0.3 kB measured above) · 5108 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before; the new files clean) · style OK.
