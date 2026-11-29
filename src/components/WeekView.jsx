@@ -235,6 +235,10 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
   // bottom edge follows the body (DESIGN.md, "Settings hangs from a fixed top").
   return (
     <Overlay onClose={onClose} footer={footer} anchor="top">
+      {/* v19.0.0 (Patryk): what names this dialog, which had no heading and was
+          announced as "Dialog". Hidden: the Week / Month / Stats control is its
+          title on screen. "More" is its one name (the button, the Close hint). */}
+      <h2 className="mgt-sr-only">More</h2>
       <div style={{ textAlign: "center", marginBottom: 14 }}>
         <div role="group" aria-label="Show" style={SEG_TRACK}>
           {modeBtn("week", "Week")}

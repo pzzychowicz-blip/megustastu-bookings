@@ -394,10 +394,12 @@ export function useOverlayScroll() { return useContext(OverlayScrollContext); }
 // or keyboard user got no announcement that anything had happened and no way
 // into the dialog except tabbing through the entire page behind it.
 //
-// The accessible NAME is resolved from the DOM rather than from a prop. Seven
-// modals render a <ModalTitle> and five (the confirm dialogs, WeekView,
-// BlockModal, HistoryPopup) render their own heading text instead, and a prop
-// would have to be kept correct at twelve call sites forever. Pointing
+// The accessible NAME is resolved from the DOM rather than from a prop: from the
+// <ModalTitle>, or the first heading of a modal that draws its own title. A prop
+// would have to be kept correct at every call site forever. A modal with neither
+// is announced as "Dialog", which v19.0.0 found in six (the inbox's three
+// confirms, WeekView, both of BlockModal's); tests/a11y.test.js counts the
+// headings against the Overlays, file by file. Pointing
 // `aria-labelledby` at an id that is not in the tree leaves the dialog
 // NAMELESS — strictly worse than not trying — so this checks. Falling back to
 // the first heading means the untitled modals get a real name too.

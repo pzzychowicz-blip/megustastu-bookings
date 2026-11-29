@@ -43450,10 +43450,23 @@ One commit each. His answers are in each item.
   conversations?" (`InboxPanel`) was the same defect, found on the way. All three are the `<h2>` the other seven confirms use.
   Measured on DEV: "Delete conversation?" and "Delete 8 conversations?" each name their own dialog over the inbox's, with the
   same 17px / 700 / 8px below. The archive confirm was not opened there (no listed conversation had a linked booking).
-  `tests/a11y.test.js` (1), and `tests/short-viewport.test.js` counts the panel's headings apart from the confirm's. Left: the week view and the two block modals draw their title without a heading too, so they are
-  still "Dialog"; those names were not asked about.
+  `tests/a11y.test.js` (1), and `tests/short-viewport.test.js` counts the panel's headings apart from the confirm's. Left then: the week view and the two block
+  modals, named in the last block below.
 - **A voucher names the person, not the email** (the fourth question; Patryk: show the name). Settings → Vouchers' "Issued … by"
   and a reversed redemption's "by" go through one component (`By`, `VouchersSettings.jsx`): `personName`, with the stored email
   as hover text, as History has it. `roles` is passed App → Settings → the tab → the row. Measured on DEV: two accounts' rows
   read "Issued 21.11 by Patryk Gmail" and "Issued 14.11 by Patryk", each with its email as the title. No reversed redemption was
   opened. `tests/voucher-by.test.js` (2).
+
+### Last additions (Patryk, 2026-11-29)
+
+Two questions the adjustments left open, and what ROADMAP could add to this version. One commit each; his answers are in each item.
+Of the four ideas planning had deferred he took one, cut down (Lock all PIN devices); the server PIN, today's staff first and the
+approval of settings stay in ROADMAP. Of the older entries: the emptied layout list and the split direction button.
+
+- **The week view and the block dialogs have a name** (Patryk: "More", hidden). All three were announced as "Dialog": measured on the
+  week view before (`aria-label` "Dialog", no `aria-labelledby`), and read from the code on the block modal's two views. The week
+  view gets a hidden `<h2>` with the app's one name for it; the block modal's visible titles become `<h2>`s, at the same place in
+  both views, because `useDialog` resolves the name once, on open. Measured on DEV at 998 × 507: "More"; "Table 6 — Sun 29.11", then
+  "Block table 6" after + Add block with the SAME element; 17px / 700, margin 0, the title row 24px as before. `tests/a11y.test.js`
+  (+2) counts headings against Overlays in every file, so a new modal without one fails; it counts and does not pair them.

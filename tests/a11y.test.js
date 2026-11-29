@@ -690,6 +690,28 @@ describe("every modal is Overlay's modal (WCAG 4.1.2, 2.4.3)", () => {
     has(Inbox, "Delete N conversations?", /<h2 [^>]*>\{"Delete " \+ countLabel\(selected\.size/, "named by its own question");
   });
 
+  // v19.0.0: the week view and BlockModal's two views had no heading at all. Counted
+  // per file rather than by name, so a new modal without one fails here. It counts, it
+  // does not pair them: a file with a spare heading could still hide one Overlay.
+  it("every file draws at least as many titles as Overlays", () => {
+    const files = readdirSync(SRC, { recursive: true }).map(String)
+      .filter((f) => f.endsWith(".jsx") && f !== join("components", "atoms.jsx"));
+    const rows = files.map((f) => {
+      const src = f === "App.jsx" ? App : read(f);
+      return { f, overlays: count(src, /<Overlay\b/g), titles: count(src, /<h[1-3]\b|<ModalTitle\b/g) };
+    }).filter((r) => r.overlays > 0);
+    expect(rows.length).toBeGreaterThan(20);
+    expect(rows.filter((r) => r.titles < r.overlays), "an Overlay with no heading is announced as \"Dialog\"").toEqual([]);
+  });
+  it("the week view is called More, and BlockModal's title is a heading in both views", () => {
+    has(read("components/WeekView.jsx"), "WeekView", /<Overlay [^>]*anchor="top">\s*(\{\s*\}\s*)?<h2 className="mgt-sr-only">More<\/h2>/, "its one name, hidden");
+    const Block = read("components/BlockModal.jsx");
+    const title = (words) => new RegExp(String.raw`<AutoHeight>\s*<div style=\{\{[^}]*\}\}>\s*<span style=\{\{[^}]*\}\}>\s*\{tableId\}\s*</span>\s*<h2 style=\{\{[^}]*margin: 0[^}]*\}\}>\s*\{"` + words);
+    const why = "the second child of the first row, in both views, so one element survives the flip";
+    has(Block, "the list of blocks", title("Table "), why);
+    has(Block, "the add form", title("Block table "), why);
+  });
+
   it("ReminderEditor is on Overlay, at z=250, and owns no scrim of its own", () => {
     has(Reminder, "Overlay import", /import\s*\{[^}]*\bOverlay\b[^}]*\}\s*from\s*"\.\/atoms"/,
       "it was the last modal outside the atom");
