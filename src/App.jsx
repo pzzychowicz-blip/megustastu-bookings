@@ -4317,10 +4317,13 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // nothing). Every time on screen is the restaurant's (lib/day.js), and this
   // is what tells somebody on a phone abroad that the now-line is not wrong.
   const clockNote=zoneNote(generalSettings.timeZone);
-  const daySheet=<DaySheet bookings={bookings} date={viewDate} splitHour={dayShifts.split} waitlist={waitlist} blocks={tableBlocks} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} vouchersOn={vouchersOn} tagList={tagList} guestTags={guestTags} />;
+  // v19.0.0 (/security-review): nothing is there to print while a PIN device is
+  // locked. Both sheets stand beside #root, which is all the print stylesheet
+  // hides, so Cmd+P on the lock screen printed the day's guests and their numbers.
+  const daySheet=locked?null:<DaySheet bookings={bookings} date={viewDate} splitHour={dayShifts.split} waitlist={waitlist} blocks={tableBlocks} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} vouchersOn={vouchersOn} tagList={tagList} guestTags={guestTags} />;
   // v18.4.0: the printed timeline, mounted for the one print that asked for it.
   const TimelineSheet=printJob&&printJob.kind!=="sheet"?printJob.Sheet:null;
-  const timelineSheet=TimelineSheet?<TimelineSheet bookings={bookings} date={viewDate} blocks={tableBlocks} from={printJob.from} to={printJob.to} splitHour={dayShifts.split} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} />:null;
+  const timelineSheet=TimelineSheet&&!locked?<TimelineSheet bookings={bookings} date={viewDate} blocks={tableBlocks} from={printJob.from} to={printJob.to} splitHour={dayShifts.split} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} />:null;
   // `flushSync` so the sheet is in the DOM before `window.print()` reads it,
   // and the print call stays inside the click (iOS wants a user gesture).
   // `data-print` tells the print stylesheet which sheet to show; the end of

@@ -43538,3 +43538,14 @@ next press can miss that press. Two crash entries in DEV's log ("Should have a q
 `tests/lock-all.test.js` (32). 23 mutations: 21 caught as written, one line was dead and went (`seen === n`, which `n > seen` already
 answers), one needed a case added (which tab speaks for a device). Startup bundle (entry and preloaded chunks, gzip -9): 346,366 at
 `f0c89b9c`, 346,947 after the four follow-ups, 347,864 now.
+
+### The reviews and the device tests (2026-11-29)
+
+`/find-animation-opportunities`, `/review-animations`, `/improve-animations` and `/security-review` over the whole branch, then the
+full test on the restaurant tablet (DEV, 998 × 507, over USB) and on the iPhone 18 Pro Max and iPad Pro 13-inch simulators, iOS 27.2,
+Safari. What they found, with Patryk's answers; one commit each.
+
+- **Nothing prints while the device is locked** (security, medium; Patryk: fix it). The day sheet and the printed timeline stand beside
+  `#root`, because the print stylesheet hides `#root`, so Cmd+P on the lock screen printed the day. Measured on the tablet with the print
+  media emulated: `#root` hidden, the sheet shown, 7 rows, 7 phone numbers. App mounts neither while `locked`.
+  `tests/under-lock.test.js` (2) also holds the list of what the print stylesheet shows; both halves of the gate mutated, each caught.
