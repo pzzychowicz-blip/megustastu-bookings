@@ -1002,6 +1002,13 @@ html, body { overscroll-behavior: none; }
 /* v18.3.0 (N8): iPhone Safari may inflate text when the phone turns to
    landscape; 100% keeps the type scale as written. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* v19.0.0: a tap does not wait to see whether a second one makes it a double tap.
+   Chrome on the restaurant tablet kept its double-tap zoom on when a tab opened
+   straight onto the lock screen (5 of 5), so each PIN digit landed about 200ms
+   late and quick ones were lost; with this, 3 to 10ms and none. Panning and
+   pinching are as they were, and an element's own `touch-action` only narrows it
+   (the Timeline's `pan-x`, the Plan's `none`). */
+html { touch-action: manipulation; }
 /* v18.4.2: the page behind a phone's full-screen sheet does not scroll
    (lib/scroll-lock.js counts the open sheets and stamps the class). The app
    sets <body>'s overflow INLINE, so `!important` is what wins. Screen only:

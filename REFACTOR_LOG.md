@@ -43585,3 +43585,7 @@ Safari. What they found, with Patryk's answers; one commit each.
   The end of a pause relit the pad in one frame; it eases over 150ms, through `filter`, which the keys' own transition lists. Measured frame
   by frame (headless, 998 × 507, 440 × 956, 1032 × 1376): filled through all 25 frames of the shake, no key disabled or greyed, the pad and
   the card still; with reduced motion the dots empty without it. `tests/pin-pad.test.js` (+4), `tests/approval-modal.test.js` (+1).
+- **No tap waits for a double tap** (tablet, high; Patryk: the whole app). In a Chrome tab that opened straight onto the lock screen, taps
+  landed about 200ms late and quick ones were lost (5 of 5): the browser kept its double-tap zoom on. `html { touch-action: manipulation }`
+  took them to 3 to 10ms with none lost (tried live on the tablet before it was written). Pinching and scrolling are unchanged, and the
+  Timeline's `pan-x` and the Plan's `none` only narrow it. `tests/stylesheet.test.js` (+1): a missing rule shows nothing and throws nothing.

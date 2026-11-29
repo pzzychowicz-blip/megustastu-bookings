@@ -2258,6 +2258,9 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   SHAKE after a wrong PIN (`mgt-shake`, sideways only, `--t-shift`; both reduced-motion
   rules remove it, and the status line still says why). They shake FILLED and empty when
   it ends, or when the next digit is typed.
+- **Every tap is at once** (`html { touch-action: manipulation }`, the whole app): the tablet
+  held a tap back about 200ms for a possible second one, and lost quick digits. Scrolling and
+  pinching are unchanged.
 - **The pad never greys for a check** (80 to 200ms: greying twelve keys and bringing them
   back was two flashes on every fourth digit). It greys for a PIN that cannot be typed, and
   through `filter: opacity(0.5)`, which `.mgt-hover-scale` eases and `opacity` is not in,

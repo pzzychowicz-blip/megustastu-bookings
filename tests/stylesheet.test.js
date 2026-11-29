@@ -165,6 +165,14 @@ describe("the app stylesheet (src/index.css)", () => {
 
   const css = stripComments(CSS_SRC);
 
+  // v19.0.0: without it the restaurant tablet held every tap back for a possible second
+  // one (a tab opened straight onto the lock screen, 5 of 5): PIN digits 200ms late, and
+  // quick ones lost. Nothing throws and nothing looks different. `html` is the place:
+  // an element's own value can only narrow what an ancestor allows.
+  it("lets no tap wait for a double tap, and pinching and scrolling stay", () => {
+    expect(css).toMatch(/(^|\n)html \{ touch-action: manipulation; \}/);
+  });
+
   it("has no unterminated comment", () => {
     expect(css).not.toContain("/* UNTERMINATED */");
   });
