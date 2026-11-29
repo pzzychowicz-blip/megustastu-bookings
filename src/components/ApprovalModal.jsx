@@ -234,7 +234,7 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
   ) : (
     <div>
       {words}
-      <div style={{ display: "grid", gridTemplateColumns: winW >= 600 ? "repeat(auto-fill, minmax(150px, 1fr))" : "1fr", gap: SP.mid, marginTop: SP.gutter }}>
+      <div style={{ display: "grid", gridTemplateColumns: winW >= 600 ? "repeat(auto-fit, minmax(150px, 1fr))" : "1fr", gap: SP.mid, marginTop: SP.gutter }}>
         {uids.map(function (u) {
           const o = unlockOption(people[u], ctx);
           const n = shortName(people[u]);

@@ -30,10 +30,15 @@ const GRID = {
   justifyContent: "center",
 };
 const DOTS = { display: "flex", justifyContent: "center", gap: SP.gutter, marginBottom: SP.pane };
+const DOT_SIZE = 14;
 const DOT = {
-  width: 14, height: 14, borderRadius: "50%", boxSizing: "border-box",
+  width: DOT_SIZE, height: DOT_SIZE, borderRadius: "50%", boxSizing: "border-box",
   border: "2px solid var(--text-secondary)",
 };
+// How tall it draws: the dots' row, then four rows of keys. The lock screen's
+// names are at least this tall beside it (LockScreen.jsx), so the card does not
+// change size when a name is tapped.
+export const PIN_PAD_HEIGHT = DOT_SIZE + SP.pane + 4 * H.pad + 3 * SP.wide;
 
 // `backLabel` and `backTitle` (v19.0.0 phase 6) are the bottom-left key's words:
 // "Back" to the names by default, "Not now" on the PIN chosen after an email

@@ -48,7 +48,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { S, R, T, FW, SP, H, IC } from "../lib/constants";
 import { mkBtn, mkDangerBtn, useDialog, InlineAlert, ALERT_TONES, Reveal, MODAL_TITLE_ATTR } from "./atoms";
 import { TrashIcon } from "./Icons";
-import { PinPad } from "./PinPad";
+import { PinPad, PIN_PAD_HEIGHT } from "./PinPad";
 import { PinStatus } from "./PinStatus";
 import { LoginForm } from "./LoginForm";
 import { useWinW } from "../hooks/useWinW";
@@ -86,6 +86,8 @@ const WARN = ALERT_TONES.warn;
 // what the pad is mostly for.
 const SMALL = mkBtn({ minHeight: H.control, fontSize: T.body });
 const OFF = { opacity: 0.5, cursor: "default" };
+// The names on the tablet, as tall as the pad a tap on one puts in their place.
+const NAMES_SIDE = { minHeight: PIN_PAD_HEIGHT, display: "flex", flexDirection: "column", justifyContent: "center" };
 
 function firstView(people, ctx) {
   if (people.length === 1 && unlockOption(people[0], ctx).ok) return { kind: "pad", uid: people[0].uid, mode: "unlock" };
@@ -390,8 +392,10 @@ export default function LockScreen({ state, user, online, draft }) {
     // v19.0.0 phase 6: 660 (was 620), so the pad's own three buttons stay on
     // one line beside the pad. They measure 330.4px on the Mac, and at 620 the
     // column under the words is 330: the row broke by under half a pixel, and
-    // the tablet's Roboto can be wider than San Francisco.
-    maxWidth: kind === "pad" && side ? 660 : kind === "names" && side ? 560 : 380,
+    // the tablet's Roboto can be wider than San Francisco. The names take the
+    // same width, and at least the pad's height (NAMES_SIDE, below): at 560 × 281
+    // the card jumped to 660 × 374 in the frame a name was tapped, and back.
+    maxWidth: side && (kind === "pad" || kind === "names") ? 660 : 380,
     margin: "auto",
     boxSizing: "border-box",
     outline: "none",
@@ -502,11 +506,11 @@ export default function LockScreen({ state, user, online, draft }) {
     );
   } else {
     body = (
-      <>
+      <div style={side ? NAMES_SIDE : undefined}>
         {header}
         <h2 {...TITLE_ATTR} style={HEAD}>{lockReasonText(state.lock.reason)}</h2>
         <PinStatus line={online ? "Tap your name to unlock." : offlineText} tone={online ? null : "offline"} refusal={msg} style={STATUS} />
-        <div style={{ display: "grid", gridTemplateColumns: side ? "repeat(auto-fill, minmax(150px, 1fr))" : "1fr", gap: SP.mid, marginTop: SP.gutter }}>
+        <div style={{ display: "grid", gridTemplateColumns: side ? "repeat(auto-fit, minmax(150px, 1fr))" : "1fr", gap: SP.mid, marginTop: SP.gutter }}>
           {people.map(function (p) {
             const o = unlockOption(p, ctx);
             const name = shortName(p);
@@ -535,7 +539,7 @@ export default function LockScreen({ state, user, online, draft }) {
           <button type="button" onClick={function () { go({ kind: "email", purpose: "signin" }); }} title="Sign in with your email and password instead"
             className="mgt-hover-scale" style={mkBtn({ width: "100%", minHeight: H.touch })}>Sign in with email</button>
         </div>
-      </>
+      </div>
     );
   }
 

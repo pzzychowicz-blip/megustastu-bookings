@@ -43575,3 +43575,7 @@ Safari. What they found, with Patryk's answers; one commit each.
   pause, its end and offline: the pad's 5 at 322.2 throughout on the lock screen and at 280.7 in the dialog, the names at 277.1 and 148.2
   both ways, and at 998 × 507 the words and the pad alike. `tests/pin-status.test.js` (11); the line's four inks on both card grounds in
   four themes (`tests/contrast.test.js`, +16).
+- **The lock card keeps one size on the tablet** (motion review, medium; Patryk: one size for both). Tapping a name took the card from
+  560 × 281 to 660 × 374 in one frame, and Back took it back. The names are 660 wide and stand on the pad's height (`PIN_PAD_HEIGHT`), and
+  two names fill the row (`auto-fit`, in the approval dialog too). Measured in the pane at 998 × 507: 660 × 374 at 169, 66.5 for the names,
+  the pad and the names again. `tests/pin-pad.test.js` (3), which holds that height to the pad's own drawing.

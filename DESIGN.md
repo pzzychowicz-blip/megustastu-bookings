@@ -2260,8 +2260,11 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
 - **On the tablet in landscape (998 × 507) the pad sits beside the words** (width 600 or
   more and height under 640): stacked, the pad view is about 500px tall and runs out of
   screen. A phone stacks them in one column.
+- **The card keeps one size on the tablet** (Patryk): the names are 660 wide like the pad,
+  and at least its height (`PIN_PAD_HEIGHT`), their words and buttons in the middle of it.
+  At 560 × 281 the card jumped to 660 × 374 in the frame a name was tapped, and back.
 - **The names are buttons of the same height**, one column on a phone and a grid of
-  150px-minimum cells on the tablet; one that cannot unlock now is greyed and says why
+  150px-minimum cells on the tablet that fill the row (`auto-fit`); one that cannot unlock now is greyed and says why
   under the name ("Paused for 2 minutes", "Offline"), and one with no PIN opens the email
   sign-in instead.
 - **What it says**: the restaurant's name at the top, then why it is locked
