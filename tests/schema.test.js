@@ -168,14 +168,16 @@ const PINNED = {
   //    seed. Same key, same meaning, still unreleased, so no second raise.
   // 7: v19.0.0, `settings/admin.pinLock` (sanitizeAdminSettings), whose shape
   //    is sanitizePinLock: when PIN devices lock by themselves.
-  schema: 7,
+  // 8: v19.0.0, `settings/layout.v` (sanitizeLayout): an absent list in a marked
+  //    layout is an emptied one.
+  schema: 8,
   prints: {
       "hooks/useBookingDefaults.js:sanitizeTiers": "8d1b9808c9",
       "hooks/useBookingDefaults.js:sanitizeBookingDefaults": "7a6d45c5c4",
       "hooks/useDayShifts.js:sanitizeShifts": "42278cbe80",
       "hooks/useGeneralSettings.js:sanitizeGeneral": "b223f7387d",
       "hooks/useLayout.js:sanitizeFloorPlan": "1c43f674f3",
-      "hooks/useLayout.js:sanitizeLayout": "317b68da39",
+      "hooks/useLayout.js:sanitizeLayout": "e68cad2a10",
       "hooks/useOptimizerSettings.js:sanitizeOptimizer": "74794693a2",
       "hooks/useRoles.js:sanitizeAdminSettings": "9e2f0b8058",
       "hooks/useUserPrefs.js:sanitizeUserPrefs": "2fa28e308a",

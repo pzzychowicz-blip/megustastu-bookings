@@ -159,7 +159,7 @@ describe("2. what a save writes reads back as the same value", () => {
   });
   // The writer sanitizes what the editor hands it, which is never `undefined`
   // (an absent node reads as the raw default, `defaultLayout()`), so the sample
-  // is the default as stored. Its emptied lists are a ROADMAP entry of their own.
+  // is the default as stored; its emptied lists are tests/layout-emptied.test.js.
   it("settings/layout", () => {
     const wrote = sanitizeLayout(asRtdb(sanitizeLayout(undefined)));
     expect(stableKey(sanitizeLayout(asRtdb(wrote)))).toBe(stableKey(wrote));

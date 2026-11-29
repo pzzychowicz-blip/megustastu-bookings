@@ -19,13 +19,6 @@ session and keeping it in sync.
 
 ## Deferred
 
-- **An emptied layout list comes back as the default's** (v18.19.1 /code-review, pre-existing).
-  Removing every cross-group combo or every join group saves an empty array, RTDB drops
-  it, and `sanitizeLayout` (`useLayout.js`) reads the absent field as `DEFAULT_LAYOUT`'s:
-  13 combos or 4 groups reappear on the echo, and Settings' Undo then says "Changed on
-  another device". The fix is the `v`-marker shape `priorities` and `pickRules` already
-  use, which changes what is stored (`SCHEMA` +1).
-
 - **Rule rows keep their keys by position after a change from outside** (v18.19.1
   /code-review). `useListKeys` follows a drag and a remove made in the tab, but an Undo
   (or another device) reorders or restores rules without telling it, so a restored rule

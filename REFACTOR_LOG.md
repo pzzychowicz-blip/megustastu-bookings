@@ -43477,3 +43477,11 @@ approval of settings stay in ROADMAP. Of the older entries: the emptied layout l
   pencil is a smudge at that size (Patryk's to overrule). Seen on DEV at 998 × 507, the
   booking edited by a second write: a note brings the entry in sideways, clearing it folds it away, spaces bring nothing; 09.12 reads
   "Note or tag · Deposit taken · Prefers outdoor · …". `tests/day-flags.test.js` (+5).
+- **An emptied layout list stays empty** (ROADMAP, from the v18.19.1 review). Removing every join group, every cross-group combo or
+  every seat count saves an empty list, RTDB drops it, and `sanitizeLayout` read the absent field as the default's, so 4 groups or 30
+  combos came back on the echo and Settings' Undo said "Changed on another device". Every saved layout now carries `v: 1`
+  (`priorities` and `pickRules` have theirs inside): with it an absent list is an empty one, without it (every layout stored today) it
+  is the default's as before. `SCHEMA` 8, because a build without the marker saves the layout with it gone. Measured on DEV: four groups
+  removed, stored with `v` and no `joinGroups`; Undo put "1 + 2" back; removed again and reloaded, 0 groups and "30 combos" (the old
+  code: 4). DEV's layout restored afterwards. `tests/layout-emptied.test.js` (11, 7 of them red on the old code); six mutations of
+  the marker, each caught.
