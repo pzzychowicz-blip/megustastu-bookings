@@ -1544,7 +1544,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
     shellPrefOf,setShellPref,
     split,focusedPane,setFocusedPane,applySplit,fitTimeline,
     confirmSplit,swapSides,toggleSplitDir,exitSplit,setSplitRatio,
-    splitSideBySideOk,shellFixed,
+    splitSideBySideOk,canTurnSplit,shellFixed,
   }=useShellPrefs({
     bookingsReady,flashRefusal,isMobile,prefsLoaded,saveUserPrefs,
     setSplitMenuFor,setTimelineZoom,setView,userPrefs,winW,
@@ -4522,6 +4522,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
               onOpenSplitMenu={setSplitMenuFor}
               onSwapSides={swapSides}
               onToggleDir={toggleSplitDir}
+              canTurn={canTurnSplit}
               onExitSplit={exitSplit} />{/* v18.4.0: the actions are ONE group, so on a line of their own
               they sit right as a group and, where even that line is too short,
               wrap under the switcher together and stay right (wrapped one by

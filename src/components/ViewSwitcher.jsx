@@ -22,11 +22,12 @@
 // Both gestures no-op entirely when split is disabled or on a phone; the plain
 // left-click behaviour below is then exactly what App.jsx did before.
 
-import { useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { BTN, T, IC, H } from "../lib/constants";
 import { mkBtn, Presence, SEG_TRACK, SegLabel, segStyle } from "./atoms";
 import { beginHold } from "../lib/holdSelection";
 import { keyHint } from "../lib/shortcuts";
+import { SPLIT_NARROW_TEXT } from "../hooks/useShellPrefs";
 import { CloseIcon, SplitSideIcon, SplitStackIcon, SwapIcon } from "./Icons";
 
 const ORD = ["timeline", "list", "plan"];
@@ -42,7 +43,17 @@ export function ViewSwitcher({
   onPickView,        // (v) — plain left-click / tap
   onOpenSplitMenu,   // (v) — RMB / long-press
   onSwapSides, onToggleDir, onExitSplit,
+  // v19.0.0: false when a tap on the direction button would put a Timeline side by
+  // side where it does not fit. The tap still arrives, and App answers it
+  // (useShellPrefs' toggleSplitDir).
+  canTurn = true,
 }) {
+  // What the tools are drawn from: the split they were last about, kept while they
+  // leave. Read off `split` itself, the direction button changed its icon (and
+  // would have lost its dimming) on the way out.
+  const [tools, setTools] = useState({ dir: split ? split.dir : null, canTurn: canTurn });
+  if (split && (tools.dir !== split.dir || tools.canTurn !== canTurn)) setTools({ dir: split.dir, canTurn: canTurn });
+  const side = tools.dir === "v";
   const pressRef = useRef(null);
   const startRef = useRef(null);
   const didLongRef = useRef(false);
@@ -165,10 +176,12 @@ export function ViewSwitcher({
           <button className="mgt-hover-scale" onClick={onSwapSides}
             title="Swap the two views" aria-label="Swap the two views"
             style={toolBtn()}><SwapIcon size={IC.chrome} /></button>
-          <button className="mgt-hover-scale" onClick={onToggleDir}
-            title={split && split.dir === "v" ? "Switch to top and bottom" : "Switch to side by side"}
-            aria-label="Change split direction"
-            style={toolBtn()}>{split && split.dir === "v" ? <SplitStackIcon size={IC.chrome} /> : <SplitSideIcon size={IC.chrome} />}</button>
+          {/* aria-disabled, never disabled: a tap has to arrive to be answered.
+              Dimmed as the split menu's refused direction is. */}
+          <button className={tools.canTurn ? "mgt-hover-scale" : "mgt-nopress"} onClick={onToggleDir}
+            title={!tools.canTurn ? SPLIT_NARROW_TEXT : side ? "Switch to top and bottom" : "Switch to side by side"}
+            aria-label="Change split direction" aria-disabled={tools.canTurn ? undefined : "true"}
+            style={toolBtn(tools.canTurn ? null : { opacity: 0.45, cursor: "default" })}>{side ? <SplitStackIcon size={IC.chrome} /> : <SplitSideIcon size={IC.chrome} />}</button>
           <button className="mgt-hover-scale" onClick={onExitSplit}
             title="Leave split view" aria-label="Leave split view"
             style={toolBtn({ background: BTN.quiet })}><CloseIcon size={IC.control} /></button>

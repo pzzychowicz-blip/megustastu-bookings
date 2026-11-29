@@ -43485,3 +43485,11 @@ approval of settings stay in ROADMAP. Of the older entries: the emptied layout l
   removed, stored with `v` and no `joinGroups`; Undo put "1 + 2" back; removed again and reloaded, 0 groups and "30 combos" (the old
   code: 4). DEV's layout restored afterwards. `tests/layout-emptied.test.js` (11, 7 of them red on the old code); six mutations of
   the marker, each caught.
+- **The split button says why it cannot turn** (ROADMAP; Patryk: dimmed, a tap says why). At the tablet's 998 a Timeline does not fit
+  beside another view, so the direction button wrote `v`, the repair effect wrote `h` straight back, and the title went on offering
+  "Switch to side by side". `sideBySideFits` is now the one question the repair, `fitTimeline` and the button ask, at the split's own
+  ratio; a turn it refuses raises the refusal toast, "Too narrow to put the timeline side by side.", which is the hover text too. The
+  button is `aria-disabled`, so the tap arrives, and dimmed as the split menu's refused direction is. Its look is kept while the
+  tools leave: read off a split that had just become null, the icon changed on the way out, as it already did for a side-by-side one.
+  Measured on DEV: at 998, opacity 0.45, the toast drawn, the stored split untouched; at 2400, turned both ways; narrowed
+  again, the repair stacked it and the button dimmed; left, still 0.45 while it faded. `tests/split-turn.test.js` (11).

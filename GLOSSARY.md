@@ -37,7 +37,7 @@ admin has not enabled the module. The one thing still not shipped is the
 | Horizontal grid, one row per table, bookings as coloured bars | **Timeline view** (`TimelineView.jsx`) | The service view — the whole day at a glance, Gantt-style. |
 | Vertical stack of booking cards | **List view** (`ListView.jsx`) | Sorted cards with full detail and per-booking actions. Since v18.2.0 each card is laid out in columns, so its size, status badge, flags and buttons line up with the card above: the name, then covers, then status, then flags. The name column is as wide as that day's longest name (at most 180px); the rest are fixed. |
 | Top-down drawing of the room | **Plan view** (`PlanView.jsx`) | The floor plan, filled by occupancy at a chosen minute. |
-| Two views at once, with a draggable divider | **split view** (`SplitLayout.jsx`, `split` state) | Tablet/desktop only (≥600px). The same view can never fill both panes. |
+| Two views at once, with a draggable divider | **split view** (`SplitLayout.jsx`, `split` state) | Tablet/desktop only (≥600px). The same view can never fill both panes. Where a Timeline does not fit side by side (the tablet), the direction button is dimmed and a tap says why (v19.0.0). |
 | The two-step popup that sets a split up | **split menu** (`SplitMenu.jsx`) | Direction, then which second view. Both steps are quiet buttons, and step 2 has **Back** to step 1 (v18.16.0). |
 | Corner brackets around one pane | **focused pane** | Which half the keyboard acts on. |
 | ‹ date › row under the header | **date-nav row** (`<nav aria-label="Date">`) | Previous day · viewed date · next day. The viewed date is a **date field**, so it names its weekday. |
