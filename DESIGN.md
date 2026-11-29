@@ -1479,7 +1479,11 @@ so a refusal raised from inside a modal was drawn under the modal. It takes no
 taps and has no `backdrop-filter`. `tests/refusal-toast.test.js` reads every
 z-index under `src/` and fails if one reaches it, so **a layer added above 400
 has to decide what happens to the refusal**. It is the only toast up there: the
-other toasts are about the page, and a modal is allowed to cover them.
+other toasts are about the page, and a modal is allowed to cover them. **Over a
+phone's sheet it stands at the bottom, above the sheet's buttons** (v19.0.0,
+Patryk): where the view's toasts float, it lay over the form's own fields. It
+follows what is pinned there (an availability line, the keyboard, the inbox's
+draft card; `lib/sheet-room.js`), and keeps its place while it fades.
 
 **`role="button"` makes its children PRESENTATIONAL — never put it on a container
 of controls.** The List card holds Assign, four status changers and Delete (since v18.2.0:
@@ -2341,11 +2345,11 @@ refusal toast (400) and the lock (600) stay above it.
 - **Cancel is the footer's one quiet button**, and the pad's bottom-left key is Back only
   where there are names to go back to; with one approver its cell is empty.
 - **The answer is a pill in the success tone**, "Approved by Ana: delete bookings": over
-  what the approval opened, in the refusal toast's layer, for its time and no longer than
-  the approval holds (Patryk: briefly over the dialog); with nothing open, in the toast
-  slot, where it says what the next tap may do. The save that spends it takes it away, so
-  it never covers the Undo that save brings. An action that saves in the tap itself shows
-  none: the Undo pill is the answer.
+  what the approval opened, in the refusal toast's layer (so above a phone's buttons), for
+  its time and no longer than the approval holds (Patryk: briefly over the dialog); with
+  nothing open, in the toast slot, where it says what the next tap may do. The save that
+  spends it takes it away, so it never covers the Undo that save brings. An action that
+  saves in the tap itself shows none: the Undo pill is the answer.
 - **A refusal offline keeps its words and adds why**: "You don't have permission to delete
   bookings. Approvals need a connection."
 

@@ -22,6 +22,7 @@ import { afterFrame, pageHidden } from "../lib/after-frame";
 import { openerFor } from "../lib/focus-return";
 import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
+import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, StatusIcon } from "./Icons";
 
@@ -581,6 +582,14 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
     if (!mob) return undefined;
     return lockPageScroll(document);
   }, [mob]);
+
+  // v19.0.0: a phone's sheet says where the part of it that scrolls ends, so a
+  // refusal drawn over it stands above its buttons (lib/sheet-room.js). Out as the
+  // exit starts. The panel (the inbox) is not one part that scrolls: its open
+  // thread says it (ConversationView).
+  const footed = !!footer;
+  const sheet = mob && !panel && !leaving;
+  useLayoutEffect(() => (sheet && scrollRef.current ? addSheet(scrollRef.current) : undefined), [sheet, footed]);
 
   // ── v17.9.1 (audit P1): dialog semantics ───────────────────────────────────
   // The behaviour lives in useDialog (above), so the WA inbox panel — which is

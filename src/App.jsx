@@ -108,6 +108,7 @@ import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
+import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
 import { nextFreeAfter } from "./lib/cell-offer";
 // v18.16.0: a moved booking's new time is drafted for a WhatsApp guest
@@ -2739,10 +2740,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // so the message carries the box it is drawn in — the main view's wrapper, read
   // here, when the refusal is raised (lib/toast-box.js). The timer turns `show`
   // off and KEEPS the text and the box, so the pill fades out where it was.
+  // v19.0.0: over a phone's sheet it is at the bottom of the screen instead (`low`).
   function flashRefusal(text){flashPerm({text:text});}
   function flashPerm(msg){
     const el=toastAnchorRef.current;
-    setPermMsg(Object.assign({show:true},msg,toastBox(el?el.getBoundingClientRect():null,window.innerWidth)));
+    setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,window.innerWidth)));
     clearTimeout(permMsgTimer.current);
     permMsgTimer.current=setTimeout(function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},3500);
   }

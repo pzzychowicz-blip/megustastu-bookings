@@ -43619,3 +43619,11 @@ Safari. What they found, with Patryk's answers; one commit each.
   clock 11 minutes on and the connection cut: covered within 40ms of being shown, the app back at 5.0s, the lock ("after 10 minutes without
   use") 0.6s after the connection returned, with a press on the cover in between. `tests/lock-triggers.test.js` (+14),
   `tests/lock-screen.test.js` (+1); 19 mutations, each caught.
+- **Over a phone's dialog, the pill stands above its buttons** (iPhone, low; Patryk: move it down on phones, refusals too). "Approved by
+  Ana: take bookings", like any refusal raised inside a dialog, was drawn where the view's toasts float, which on a phone is halfway down
+  the sheet, over the form's fields. The part of a sheet that scrolls says where it ends (`lib/sheet-room.js`), and the pill stands on what
+  is under it. Measured on the iPhone (440 × 796): the form's buttons from 727, the pill 686 to 719; Settings 725 and 684 to 717, and with
+  the keyboard up 382 and 326 to 374, two lines; over the inbox above the draft card, 543 to 591; closing the form as it fades, it goes from
+  686 and never drops. On the iPad, and with nothing open, as before. Opening the form as the approval dialog leaves, its first frame is
+  already right (177 over the form's buttons made that tall, the approval's being 69): the room is read in the commit that mounts it.
+  `tests/sheet-room.test.js` (18); 25 mutations, each caught.

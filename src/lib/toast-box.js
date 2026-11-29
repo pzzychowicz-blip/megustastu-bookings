@@ -22,3 +22,12 @@ export function toastBox(rect, viewportWidth) {
     width: Math.round(rect.width),
   };
 }
+
+// v19.0.0 follow-up — where the pill stands in that layer: at its box, at the top.
+// Raised over a phone's sheet (`low`), at the bottom of the screen instead, above
+// the `room` the sheet keeps pinned there (lib/sheet-room.js): the box is the
+// view's, under the sheet, and the pill lay over the form's own fields.
+export function toastPlace(box, room) {
+  if (box.low) return { left: 0, right: 0, bottom: room, alignItems: "flex-end", padding: "0 12px 8px" };
+  return { top: box.top, left: box.left, width: box.width || "100%", alignItems: "flex-start", padding: "6px 12px 0" };
+}

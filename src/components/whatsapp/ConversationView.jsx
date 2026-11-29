@@ -4,7 +4,7 @@
 // scrolling message thread, the DraftCard, and the ReplyComposer. The composer
 // is disabled when the 24h service window is not open: expired, or never opened.
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { matchCustomerByPhone, regularChipLabel, conversationName, conversationMenuIds, windowState, windowOpen, intentBannerVisible, isParsing, threadItems, WA_ACCEPTED_BANNER_MS } from "../../lib/whatsapp";
 import { Reveal, TurnChevron, mkBtn, mkSolidBtn, OutlineChip, InlineAlert, ALERT_TONES } from "../atoms";
 import { AlertPanel, AlertRow } from "../AlertPanel";
@@ -21,6 +21,7 @@ import { keyHint } from "../../lib/shortcuts";
 import { formatDay, todayStr } from "../../lib/day";
 import { guestsLabel } from "../../lib/booking-logic";
 import { onWaitlistFor } from "../../lib/draft-check";
+import { addSheet } from "../../lib/sheet-room";
 import { useDraftCheck } from "../../hooks/useDraftCheck";
 
 // How far a waiting draft dims while a new parse of it is in flight (v18.8.0
@@ -102,6 +103,9 @@ export function ConversationView({
     return () => clearTimeout(t);
   }, [conv.phoneKey, conv.windowExpiresAt, winBeat]);
   const threadRef = useRef(null);
+  // v19.0.0: on a phone, where the thread ends: a refusal (Accept, Open booking)
+  // is drawn above the draft card and the reply box (lib/sheet-room.js).
+  useLayoutEffect(() => (phone && threadRef.current ? addSheet(threadRef.current) : undefined), [phone]);
   // v18.8.0: a thread is listened to only while it is open, so `messages` is
   // `undefined` until its first snapshot lands (InboxPanel), and `[]` means
   // the thread is known to be empty.
