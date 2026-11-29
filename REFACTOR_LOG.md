@@ -43560,3 +43560,8 @@ Safari. What they found, with Patryk's answers; one commit each.
   commit that uncovers (`afterLock`): the control, or the dialog round a text field, so the on-screen keyboard does not rise by itself;
   nothing when another person's unlock remounted the app. In the cover's cleanup React undid it (new row in `src/CLAUDE.md`). Measured on the
   tablet: the form's dialog has focus, the keyboard stays down. `tests/focus-return.test.js` (+4).
+- **`/wa-connect` asks the lock** (security, medium; Patryk: fix it). That page is a second document with the same sign-in, and the lock
+  is the app's cover, so on a locked tablet it signed itself in and asked the server in the name of the person who unlocked last. It now
+  asks what the cover asks (`coverOf`), live, and while that says covered it offers nothing and asks nothing. An attempt already in Meta's
+  window is left to finish. The server's answer is kept with the person it answered, so the next unlock asks again. Measured on the locked
+  tablet: "This device is locked…", no `wa-onboard` request. `tests/wa-connect.test.js` (+2). Its bundle 467.28 → 473.89 kB.

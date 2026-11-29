@@ -13,6 +13,16 @@
 // /api/wa-onboard is the admin check (assertWaAdmin), and a refusal is shown
 // as the server words it.
 //
+// v19.0.0 (/security-review): except on a PIN device that is LOCKED, where the
+// sign-in still on it belongs to whoever unlocked it last and nobody has it
+// open. The lock is the app's cover, and this page is not under it: on a locked
+// tablet it signed itself in and asked the server in that person's name. So it
+// asks what the cover asks (`coverOf`), live, and while the answer is "covered"
+// it asks the server nothing and offers nothing. An attempt already in Meta's
+// window is left to finish: it was started unlocked, and Meta's steps can take
+// longer than the idle lock. The app-start lock stays the app's own: asked here
+// it would lock the device each time an admin opened this page.
+//
 // The flow, and the two things that make it fiddly:
 //   1. Connect calls FB.login. Meta answers in TWO ways that can arrive in
 //      either order: a `message` event naming the account and the number
@@ -25,9 +35,11 @@
 // What this page decides is in src/lib/wa-connect.js, where a test can ask it:
 // it cannot run for real anywhere but an https deployment Meta's app lists.
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
+import { pinState, subscribePin } from "../lib/pin-store";
+import { coverOf } from "../lib/lock-screen";
 import { APP_NAME, T, FW, SP, R, IC } from "../lib/constants";
 import { mkBtn, mkSolidBtn, InlineAlert, ALERT_TONES, Reveal } from "../components/atoms";
 import { CheckIcon, AlertIcon, CopyIcon } from "../components/Icons";
@@ -78,8 +90,14 @@ function errorText(r) {
 }
 
 export function ConnectPage() {
-  const [user, setUser] = useState(undefined);       // undefined while Firebase restores the session
-  const [cfg, setCfg] = useState(null);              // { appId, configId, graphVersion } | { error }
+  const [account, setAccount] = useState(undefined); // undefined while Firebase restores the session
+  const pin = useSyncExternalStore(subscribePin, pinState, pinState);
+  // Nobody is at a locked device, whatever sign-in is still on it.
+  const locked = !!account && coverOf(pin, account, false).covered;
+  const user = locked ? null : account;
+  const [answer, setAnswer] = useState(null);        // { uid, appId, configId, graphVersion } | { uid, error }
+  // The server answered one person. Somebody else's unlock is a new question.
+  const cfg = user && answer && answer.uid === user.uid ? answer : null;
   const [sdk, setSdk] = useState("loading");         // loading | ready | failed
   const [flow, setFlow] = useState("idle");          // idle | waiting | sending | done
   const [note, setNote] = useState(null);            // { tone, text }
@@ -99,17 +117,18 @@ export function ConnectPage() {
   const headRef = useRef(null);
 
   useEffect(function () {
-    return onAuthStateChanged(auth, function (u) { setUser(u || null); });
+    return onAuthStateChanged(auth, function (u) { setAccount(u || null); });
   }, []);
 
   // The admin check and Meta's two ids, in one request.
   useEffect(function () {
     if (!user) return undefined;
     let off = false;
+    function said(a) { if (!off) setAnswer(Object.assign({}, a, { uid: user.uid })); }
     onboard(user, "GET").then(function (r) {
-      if (!off) setCfg(r.status === 200 ? r.data : { error: errorText(r) });
+      said(r.status === 200 ? r.data : { error: errorText(r) });
     }, function () {
-      if (!off) setCfg({ error: UNREACHABLE + (import.meta.env.DEV ? " On the dev server, start the WhatsApp harness: " + HARNESS_CMD + "." : "") });
+      said({ error: UNREACHABLE + (import.meta.env.DEV ? " On the dev server, start the WhatsApp harness: " + HARNESS_CMD + "." : "") });
     });
     return function () { off = true; };
   }, [user]);
@@ -216,12 +235,16 @@ export function ConnectPage() {
 
   // ── What is shown ─────────────────────────────────────────────────────────
   let body;
-  if (user === undefined) body = <p style={MUTED}>Checking who is signed in&hellip;</p>;
-  else if (user === null) {
+  if (account === undefined) body = <p style={MUTED}>Checking who is signed in&hellip;</p>;
+  else if (!user) {
     body = (
       <>
-        <p style={TEXT}>Sign in to {APP_NAME} on this device first, as an admin, then open this page again.</p>
-        <div><a className="mgt-hover-scale mgt-press" href="/" title={"Go to " + APP_NAME + " to sign in, then open this page again"} style={mkBtn({ boxSizing: "border-box", textDecoration: "none", display: "inline-flex", alignItems: "center", justifyContent: "center" })}>Open {APP_NAME}</a></div>
+        <p style={TEXT}>
+          {locked
+            ? <>This device is locked. Unlock it in {APP_NAME} first, as an admin, then open this page again.</>
+            : <>Sign in to {APP_NAME} on this device first, as an admin, then open this page again.</>}
+        </p>
+        <div><a className="mgt-hover-scale mgt-press" href="/" title={"Go to " + APP_NAME + (locked ? " to unlock it" : " to sign in") + ", then open this page again"} style={mkBtn({ boxSizing: "border-box", textDecoration: "none", display: "inline-flex", alignItems: "center", justifyContent: "center" })}>Open {APP_NAME}</a></div>
       </>
     );
   } else if (!cfg) body = <p style={MUTED}>Checking your access&hellip;</p>;
