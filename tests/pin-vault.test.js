@@ -47,6 +47,12 @@ vi.mock("firebase/database", () => ({
     fb.state.writes.push({ app: r.db.app.name, path: r.path, value });
     return fb.state.setResult ? fb.state.setResult() : Promise.resolve();
   },
+  // Phase 10: an approved action's write (`updateAs`).
+  update: (r, patch) => {
+    fb.state.calls.push(["update", r.db.app.name, r.path === undefined ? "(root)" : r.path]);
+    fb.state.writes.push({ app: r.db.app.name, path: r.path === undefined ? "(root)" : r.path, patch });
+    return fb.state.setResult ? fb.state.setResult() : Promise.resolve();
+  },
   serverTimestamp: () => ({ ".sv": "timestamp" }),
   goOnline: (db) => { fb.state.calls.push(["goOnline", db.app.name]); },
   goOffline: (db) => { fb.state.calls.push(["goOffline", db.app.name]); },
@@ -93,7 +99,7 @@ import {
   personStatus, confirmPassword, passwordError,
   withVerifier, markUnlocked, lockNow, lockAtAppStart, unlockAs,
   withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, removePerson, signOutMain, signInError,
-  logAs, tookOverFrom, LOG_WAIT_MS,
+  logAs, tookOverFrom, LOG_WAIT_MS, approveAs, updateAs,
 } from "../src/lib/pin-vault.js";
 import { setActivitySink } from "../src/lib/activitySink.js";
 import { makeVerifier, checkPin, PIN_ROUNDS } from "../src/lib/pin.js";
@@ -772,6 +778,125 @@ describe("the sign-in log (phase 9)", () => {
   });
 });
 
+// Ben approves one action of Ana's, with Ana still signed in: his PIN is asked as the
+// lock screen asks it, his copy of the sign-in must work, and what the rules ask him
+// for goes over his own connection.
+describe("a manager's approval (phase 10)", () => {
+  let sunk;
+  beforeEach(() => {
+    store.clear(); resetPinStore();
+    fb.state.apps = []; fb.state.calls = []; fb.state.tokenError = null; fb.state.signOutError = null;
+    fb.state.writes = []; fb.state.keys = 0; fb.state.setResult = null;
+    fb.mainAuth.currentUser = null;
+    sunk = [];
+    setActivitySink((entries) => { sunk.push(...entries); });
+  });
+  // uidB's sign-in in its vault app, uidA signed in and the device unlocked.
+  async function anaIsOn() {
+    fb.mainAuth.currentUser = fb.user("uidB", "b@x.es");
+    await enrolCurrent();
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    setPinDevice({ id: "dev123", name: "Bar", since: 1 });
+    let v = withPerson(withPerson(EMPTY, person("uidA"), 1), person("uidB"), 1);
+    v = withPin(withPin(v, "uidA", V, 1), "uidB", V, 1);
+    setPinVault(v);
+    markUnlocked("uidA");
+    fb.state.calls = [];
+  }
+  const tries = () => pinState().vault.people.uidB.fails;
+  function patch(uid, extra) {
+    const v = pinState().vault;
+    setPinVault({ people: { ...v.people, [uid]: { ...v.people[uid], ...extra } } });
+  }
+  const opened = () => fb.state.calls.filter((c) => /^(goOnline|goOffline|set|update)$/.test(c[0])).map((c) => c[0]);
+
+  it("the right PIN is a yes, and Ana stays signed in, unlocked, with nothing written yet", async () => {
+    await anaIsOn();
+    const lock = pinState().lock;
+    expect(await approveAs("uidB", "4821", { online: true })).toEqual({ ok: true });
+    expect(fb.mainAuth.currentUser.uid).toBe("uidA");
+    expect(pinState().lock).toEqual(lock);
+    expect(fb.state.calls.map((c) => c[0])).not.toContain("updateCurrentUser");
+    expect(fb.state.writes).toEqual([]);
+    expect(opened()).toEqual([]);
+    expect(sunk).toEqual([]);
+    expect(pinState().vault.people.uidB.lastUnlockAt, "an approval is not an unlock").toBe(0);
+  });
+  it("a wrong PIN counts and pauses exactly as on the lock screen; a right one resets the count", async () => {
+    await anaIsOn();
+    patch("uidB", { fails: 3 });
+    expect((await approveAs("uidB", "1357", { online: true })).error).toBe("wrong");
+    expect(tries()).toBe(4);
+    expect(await approveAs("uidB", "4821", { online: true })).toEqual({ ok: true });
+    expect(tries()).toBe(0);
+    patch("uidB", { fails: 4 });
+    expect((await approveAs("uidB", "1357", { online: true })).result).toMatchObject({ fails: 5 });
+    expect((await approveAs("uidB", "4821", { online: true })).error, "the right PIN in a pause").toBe("paused");
+    expect(tries(), "and a paused try is not counted").toBe(5);
+    expect(sunk.map((e) => e.text)).toEqual(["uidB's PIN paused for 30 seconds after 5 wrong tries · Bar"]);
+  });
+  it("gone, no PIN and offline are said before any PIN is checked", async () => {
+    await anaIsOn();
+    expect((await approveAs("uidZ", "4821", { online: true })).error).toBe("gone");
+    expect((await approveAs("uidB", "1357", { online: false })).error).toBe("offline");
+    expect(tries()).toBe(0);
+    patch("uidB", { verifier: null });
+    expect((await approveAs("uidB", "4821", { online: true })).error).toBe("noPin");
+  });
+  it("a right PIN with no working sign-in is no approval: what it approves goes over that sign-in", async () => {
+    await anaIsOn();
+    fb.state.tokenError = Object.assign(new Error("net"), { code: "auth/network-request-failed" });
+    expect(await approveAs("uidB", "4821", { online: true })).toEqual({ error: "network" });
+    fb.state.tokenError = Object.assign(new Error("gone"), { code: "auth/user-token-expired" });
+    expect(await approveAs("uidB", "4821", { online: true })).toEqual({ error: "signedOut" });
+    fb.state.tokenError = null;
+    await forget("uidB"); // the vault app made next holds nobody's sign-in
+    expect(await approveAs("uidB", "4821", { online: true })).toEqual({ error: "signedOut" });
+    expect(tries(), "the PIN was right each time").toBe(0);
+  });
+
+  it("the write goes over the approver's connection, opened for it and closed after", async () => {
+    await anaIsOn();
+    await updateAs("uidB", "bookings", { b1: null });
+    expect(fb.state.writes).toEqual([{ app: "mgt-pin-uidB", path: "bookings", patch: { b1: null } }]);
+    expect(opened()).toEqual(["goOnline", "update", "goOffline"]);
+    expect(fb.state.calls.some((c) => c[0] === "getDatabase" && c[1] === "[DEFAULT]"), "never the main app's").toBe(false);
+    await updateAs("uidB", "", { recurring: "v", recurringRev: 8 });
+    expect(fb.state.writes[1]).toEqual({ app: "mgt-pin-uidB", path: "(root)", patch: { recurring: "v", recurringRev: 8 } });
+  });
+  it("a refusal rejects, as the main app's write does, and closes the connection", async () => {
+    await anaIsOn();
+    const denied = Object.assign(new Error("denied"), { code: "PERMISSION_DENIED" });
+    fb.state.setResult = () => Promise.reject(denied);
+    await expect(updateAs("uidB", "bookings", { b1: null })).rejects.toBe(denied);
+    expect(opened()).toEqual(["goOnline", "update", "goOffline"]);
+  });
+  it("with no such connection to have it rejects too, so the write's own failure path runs", async () => {
+    await anaIsOn();
+    await expect(updateAs("uidZ", "bookings", { b1: null })).rejects.toThrow(/no working sign-in/);
+    await forget("uidB"); // the vault app made next holds nobody's sign-in
+    await expect(updateAs("uidB", "bookings", { b1: null })).rejects.toThrow(/no working sign-in/);
+    expect(opened().filter((c) => c !== "goOffline"), "nothing was opened").toEqual([]);
+    expect(fb.state.writes).toEqual([]);
+  });
+  // The approver's line, a standing week's skip date and the delete are three calls
+  // in one handler. The server applies one connection's writes in the order it was
+  // given them, so this order is what keeps the generator from bringing the week back.
+  it("three in a row share one connection, in the order they were asked, closed once after the last", async () => {
+    await anaIsOn();
+    const all = [
+      logAs("uidB", [{ kind: "session", text: "approved" }]),
+      updateAs("uidB", "", { recurring: "skip", recurringRev: 8 }),
+      updateAs("uidB", "bookings", { b1: null }),
+    ];
+    expect(await Promise.all(all)).toEqual([true, undefined, undefined]);
+    expect(fb.state.writes.map((w) => w.path)).toEqual(["activity/k1", "(root)", "bookings"]);
+    expect(fb.state.writes.every((w) => w.app === "mgt-pin-uidB")).toBe(true);
+    expect(fb.state.calls.filter((c) => c[0] === "goOffline")).toEqual([["goOffline", "mgt-pin-uidB"]]);
+    expect(opened().indexOf("goOffline")).toBe(opened().length - 1);
+  });
+});
+
 describe("the source", () => {
   const SRC = stripComments(readFileSync(fileURLToPath(new URL("../src/lib/pin-vault.js", import.meta.url)), "utf8")).join("\n");
   it("builds every app from the main app's options and names no config of its own", () => {
@@ -795,7 +920,7 @@ describe("the source", () => {
   // from a URL of its own could reach a database `firebase.js` did not choose.
   it("opens a database only as a vault app's, and closes each connection it opens", () => {
     expect(SRC.match(/getDatabase\(/g)).toHaveLength(1);
-    expect(SRC).toContain("vdb = getDatabase(a.app);");
+    expect(SRC).toContain("const vdb = getDatabase(a.app);");
     expect(SRC).toContain("goOnline(vdb);");
     expect(SRC).toContain("goOffline(vdb);");
   });

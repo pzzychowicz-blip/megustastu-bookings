@@ -89,6 +89,16 @@ export function sessionEntry(what, ctx) {
     case "pinLogin": return { kind: "session", text: "turned PIN login " + (c.on ? "on" : "off") + at };
     // Somebody People no longer lists, taken off the device by itself.
     case "leaver": return { kind: "session", auto: true, text: (c.self ? "taken off PIN login" : "took " + who + " off PIN login") + at + " · no longer in People" };
+    // A manager's approval (phase 10), under the approver's own sign-in. `name`:
+    // who it was given to; `label`: the right in words; `detail`: what it was
+    // about, a booking as its token (activity.js: no guest's name is stored);
+    // `booking`: that booking's id, so the row opens it. Optional keys are left
+    // out, never undefined, which Firebase throws on.
+    case "approve": {
+      const e = { kind: "session", text: "approved for " + (c.name || "somebody") + ": " + plain(c.label || "") + (c.detail ? " · " + plain(c.detail) : "") + at };
+      if (c.booking) e.bookings = { [c.booking]: true };
+      return e;
+    }
     default: return null;
   }
 }

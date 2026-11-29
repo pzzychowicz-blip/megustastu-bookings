@@ -2279,6 +2279,34 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   phone it shares the title row with the dot, and the restaurant's line under the name
   wraps: the header is 96px there, 84 without it.
 
+### The approval dialog (v19.0.0 phase 10)
+"Approval needed" (`ApprovalModal`): a manager's PIN, typed over somebody's shoulder, for
+one action the person signed in may not do. An ordinary `Overlay` modal, in a z 270 wrapper
+above the discard confirm's 260 because any modal can be where the refusal came from; the
+refusal toast (400) and the lock (600) stay above it.
+- **It is built from the lock screen's parts and reads as its sibling**: the same pad, the
+  same name buttons (`H.pad`), the same sentences for a pause and a wrong PIN, the same
+  shake. Beside the words on the tablet in landscape (width 600 or more, height under 640),
+  under them on a phone's sheet; the card is 660 wide there and 460 otherwise. Measured at
+  998 × 507: the pad view 660 × 451 at top 28, inside `Overlay`'s 90dvh (456) with no
+  scroller; the names 660 × 293.
+- **The words, in order**: the title; what it is about, in semibold, when it is one booking
+  ("Ana Ruiz · Sat 05.12 16:00"), because the approver agrees to that and not to a right in
+  general; who can't do what, and what the PIN does ("Patryk can't delete bookings. Ana's
+  PIN approves it this once."); then the status line, an always-mounted `role="status"`
+  ("Type Ana's PIN", "Checking…", a pause counting down, "No connection. Approvals need
+  one."). A wrong PIN is an `InlineAlert` in an always-mounted `role="alert"`.
+- **Cancel is the footer's one quiet button**, and the pad's bottom-left key is Back only
+  where there are names to go back to; with one approver its cell is empty.
+- **The answer is a pill in the success tone**, "Approved by Ana: delete bookings": over
+  what the approval opened, in the refusal toast's layer, for its time and no longer than
+  the approval holds (Patryk: briefly over the dialog); with nothing open, in the toast
+  slot, where it says what the next tap may do. The save that spends it takes it away, so
+  it never covers the Undo that save brings. An action that saves in the tap itself shows
+  none: the Undo pill is the answer.
+- **A refusal offline keeps its words and adds why**: "You don't have permission to delete
+  bookings. Approvals need a connection."
+
 ### Motion — two curves, three durations (v17.8.0)
 
 Tokens in `src/index.css`'s `:root` (theme-agnostic, so NOT duplicated into the

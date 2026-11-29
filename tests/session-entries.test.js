@@ -93,6 +93,22 @@ describe("sessionEntry — what the Sign-in chip lists", () => {
     expect(say("leaver", { self: true }).text).toBe("taken off PIN login · Bar tablet · no longer in People");
   });
 
+  // Phase 10. No guest's name: a booking is its token, and its id lets the row open
+  // it; a key that would be undefined is left out, which Firebase throws on.
+  it("an approval is the approver's: for whom, the right in words, and what it was about", () => {
+    expect(say("approve", { name: "Ana", label: "delete bookings", detail: "{b:b1} · 2026-11-28 20:00", booking: "b1" })).toEqual({
+      kind: "session", text: "approved for Ana: delete bookings · {b:b1} · 2026-11-28 20:00 · Bar tablet", bookings: { b1: true },
+    });
+    expect(say("approve", { name: "Ana", label: "block tables", detail: "table 3 · 2026-11-28" })).toEqual({
+      kind: "session", text: "approved for Ana: block tables · table 3 · 2026-11-28 · Bar tablet",
+    });
+    const bare = say("approve", { name: "Ana", label: "take bookings", detail: undefined, booking: undefined });
+    expect(bare).toEqual({ kind: "session", text: "approved for Ana: take bookings · Bar tablet" });
+    expect(Object.keys(bare)).toEqual(["kind", "text"]);
+    expect(bare.auto, "a person's doing").toBe(undefined);
+    expect(say("approve", { name: "Ana", label: "manage the\u00a0waitlist" }).text, "plain spaces").toBe("approved for Ana: manage the waitlist · Bar tablet");
+  });
+
   it("a device with no name is 'this device', and an unknown case is nothing", () => {
     expect(sessionEntry("join", {}).text).toBe("joined PIN login · this device");
     expect(sessionEntry("nonsense", D)).toBe(null);

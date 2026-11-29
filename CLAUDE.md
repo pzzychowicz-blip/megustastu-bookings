@@ -162,7 +162,10 @@ while it is up ONE keydown listener, installed on `window` before the first rend
 `onKeyDown`. **When it locks by itself is one synced policy**, `settings/admin.pinLock`
 (SCHEMA 7), asked by `useLockTriggers` only while unlocked; offline nothing locks by itself.
 The app-start lock is decided before anybody signs in, so it reads the device's copy
-(`mgt-pin-policy`, written from every read of the node). **Somebody removed from People
+(`mgt-pin-policy`, written from every read of the node). **A second database connection
+opens only in the vault's `withConnection`**, briefly: a person's own sign-in entry, and
+(manager PIN, `lib/approval.js`, App's `refused`) the approver's line and the one write
+the rules ask of them, Delete booking. An approval covers ONE action and switches nobody. **Somebody removed from People
 is taken off the device by itself** (`src/lib/pin-roster.js`): only a person the device
 has seen in People (`listedAt`) and then reads without has left, so an empty People
 forgets nobody.

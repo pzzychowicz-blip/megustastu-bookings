@@ -268,8 +268,8 @@ describe("every date on screen goes through formatDay", () => {
 
   it("keeps the Activity log's CSV on ISO — a spreadsheet sorts it", () => {
     const log = read("components/ActivityLogModal.jsx");
-    expect((log.match(/const text = formatDaysIn\(rowText\(r, byId\)\);/g) || []).length, "the filter and the row read one string").toBe(2);
-    expect(read("lib/activity.js")).toMatch(/rowText\(r, byId \|\| \{\}\),/);
+    expect((log.match(/const text = formatDaysIn\(rowText\(r, byId, gone\)\);/g) || []).length, "the filter and the row read one string").toBe(2);
+    expect(read("lib/activity.js")).toMatch(/rowText\(r, byId \|\| \{\}, gone\),/);
     expect(read("lib/activity.js")).not.toMatch(/formatDay/);
   });
 });

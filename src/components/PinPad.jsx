@@ -37,7 +37,8 @@ const DOT = {
 
 // `backLabel` and `backTitle` (v19.0.0 phase 6) are the bottom-left key's words:
 // "Back" to the names by default, "Not now" on the PIN chosen after an email
-// sign-in, where that key unlocks without one.
+// sign-in, where that key unlocks without one. With no `onBack` the cell is empty
+// (phase 10: an approval with one approver, whose way out is the dialog's Cancel).
 export function PinPad({ count, onDigit, onDelete, onBack, backLabel, backTitle, disabled, shakeKey }) {
   const dots = [];
   for (let i = 0; i < PIN_LENGTH; i++) {
@@ -49,6 +50,7 @@ export function PinPad({ count, onDigit, onDelete, onBack, backLabel, backTitle,
       <div role="status" className="mgt-sr-only">{count + " of " + PIN_LENGTH + " digits"}</div>
       <div style={GRID}>
         {KEYS.map(function (k) {
+          if (k === "back" && !onBack) return <span key={k} aria-hidden="true" />;
           if (k === "back") {
             return (
               <button key={k} type="button" onClick={onBack} title={backTitle || "Back to the names"}

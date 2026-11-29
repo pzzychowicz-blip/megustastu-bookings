@@ -38,6 +38,8 @@ import { dbError, onDbError, describeWriteError } from "../lib/dbError";
 // shape conversion, not a person changing anything.
 import { bookingWriteEntries, settingsWriteEntry } from "../lib/activity";
 import { emitActivity } from "../lib/activitySink";
+// v19.0.0 phase 10: a manager's approval is spent by the first write it lets through.
+import { spendApproval } from "../lib/approval";
 // v17.16.2: the pure write-path core. Everything that decides WHETHER and in
 // what shape a booking reaches the server now lives in one testable module;
 // this hook keeps the refs, listeners, effects and setState. See its header.
@@ -428,6 +430,13 @@ export function usePersistence({ autoOptimizer, nowMins }){
   //                       in the queue (value form, silent), refused on a
   //                       replay, or discarded from the parked banner. Not
   //                       when the tab goes away with a write still queued
+  //   via(node, patch)    v19.0.0 phase 10: the write itself, over an approver's
+  //                       own connection, where the rules ask the right of the
+  //                       account that writes (Delete booking). Every attempt
+  //                       of this write uses it, a replay included. This
+  //                       connection then has no local copy of it to roll back:
+  //                       a landing is heard as anybody's write is, and a
+  //                       refusal is put right by the resync below, as always
   function saveBookings(next,isSilent,report,tryN,carriedLabel){
     tryN=tryN||0;
     // Once per report, whichever attempt lands. In its own try: this runs
@@ -498,6 +507,9 @@ export function usePersistence({ autoOptimizer, nowMins }){
         // effect) writes don't reach this branch, so they keep their existing behaviour.
         bookingsRef.current=computedHeld;
         setBookings(computedHeld);
+        // v19.0.0 phase 10: queued IS the approved action (`spendApproval`, only
+        // for a person's first attempt: a replay would spend somebody's next one).
+        if(!tryN) spendApproval();
       }
       else dropped();
       markStale();
@@ -547,7 +559,8 @@ export function usePersistence({ autoOptimizer, nowMins }){
       // FULFILS, so the reverse order would log every refused or parked write
       // as though it had landed, turning the log into a record of what people
       // tried to do. A retry that eventually lands logs once, when it lands.
-      update(ref(db,"bookings"),patch).then(function(){
+      const sent=report&&report.via?report.via("bookings",patch):update(ref(db,"bookings"),patch);
+      sent.then(function(){
         emitActivity(bookingWriteEntries(prev,computed,{auto:isSilent===true}));
         landed();
       }).catch(function(err){
@@ -604,6 +617,9 @@ export function usePersistence({ autoOptimizer, nowMins }){
     }
     bookingsRef.current=computed;
     setBookings(computed);
+    // v19.0.0 phase 10: a manager's approval covers ONE action, and this is it.
+    // Never an auto-effect's write, nor a replay's.
+    if(!isSilent&&!tryN) spendApproval();
     persist(prev,computed,gate);
     return dispatched;
   }
@@ -654,6 +670,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
     }
     blocksRef.current=computed;
     setTableBlocks(computed);
+    if(!isSilent) spendApproval();
     persist(computed);
     return true;
   }

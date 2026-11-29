@@ -131,6 +131,10 @@ export function InboxPanel({
   contacts, waLink,
   // v18.11.0: the tag list (useTagSettings), for the draft card's occasions.
   tagList,
+  // v19.0.0 phase 10: is the inbox the topmost surface (App's `topModalId`)? Its
+  // keys stand down while anything is over it: a confirm, the photo viewer, the
+  // approval dialog, whose PIN is typed on the same keyboard.
+  onTop,
   // v18.10.0: the signed-in account, whose reply drafts this device keeps
   // (lib/wa-reply-drafts.js): each row marks its own and the reply box edits
   // them. Handed down, never subscribed here: a subscription in this panel
@@ -365,6 +369,7 @@ export function InboxPanel({
   // are unreachable from under the inbox either way.
   useEffect(() => {
     function onKey(e) {
+      if (!onTop) return;
       // v18.14.0: an open ⋯ menu has the keyboard (ConversationMenu). Its listener
       // is on `window` in the capture phase too, and this one is re-added on every
       // render, so neither can count on running first. The DOM says whether it is

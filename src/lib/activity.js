@@ -126,14 +126,29 @@ export function tokenizeNames(text, list) {
 // booking is gone resolves through `fallback` — which the caller supplies from
 // the entry's own `subject.name` when it has one, and which is otherwise the
 // honest "a deleted booking" rather than a raw id nobody can read.
-export function renderText(text, byId, fallback) {
+// v19.0.0 phase 10: between the two, `gone` (`goneNames`), for an entry about a
+// deleted booking that carries no name of its own: an approval to delete it.
+export function renderText(text, byId, fallback, gone) {
   const src = String(text == null ? "" : text);
   const map = byId || {};
   return src.replace(/\{b:([^}]*)\}/g, function (_m, id) {
     const b = map[id];
     if (b && b.name) return b.name;
-    return fallback || "a deleted booking";
+    return fallback || (gone && gone[id]) || "a deleted booking";
   });
+}
+
+// The deleted bookings the rows can name: id → the name on the row that deleted
+// it. So the name stays in that ONE entry, which is the one erasure rewrites
+// (`redactGuest`), and every other row about the booking reads it from there.
+export function goneNames(rows) {
+  const m = {};
+  (rows || []).forEach(function (r) {
+    const name = r && r.subject && r.subject.name;
+    const ids = name && r.bookings ? Object.keys(r.bookings) : [];
+    if (ids.length === 1) m[ids[0]] = name;
+  });
+  return m;
 }
 
 // A row's text as the log SHOWS it (v18.2.0, the design critique's X1): a row
@@ -145,8 +160,8 @@ export function renderText(text, byId, fallback) {
 // text already names its booking (a delete, or an action that mentioned the
 // guest and was tokenised) is left alone, and a row with no name to give is
 // left as it was rather than led by "a deleted booking".
-export function rowText(r, byId) {
-  const text = renderText(r && r.text, byId, r && r.subject && r.subject.name);
+export function rowText(r, byId, gone) {
+  const text = renderText(r && r.text, byId, r && r.subject && r.subject.name, gone);
   if (!r || r.kind !== "booking" || !r.bookings) return text;
   const ids = Object.keys(r.bookings);
   if (ids.length !== 1) return text;
@@ -681,7 +696,7 @@ function stamp(ms) {
  * anonymised booking exports as "Data removed" — the file inherits the erasure
  * property rather than quietly undoing it, which a dump of the raw node would.
  */
-export function activityCsv(rows, byId) {
+export function activityCsv(rows, byId, gone) {
   const lines = [CSV_HEADER.map(csvCell).join(",")];
   (rows || []).forEach(function (r) {
     if (!r) return;
@@ -689,7 +704,7 @@ export function activityCsv(rows, byId) {
     lines.push([
       at.date, at.time, r.email || "",
       r.kind || "",
-      rowText(r, byId || {}),
+      rowText(r, byId || {}, gone),
       r.auto ? "yes" : "",
     ].map(csvCell).join(","));
   });

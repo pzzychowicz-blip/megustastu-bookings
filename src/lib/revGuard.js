@@ -31,7 +31,7 @@
 // database.rules.README.md; app first, rules second). Until then the rev rides
 // along harmlessly. First-ever write creates the rev node at 1 (rule allows).
 
-import { ref, onValue, update } from "firebase/database";
+import { ref, onValue, get, update } from "firebase/database";
 import { db } from "./../firebase";
 import { dbError, describeWriteError } from "./dbError";
 import { writesBlocked } from "./schema";
@@ -85,8 +85,16 @@ export function attachRev(path, revRef){
 // `lib/activitySink.js` is built on, enforced one layer out as well because
 // this is where the two paths meet.
 //
+// `via` (v19.0.0 phase 10): the same write over an approver's own connection,
+// `via(node, patch)` with "" for the root (`pin-vault.js`'s `updateAs`), for a
+// write the rules ask the right of the account that makes it. The free recovery
+// in the header does NOT hold for it: this connection never made the write, so
+// nothing rolls back here when it is refused. Its caller's `onReject` reads the
+// node again (`useRecurring`), and the rev is read again here, because the
+// optimistic one would refuse this device's next write.
+//
 // Returns the promise for the write. Its FULFILMENT says nothing about success.
-export function writeWithRev(path, value, revRef, onReject, onDone){
+export function writeWithRev(path, value, revRef, onReject, onDone, via){
   // v18.6.0: the schema gate (lib/schema.js). A build the database is ahead of
   // writes nothing here; App is showing the "refresh this device" card. Neither
   // callback runs: the write was not refused by the server, and it did not land.
@@ -96,7 +104,7 @@ export function writeWithRev(path, value, revRef, onReject, onDone){
   const patch = {};
   patch[path] = value;
   patch[path + "Rev"] = nextRev;
-  return update(ref(db), patch).then(function(){
+  return (via ? via("", patch) : update(ref(db), patch)).then(function(){
     if(!onDone) return;
     try{ onDone(); }
     catch(e){ console.warn("[activity] "+path+" log entry threw — the write itself landed.",e); }
@@ -105,7 +113,13 @@ export function writeWithRev(path, value, revRef, onReject, onDone){
     // "stale revision" for what is equally often a failed .validate or an
     // undeployed rule. The rollback claim stays — that one IS measured: the SDK
     // rolls a rejected write back locally and re-fires the node's listeners.
-    console.warn(describeWriteError(path, err) + " Local state restored from the server echo.");
+    console.warn(describeWriteError(path, err) + (via ? "" : " Local state restored from the server echo."));
+    // What `attachRev`'s listener last heard: `get` on a listened path answers
+    // from the SDK's cache (`repoGetValue`), and holds no write of ours here.
+    if(via) get(ref(db, path + "Rev")).then(function(snap){
+      const v = snap.val();
+      revRef.current = typeof v === "number" ? v : 0;
+    }).catch(function(){ /* offline: the listener speaks on reconnect */ });
     if(onReject) onReject(err);
   });
 }

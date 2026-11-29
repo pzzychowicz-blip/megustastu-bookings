@@ -116,7 +116,7 @@ a crash's stack").
 | **Firebase** (the database) | Spark, free | no bill: **over any monthly limit the app is turned off until the next cycle** | Firebase console → Realtime Database → Usage. On 2026-10-09 PROD used 0.15% of storage, 5.5% of a month's downloads and 4 of 100 connections (`ROADMAP.md`, the archive entry) |
 | **GitHub Actions** (backups, digest) | free minutes on the private `mgt-backups` repo | jobs stop when the month's minutes run out, unless a spending limit is set | GitHub → Settings → Billing |
 
-## 6. PIN login: a lost tablet, a forgotten PIN, somebody leaving (v19.0.0)
+## 6. PIN login: a lost tablet, a forgotten PIN, an approval, somebody leaving (v19.0.0)
 
 **A PIN tablet lost or stolen.** It holds a working sign-in for every person on its
 lock screen, and nothing done on another device takes one off it: a sign-out ends
@@ -136,6 +136,12 @@ new PIN. An admin can replace it too: Settings → Admin → PIN login → their
 **Change PIN**. Fifteen wrong tries in a row clear a PIN by themselves, and the person
 signs in the same way. Somebody paused after wrong tries waits it out, or an admin taps
 **Release** on their row.
+
+**An approval that says the device no longer holds somebody's sign-in.** A manager's PIN
+approves one action on the tablet only while the tablet's copy of their sign-in works, and a
+password change ends it. They sign in once with **Sign in with email** on the lock screen,
+which makes the copy again; their PIN stays. Approvals also need a connection. Who approved
+what is in the activity log, under **Sign-in**, signed by the person who typed the PIN.
 
 **Somebody leaves.** Remove them from People (Settings → Admin → People). Each PIN
 device takes them off its lock screen the next time it reads People without them, and

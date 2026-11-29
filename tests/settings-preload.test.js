@@ -60,11 +60,12 @@ describe("the preload", () => {
     expect(effect).toContain("if(!bookingsReady) return undefined;");
     expect(effect).toContain("return afterIdle(function(){SettingsContent.preload();});");
   });
-  it("is Settings' and the lock screen's alone: every other lazy surface draws nothing until it is here", () => {
+  it("is Settings', the lock screen's and the approval's: every other lazy surface draws nothing until it is here", () => {
     // v19.0.0 phase 4: the lock screen is the second surface whose FRAME is
-    // App's (the opaque cover), so it preloads too, on a PIN device only.
-    expect(app.match(/\.preload\(\)/g)).toHaveLength(2);
-    expect(app).toContain("useEffect(function(){if(pin.pinOn) LockScreen.preload();},[pin.pinOn]);");
+    // App's (the opaque cover), so it preloads too, on a PIN device only. Phase 10:
+    // the approval dialog beside it, because a refusal must not wait on the network.
+    expect(app.match(/\.preload\(\)/g)).toHaveLength(3);
+    expect(app).toContain("useEffect(function(){if(pin.pinOn){LockScreen.preload();ApprovalModal.preload();}},[pin.pinOn]);");
   });
 });
 

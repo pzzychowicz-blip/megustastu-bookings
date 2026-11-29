@@ -24,7 +24,9 @@
 //   bookings          — to show which booking each redemption belongs to
 //   currency          — settings/general.currency; vouchers add no second source
 //   voucherDefaults   — settings/voucherDefaults (the expiry period)
-//   onIssue(fields)   — returns { ok, code, error }
+//   onIssue(fields, again) — returns { ok, code, error }, or { asked: true } when
+//                       a manager is being asked to approve it: `again` is what
+//                       their yes runs (v19.0.0 phase 10)
 //   onVoid(code, on)
 //   onSaveDefaults(partial)
 
@@ -395,7 +397,9 @@ export function VouchersTabContent({
       value: amount,
       notes: notes,
       expiresAt: expiryFrom(Date.now(), months),
-    });
+    }, doIssue);
+    // v19.0.0 phase 10: a manager is being asked; their yes runs this again.
+    if (r && r.asked) return;
     if (!r || !r.ok) { setIssueErr((r && r.error) || "Couldn't issue the voucher."); setIssueErrField((r && r.field) || ""); return; }
     setIssued(r.code);
     setAmount("");

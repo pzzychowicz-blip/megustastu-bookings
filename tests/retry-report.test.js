@@ -62,7 +62,10 @@ describe("a queued write is labelled for the booking its caller names", () => {
 
 describe("onLanded fires for a write the server has, and only then", () => {
   it("after the update resolves, ahead of its catch", () => {
-    const write = SAVE.indexOf('update(ref(db,"bookings"),patch).then(');
+    // v19.0.0 phase 10: the one write has two ways out, this connection or an
+    // approver's (`report.via`), and one promise after them.
+    expect(SAVE).toContain('const sent=report&&report.via?report.via("bookings",patch):update(ref(db,"bookings"),patch);');
+    const write = SAVE.indexOf("sent.then(");
     const landed = SAVE.indexOf("landed();", write);
     const caught = SAVE.indexOf("}).catch(", write);
     expect(write).toBeGreaterThan(-1);
@@ -130,7 +133,8 @@ describe("the hook tells it wherever a write is dropped", () => {
     // Each door, with its own `else` on the line after its push. The stale
     // gate's push sits in a block (the optimistic show follows it), so its
     // `else` follows the block's last statement; the other two are one-liners.
-    expect(SAVE).toMatch(/pendingRetriesRef\.current\.push\(item\);[\s\S]*?setBookings\(computedHeld\);\s*\}\s*else dropped\(\);\s*markStale\(\);\s*return false;/);
+    // v19.0.0 phase 10: queued spends a manager's approval, on the first attempt.
+    expect(SAVE).toMatch(/pendingRetriesRef\.current\.push\(item\);[\s\S]*?setBookings\(computedHeld\);\s*if\(!tryN\) spendApproval\(\);\s*\}\s*else dropped\(\);\s*markStale\(\);\s*return false;/);
     const oneLiners = SAVE.match(/if\(typeof next==="function"&&!isSilent\) pendingRetriesRef\.current\.push\(\{fn:next,[^}]*\}\);\s*else dropped\(\);\s*markStale\(\);/g) || [];
     expect(oneLiners.length, "the legacy-shape hold and the rejection").toBe(2);
     expect((SAVE.match(/else dropped\(\);/g) || []).length).toBe(3);
@@ -230,7 +234,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
   it("goneReport is goneRefusal on the list the action was taken on", () => {
     expect(APP).toContain("function goneReport(id){return {subject:id,replayRefusal:goneRefusal(id,bookings)};}");
   });
-  it("and the rest are decided: 16 calls, 6 of them with the report", () => {
+  it("and the rest are decided: 17 calls, 6 of them with the report", () => {
     // Without: reconciliation and recurring generation (silent, never
     // queued), delete customer (many bookings), delete
     // (a booking already gone is the delete done), complete-and-seat's first
@@ -240,7 +244,12 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // customer, not a booking: which booking holds the statement is decided
     // inside the transform (`customerTagTap`), and a replay that finds the
     // customer gone writes nothing (`setCustomerTags` returns `prev`).
-    expect(calls.length).toBe(16);
+    // v19.0.0 phase 10: the delete twice, since an APPROVED one goes over the
+    // approver's connection (`via`) and arms its Undo on landing. No refusal, as
+    // before: a booking already gone is the delete done.
+    expect(calls.length).toBe(17);
+    expect(APP).toContain("const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){");
+    expect(APP).toContain("}}):saveBookings(plan.transform);setConfirmDel(null);");
     expect((APP.match(/goneReport\(/g) || []).length - 1, "uses, less the declaration").toBe(5);
   });
 });

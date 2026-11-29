@@ -269,7 +269,7 @@ describe("the walk-in form is wired to the guard", () => {
     // The hook must hand it over: left out of the return, the button throws and the
     // form stays open, which is how the first version of this fix measured.
     expect(walkin.slice(walkin.lastIndexOf("return {"))).toContain("onceWalkin");
-    expect(app).toMatch(/\bdoSaveWalkin, onceWalkin,[\s\S]{0,200}\} = useWalkin\(/);
+    expect(app).toMatch(/\bdoSaveWalkin: doSaveWalkinRaw, onceWalkin,[\s\S]{0,200}\} = useWalkin\(/);
   });
 
   it("holds the guard in a ref, not in state", () => {

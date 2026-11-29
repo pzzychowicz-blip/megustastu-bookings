@@ -43285,3 +43285,113 @@ the Browser pane drawing (32 frames in 500 ms):
   entries).
 - **Gate:** entry 163.58 kB gz (the startup cost is the +0.7 kB measured above) · 5137 tests · lint 0 errors, 63 warnings
   (each changed file's warnings the same as before, by rule) · style OK.
+
+### Phase 10 — manager PIN
+
+- **What it does.** On a PIN device a refusal can become a question. Somebody signed in who may not delete a booking taps
+  Delete, and instead of "You don't have permission" a dialog says "Patryk can't delete bookings. Ana's PIN approves it
+  this once.", with the booking it is about (guest, day, time). Whoever on the device holds the right taps their name (with
+  one such person the dialog opens on their pad) and types their PIN; the dialog closes and the refused action carries on
+  by itself, as the person who started it. They stay signed in, and the booking's history says it was them. The log says
+  who approved it.
+- **What can be approved** (`APPROVABLE`, `src/lib/approval.js`): take, edit, status, assign, table blocks, the waitlist;
+  redeem, issue and void a voucher; Delete booking. Not the settings rights (somebody without them never sees those
+  screens), not Delete customer data, not Export the data, not Administer the app, and not See WhatsApp costs (the server
+  refuses that one, with the person's own token).
+- **Who can approve**: anybody else on the device who holds the right, read with roles enforced from `/roles`. With nobody
+  who can type a PIN now, the plain refusal is said, unchanged.
+- **One action** (`approval.js`). An approval ends at the first of: the person's first non-silent write; the surface it
+  opened closing (or one it was asked from closing with nothing opened); a lock or a change of person; five minutes. The
+  write that spends it marks it at once and drops it in a microtask, because one action can ask its right twice in one
+  handler (completing the party at a table and seating the next). Two approvals for ONE action add up: completing a booking
+  with a voucher can need two rights, and a second approval that replaced the first had the two asking for each other for
+  ever. It is module state, as `activitySink.js` is: what spends it is the write path in three hooks, and React state would
+  be read one render late by the action that runs in the handler that gave it.
+- **The gate is `refused(cap, how)`**, which was every refusal already. `how.again` is what an approval carries on with;
+  without one a refusal is only said. It answers `false`, `true` (refused and said) or `"asked"` (nothing to say). `again`
+  is always `later(name, …args)` or `laterOn(id, fn)`, which read the app's actions as they are THEN (`actionsRef`), never
+  the tap's closures: the PIN takes seconds, and a booking can have changed or gone.
+- **Whose connection writes.** The person's own, as always, with one exception: the rules ask Delete booking of `auth.uid`,
+  so an approved delete's `update()` goes over the approver's own vault-app connection (`report.via`, `updateAs`), and so
+  does the skip date of a standing booking's week, first. Every replay of that write goes the same way. This connection
+  then has no local copy of it, so nothing rolls back by itself when it is refused: `writeWithRev` reads its rev again and
+  `useRecurring` the node (`usePersistence` already resyncs). And **an approved delete's Undo arms when the write lands**,
+  as a move's does: armed at the dispatch, a tap in between put a booking back that the delete then removed.
+- **Its PIN is the lock screen's** (`approveAs` is `checkAs` plus a working copy of the sign-in): a wrong PIN counts and
+  pauses the same person the same way, and a right one resets the count. A second place to type a PIN must never be a way
+  round the pause. No working copy, or no network, is said and approves nothing.
+- **The log line** is written over the approver's own connection, before the action's write: "approved for Patryk: delete
+  bookings · {b:…} · 2026-12-05 16:00 · Bar tablet". It stores no guest's name; a deleted booking's name is read off the
+  row that deleted it (`goneNames`), so erasing a customer still has ONE entry to rewrite.
+- **Saves that ask again.** An approval opens a form, and the form can outlive it (a lock, five minutes). `doSaveNew`
+  asked its right at Save already; `doSaveEdit`, the walk-in's Seat (both functions, since the kitchen confirm re-enters
+  the second) and `forceReshuffle` ask now too. Asking again costs nothing while the approval holds.
+- **Patryk's answers** (2026-11-29, four questions): a standing booking's week deleted under an approval is written by the
+  approver, both writes, so they must hold Manage standing bookings as well; offline nobody can approve; the pill
+  "Approved by Ana: delete bookings" shows briefly over what the approval opened; the log names the right in its own words.
+- **Decisions taken here, each Patryk's to overrule:** the list above; Settings' guest-tag chips stay disabled without Edit
+  bookings rather than asking; the dialog's Cancel is in its footer and the pad's Back appears only with several approvers;
+  an approved delete's Undo waits for the landing; a second tap within half a second of a spent approval does nothing at
+  all; the inbox's keys stand down under any other surface; the wording.
+
+**Found and fixed while building it**
+- **A double tap on the button that spends an approval put the question back.** The tap closes what it was pressed on, but
+  an `Overlay` takes taps until its exit is over, so the second tap reached the same Delete and asked again for what had
+  just been done (measured: 150 ms apart, the dialog came back; with `justSpent` it does not). The half second is the arm
+  guard's, on the monotonic clock.
+- **The inbox's keys acted under a confirm.** With "Delete conversation?" open, S toggled select mode and ↓ moved the open
+  conversation (measured on the code before: yes). `InboxPanel` takes `onTop` (App's `topModalId === "inbox"`) and stands
+  down; the approval dialog, whose PIN is typed on the same keyboard, is why it was found.
+- **Enter can never reach the surface the question was asked from** (Delete, in the delete confirm): the dialog takes its own
+  keys, and `enterAction` swallows Enter for `approve`, which `MODAL_ENTER_ORDER` lists first, for a press it did not hear.
+
+**Two facts about the React Compiler, both measured with `eslint --stdin`**
+- A ref declared BELOW the handlers that read it makes the compiler give up on the whole of BookingApp (35 findings and
+  more appeared, 63 being the cap). Moving `viewActionsRef` up instead reported the strip's own closures over it (+1
+  `refs`). So `actionsRef` is a second ref, declared up with `formRef`, copied from `viewActionsRef` in a layout effect.
+- `Date.now()` called in `delBooking` was flagged (`purity`), so the landing's age is asked of `withUndoDelta` (`age()`).
+
+**Measured on DEV** (998 × 507, device "Claude test". Rights were taken away by a temporary local override, and the same override
+let the person signed in approve their own action, because DEV has one account Claude can be signed in as; both reverted
+before the commit, with the diff against the saved clean files empty but for those lines):
+- the dialog: 660 × 451 at top 28, no scroller, named "Approval needed", `aria-modal`, focus on the dialog; the names view
+  660 × 293; on a phone (375 × 740) a sheet, names then pad; light and dark;
+- a wrong PIN counted, shook and said "Wrong PIN. 4 tries left before a pause."; a paused person is greyed with the time
+  left; Escape and Cancel approve nothing; `N` typed in the dialog opened no form under it; a lock closes it and unlocking
+  does not bring it back;
+- a right PIN: the delete confirm opened by itself with "Approved by Patryk: delete bookings" over it for about 3.5 s; the
+  delete landed in about 500 ms **with the main connection offline** (`goOffline(db)`), which is what proves it went over
+  the approver's; Undo appeared on the landing and restored the booking; the next delete asked again;
+- a standing booking's week, main connection offline: the skip date (`recurringRev` 92 → 93, `skipDates` holding the
+  date) and the delete both landed over the approver's, and the generator did not make it again;
+- an approved edit: the pill over the form, Save spends it, the next edit asks; Completed, which saves in the tap, shows
+  no pill; the walk-in's Seat and the Reshuffle ask again after a lock and an unlock, and Cancel keeps the form; with
+  nothing open the pill sits in the toast slot, and it goes when Settings opens;
+- offline: "You don't have permission to delete bookings. Approvals need a connection.", and an open dialog says "No
+  connection. Approvals need one.";
+- the activity log's rows, in order: "approved for Patryk: delete bookings · ZZ Approval A · Sat 05.12 16:00 · Claude
+  test", then the delete, the deleted booking still named.
+- **Not measured, Patryk's:** a real staff and manager pair with Enforce roles on, so the database refusing the staff
+  member's own delete and accepting the manager's, which the offline runs above stand in for; and a finger. An approver who
+  is somebody else was exercised in the unit tests only.
+
+- **Tests (+145):** `tests/approval.test.js` (new, 75: what can be approved and by whom, the approval's life, every one of
+  the 33 approvable refusals in the source by function with its `again`, the order of the questions, that the dialog's
+  sentences are in no startup chunk), `tests/approval-modal.test.js` (new, 29), `tests/write-gate.test.js` (+13: a write
+  spends it at its dispatch, a held one at its queueing, a replay and an auto-effect never; `via` carries a write and its
+  replay, landing and refusal), `tests/pin-vault.test.js` (+8), `tests/activity.test.js` (+6), `tests/recurring.test.js`
+  and `tests/rev-guard.test.js` (+5 each: the write over an approver's connection and what is read again after a refusal),
+  `tests/delete-undo.test.js` (+2), `tests/modal-keys.test.js` and `tests/session-entries.test.js` (+1 each).
+  **Mutations: 149 run in two batches** (104 on the core and the vault, 45 on App's wiring): every one caught but one, which
+  changes nothing (`approveAs` is never called with `online: false`, the dialog having refused the digit first). The first
+  pass left survivors that were missing tests, all written: a queued replay spending an approval, the pill's order, the
+  inventory of the gates, Book from the waitlist's `also`, a row gone by the time of the PIN.
+- **Startup cost: +2.7 kB gz** (342,970 → 345,701 bytes, gzip -9 over the entry and the chunks it preloads; both trees built
+  and measured with one script). It is the approval's state and App's 33 questions; the dialog (2,879), the lock screen and
+  the vault are lazy, and the dialog is preloaded with the lock screen on a PIN device.
+- **Docs:** `src/CLAUDE.md` (`refused`'s answers, `actionsRef`, a save asks again, two compiler facts), `src/lib/CLAUDE.md`
+  (`approval.js`, `approval-copy.js`, the vault, `session-log.js`, `revGuard.js`, `activity.js`), `src/hooks/CLAUDE.md`,
+  `src/components/CLAUDE.md`, root CLAUDE.md, DESIGN.md (the dialog), GLOSSARY.md, RUNBOOK.md (an approval that says the
+  device no longer holds somebody's sign-in).
+- **Gate:** entry 166.29 kB gz (553.53 kB) · 5282 tests · lint 0 errors, 63 warnings (each changed file's warnings the same
+  as phase 9's, by rule) · style OK.

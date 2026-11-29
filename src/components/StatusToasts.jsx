@@ -57,6 +57,9 @@
 //  loadShown       — the 6s "Connected to the server" banner flag (NOT a loaded
 //                    signal — see the loadBannerShown gotcha in CLAUDE.md)
 //  loadMsg         — "Connected to the server — N bookings loaded."
+//  approval        — v19.0.0 phase 10: "Approved by Ben: delete bookings" while a
+//                    manager's approval holds and nothing is open for it, "" or
+//                    null otherwise (with a surface open, RefusalToast says it)
 
 import { mkBtn, Toast, ToastPill } from "./atoms";
 import { BTN, T, H } from "../lib/constants";
@@ -89,7 +92,7 @@ function toast(tone, body, opts) {
   return <ToastPill tone={tone} busy={busy} style={styleOverrides}>{body}</ToastPill>;
 }
 
-export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg}){
+export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval}){
   // v17.8.0: the "Couldn't load bookings" node USED to live here. It moved to
   // NotificationStrip (see appBannerSections) in the strip audit: it is the one
   // message this layer carried that neither passes on its own nor can be acted
@@ -139,6 +142,10 @@ export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown
       </span>,{pointerEvents:"auto",padding:"6px 10px 6px 14px"})},
     {key:"reshuffled",on:!!reshuffled&&reshuffled!=="unmoved",
       node:toast("var(--app-saved-text)",reshuffledMsg)},
+    // Last but the ambient one: it says what the next tap may do, and everything
+    // above it says what the last one did.
+    {key:"approval",on:!!approval,
+      node:toast("var(--success-text)",approval)},
     {key:"load",on:loadShown,
       node:toast("var(--status-online)",loadMsg)},
   ];

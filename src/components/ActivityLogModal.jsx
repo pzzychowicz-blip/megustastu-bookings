@@ -32,7 +32,7 @@
 import { useId, useMemo, useState } from "react";
 import { S, T, FW, SP, R, H, IC, BTN } from "../lib/constants";
 import { Overlay, ModalTitle, OutlineChip, DateField, SearchField, mkInp, mkSel, mkBtn, mkDangerBtn, AutoHeight, Reveal, RowSlot, CountBadge } from "./atoms";
-import { rowText, activityCsv, activityCsvName } from "../lib/activity";
+import { rowText, activityCsv, activityCsvName, goneNames } from "../lib/activity";
 // v18.0.0 session 11: the same index the Customers tab is built from, so "can
 // this row lead anywhere" is answered by the thing that would have to answer it
 // on arrival. Memoised on `bookings` exactly as CustomersSettings does — it
@@ -151,6 +151,10 @@ export function ActivityLogModal({
     return m;
   }, [bookings]);
 
+  // v19.0.0 phase 10: the deleted bookings the loaded rows can name, so an
+  // approval to delete one says whose it was.
+  const gone = useMemo(function () { return goneNames(rows); }, [rows]);
+
   // Which names are actually reachable in Customers. A guest whose only booking
   // was DELETED is not a customer — the index is derived from the bookings list
   // — so offering "Find them in Customers" on those rows would be a control that
@@ -207,10 +211,10 @@ export function ActivityLogModal({
       // typing "24.09" finds a row that stored "2026-09-24".
       // v19.0.0 phase 7: the author by the name shown AND by their email's first
       // part, which is what this matched before People could name anybody.
-      const text = formatDaysIn(rowText(r, byId));
+      const text = formatDaysIn(rowText(r, byId, gone));
       return (text + " " + personOf(r.email, roles) + " " + emailFirstPart(r.email || "")).toLowerCase().replace(/\u00a0/g, " ").includes(needle);
     });
-  }, [rows, kinds, anyKind, whoActive, peopleOnly, q, byId, roles]);
+  }, [rows, kinds, anyKind, whoActive, peopleOnly, q, byId, gone, roles]);
   // v18.2.0 (the design critique, C1): the date column fits the widest date it
   // holds — "Wed 24.09" is 53px here, "Wed 24.09.2025" 82 (tabular, measured on
   // DEV). The log keeps a year by default, so a range often crosses one.
@@ -415,7 +419,7 @@ export function ActivityLogModal({
           ) : shown.map(function (r) {
             // The stored text keeps the sortable ISO date (and so does the CSV);
             // the screen writes it the house way (v18.2.0, C1).
-            const text = formatDaysIn(rowText(r, byId));
+            const text = formatDaysIn(rowText(r, byId, gone));
             // A row naming a booking that still exists can open it.
             //
             // v18.0.0 session 11: and one naming a DELETED booking now leads
@@ -540,7 +544,7 @@ export function ActivityLogModal({
               className="mgt-hover-scale"
               disabled={!shown.length}
               title="Download the entries shown as a CSV file"
-              onClick={function () { onDownload(activityCsv(shown, byId), activityCsvName(fromDay, toDay)); }}
+              onClick={function () { onDownload(activityCsv(shown, byId, gone), activityCsvName(fromDay, toDay)); }}
               style={mkBtn({
                 background: BTN.quiet, fontSize: T.body, minHeight: H.compact,
                 display: "inline-flex", alignItems: "center", gap: SP.snug,

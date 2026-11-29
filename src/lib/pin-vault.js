@@ -48,7 +48,9 @@
 // connection may still be signed in as the person before, and the rule
 // (`uid === auth.uid`) would refuse the entry with the sink swallowing it. The
 // vault app has held their sign-in all along. Opened for the write and closed
-// once nothing waits on it, so a device keeps one connection at rest.
+// once nothing waits on it, so a device keeps one connection at rest. Phase 10:
+// an approver's line, and the write they approve where the rules check the
+// right (`updateAs`), go the same way.
 
 import { initializeApp, getApps, deleteApp } from "firebase/app";
 import {
@@ -56,7 +58,7 @@ import {
   updateCurrentUser, signInWithEmailAndPassword, signOut,
   reauthenticateWithCredential, EmailAuthProvider,
 } from "firebase/auth";
-import { getDatabase, ref, push, set, serverTimestamp, goOnline, goOffline } from "firebase/database";
+import { getDatabase, ref, push, set, update, serverTimestamp, goOnline, goOffline } from "firebase/database";
 import { auth } from "../firebase";
 import { checkPin, makeVerifier, needsRehash, afterWrongPin, CLEAR_AFTER, pauseLeft, pauseMs, waitText } from "./pin";
 import { countLabel } from "./booking-logic";
@@ -273,6 +275,16 @@ export async function switchTo(uid) {
   // and the same person unlocking would then look like a switch.
   await auth.authStateReady();
   if (auth.currentUser && auth.currentUser.uid === uid) return { same: true };
+  const s = await workingSession(uid);
+  if (s.error) return s;
+  await updateCurrentUser(auth, s.user);
+  return { switched: true };
+}
+
+// The sign-in this device keeps for `uid`, proven: a fresh token when the old
+// one has run out. → {user} or {error: "offline" | "signedOut"}. Asked before a
+// switch, and (phase 10) before an approval, whose writes go over it.
+async function workingSession(uid) {
   const a = vaultAuth(uid);
   await a.authStateReady();
   const u = a.currentUser;
@@ -282,8 +294,7 @@ export async function switchTo(uid) {
   } catch (err) {
     return { error: err && err.code === "auth/network-request-failed" ? "offline" : "signedOut" };
   }
-  await updateCurrentUser(auth, u);
-  return { switched: true };
+  return { user: u };
 }
 
 // Does this device still hold a sign-in for `uid`? (Its token may still need a
@@ -544,36 +555,75 @@ async function writeAs(uid, entries) {
 // Over the vault app's connection: false when `uid` is not on the device (so no
 // vault app is made for nobody), holds no sign-in there, or the server refused.
 async function overVault(uid, list) {
-  if (!pinState().vault.people[uid]) return false;
-  let vdb = null;
   try {
-    const a = vaultAuth(uid);
-    await a.authStateReady();
-    const u = a.currentUser;
-    if (!u || u.uid !== uid || !u.email) return false;
-    vdb = getDatabase(a.app);
-    WAITING.set(uid, (WAITING.get(uid) || 0) + 1);
-    goOnline(vdb);
-    await Promise.all(list.map(function (e) {
-      // The three fields `logActivity` adds, from this sign-in: the rules want
-      // the server's clock and the author's own uid and email.
-      return set(push(ref(vdb, "activity")), Object.assign({}, e, { at: serverTimestamp(), uid: u.uid, email: u.email }));
-    }));
-    return true;
+    return await withConnection(uid, async function (vdb, u) {
+      await Promise.all(list.map(function (e) {
+        // The three fields `logActivity` adds, from this sign-in: the rules want
+        // the server's clock and the author's own uid and email.
+        return set(push(ref(vdb, "activity")), Object.assign({}, e, { at: serverTimestamp(), uid: u.uid, email: u.email }));
+      }));
+      return true;
+    });
   } catch (err) {
     console.warn("[activity] a sign-in entry was refused", err);
     return false;
+  }
+}
+
+// Run `work(database, user)` over `uid`'s own connection, opened for it and
+// closed once nothing waits on it. false when there is no such connection to
+// have (not on the device, or no working copy of their sign-in with an email,
+// which the rules ask of every log line); otherwise what `work` answers, and a
+// refused write rejects.
+async function withConnection(uid, work) {
+  if (!pinState().vault.people[uid]) return false;
+  const a = vaultAuth(uid);
+  await a.authStateReady();
+  const u = a.currentUser;
+  if (!u || u.uid !== uid || !u.email) return false;
+  const vdb = getDatabase(a.app);
+  WAITING.set(uid, (WAITING.get(uid) || 0) + 1);
+  try {
+    goOnline(vdb);
+    return await work(vdb, u);
   } finally {
-    if (vdb) {
-      const n = (WAITING.get(uid) || 1) - 1;
-      if (n > 0) WAITING.set(uid, n);
-      else {
-        WAITING.delete(uid);
-        // A database deleted meanwhile (`forget`) has no connection to close.
-        try { goOffline(vdb); } catch { /* deleted */ }
-      }
+    const n = (WAITING.get(uid) || 1) - 1;
+    if (n > 0) WAITING.set(uid, n);
+    else {
+      WAITING.delete(uid);
+      // A database deleted meanwhile (`forget`) has no connection to close.
+      try { goOffline(vdb); } catch { /* deleted */ }
     }
   }
+}
+
+// ── 5. A manager's approval (v19.0.0 phase 10) ──────────────────────────────
+
+// `uid` approves one action of the person signed in, with their PIN: the lock
+// screen's own question, so a wrong PIN counts and pauses exactly as it does
+// there, and a right one resets the count. Their copy of the sign-in must WORK
+// too (`workingSession`), because what they approve goes over it: their line in
+// the log always (`logAs`, the dialog's, once the approval is really given), and
+// the write itself for a right the database checks (`updateAs`).
+// → {ok: true}, or {error}: checkAs's gone · noPin · paused · offline · wrong,
+// then network · signedOut, where the PIN was right.
+export async function approveAs(uid, pin, ctx) {
+  const c = await checkAs(uid, pin, ctx);
+  if (!c.ok) return c;
+  const s = await workingSession(uid);
+  if (s.error) return { error: s.error === "offline" ? "network" : s.error };
+  return { ok: true };
+}
+
+// The write of an approved action over `uid`'s own connection, so the rules ask
+// THEM for the right: `update(node, patch)`, with "" for the root. Rejects as
+// the main app's `update` does, and with no connection to have, so the caller's
+// own failure path (usePersistence's retry queue) runs either way.
+export async function updateAs(uid, node, patch) {
+  const done = await withConnection(uid, function (vdb) {
+    return update(node ? ref(vdb, node) : ref(vdb), patch).then(function () { return true; });
+  });
+  if (!done) throw new Error("This device holds no working sign-in for the approver.");
 }
 
 // The sentence for Settings' Add someone when the email and password did not

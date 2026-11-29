@@ -108,14 +108,16 @@ describe("the wiring", () => {
 // opened the form and Save wrote a booking.
 describe("a new booking needs bookingCreate, whichever door it came through", () => {
   const APP = appCode().replace(/\s+/g, "");
-  const GATE = 'if(refused("bookingCreate"))return';
+  // v19.0.0 phase 10: every one of them says what a manager's approval carries on
+  // with, so a door with no `again` is a door the pad can never open.
+  const GATE = /if\(refused\("bookingCreate",\{again:[^]*?\}\)\)return/;
   // The function a position in App sits in: the nearest `function name(` before it.
   const ownerOf = (at) => { const m = [...APP.slice(0, at).matchAll(/function([A-Za-z0-9_]+)\(/g)]; return m[m.length - 1][1]; };
 
   it("the save is the guarantee: doSaveNew asks before it plans anything", () => {
     const i = APP.indexOf("functiondoSaveNew(f0){");
     expect(i).toBeGreaterThan(-1);
-    expect(APP.slice(i, i + 80)).toContain("functiondoSaveNew(f0){" + GATE + ";");
+    expect(APP.slice(i, i + 120)).toContain('functiondoSaveNew(f0){if(refused("bookingCreate",{again:later("doSave")}))return;');
   });
   it("every door that opens the form asks, except the edit's, which asks bookingEdit", () => {
     // Calls only: the declaration `function openForm(` is not a door.
@@ -124,10 +126,14 @@ describe("a new booking needs bookingCreate, whichever door it came through", ()
     for (const name of ["bookAgain", "bookFromWaitlist", "openNewWith"]) {
       const i = APP.indexOf("function" + name + "(");
       const body = APP.slice(i, APP.indexOf("openForm(", i));
-      expect(body, name).toContain(GATE);
+      expect(body, name).toMatch(GATE);
     }
     const e = APP.indexOf("functionopenEdit(");
-    expect(APP.slice(e, APP.indexOf("openForm(", e))).toContain('if(refused("bookingEdit"))returnfalse;');
+    expect(APP.slice(e, APP.indexOf("openForm(", e))).toContain('if(refused("bookingEdit",Object.assign({again:again||laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id))))returnfalse;');
+    // Phase 10: and the edit's SAVE asks, as the new booking's does: the door may
+    // have been opened by an approval that has ended since, with the form still up.
+    const s = APP.indexOf("functiondoSaveEdit(f,bookings,liveBookings){");
+    expect(APP.slice(s, s + 200)).toContain('functiondoSaveEdit(f,bookings,liveBookings){if(refused("bookingEdit",Object.assign({again:later("doSave")},askAbout(editId))))return;constplan=planEdit(');
   });
 });
 

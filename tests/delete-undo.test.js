@@ -396,16 +396,41 @@ describe("the wiring", () => {
 
   it("delBooking asks planDelete, parks the skipDate before the write and stops when it is refused", () => {
     const body = slice("functiondelBooking(", "constanyModal");
-    expect(body.startsWith('functiondelBooking(id){if(refused("bookingDelete"))returnfalse;')).toBe(true);
-    const skipAt = body.indexOf("constokSkip=addSkipDate(plan.skip.ruleId,plan.skip.date,true);");
-    const saveAt = body.indexOf("constok=saveBookings(plan.transform);");
+    expect(body.startsWith('functiondelBooking(id){if(deleteRefused(id,"delBooking"))returnfalse;')).toBe(true);
+    const skipAt = body.indexOf("constokSkip=addSkipDate(plan.skip.ruleId,plan.skip.date,true,via||undefined);");
+    const saveAt = body.indexOf("constok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){");
     expect(skipAt).toBeGreaterThan(-1);
     expect(saveAt).toBeGreaterThan(skipAt);
     expect(body.slice(skipAt, saveAt)).toContain("if(!okSkip){setWriteWarning(");
+    // A person holding the right writes exactly what they did before phase 10.
+    expect(body).toContain("}}):saveBookings(plan.transform);setConfirmDel(null);");
     // v18.17.0 (I): the toast claims a reshuffle only when the pass moved somebody else.
-    expect(body).toContain('if(ok){flash(movedOthers(bookings,postDel,[id])?null:"saved");armUndo(undoDelta(bookings,postDel),id,"delete",false);}');
+    expect(body).toContain('functiondone(moved,delta){flash(moved?null:"saved");armUndo(delta,id,"delete",false);}');
+    expect(body).toContain("if(ok&&!via)done(movedOthers(bookings,postDel,[id]),undoDelta(bookings,postDel));");
     expect(body).not.toContain("rehomeGuestTags(");
     expect(body).not.toContain("bookingsAfterAction(");
+  });
+  // v19.0.0 phase 10. The rules ask Delete bookings of the account that WRITES, so
+  // an approved delete goes over the approver's connection, its skip date with it
+  // and first. That connection's write has no copy on this one, so its Undo waits
+  // for the landing, from the delta its transform made, and a landing later than
+  // the pill would have lasted offers nothing.
+  it("an approved delete writes over the approver's connection and arms its Undo when it lands", () => {
+    const body = slice("functiondelBooking(", "constanyModal");
+    expect(body).toContain('constvia=can("bookingDelete")?null:approvalVia("bookingDelete");');
+    expect(body.indexOf("constvia=")).toBeLessThan(body.indexOf("addSkipDate("));
+    expect(body).toContain("constmove=via?withUndoDelta(plan.transform,undoDelta):null;");
+    expect(body).toContain("saveBookings(move.transform,false,{via:via,onLanded:function(){if(move.age()<=(generalSettings.undoSecs||10)*1000)done(movedOthers(move.delta(),move.post(),[id]),move.delta());}})");
+    expect(body.match(/done\(/g), "declared, armed on landing, armed at the dispatch").toHaveLength(3);
+  });
+  it("both doors ask the one question, and a standing booking's approver holds standing bookings too", () => {
+    expect(APP).toContain('functionrequestDelete(id){if(deleteRefused(id,"requestDelete"))return;setConfirmDel(id);}');
+    const body = slice("functiondeleteRefused(", "functiondelBooking(");
+    expect(body).toContain('returnrefused("bookingDelete",Object.assign({again:later(door,id),must:b&&b.recurringId&&b.recurringDate?["recurringManage"]:[]},askAbout(id)));');
+    // `skip` is the same pair of fields, so the rule asked for is the rule written.
+    const standing = bk("s", "20:00", ["3"], { recurringId: "R", recurringDate: TODAY });
+    expect(del("s", [standing]).skip).toEqual({ ruleId: "R", date: TODAY });
+    expect(del("s", [bk("s", "20:00", ["3"], { recurringId: "R" })]).skip).toBe(null);
   });
   it("undoLastAction asks planUndo and never re-places the day", () => {
     const body = slice("functionundoLastAction(", "functionmanualAssign(");

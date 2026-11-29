@@ -75,7 +75,7 @@ export function useWhatsApp({
   // below goes through one of them, never `openForm`/`setEditId` directly, so
   // it asks the capability the same action asks everywhere else, clears a
   // pending waitlist entry, and seeds the unsaved-changes baseline.
-  openNew, openEdit, setViewDate,
+  openNew, openEdit, later, setViewDate,
   setConfirmCancel,
   // inbox-shell UI setters (BookingApp-owned):
   setShowInbox, setConfirmArchive, setConfirmDeleteConv, setReturnToInboxKey,
@@ -507,8 +507,10 @@ export function useWhatsApp({
     // v18.3.5: through App's `openNew`, which asks `bookingCreate` and clears a
     // waitlist entry left pending by a form closed unsaved (Save would have
     // taken that entry off the waitlist for this booking). Refused: nothing
-    // below runs, and the inbox stays open under the refusal.
-    if (!openNew(Object.assign({}, EMPTY_FORM, { name: p.name, phone: p.phone, date, time, size: p.size, preference: p.preference, notes: p.notes, tags: p.tags, status: "confirmed", customDur: null, manualTables: [], preferredTables: [], returnOf: null }))) return;
+    // below runs, and the inbox stays open under the refusal (v19.0.0 phase 10:
+    // or under the question to a manager, whose yes runs this whole function
+    // again, as the two edit doors below do).
+    if (!openNew(Object.assign({}, EMPTY_FORM, { name: p.name, phone: p.phone, date, time, size: p.size, preference: p.preference, notes: p.notes, tags: p.tags, status: "confirmed", customDur: null, manualTables: [], preferredTables: [], returnOf: null }), later("waAccept", conv, over))) return;
     draftSourceRef.current = conv.phoneKey;
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(date);
@@ -786,7 +788,7 @@ export function useWhatsApp({
     if (!booking) return;
     // v18.3.5: App's `openEdit` (it asks `bookingEdit`, and opens the table's
     // draft, as this did by hand).
-    if (!openEdit(booking)) return;
+    if (!openEdit(booking, undefined, later("waOpenLinked", conv))) return;
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(booking.date || todayStr());
   }
@@ -804,7 +806,7 @@ export function useWhatsApp({
     // The booking's own draft with the requested changes on top (`openEdit`),
     // so a field the request does not mention keeps its value.
     const changes = modifyChanges(conv.draftData, booking, tagList);
-    if (!openEdit(booking, changes)) return;
+    if (!openEdit(booking, changes, later("waApplyModify", conv))) return;
     modifyApplyRef.current = { phoneKey: conv.phoneKey, bookingId: booking.id };
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(changes.date);

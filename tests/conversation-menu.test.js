@@ -105,7 +105,10 @@ describe("how it closes", () => {
   it("the inbox's own keys stand down first, or ↓ would change the conversation", () => {
     const at = Inbox.indexOf("function onKey(e) {");
     expect(at).toBeGreaterThan(-1);
-    const head = Inbox.slice(at, at + 140);
+    const head = Inbox.slice(at, at + 240);
+    // v19.0.0 phase 10: and they stand down altogether while anything is over the
+    // inbox, whose PIN pad, confirms and photo take the same keyboard.
+    expect(head).toMatch(/^function onKey\(e\) \{\s+if \(!onTop\) return;/);
     expect(head).toContain(`if (document.querySelector('[role="menu"]')) return;`);
     expect(head.indexOf("[role=")).toBeLessThan(head.indexOf('e.key === "Escape"'));
   });

@@ -20,6 +20,9 @@ import { validateReminderDraft } from "./reminders.js";
 export function escapeAction(K,id){
   switch(id){
     case "splitmenu":   return function(){K.setSplitMenuFor(null);};
+    // v19.0.0 phase 10: Escape is Cancel: nothing is approved and nothing done.
+    // The dialog takes its own keys, so this is only the way out it names.
+    case "approve":     return function(){K.setApproveAsk(null);};
     // The discard confirm is raised BY the surface below it, so Esc dismisses it
     // and returns you to what you were editing — the safe direction.
     case "discard":     return function(){K.setConfirmDiscard(null);};
@@ -83,13 +86,17 @@ export function escapeAction(K,id){
 // Enter's own order, top-first — see the note at the Enter branch for why it is
 // not MODAL_Z reversed. An id absent from this list falls through to the next
 // one down, which is what the old `if` chain did by simply not mentioning it.
-export const MODAL_ENTER_ORDER=["discard","reminder","reminderdel","manual","kitchen",
+export const MODAL_ENTER_ORDER=["approve","discard","reminder","reminderdel","manual","kitchen",
   "reshuffle","del","prefpicker","walkin","form"];
 // /code-review: a `switch`, like escapeAction above. These two solve the same
 // dispatch problem ten lines apart and were written in two different shapes,
 // which leaves the next person adding a modal choosing which to copy.
 export function enterAction(K,id,e){
   switch(id){
+    // v19.0.0 phase 10: the approval dialog takes its own keys, and Enter is not
+    // one. SWALLOWED here, or a press it did not hear would act on the surface
+    // the approval was asked from (Delete, in the delete confirm).
+    case "approve":     return;
     // v18.14.0 (correction 18, Patryk): Enter keeps editing. It used to discard,
     // which put a lost draft one key after an Escape, while Overlay focuses the
     // dialog rather than a button to keep exactly that from happening. A Discard

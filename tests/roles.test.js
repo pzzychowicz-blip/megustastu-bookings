@@ -518,7 +518,8 @@ describe("GATED_CAPS — the capabilities a person can actually lack", () => {
     const tabCaps = [...Chrome.matchAll(/caps:\s*\[([^\]]*)\]/g)]
       .flatMap((m) => [...m[1].matchAll(/"([A-Za-z]+)"/g)].map((x) => x[1]));
     expect(tabCaps.length).toBeGreaterThanOrEqual(7);
-    const refusedCaps = [...App.matchAll(/refused\("([A-Za-z]+)"\)/g)].map((m) => m[1]);
+    // v19.0.0 phase 10: an approvable right's refusal carries a second argument.
+    const refusedCaps = [...App.matchAll(/refused\("([A-Za-z]+)"[,)]/g)].map((m) => m[1]);
     const guarded = new Set([...tabCaps, ...refusedCaps]);
     const ungated = GATED_CAPS.filter((c) => !guarded.has(c));
     expect(ungated).toEqual([]);

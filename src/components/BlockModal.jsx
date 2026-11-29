@@ -86,7 +86,12 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
 
   function handleSave() {
     if (!from || !to || toMins(to) <= toMins(from)) return;
-    setNotSaved(onSave({ tableId, date, allDay: false, from, to }) === false);
+    setNotSaved(onSave({ tableId, date, allDay: false, from, to }, handleSave) === false);
+  }
+  // Unblock. v19.0.0 phase 10: like Block, it hands `onRemove` itself, what a
+  // manager's approval runs when the person signed in may not do it.
+  function unblock(bl) {
+    setNotSaved(onRemove(bl, () => unblock(bl)) === false);
   }
   // One slot, at the end of both bodies. Inside AutoHeight, so the card eases open for it.
   const notSavedEl = (
@@ -183,7 +188,7 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
                       {bl.allDay ? hourLabel(OPEN) + " – " + hourLabel(GRID_CLOSE) : bl.from + " – " + bl.to}
                     </span>
                     <button
-                      onClick={() => setNotSaved(onRemove(bl) === false)}
+                      onClick={() => unblock(bl)}
                       title={"Put table " + tableId + " back in service " + (bl.allDay ? "for the whole day" : "from " + bl.from + " to " + bl.to)}
                       className="mgt-hover-scale"
                       style={mkDangerBtn({ fontSize: T.body, flexShrink: 0 })}
