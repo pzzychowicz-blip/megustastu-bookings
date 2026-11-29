@@ -6,6 +6,7 @@
 // Phase 5 added the half every PIN device shares, when it locks by itself
 // (All PIN devices, `settings/admin.pinLock`), which is synced, needs no
 // password (the database lets only an admin write it) and IS in Settings' Undo.
+// Phase 11 put the PIN devices connected now, and Lock all PIN devices, above it.
 //
 // ── Behind the admin's password, once each time Settings opens ──────────────
 // "Add me" copies the sign-in on screen and Set PIN puts a PIN on anybody
@@ -38,7 +39,7 @@
 import { useState, useEffect, useRef, useId, useSyncExternalStore } from "react";
 import { T, FW, SP, IC } from "../lib/constants";
 import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn } from "./atoms";
-import { TrashIcon } from "./Icons";
+import { TrashIcon, LockIcon } from "./Icons";
 import { FoldRows } from "./FoldRows";
 import { countLabel } from "../lib/booking-logic";
 import { hourLabel } from "../lib/time-grid";
@@ -46,6 +47,8 @@ import { PIN_LENGTH, pinRefusal, makeVerifier, pinSupported, pauseLeft } from ".
 import { PIN_LOCK_DEFAULTS, PIN_LOCK_NAMES, IDLE_MINS_MIN, IDLE_MINS_MAX, END_OF_DAY_MIN, END_OF_DAY_MAX } from "../lib/session-lock";
 import { keepErrorText } from "../lib/pin-self";
 import { shortName } from "../lib/lock-screen";
+import { pinDevicesOf } from "../lib/presence-state";
+import { personName } from "../lib/roles";
 import { logSession, deviceName } from "../lib/session-log";
 import { markArmed, armSettled } from "../lib/arm-guard";
 import {
@@ -69,7 +72,7 @@ function digitsOf(v) {
   return String(v).replace(/\D/g, "").slice(0, PIN_LENGTH);
 }
 
-export function PinSettings({ myUid, unlocked, onUnlock, onDirty, policy, onSetPolicy }) {
+export function PinSettings({ myUid, unlocked, onUnlock, onDirty, policy, onSetPolicy, roles, presence, presenceKey, online, onLockAll }) {
   const supported = pinSupported();
   return (
     <Section>
@@ -93,8 +96,79 @@ export function PinSettings({ myUid, unlocked, onUnlock, onDirty, policy, onSetP
               {unlocked ? <DevicePanel myUid={myUid} onDirty={onDirty} /> : null}
             </Reveal>
           </>}
-      {onSetPolicy ? <LockPolicy policy={policy || PIN_LOCK_DEFAULTS} onSet={onSetPolicy} /> : null}
+      {onSetPolicy
+        ? <div style={{ marginTop: SP.wide }}>
+            <div style={SUBTITLE}>All PIN devices</div>
+            {onLockAll ? <ConnectedDevices devices={pinDevicesOf(presence, presenceKey)} roles={roles} online={online} onLockAll={onLockAll} /> : null}
+            <LockPolicy policy={policy || PIN_LOCK_DEFAULTS} onSet={onSetPolicy} />
+          </div>
+        : null}
     </Section>
+  );
+}
+
+// ── All PIN devices: the ones connected now, and Lock all (v19.0.0 phase 11) ─
+// The list is presence's (`usePresence`): each PIN device says its name and
+// whether it is locked on its own child, so it follows a lock at once, and a
+// device that is off is simply not here. The button raises a count in
+// `settings/admin` (`useRoles`' `lockAllPinDevices`), which a device that is off
+// reads when it next connects. One tap and no password (Patryk): all it can do is
+// lock. Off without a connection, because the write would wait and lock the
+// devices when the connection came back.
+const NO_CONNECTION = "No connection. Locking the PIN devices needs one.";
+const OFF_LOCKS_LATER = "A device that is off locks when it next connects.";
+
+function ConnectedDevices({ devices, roles, online, onLockAll }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  function lockAll() {
+    if (busy || !online) return;
+    setNote("");
+    const sent = onLockAll(function (ok) {
+      setBusy(false);
+      setNote(ok ? "Every PIN device was told to lock." : "The PIN devices were not told to lock.");
+    });
+    if (sent) setBusy(true);
+    else setNote("The PIN devices were not told to lock.");
+  }
+
+  return (
+    <div style={{ marginTop: SP.tight }}>
+      {/* Only while online: offline this device cannot know. */}
+      <Reveal show={online && devices.length === 0}>
+        <div style={{ ...HINT, paddingBottom: SP.base }}>No PIN device is connected now.</div>
+      </Reveal>
+      <FoldRows items={devices} idOf={function (d) { return d.id; }}>{function (d) {
+        return (
+          <div style={{ display: "flex", alignItems: "center", gap: SP.base, flexWrap: "wrap", padding: SP.base + "px 0", borderTop: "1px solid var(--border-soft)" }}>
+            <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+              <div style={{ fontWeight: FW.semi, fontSize: T.body, color: "var(--text-primary)" }}>{d.name || "Unnamed device"}</div>
+              <div style={HINT}>{d.ua}{d.mine ? " · this device" : ""}</div>
+            </div>
+            <div style={{ fontSize: T.body, color: "var(--text-secondary)", marginLeft: "auto" }}>
+              {d.locked ? "Locked" : "Unlocked by " + personName(d.email, roles)}
+            </div>
+          </div>
+        );
+      }}</FoldRows>
+      <div style={{ ...LIST_ROW, marginTop: 0, paddingTop: SP.base, borderTop: "1px solid var(--border-soft)" }}>
+        <div style={{ ...HINT, flex: "1 1 200px", minWidth: 0 }}>{online ? OFF_LOCKS_LATER : NO_CONNECTION}</div>
+        <button
+          type="button"
+          className="mgt-hover-scale"
+          onClick={lockAll}
+          disabled={!online || busy}
+          title="Lock every PIN device now, this one too if it is one. Whoever uses one next unlocks it with their PIN."
+          style={{ ...mkBtn(), display: "inline-flex", alignItems: "center", gap: SP.snug, marginLeft: "auto", opacity: !online || busy ? 0.6 : 1, cursor: busy ? "wait" : online ? "pointer" : "not-allowed" }}
+        ><LockIcon size={IC.control} />{busy ? "Locking…" : "Lock all PIN devices"}</button>
+      </div>
+      <div role="status">
+        <Reveal show={!!note}>
+          {note ? <div style={{ ...HINT, marginTop: SP.base }}>{note}</div> : null}
+        </Reveal>
+      </div>
+    </div>
   );
 }
 
@@ -127,7 +201,6 @@ const LIST_LABEL = { fontSize: T.body, color: "var(--text-secondary)" };
 function LockPolicy({ policy, onSet }) {
   return (
     <div style={{ marginTop: SP.wide }}>
-      <div style={SUBTITLE}>All PIN devices</div>
       <div style={HINT}>
         When every PIN device locks by itself. Whoever uses it next unlocks it
         with their own PIN, so what they change carries their name.

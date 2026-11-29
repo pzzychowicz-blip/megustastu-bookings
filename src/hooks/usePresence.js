@@ -2,7 +2,7 @@
 //
 // v17.3.0 — real-time device presence for the connection-status popover.
 // Each connected browser tab writes ONE ephemeral child under `presence/{pushKey}`
-// ({email, ua, since}), sets an onDisconnect().remove() so the socket dropping
+// ({email, ua, since}, and since v19.0.0 `pin` on a PIN device), sets an onDisconnect().remove() so the socket dropping
 // (tab close, sleep, network loss) auto-cleans it, and subscribes to the whole
 // `presence` node to render "who's connected" across all devices/users.
 //
@@ -47,7 +47,8 @@ import { useState, useEffect, useRef } from "react";
 import { ref, onValue, onDisconnect, push, set, update, remove, serverTimestamp } from "firebase/database";
 import { db, auth } from "../firebase";
 import { dbError } from "../lib/dbError";
-import { presenceState, deviceLabel, BEAT_MS } from "../lib/presence-state";
+import { presenceState, pinRecord, deviceLabel, BEAT_MS } from "../lib/presence-state";
+import { pinState, subscribePin } from "../lib/pin-store";
 
 // v17.8.0 tech-debt: the thresholds and the read model live in
 // lib/presence-state.js — pure, and therefore testable. This file keeps the
@@ -100,6 +101,16 @@ export function usePresence(){
   useEffect(function(){
     const email=authEmail||"unknown";
     let active=true;
+    // ONE builder for the child, for the connect, the heartbeat and a PIN change,
+    // so whichever of them recreates a removed child writes it whole. `pin` is
+    // null off a PIN device, which RTDB stores as no key at all.
+    let toldPin="";
+    function pinNow(){ return pinRecord(pinState(),auth.currentUser); }
+    function record(since){
+      const pin=pinNow();
+      toldPin=JSON.stringify(pin);
+      return {email:email,ua:deviceLabel(),since:since,lastSeen:serverTimestamp(),pin:pin};
+    }
     function stopBeat(){ if(beatRef.current){ clearInterval(beatRef.current); beatRef.current=0; } }
     const unsub=onValue(ref(db,".info/connected"),function(snap){
       if(!active) return;
@@ -121,7 +132,7 @@ export function usePresence(){
       // onDisconnect FIRST so a clean drop is cleaned up immediately. The
       // heartbeat below is what covers the cases this cannot (see the header).
       onDisconnect(myRef).remove();
-      set(myRef,{email:email,ua:deviceLabel(),since:serverTimestamp(),lastSeen:serverTimestamp()}).catch(function(){});
+      set(myRef,record(serverTimestamp())).catch(function(){});
       // Heartbeat: re-prove this connection every BEAT_MS for as long as it lasts.
       stopBeat();
       // The beat rewrites the IDENTITY fields too, not just lastSeen. update()
@@ -139,7 +150,7 @@ export function usePresence(){
         // row came back with no "connected since" text. It is NOT a lie about
         // when the connection started — the socket has been up continuously
         // since this child was first registered; only the record was deleted.
-        update(r,{email:email,ua:deviceLabel(),since:sinceRef.current||serverTimestamp(),lastSeen:serverTimestamp()}).catch(function(){});
+        update(r,record(sinceRef.current||serverTimestamp())).catch(function(){});
       },BEAT_MS);
       // Arm the prune. It cannot run HERE: `.info/connected` resolves before the
       // first `presence` snapshot lands, so at this moment we have no node to
@@ -148,9 +159,20 @@ export function usePresence(){
       // this flag on the next real snapshot instead.
       pruneArmedRef.current=true;
     },dbError(".info/connected (presence)"));
+    // v19.0.0 phase 11: a PIN device locking, unlocking, being renamed or turned
+    // off says so at once, not at the next beat. The store changes for more than
+    // that (a wrong try, a pause), so only a changed part is written. Offline
+    // there is no child to write (the ref is null), and the next connect's set()
+    // carries the state as it is then.
+    const offPin=subscribePin(function(){
+      const r=myRefRef.current;
+      if(!r||JSON.stringify(pinNow())===toldPin) return;
+      update(r,record(sinceRef.current||serverTimestamp())).catch(function(){});
+    });
     return function(){
       active=false;
       unsub();
+      offPin();
       stopBeat();
       // Graceful teardown (logout / unmount) — onDisconnect covers ungraceful drops.
       if(myRefRef.current){ remove(myRefRef.current).catch(function(){}); myRefRef.current=null; }

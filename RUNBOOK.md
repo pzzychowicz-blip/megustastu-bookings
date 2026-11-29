@@ -118,7 +118,9 @@ a crash's stack").
 
 ## 6. PIN login: a lost tablet, a forgotten PIN, an approval, somebody leaving (v19.0.0)
 
-**A PIN tablet lost or stolen.** It holds a working sign-in for every person on its
+**A PIN tablet lost or stolen.** First, from any other device: Settings → Admin → PIN login →
+**Lock all PIN devices**. If the tablet is on it locks within a second, and if it is off it
+locks when it next connects. That only locks it. It holds a working sign-in for every person on its
 lock screen, and nothing done on another device takes one off it: a sign-out ends
 only the copy it is made on (measured, v19.0.0 step 0). A password change does. For each
 person on that tablet, open the Firebase console → Authentication → Users → the person

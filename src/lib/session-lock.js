@@ -220,6 +220,8 @@ export function lockReasonDetail(lock) {
     case "endOfDay": return "at the end of the day";
     case "appStart": return "when the app started";
     case "manual": return lock.by ? "by " + lock.by : "";
+    // v19.0.0 phase 11: Lock all PIN devices, pressed in Settings on some device.
+    case "remote": return (lock.by ? "by " + lock.by + ", " : "") + "from Settings";
     default: return "";
   }
 }

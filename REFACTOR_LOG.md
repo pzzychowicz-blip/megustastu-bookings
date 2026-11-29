@@ -42784,8 +42784,8 @@ opening, the Afternoon/Evening split, closing, the end of the day and app start,
 PINs, easy ones refused; 5 wrong tries pause, doubling, capped at 15 minutes, 15 in a row clear the PIN; the admin replaces a
 PIN and never sees one; each person keeps their own display preferences; a different person unlocking over an unsaved draft is
 warned, then the draft is discarded; offline, automatic locks pause and only the last person can unlock; leavers leave the
-tablet once People loads without them; a manager PIN covers service and money rights plus Delete booking. **`SCHEMA` 6 → 7**
-(`settings/admin.pinLock`, phase 5). No rules change, no CSP change, no endpoint, no service-worker change.
+tablet once People loads without them; a manager PIN covers service and money rights plus Delete booking. **`SCHEMA` 6 → 9**
+(`settings/admin.pinLock`, phase 5; `settings/layout.v` and `settings/admin.lockAll`, the last additions). No rules change, no CSP change, no endpoint, no service-worker change.
 
 ### Step 0 — the spike (DEV, nothing committed)
 
@@ -43493,3 +43493,48 @@ approval of settings stay in ROADMAP. Of the older entries: the emptied layout l
   tools leave: read off a split that had just become null, the icon changed on the way out, as it already did for a side-by-side one.
   Measured on DEV: at 998, opacity 0.45, the toast drawn, the stored split untouched; at 2400, turned both ways; narrowed
   again, the repair stacked it and the button dimmed; left, still 0.45 while it faded. `tests/split-turn.test.js` (11).
+
+### Phase 11 — Lock all PIN devices
+
+Patryk, 2026-11-29, cut down from the "admin overview" planning had deferred: for a tablet left unlocked somewhere, or lost. **His
+answers:** it locks the device it is pressed on too; one tap, no confirm; above the switches in Settings → Admin → PIN login → All PIN
+devices.
+
+- **Stored:** `settings/admin.lockAll = {n, by}`, a count and the admin's name. No rules change: the node is admin-only to write, with
+  its rev pair and no `.validate`. `SCHEMA` 9, because a build without the key saves the node with the count gone. A count and not a
+  time, so no two clocks are compared.
+- **The rule (`lib/lock-all.js`, pure but for the lock and the log):** each device keeps the last count it heard (`mgt-pin-lockall`, PIN
+  device or not). Never heard one: remember it, lock nothing. Higher: lock an unlocked PIN device. Lower (a refused press rolled back,
+  a restored backup): remember it, lock nothing. A locked device keeps its reason. Read from storage every time, because a second tab
+  with a copy of its own would act on a press again after somebody unlocked. It is asked in `useRoles`' `settings/admin` listener, so
+  only ever of what was READ: the state's default would look like the count falling and rising, and lock everybody at each start.
+- **The press (`pressLockAll`):** counted as heard here before it is written, since the echo is synchronous and the server may still
+  refuse. Landed: "locked all PIN devices" under the admin, then this device's own lock, logged like every other's ("locked · Bar
+  tablet · by Patryk, from Settings", Automatic). Refused: the red banner, the old count back, and the stored one heard again, because
+  a press that won the race took the same count. The plan had this device lock without its own line; it has one, so every device that
+  locked says so.
+- **Settings' Undo does not notice it.** The state and what every admin writer returns go through `withoutLockAll`; only the mirror
+  holds the press, and `writeAdmin` merges onto the mirror. `onLockAllPin` is in `NOT_UNDOABLE`: an Undo cannot unlock a device.
+- **Who is connected:** a PIN device's presence child gains `pin: {id, name, locked}`, written by one `record()` for the connect, the
+  heartbeat and, through `subscribePin`, the moment it changes. `locked` is `coverOf`'s, so the list says what the device shows. The
+  plan had no `id`: with it two tabs of one device are one row. No rules change and no `SCHEMA` raise (presence is ephemeral; an older
+  build's child has no `pin`).
+- **Settings:** the devices in `FoldRows` (name, "Mac · Chrome · this device", "Unlocked by Ana" or "Locked"), then "A device that is
+  off locks when it next connects." with the button at its right. Without a connection the button is off and says so, and "No PIN
+  device is connected now." is hidden, because this device cannot know. The answer is said in an always-mounted `role="status"`.
+
+**Measured on DEV, 998 × 507**, two tabs on one account, the second with the `mgt-pin-*` keys kept in memory so it stood for another
+device: the list followed the first tab turning PIN login on, locking and unlocking; a press locked the first in place ("Locked by
+Patryk, from Settings"), stored `{n: 1}`; an Undo of "Lock at opening" made BEFORE the press still worked after it and left the count;
+the PIN unlocked it and a reload with the app-start lock off locked nothing; offline through a second press ("No PIN device is
+connected now." in the other tab), it locked when it came back, once; offline, the button was disabled at 0.6 and a press wrote
+nothing; pressed on the PIN device itself, it locked 419 ms later, not on its own echo, and Settings was still open under the lock
+after the PIN. The log read: press, device's lock, unlock. At 390 wide the button falls under its sentence, at the right. **Not seen
+live:** a refused press (the race and the refusal run in the test, against a write that echoes), a second real device, and a tablet.
+**Known limits:** a device that unlocks before it has heard a press locks once more; a write in flight when the connection drops lands
+on reconnect; nothing reaches a device that is off; after a restored backup lowers the count, a device off through the restore and the
+next press can miss that press. Two crash entries in DEV's log ("Should have a queue") are Vite hot-swapping a hook into `ViewSwitcher`.
+
+`tests/lock-all.test.js` (32). 23 mutations: 21 caught as written, one line was dead and went (`seen === n`, which `n > seen` already
+answers), one needed a case added (which tab speaks for a device). Startup bundle (entry and preloaded chunks, gzip -9): 346,366 at
+`f0c89b9c`, 346,947 after the four follow-ups, 347,864 now.

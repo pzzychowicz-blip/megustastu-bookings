@@ -149,9 +149,11 @@ two ideas, deposits reporting and structured guest tags, shipped in v18.5.0.
   remotely, and nothing is lost with the tablet. Costs: `FIREBASE_SERVICE_ACCOUNT` on PROD, an
   endpoint and its rate limit, and no unlock while the network is down.
 
-- **An admin overview of the PIN devices** (deferred in planning v19.0.0). Every device with
-  PIN login on, who is enrolled on it and when it was last unlocked, with a remote Lock and a
-  remote turn-off. v19.0.0 manages each device only on the device itself.
+- **An admin overview of the PIN devices that are off** (what is left of an idea deferred in
+  planning v19.0.0). v19.0.0 lists the PIN devices connected now and locks them all. What is
+  not there: a device that is off, who is enrolled on each and when it was last unlocked, and
+  turning PIN login off on a device remotely. All need each device to record itself in the
+  database.
 
 - **The lock screen puts today's rostered staff first** (deferred in planning v19.0.0). MGT
   Scheduling knows who works today; the lock screen could order its name buttons by it. A

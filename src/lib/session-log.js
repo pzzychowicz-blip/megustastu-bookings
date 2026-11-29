@@ -67,6 +67,9 @@ export function sessionEntry(what, ctx) {
       const d = lockReasonDetail(r);
       return { kind: "session", auto: true, text: "locked" + at + (d ? " · " + plain(d) : "") };
     }
+    // v19.0.0 phase 11: the press itself, under the admin. No device: it is about
+    // all of them, and each that locks says so in an entry of its own.
+    case "lockAll": return { kind: "session", text: "locked all PIN devices" };
     case "join": return { kind: "session", text: "joined PIN login" + at };
     case "add": return { kind: "session", text: "added " + who + " to PIN login" + at };
     case "leave": return { kind: "session", text: "left PIN login" + at };

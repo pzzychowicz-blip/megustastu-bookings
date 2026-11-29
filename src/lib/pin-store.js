@@ -106,13 +106,13 @@ export function sanitizePinVault(raw) {
 // Why the device is locked, as `session-lock.js` says it. Only the fields a
 // reason uses are kept, so an old record cannot carry junk onto the screen.
 const MOMENT_REASONS = ["open", "split", "close", "endOfDay"];
-const REASONS = ["idle", "appStart", "manual"].concat(MOMENT_REASONS);
+const REASONS = ["idle", "appStart", "manual", "remote"].concat(MOMENT_REASONS);
 function sanitizeReason(r) {
   if (!isPlain(r) || REASONS.indexOf(r.reason) < 0) return null;
   const out = { reason: r.reason };
   if (r.reason === "idle") out.mins = Number.isInteger(r.mins) && r.mins >= 1 && r.mins <= 60 ? r.mins : 10;
   if (MOMENT_REASONS.indexOf(r.reason) >= 0 && Number.isInteger(r.hour) && r.hour >= 0 && r.hour <= 30) out.hour = r.hour;
-  if (r.reason === "manual") {
+  if (r.reason === "manual" || r.reason === "remote") {
     const by = textOf(r.by, NAME_MAX);
     if (by) out.by = by;
   }
@@ -249,7 +249,7 @@ export function markUnlocked(uid) {
 
 // Lock now, keeping whose session it was: offline, only they can unlock.
 // `reason` is `session-lock.js`'s shape: `{reason: "manual", by}`, `dueLock`'s
-// answer, `{reason: "appStart"}`.
+// answer, `{reason: "appStart"}`, `{reason: "remote", by}`.
 export function lockNow(reason) {
   const l = pinState().lock;
   setLockState({ locked: true, reason: reason || null, uid: l.uid, since: l.since });
@@ -259,9 +259,16 @@ export function lockNow(reason) {
 // policy says the app start locks. A device locked already keeps its reason.
 // `on` is the policy's `onAppStart`, from its mirror below. → whether it locked.
 export function lockAtAppStart(on) {
+  return !!on && lockIfOpen({ reason: "appStart" });
+}
+
+// Lock an unlocked PIN device. One locked already keeps its reason, and a device
+// with PIN login off, or nobody on it, has no lock to take. → whether it locked.
+// The app start asks it, and Lock all PIN devices (`lock-all.js`).
+export function lockIfOpen(reason) {
   const s = pinState();
-  if (!on || !s.device || !Object.keys(s.vault.people).length || s.lock.locked) return false;
-  lockNow({ reason: "appStart" });
+  if (!s.device || !Object.keys(s.vault.people).length || s.lock.locked) return false;
+  lockNow(reason);
   return true;
 }
 

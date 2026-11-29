@@ -754,6 +754,8 @@ export function AdminTabContent({
   // switch does not ask again); `onDirty` is Settings' draft aggregator.
   // Phase 5: `pinLock` is when every PIN device locks, a synced setting.
   pinUnlocked, onPinUnlock, onDirty, pinLock, onSetPinLock,
+  // Phase 11: the PIN devices connected now, and Lock all PIN devices.
+  roles, presence, presenceKey, online, onLockAllPin,
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("staff");
@@ -993,7 +995,8 @@ export function AdminTabContent({
           they did, because it is how they sign in on a shared device. Its device
           half is this browser's own, behind the admin's password. */}
       <PinSettings myUid={myUid} unlocked={!!pinUnlocked} onUnlock={onPinUnlock} onDirty={onDirty}
-        policy={pinLock} onSetPolicy={onSetPinLock} />
+        policy={pinLock} onSetPolicy={onSetPinLock}
+        roles={roles} presence={presence} presenceKey={presenceKey} online={online} onLockAll={onLockAllPin} />
 
       {/* v18.0.0 session 8 (item 1). AFTER People and before the enforcement
           disclosure, because the reading order of this tab is: the switch, what

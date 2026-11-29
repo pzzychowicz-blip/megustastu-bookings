@@ -1233,7 +1233,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
     waRetentionDays, setWaRetention,
     // v19.0.0 phase 5: when PIN devices lock (useLockTriggers below, and
     // Settings → Admin → PIN login).
-    pinLock, setPinLock,
+    pinLock, setPinLock, lockAllPinDevices,
     // v18.0.0 phase 4 — the module registry. `hasModule` is the gate every
     // module-owned surface asks, and it is checked BEFORE `can`: a module that
     // is off is hidden from everybody including an admin.
@@ -4421,6 +4421,9 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // release: Patryk, one Lock is enough and the header has no room to spare.)
   const whoName=pinOn?personName((auth.currentUser&&auth.currentUser.email)||"",roles):"";
   function lockApp(){lockNow({reason:"manual",by:whoName});logSession("lock",{reason:{reason:"manual"}});}
+  // v19.0.0 phase 11: Settings → Admin → PIN login → Lock all PIN devices, from a
+  // PIN device or from any other, so not `whoName`, which only a PIN device has.
+  function lockAllPin(answered){return lockAllPinDevices(personName((auth.currentUser&&auth.currentUser.email)||"",roles),answered);}
   // v19.0.0 phase 10: above every other modal (the discard confirm's 260), because
   // any of them can be where the refusal came from. Its answer goes through the
   // ref: the PIN check ends renders after it began.
@@ -4959,6 +4962,10 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
             onSetWaRetention={settingsUndo.save.waRetention}
             pinLock={pinLock}
             onSetPinLock={settingsUndo.save.pinLock}
+            presence={presenceDevices}
+            presenceKey={presenceKey}
+            online={isOnline}
+            onLockAllPin={lockAllPin}
             reminders={reminders}
             onAddReminder={openNewReminder}
             onEditReminder={openEditReminder}

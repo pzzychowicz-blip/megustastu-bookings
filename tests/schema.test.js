@@ -170,7 +170,9 @@ const PINNED = {
   //    is sanitizePinLock: when PIN devices lock by themselves.
   // 8: v19.0.0, `settings/layout.v` (sanitizeLayout): an absent list in a marked
   //    layout is an emptied one.
-  schema: 8,
+  // 9: v19.0.0, `settings/admin.lockAll` (sanitizeAdminSettings), Lock all PIN
+  //    devices' count.
+  schema: 9,
   prints: {
       "hooks/useBookingDefaults.js:sanitizeTiers": "8d1b9808c9",
       "hooks/useBookingDefaults.js:sanitizeBookingDefaults": "7a6d45c5c4",
@@ -179,7 +181,7 @@ const PINNED = {
       "hooks/useLayout.js:sanitizeFloorPlan": "1c43f674f3",
       "hooks/useLayout.js:sanitizeLayout": "e68cad2a10",
       "hooks/useOptimizerSettings.js:sanitizeOptimizer": "74794693a2",
-      "hooks/useRoles.js:sanitizeAdminSettings": "9e2f0b8058",
+      "hooks/useRoles.js:sanitizeAdminSettings": "4784cb5c50",
       "hooks/useUserPrefs.js:sanitizeUserPrefs": "2fa28e308a",
       "hooks/useVoucherDefaults.js:sanitizeVoucherDefaults": "7abe4b008f",
       "hooks/useWaSettings.js:sanitizeWa": "1964c16116",
@@ -201,11 +203,12 @@ const PINNED = {
       // boot half of the vault. Phase 6 re-pinned sanitizePinPerson, again with
       // no raise: a person gained `listedAt` (when this device first read them
       // in People, for the leavers), and it is still only this device's.
+      "lib/lock-all.js:sanitizeLockAll": "72ee5526b3",
       "lib/pin-store.js:sanitizeLockState": "9327231740",
       "lib/pin-store.js:sanitizePinDevice": "a60d66b717",
       "lib/pin-store.js:sanitizePinPerson": "dec5dac247",
       "lib/pin-store.js:sanitizePinVault": "f1358e5148",
-      "lib/pin-store.js:sanitizeReason": "e4ed072b29",
+      "lib/pin-store.js:sanitizeReason": "a59e0c8702",
       "lib/recurring.js:sanitizeRule": "b047ce1ebe",
       "lib/recurring.js:sanitizeRecurring": "9f3c9986fd",
       "lib/session-lock.js:sanitizePinLock": "74c4828192",

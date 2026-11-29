@@ -63,7 +63,9 @@
 // 8: v19.0.0 too, `settings/layout.v`, the marker that makes an absent list an
 // emptied one (a build without it saves the layout with the marker gone, and an
 // emptied list reads as the default's again).
-export const SCHEMA = 8;
+// 9: v19.0.0 too, `settings/admin.lockAll`, the count of Lock all PIN devices (a
+// build without it saves the node with the count gone).
+export const SCHEMA = 9;
 
 export const SCHEMA_ENFORCE_KEY = "mgt.schemaEnforce";
 

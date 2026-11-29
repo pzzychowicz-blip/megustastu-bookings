@@ -2107,7 +2107,8 @@ screen reaches to the right on the next. **It is a preference, not a rule**, so
   (`PERSON_ARMED_W`), so the first tap of Remove moves nothing, on the phone either, where
   the group wraps under the name. Invite, the menus named beside them, PIN login's and a
   module question's buttons, + Add tier, Issue voucher, WhatsApp's Refresh and a
-  reminder's Edit and Delete follow it. **Of two answers the one that acts is last**, as in
+  reminder's Edit and Delete follow it, and so do the PIN devices' state ("Unlocked by
+  Ana", "Locked") and Lock all PIN devices under them. **Of two answers the one that acts is last**, as in
   the dialogs (Cancel, Save PIN).
 - **Two places that give it up:** the phone's bottom bar, which holds Walk-in and
   + New where a thumb reaches them (v18.2.0, Patryk's choice), and the switcher's left

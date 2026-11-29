@@ -58,6 +58,7 @@ import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
 import { sanitizePinLock } from "../lib/session-lock";
 import { writePinPolicy, pinState } from "../lib/pin-store";
 import { isListedLeaver } from "../lib/pin-roster";
+import { sanitizeLockAll, withoutLockAll, hearLockAll, pressLockAll } from "../lib/lock-all";
 
 // The flag's node. `v` is the presence marker every settings node carries —
 // RTDB drops an all-default object, and the scalar keeps the node present once
@@ -67,6 +68,7 @@ export const DEFAULT_ADMIN_SETTINGS = {
   activityRetentionDays: DEFAULT_RETENTION_DAYS,
   waRetentionDays: DEFAULT_RETENTION_DAYS,
   pinLock: sanitizePinLock(undefined),
+  lockAll: { n: 0, by: "" },
 };
 
 export function sanitizeAdminSettings(s) {
@@ -124,6 +126,11 @@ export function sanitizeAdminSettings(s) {
     // without it rewrites `settings/admin` whole and the policy is gone, which
     // reads as every lock back on.
     pinLock: sanitizePinLock(src.pinLock),
+    // v19.0.0 phase 11: Lock all PIN devices, how many times it has been pressed
+    // and by whom the last time. A new key on this whitelist, so SCHEMA went
+    // 8 → 9: a build without it drops the count, and a press would then start
+    // again at 1, which a device that has heard a higher one would not act on.
+    lockAll: sanitizeLockAll(src.lockAll),
   };
 }
 
@@ -134,7 +141,8 @@ function stripId(x) { const c = Object.assign({}, x); delete c.id; return c; }
 export function useRoles({ uid, userEmail, setWriteWarning }) {
   const [roles, setRoles] = useState([]);
   const [invites, setInvites] = useState([]);
-  const [adminSettings, setAdminSettings] = useState(DEFAULT_ADMIN_SETTINGS);
+  // Without the press (`withoutLockAll`): only the mirror below holds it.
+  const [adminSettings, setAdminSettings] = useState(function () { return withoutLockAll(DEFAULT_ADMIN_SETTINGS); });
   const rolesRef = useRef([]);        // mirrors — see the updater-side-write gotcha
   const invitesRef = useRef([]);
   const rolesLoaded = useRef(false);
@@ -256,7 +264,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
       // write is a whole-node replace the staleness would not be a skipped
       // field — it would be the OTHER switch reverting.
       adminRef.current = next;
-      setAdminSettings(next);
+      setAdminSettings(withoutLockAll(next));
       adminLoaded.current = true;
       // v19.0.0 phase 5: this device's copy of the lock policy, for the one
       // question asked before anybody is signed in: does the app start lock
@@ -265,6 +273,11 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
       // policy it last read. On every device, so one that turns PIN login on
       // later already holds it.
       writePinPolicy(next.pinLock);
+      // v19.0.0 phase 11: Lock all PIN devices. Heard here, so only ever a value
+      // that was READ: the state's default would look like the count falling to 0
+      // and rising again, and lock every device at each start. It needs no tick,
+      // and it runs while the app is covered.
+      hearLockAll(next.lockAll);
     }, dbError("settings/admin"));
     return unsub;
   }, []);
@@ -454,7 +467,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     const prev = adminRef.current;
     const next = sanitizeAdminSettings(Object.assign({}, prev, fields));
     adminRef.current = next;
-    setAdminSettings(next);
+    setAdminSettings(withoutLockAll(next));
     writeWithRev("settings/admin", next, adminRevRef, function () {
       setWriteWarning(failMsg);
     }, function () {
@@ -463,7 +476,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     });
     // v18.20.0: what it stored (the writer contract Settings' Undo records by);
     // false above is a refusal. Every caller reads it as a truthy "dispatched".
-    return next;
+    return withoutLockAll(next);
   }, [setWriteWarning]);
 
   // v18.20.0: Settings' Undo writes a whole stored node back. Through writeAdmin,
@@ -500,6 +513,32 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
       "Couldn't change when PIN devices lock — you may not have permission, or another device changed it first.");
   }, [writeAdmin]);
 
+  // ── Lock all PIN devices (v19.0.0 phase 11) ───────────────────────────────
+  // Not a setting, so not through `writeAdmin`: it has no Undo (an Undo cannot
+  // unlock a device) and its own entry in the log. The order of a press is
+  // `pressLockAll`'s; `answered(ok)` is called once the server has said.
+  const lockAllPinDevices = useCallback(function (by, answered) {
+    if (!adminLoaded.current) {
+      console.warn("[SAFE] Refused to write settings/admin — initial read has not completed yet.");
+      return false;
+    }
+    if (writesBlocked("settings/admin")) return false;
+    pressLockAll({
+      by: by,
+      stored: function () { return adminRef.current.lockAll; },
+      write: function (lockAll, refused, landed) {
+        const next = sanitizeAdminSettings(Object.assign({}, adminRef.current, { lockAll: lockAll }));
+        adminRef.current = next;
+        writeWithRev("settings/admin", next, adminRevRef, function () {
+          setWriteWarning("Couldn't lock the PIN devices — you may not have permission, or another device changed it first.");
+          refused();
+        }, landed);
+      },
+      answered: answered,
+    });
+    return true;
+  }, [setWriteWarning]);
+
   // ── The module registry ───────────────────────────────────────────────────
   // `withModule` applies one switch to the stored map, so an admin turning
   // WhatsApp on does not restate what vouchers is set to.
@@ -520,7 +559,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     can, isAdmin, myEntry, enforceRoles, setEnforceRoles,
     activityRetentionDays: adminSettings.activityRetentionDays, setActivityRetention,
     waRetentionDays: adminSettings.waRetentionDays, setWaRetention,
-    pinLock: adminSettings.pinLock, setPinLock,
+    pinLock: adminSettings.pinLock, setPinLock, lockAllPinDevices,
     modules, hasModule, setModuleEnabled,
     adminSettings, restoreAdmin,
     roles, invites, rows, rolesReady: ready,

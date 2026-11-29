@@ -47,6 +47,7 @@ const NOT_UNDOABLE = {
   onDeleteCustomer: "permanent by design, behind an armed confirm (Patryk)",
   onIssueVoucher: "issuing a voucher is kept out (Patryk); void and reinstate are tracked",
   onClearTagError: "clears a message",
+  onLockAllPin: "locks the PIN devices; an Undo cannot unlock them",
   onRemoveUser: "kept out (Patryk)",
   onInvite: "kept out (Patryk)",
   onWithdrawInvite: "kept out (Patryk)",
@@ -191,7 +192,9 @@ describe("3. every recorded change is named", () => {
     "settings/whatsapp": [sanitizeWa(undefined), ["v", "autoArchiveSince"]],
     // modules and pinLock are maps; each has its own test (modules in
     // tests/settings-undo.test.js, pinLock below).
-    "settings/admin": [sanitizeAdminSettings(undefined), ["v", "modules", "pinLock"]],
+    // lockAll is Lock all PIN devices' count: no setting, and never in the value
+    // Settings' Undo holds (useRoles' withoutLockAll).
+    "settings/admin": [sanitizeAdminSettings(undefined), ["v", "modules", "pinLock", "lockAll"]],
     "settings/optimizer": [sanitizeOptimizer(undefined), []],
     "settings/dayShifts": [sanitizeShifts(undefined), []],
   };
