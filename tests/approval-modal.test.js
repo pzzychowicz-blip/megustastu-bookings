@@ -15,6 +15,7 @@ import * as pin from "../src/lib/pin.js";
 import * as lockScreen from "../src/lib/lock-screen.js";
 import * as sessionLog from "../src/lib/session-log.js";
 import * as approvalCopy from "../src/lib/approval-copy.js";
+import * as pinStatus from "../src/lib/pin-status.js";
 import { RefusalToast } from "../src/components/RefusalToast.jsx";
 import { StatusToasts } from "../src/components/StatusToasts.jsx";
 import { PinPad } from "../src/components/PinPad.jsx";
@@ -46,7 +47,7 @@ function elements(node, out = []) {
 describe("the dialog's keys, digits and answers", () => {
   const NAMES = ["close", "go", "fail", "full", "takes", "press", "erase", "onKey"];
   const LIFTED = NAMES.map((n) => liftFunction(SRC, n));
-  const compile = compiler({ pin, "lock-screen": lockScreen, "session-log": sessionLog, "approval-copy": approvalCopy });
+  const compile = compiler({ pin, "lock-screen": lockScreen, "session-log": sessionLog, "approval-copy": approvalCopy, "pin-status": pinStatus });
   const V = pin.makeVerifier("4821", { rounds: 10000 });
   const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -63,13 +64,13 @@ describe("the dialog's keys, digits and answers", () => {
   // (a promise stays a promise, for an answer that lands late).
   function dialog(o) {
     const opts = { online: true, uids: ["ben", "cas"], view: { kind: "pad", uid: "ben" }, answers: [], ...o };
-    const h = { log: [], msgs: [], shakes: 0, digits: "", asked: [] };
+    const h = { log: [], msgs: [], heard: [], shakes: 0, digits: "", asked: [] };
     const CLOSED = { kind: "closed" };
     const env = {
       CLOSED, uids: opts.uids, online: opts.online, me: "Ana", what: "delete bookings",
       ask: { detail: "{b:b1} · 2026-11-28 20:00", booking: "b1" },
       viewRef: { current: opts.view }, typed: { current: "" }, busyRef: { current: false },
-      setDigits: (v) => { h.digits = v; }, setMsg: (v) => h.msgs.push(v), setNow: () => {}, setBusy: () => {},
+      setDigits: (v) => { h.digits = v; }, setMsg: (v) => h.msgs.push(v), setHeard: (v) => h.heard.push(v), setNow: () => {}, setBusy: () => {},
       setShakeKey: (f) => { h.shakes = f(h.shakes); }, setView: (v) => h.log.push("view " + v.kind),
       pinState,
       approveAs: (uid, p, ctx) => {
@@ -91,6 +92,7 @@ describe("the dialog's keys, digits and answers", () => {
     };
     h.type = (digits) => [...digits].forEach((d) => h.key(d));
     h.shown = () => h.msgs[h.msgs.length - 1];
+    h.said = () => h.heard[h.heard.length - 1];
     return h;
   }
 
@@ -130,8 +132,19 @@ describe("the dialog's keys, digits and answers", () => {
     h.type("4821");
     expect(h.asked).toHaveLength(2);
   });
+  // The line counts the pause down, so its sentence is heard and not drawn.
+  it("a pause, the fifth wrong try's or one met running: heard, and no sentence beside the counting line", async () => {
+    for (const [a, shakes] of [[{ error: "wrong", result: { fails: 5, pausedUntil: 9e15 } }, 1], [{ error: "paused", left: 30000 }, 0]]) {
+      const h = dialog({ answers: [a] });
+      h.type("1357");
+      await flush();
+      expect(h.said()).toMatch(/Paused for 30/);
+      expect(h.shown()).toBe("");
+      expect(h.shakes).toBe(shakes);
+    }
+  });
   it("any other answer is said without a shake, and so is a throw", async () => {
-    for (const a of [{ error: "network" }, { error: "signedOut" }, { error: "paused", left: 30000 }, "throw"]) {
+    for (const a of [{ error: "network" }, { error: "signedOut" }, "throw"]) {
       const h = dialog({ answers: [a] });
       h.type("4821");
       await flush();
@@ -237,12 +250,12 @@ describe("how the dialog is put together", () => {
   it("a lock closes it: no question stays open on a locked device", () => {
     expect(SRC).toContain("return subscribePin(function () { if (pinState().lock.locked) closeRef.current(); });");
   });
-  it("is an Overlay with a footer Cancel, a heading that names it, and an alert region that was there first", () => {
+  it("is an Overlay with a footer Cancel, a heading that names it, and its status line", () => {
     expect(SRC).toContain("<Overlay onClose={close} footer={footer}");
     expect(SRC).toMatch(/onClick=\{close\}[^>]*>Cancel<\/button>/);
     expect(SRC).toContain("<h2 {...TITLE_ATTR} style={HEAD}>{APPROVAL_TITLE}</h2>");
     expect(SRC).toContain("const TITLE_ATTR = { [MODAL_TITLE_ATTR]: \"\" };");
-    expect(SRC).toMatch(/<div role="alert">\s*<Reveal show=\{!!msg\}>/);
+    expect(SRC).toContain("<PinStatus line={status}");
     expect(SRC).toContain("<AutoHeight watch={kind}>");
   });
   it("signs the line as the approver, and before it hands the answer over", () => {

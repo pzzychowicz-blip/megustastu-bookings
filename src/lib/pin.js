@@ -52,7 +52,7 @@ export function isEasyPin(pin) {
 // null when the PIN may be set, else the sentence that says why not.
 export function pinRefusal(pin) {
   if (typeof pin !== "string" || !PIN_RE.test(pin)) return "A PIN is 4 digits.";
-  if (isEasyPin(pin)) return "That PIN is too easy to guess. Avoid one digit four times and runs like 1234 or 4321.";
+  if (isEasyPin(pin)) return "That PIN is too easy to guess. Avoid ones like 1111, 1234 or 4321.";
   return null;
 }
 
@@ -110,11 +110,18 @@ export function waitText(ms) {
 
 // What the pad says after a wrong try, given the result of `afterWrongPin`.
 export function wrongPinText(r) {
-  if (r.cleared) return "PIN cleared after " + countLabel(CLEAR_AFTER, "wrong try", "wrong tries") + ". Sign in with your email and password to set a new one.";
+  if (r.cleared) return "PIN cleared after " + countLabel(CLEAR_AFTER, "wrong try", "wrong tries") + ". Sign in with email to set a new one.";
   const left = PAUSE_AFTER - r.fails;
   if (left > 0) return "Wrong PIN. " + countLabel(left, "try", "tries") + " left before a pause.";
-  return "Wrong PIN. Paused for " + waitText(pauseMs(r.fails)) + ". The PIN is cleared after " +
-    countLabel(CLEAR_AFTER - r.fails, "more wrong try", "more wrong tries") + ".";
+  return "Wrong PIN. " + pausedText(pauseMs(r.fails), r.fails);
+}
+
+// A pause, with `left` ms of it to go: the pad's line while it counts down, and
+// the end of the sentence above. Both halves are in it, because the line is all
+// that is drawn while the pause runs.
+export function pausedText(left, fails) {
+  return "Paused for " + waitText(left) + ". The PIN is cleared after " +
+    countLabel(CLEAR_AFTER - failCount(fails), "more wrong try", "more wrong tries") + ".";
 }
 
 // ── The check value ──────────────────────────────────────────────────────────

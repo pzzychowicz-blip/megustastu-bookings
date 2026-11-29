@@ -30,22 +30,25 @@
 // because keys can arrive faster than React draws.
 import { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { S, T, FW, SP, H, BTN } from "../lib/constants";
-import { Overlay, AutoHeight, InlineAlert, Reveal, mkBtn, useModalPresence, MODAL_TITLE_ATTR } from "./atoms";
+import { Overlay, AutoHeight, mkBtn, useModalPresence, MODAL_TITLE_ATTR } from "./atoms";
 import { PinPad } from "./PinPad";
+import { PinStatus } from "./PinStatus";
 import { useWinW } from "../hooks/useWinW";
 import { useWinH } from "../hooks/useWinH";
-import { PIN_LENGTH, waitText } from "../lib/pin";
+import { PIN_LENGTH } from "../lib/pin";
 import { pinState, subscribePin, approveAs, updateAs, logAs } from "../lib/pin-vault";
 import { sessionLine } from "../lib/session-log";
 import { unlockOption, optionText, shortName } from "../lib/lock-screen";
+import { isPause, blockedLine } from "../lib/pin-status";
 import { approverUids, needText } from "../lib/approval";
-import { APPROVAL_TITLE, APPROVAL_OFFLINE, approvalLine, approvalErrorText } from "../lib/approval-copy";
+import { APPROVAL_TITLE, APPROVAL_OFFLINE, APPROVAL_NAMES, approvalLine, approvalErrorText } from "../lib/approval-copy";
 import { keyHint } from "../lib/shortcuts";
 
 const TITLE_ATTR = { [MODAL_TITLE_ATTR]: "" };
 const HEAD = { fontSize: T.title, fontWeight: FW.bold, color: S.text, margin: 0 };
 const ABOUT = { fontSize: T.lead, fontWeight: FW.semi, color: S.text, marginTop: SP.base, overflowWrap: "anywhere" };
 const LINE = { fontSize: T.lead, color: S.muted, marginTop: SP.base };
+const STATUS = { color: S.text, fontWeight: FW.medium, marginTop: SP.base };
 const OFF = { opacity: 0.5, cursor: "default" };
 // What `viewRef` holds once the dialog is done with: no key, tap or late answer
 // acts after it (ModalPresence keeps the dialog mounted through its exit).
@@ -69,6 +72,8 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  // The wrong try that started a pause: heard, not drawn (PinStatus.jsx).
+  const [heard, setHeard] = useState("");
   const [shakeKey, setShakeKey] = useState(0);
   const [now, setNow] = useState(Date.now);
   const viewRef = useRef(view);
@@ -89,7 +94,7 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
   const anyPaused = uids.some(function (u) { return people[u].pausedUntil > now; });
   useEffect(function () {
     if (!anyPaused) return undefined;
-    const t = setInterval(function () { setNow(Date.now()); }, 1000);
+    const t = setInterval(function () { setNow(Date.now()); setHeard(""); }, 1000);
     return function () { clearInterval(t); };
   }, [anyPaused]);
 
@@ -110,13 +115,15 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
     typed.current = "";
     setDigits("");
     setMsg(text || "");
+    setHeard("");
     setNow(Date.now());
     setView(next);
   }
-  function fail(text, shake) {
+  function fail(text, shake, paused) {
     typed.current = "";
     setDigits("");
-    setMsg(text);
+    setMsg(paused ? "" : text);
+    setHeard(paused ? text : "");
     if (shake) setShakeKey(function (k) { return k + 1; });
   }
 
@@ -126,6 +133,7 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
     busyRef.current = true;
     setBusy(true);
     setMsg("");
+    setHeard("");
     function settle() {
       busyRef.current = false;
       setBusy(false);
@@ -143,7 +151,7 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
         return;
       }
       if (r.error === "gone") { go({ kind: "names" }, approvalErrorText(r, who)); return; }
-      fail(approvalErrorText(r, who), r.error === "wrong");
+      fail(approvalErrorText(r, who), r.error === "wrong", isPause(r));
     }, function () {
       settle();
       if (viewRef.current === v) fail(approvalErrorText({ error: "?" }, who), false);
@@ -194,27 +202,22 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
     if (dialog) dialog.focus({ preventScroll: true });
   }, [kind]);
 
-  const status = online === false ? APPROVAL_OFFLINE
+  // Offline nobody can approve, whoever is picked.
+  const blocked = online === false ? blockedLine({ why: "offline" }, 0, APPROVAL_OFFLINE)
+    : opt && !opt.ok ? blockedLine(opt, person.fails, APPROVAL_OFFLINE) : null;
+  const status = blocked ? blocked.line
+    : kind === "names" ? APPROVAL_NAMES
     : busy ? "Checking…"
-    : opt && !opt.ok ? (opt.why === "paused" ? "Paused for " + waitText(opt.left) + " after too many wrong tries" : optionText(opt))
     : "Type " + name + "'s PIN";
   const several = uids.length > 1;
 
-  // The margin is the sentence's own, inside the Reveal, so a resting alert takes
-  // no room (the lock screen's line).
-  const alertLine = (
-    <div role="alert">
-      <Reveal show={!!msg}>{msg ? <InlineAlert style={{ marginTop: SP.wide }}>{msg}</InlineAlert> : null}</Reveal>
-    </div>
-  );
   const words = (
     <div style={{ minWidth: 0, flex: side && kind === "pad" ? 1 : undefined }}>
       <h2 {...TITLE_ATTR} style={HEAD}>{APPROVAL_TITLE}</h2>
       {ask.about ? <div style={ABOUT}>{ask.about}</div> : null}
       <div style={LINE}>{approvalLine(me, what, kind === "pad" ? name : "")}</div>
-      {kind === "pad" ? <div role="status" style={{ ...LINE, color: S.text, fontWeight: FW.medium }}>{status}</div>
-        : online === false ? <div role="status" style={{ ...LINE, color: S.text, fontWeight: FW.medium }}>{APPROVAL_OFFLINE}</div> : null}
-      {alertLine}
+      <PinStatus line={status} tone={blocked ? blocked.tone : null} counting={!!blocked && blocked.counting}
+        refusal={msg} heard={heard} style={STATUS} />
     </div>
   );
 

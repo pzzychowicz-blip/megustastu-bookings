@@ -2267,10 +2267,19 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
 - **What it says**: the restaurant's name at the top, then why it is locked
   (`lockReasonText`): the names' title, and on the pad a quiet line (`T.body`, muted)
   above the person's name, because a device with one person opens straight on its pad
-  and must still say which lock it was. Then the warnings as `InlineAlert`s in the
-  registered tones: the draft another person's unlock would discard (warn) and offline
-  (offline). The pad's answers go in an always-mounted `role="alert"`, the sentence's
-  margin inside its Reveal (v19.0.0 phase 6), so an empty one takes no room.
+  and must still say which lock it was. Then the **status line** (below), and the draft
+  another person's unlock would discard as an `InlineAlert` (warn).
+- **One status line, and nothing under it ever moves** (`PinStatus`, Patryk; the approval
+  dialog has it too). What to do, "Checking…", a wrong PIN, a pause counting down and
+  offline all take ONE place, under the title or the person's name, at least two lines tall
+  whatever it says (`T.lead`, 1.4), so a sentence that arrives pushes nothing: the pad is
+  being typed on and the names tapped. Before it, a wrong PIN moved the pad 23px on the lock
+  screen and 47 in the approval on a phone, where a PIN typed at once lost its order. A
+  refusal is `--danger-text` with the alert mark and no pane; offline `--app-offline-text`
+  with the cloud; a pause is the danger tone too, and outranks an older refusal. What is
+  said to somebody typing is written to fit two lines at 375px. The refusal is an
+  always-mounted `role="alert"`; the line a `role="status"`, off while it counts, and the
+  wrong try that started a pause is heard once instead.
 - **A person's own place on the device (phase 6).** Under the unlock pad, three quiet
   buttons at `H.control`: **Forgot PIN**, **Change my PIN**, **Remove me**, the last two
   greyed while the PIN cannot be typed. On the tablet they sit under the words on ONE line,
@@ -2302,10 +2311,10 @@ refusal toast (400) and the lock (600) stay above it.
   scroller; the names 660 × 293.
 - **The words, in order**: the title; what it is about, in semibold, when it is one booking
   ("Ana Ruiz · Sat 05.12 16:00"), because the approver agrees to that and not to a right in
-  general; who can't do what, and what the PIN does ("Patryk can't delete bookings. Ana's
-  PIN approves it this once."); then the status line, an always-mounted `role="status"`
-  ("Type Ana's PIN", "Checking…", a pause counting down, "No connection. Approvals need
-  one."). A wrong PIN is an `InlineAlert` in an always-mounted `role="alert"`.
+  general; who can't do what, and on a pad what the PIN does ("Patryk can't delete bookings.
+  Ana's PIN approves it this once."); then the lock screen's status line, in the primary ink
+  at medium weight ("Type Ana's PIN", "Checking…", a wrong PIN, a pause counting down, "No
+  connection. Approvals need one."; on the names, what to tap).
 - **Cancel is the footer's one quiet button**, and the pad's bottom-left key is Back only
   where there are names to go back to; with one approver its cell is empty.
 - **The answer is a pill in the success tone**, "Approved by Ana: delete bookings": over

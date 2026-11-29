@@ -7,14 +7,13 @@
 import { wrongPinText, waitText } from "./pin.js";
 
 // `what` is the rights the person lacks, in words ("delete bookings"); `me` the
-// person signed in, `name` the approver picked, or "" while nobody is.
+// person signed in, `name` the approver picked, or "" while nobody is: the names
+// then say what to do in their status line, where a lost connection takes its place.
 export const APPROVAL_TITLE = "Approval needed";
 export function approvalLine(me, what, name) {
-  const why = me + " can't " + what + ". ";
-  return why + (name
-    ? name + "'s PIN approves it this once."
-    : "To approve it this once, tap your name and type your PIN.");
+  return me + " can't " + what + "." + (name ? " " + name + "'s PIN approves it this once." : "");
 }
+export const APPROVAL_NAMES = "To approve it this once, tap your name and type your PIN.";
 
 // The sentence for an approval that did not happen. `r` is `approveAs`' answer.
 export const APPROVAL_OFFLINE = "No connection. Approvals need one.";
@@ -25,7 +24,7 @@ export function approvalErrorText(r, name) {
     case "noPin": return "No PIN is set for " + name + " on this device.";
     case "offline":
     case "network": return APPROVAL_OFFLINE;
-    case "signedOut": return "This device no longer holds " + name + "'s sign-in. " + name + " signs in with email on the lock screen, then can approve again.";
+    case "signedOut": return "This device no longer holds " + name + "'s sign-in. " + name + " signs in on the lock screen first.";
     case "gone": return name + " is no longer on this device.";
     default: return "Couldn't approve that. Please try again.";
   }

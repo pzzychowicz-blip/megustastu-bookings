@@ -49,17 +49,19 @@ import { S, R, T, FW, SP, H, IC } from "../lib/constants";
 import { mkBtn, mkDangerBtn, useDialog, InlineAlert, ALERT_TONES, Reveal, MODAL_TITLE_ATTR } from "./atoms";
 import { TrashIcon } from "./Icons";
 import { PinPad } from "./PinPad";
+import { PinStatus } from "./PinStatus";
 import { LoginForm } from "./LoginForm";
 import { useWinW } from "../hooks/useWinW";
 import { useWinH } from "../hooks/useWinH";
 import { readCachedRestaurantName } from "../hooks/useGeneralSettings";
-import { PIN_LENGTH, waitText } from "../lib/pin";
+import { PIN_LENGTH } from "../lib/pin";
 import {
   peopleOf, pinState, unlockAs, checkAs, unlockChecked, setNewPin, keepSignedIn,
   removePerson, signOutMain, markUnlocked, logAs, tookOverFrom, LOG_WAIT_MS,
 } from "../lib/pin-vault";
 import { sessionLine } from "../lib/session-log";
 import { unlockOption, optionText, unlockErrorText, shortName, draftWarning } from "../lib/lock-screen";
+import { isPause, blockedLine } from "../lib/pin-status";
 import { emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
 import { mainSignInGoes } from "../lib/pin-roster";
 import { lockReasonText } from "../lib/session-lock";
@@ -69,6 +71,8 @@ import { markArmed, armSettled } from "../lib/arm-guard";
 const TITLE_ATTR = { [MODAL_TITLE_ATTR]: "" };
 const HEAD = { fontSize: T.title, fontWeight: FW.bold, color: S.text, margin: 0 };
 const LINE = { fontSize: T.lead, color: S.muted, marginTop: SP.tight };
+// The status line's plain ink (PinStatus.jsx), where LINE was.
+const STATUS = { color: S.muted, marginTop: SP.tight };
 // v19.0.0 phase 5: why it is locked, above the person's name on the pad. A
 // device with one person opens straight on the pad, so without it the
 // automatic locks would never say which one it was. Phase 6: in the pad's other
@@ -78,7 +82,6 @@ const REASON = { fontSize: T.body, fontWeight: FW.medium, color: S.muted, margin
 // in its own always-mounted `role="status"`.
 const NOTE = { fontSize: T.body, color: S.muted, marginTop: SP.wide };
 const WARN = ALERT_TONES.warn;
-const OFFLINE = ALERT_TONES.offline;
 // The pad's own three, under it: smaller than its keys, because they are not
 // what the pad is mostly for.
 const SMALL = mkBtn({ minHeight: H.control, fontSize: T.body });
@@ -106,6 +109,8 @@ export default function LockScreen({ state, user, online, draft }) {
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  // The wrong try that started a pause: heard, not drawn (PinStatus.jsx).
+  const [heard, setHeard] = useState("");
   const [note, setNote] = useState("");
   const [shakeKey, setShakeKey] = useState(0);
   // The keys act on what is on screen NOW, so the view, the digits and "a
@@ -133,7 +138,7 @@ export default function LockScreen({ state, user, online, draft }) {
   const anyPaused = people.some(function (p) { return p.pausedUntil > now; });
   useEffect(function () {
     if (!anyPaused) return undefined;
-    const t = setInterval(function () { setNow(Date.now()); }, 1000);
+    const t = setInterval(function () { setNow(Date.now()); setHeard(""); }, 1000);
     return function () { clearInterval(t); };
   }, [anyPaused]);
 
@@ -143,6 +148,7 @@ export default function LockScreen({ state, user, online, draft }) {
     if (!(next.kind === "pad" && next.mode === "new" && next.step === "again")) fresh.current = "";
     setDigits("");
     setMsg(text || "");
+    setHeard("");
     setNote("");
     setView(next);
   }
@@ -177,6 +183,7 @@ export default function LockScreen({ state, user, online, draft }) {
     busyRef.current = true;
     setBusy(true);
     setMsg("");
+    setHeard("");
     function settle() {
       busyRef.current = false;
       setBusy(false);
@@ -190,10 +197,11 @@ export default function LockScreen({ state, user, online, draft }) {
       if (viewRef.current === v) fail(unlockErrorText({ error: "?" }, nameOf(v), owner), false);
     });
   }
-  function fail(text, shake) {
+  function fail(text, shake, paused) {
     typed.current = "";
     setDigits("");
-    setMsg(text);
+    setMsg(paused ? "" : text);
+    setHeard(paused ? text : "");
     if (shake) setShakeKey(function (k) { return k + 1; });
   }
 
@@ -204,7 +212,7 @@ export default function LockScreen({ state, user, online, draft }) {
       run(v, unlockAs(v.uid, pin, { online: online }), function (r) {
         if (r.ok) return; // the cover leaves; nothing to say
         if (r.error === "gone") { go({ kind: "names" }, unlockErrorText(r, name, owner)); return; }
-        fail(unlockErrorText(r, name, owner), r.error === "wrong");
+        fail(unlockErrorText(r, name, owner), r.error === "wrong", isPause(r));
       });
       return;
     }
@@ -212,7 +220,7 @@ export default function LockScreen({ state, user, online, draft }) {
       run(v, checkAs(v.uid, pin, { online: online }), function (r) {
         if (!r.ok) {
           if (r.error === "gone") { go({ kind: "names" }, unlockErrorText(r, name, owner)); return; }
-          fail(unlockErrorText(r, name, owner), r.error === "wrong");
+          fail(unlockErrorText(r, name, owner), r.error === "wrong", isPause(r));
           return;
         }
         if (v.then === "remove") {
@@ -395,14 +403,17 @@ export default function LockScreen({ state, user, online, draft }) {
       <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: S.muted, minWidth: 0 }}>{restaurantName}</div>
     </div>
   );
-  // The margin is the sentence's own, inside the Reveal (phase 6): on the
+  // The email view's and Remove me's: the other two say theirs in the status
+  // line. The margin is the sentence's own, inside the Reveal (phase 6): on the
   // wrapper it was a 12px gap that stayed with no sentence, which doubled the
-  // space above the email view's Back and the pad's own buttons.
+  // space above the email view's Back.
   const alertLine = (
     <div role="alert">
       <Reveal show={!!msg}>{msg ? <InlineAlert style={{ marginTop: SP.wide }}>{msg}</InlineAlert> : null}</Reveal>
     </div>
   );
+
+  const offlineText = unlockErrorText({ error: "offline" }, "", owner);
 
   let body;
   if (kind === "pad") {
@@ -411,9 +422,8 @@ export default function LockScreen({ state, user, online, draft }) {
     // Their PIN cannot be typed now (a pause, offline, cleared): the pad and
     // the two buttons that start with a PIN wait. A new PIN is not theirs yet.
     const noPad = !!opt && !opt.ok && view.mode !== "new";
-    const status = noPad
-      ? (opt.why === "paused" ? "Paused for " + waitText(opt.left) + " after too many wrong tries" : optionText(opt))
-      : busy ? (view.mode === "new" ? "Saving…" : "Checking…") : copy.line;
+    const blocked = noPad ? blockedLine(opt, person.fails, offlineText) : null;
+    const status = blocked ? blocked.line : busy ? (view.mode === "new" ? "Saving…" : "Checking…") : copy.line;
     const toNames = view.mode === "unlock";
     const signinStep = view.mode === "new" && view.after === "signin";
     // Under the unlock pad: what else a person does with their own place on the
@@ -439,9 +449,9 @@ export default function LockScreen({ state, user, online, draft }) {
         {header}
         <div style={REASON}>{copy.top}</div>
         <h2 {...TITLE_ATTR} style={HEAD}>{name}</h2>
-        <div style={LINE}>{status}</div>
+        <PinStatus line={status} tone={blocked ? blocked.tone : null} counting={!!blocked && blocked.counting}
+          refusal={msg} heard={heard} style={STATUS} />
         {padWarning ? <InlineAlert tone={WARN.tone} tint={WARN.tint} style={{ marginTop: SP.wide }}>{padWarning}</InlineAlert> : null}
-        {alertLine}
         {side ? actions : null}
       </div>
     );
@@ -495,13 +505,7 @@ export default function LockScreen({ state, user, online, draft }) {
       <>
         {header}
         <h2 {...TITLE_ATTR} style={HEAD}>{lockReasonText(state.lock.reason)}</h2>
-        <div style={LINE}>Tap your name to unlock.</div>
-        {online ? null : (
-          <InlineAlert tone={OFFLINE.tone} tint={OFFLINE.tint} style={{ marginTop: SP.wide }}>
-            {owner ? "Offline: only " + owner + " can unlock right now." : "Offline: nobody can unlock right now."}
-          </InlineAlert>
-        )}
-        {alertLine}
+        <PinStatus line={online ? "Tap your name to unlock." : offlineText} tone={online ? null : "offline"} refusal={msg} style={STATUS} />
         <div style={{ display: "grid", gridTemplateColumns: side ? "repeat(auto-fill, minmax(150px, 1fr))" : "1fr", gap: SP.mid, marginTop: SP.gutter }}>
           {people.map(function (p) {
             const o = unlockOption(p, ctx);

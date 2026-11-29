@@ -21,7 +21,7 @@ import * as bookingLogic from "../src/lib/booking-logic.js";
 import * as deleteUndo from "../src/lib/delete-undo.js";
 import * as pinStore from "../src/lib/pin-store.js";
 import * as recurringLib from "../src/lib/recurring.js";
-import { APPROVAL_TITLE, APPROVAL_OFFLINE, approvalLine, approvalErrorText } from "../src/lib/approval-copy.js";
+import { APPROVAL_TITLE, APPROVAL_OFFLINE, APPROVAL_NAMES, approvalLine, approvalErrorText } from "../src/lib/approval-copy.js";
 
 const {
   APPROVABLE, approvable, APPROVAL_MS, approverUids, askOf, needText, approvalText, trackSurface,
@@ -163,7 +163,9 @@ describe("the words", () => {
   it("the dialog says who can't, what, and what one PIN does", () => {
     expect(APPROVAL_TITLE).toBe("Approval needed");
     expect(approvalLine("Ana", "delete bookings", "Ben")).toBe("Ana can't delete bookings. Ben's PIN approves it this once.");
-    expect(approvalLine("Ana", "delete bookings", "")).toBe("Ana can't delete bookings. To approve it this once, tap your name and type your PIN.");
+    // Nobody picked: what to do is the status line's, where offline takes its place.
+    expect(approvalLine("Ana", "delete bookings", "")).toBe("Ana can't delete bookings.");
+    expect(APPROVAL_NAMES).toBe("To approve it this once, tap your name and type your PIN.");
   });
   it("every answer `approveAs` gives has a sentence of its own", () => {
     expect(approvalErrorText({ error: "wrong", result: { fails: 1, paused: false } }, "Ben")).toMatch(/PIN/);

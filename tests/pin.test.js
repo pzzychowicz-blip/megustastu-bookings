@@ -6,7 +6,7 @@ import { Buffer } from "node:buffer";
 import {
   PIN_LENGTH, isEasyPin, pinRefusal,
   PAUSE_AFTER, CLEAR_AFTER, FIRST_PAUSE_MS, MAX_PAUSE_MS, pauseMs, afterWrongPin, pauseLeft,
-  waitText, wrongPinText,
+  waitText, wrongPinText, pausedText,
   PIN_ROUNDS, isVerifier, makeVerifier, checkPin, needsRehash, pinSupported,
 } from "../src/lib/pin.js";
 
@@ -89,7 +89,13 @@ describe("wrong tries", () => {
     expect(say(5)).toBe("Wrong PIN. Paused for 30" + NB + "seconds. The PIN is cleared after 10" + NB + "more wrong tries.");
     expect(say(9)).toBe("Wrong PIN. Paused for 8" + NB + "minutes. The PIN is cleared after 6" + NB + "more wrong tries.");
     expect(say(14)).toBe("Wrong PIN. Paused for 15" + NB + "minutes. The PIN is cleared after 1" + NB + "more wrong try.");
-    expect(say(15)).toBe("PIN cleared after 15" + NB + "wrong tries. Sign in with your email and password to set a new one.");
+    expect(say(15)).toBe("PIN cleared after 15" + NB + "wrong tries. Sign in with email to set a new one.");
+  });
+  it("a pause counts down in the words the wrong try that started it ended with", () => {
+    expect(pausedText(30000, 5)).toBe("Paused for 30" + NB + "seconds. The PIN is cleared after 10" + NB + "more wrong tries.");
+    expect(pausedText(900, 5)).toBe("Paused for 1" + NB + "second. The PIN is cleared after 10" + NB + "more wrong tries.");
+    expect(pausedText(61000, 14)).toBe("Paused for 2" + NB + "minutes. The PIN is cleared after 1" + NB + "more wrong try.");
+    for (let n = 5; n < 15; n++) expect(wrongPinText(afterWrongPin(n - 1, 0))).toBe("Wrong PIN. " + pausedText(pauseMs(n), n));
   });
 });
 

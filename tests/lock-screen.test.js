@@ -87,8 +87,8 @@ describe("what the pad says when it did not unlock", () => {
     expect(unlockErrorText({ error: "noPin" }, "Ben", "Ana")).toBe("No PIN is set for Ben on this device.");
     expect(unlockErrorText({ error: "offline" }, "Ben", "Ana")).toBe("Offline: only Ana can unlock right now.");
     expect(unlockErrorText({ error: "offline" }, "Ben", "")).toBe("Offline: nobody can unlock right now.");
-    expect(unlockErrorText({ error: "network" }, "Ben", "Ana")).toBe("No connection, so the device cannot switch to Ben. Try again when it is back online.");
-    expect(unlockErrorText({ error: "signedOut" }, "Ben", "Ana")).toBe("This device no longer holds Ben's sign-in. Sign in with email and password.");
+    expect(unlockErrorText({ error: "network" }, "Ben", "Ana")).toBe("No connection, so this device can't switch to Ben. Try again online.");
+    expect(unlockErrorText({ error: "signedOut" }, "Ben", "Ana")).toBe("This device no longer holds Ben's sign-in. Sign in with email.");
     expect(unlockErrorText({ error: "gone" }, "Ben", "Ana")).toBe("Ben is no longer on this device.");
     expect(unlockErrorText({ error: "???" }, "Ben", "Ana")).toBe("Couldn't unlock. Please try again.");
   });

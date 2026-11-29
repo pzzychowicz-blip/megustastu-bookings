@@ -43565,3 +43565,13 @@ Safari. What they found, with Patryk's answers; one commit each.
   asks what the cover asks (`coverOf`), live, and while that says covered it offers nothing and asks nothing. An attempt already in Meta's
   window is left to finish. The server's answer is kept with the person it answered, so the next unlock asks again. Measured on the locked
   tablet: "This device is locked…", no `wa-onboard` request. `tests/wa-connect.test.js` (+2). Its bundle 467.28 → 473.89 kB.
+- **One status line, and nothing under it moves** (motion review, high; Patryk: in the status line). A wrong PIN arrived as an alert above
+  the pad and pushed it down: 23px on the stacked lock screen, 47 in the approval on the iPhone (a 4821 typed at once came in as 4-8-2-4,
+  a second wrong try), 45 on the iPad; going offline moved the names 23px; and the pause was said twice, one of them not counting.
+  `PinStatus` is the one place, two lines tall whatever it says, on both screens. A pause or offline outranks an older refusal; a pause's
+  own sentence is heard once and goes with the first tick; the live region is off while it counts (the dialog's was read out every
+  second). `pausedText` also says what is left before the PIN is cleared. Four sentences shortened to fit two lines at 375px; the dialog's
+  names say what to do in the line, where a lost connection takes its place. Measured in the pane at 375 × 667 over five wrong tries, the
+  pause, its end and offline: the pad's 5 at 322.2 throughout on the lock screen and at 280.7 in the dialog, the names at 277.1 and 148.2
+  both ways, and at 998 × 507 the words and the pad alike. `tests/pin-status.test.js` (11); the line's four inks on both card grounds in
+  four themes (`tests/contrast.test.js`, +16).

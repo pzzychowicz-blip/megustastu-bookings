@@ -77,8 +77,8 @@ export function unlockErrorText(r, name, owner) {
     case "paused": return "Paused for " + waitText(r.left) + " after too many wrong tries.";
     case "noPin": return "No PIN is set for " + name + " on this device.";
     case "offline": return owner ? "Offline: only " + owner + " can unlock right now." : "Offline: nobody can unlock right now.";
-    case "network": return "No connection, so the device cannot switch to " + name + ". Try again when it is back online.";
-    case "signedOut": return "This device no longer holds " + name + "'s sign-in. Sign in with email and password.";
+    case "network": return "No connection, so this device can't switch to " + name + ". Try again online.";
+    case "signedOut": return "This device no longer holds " + name + "'s sign-in. Sign in with email.";
     case "gone": return name + " is no longer on this device.";
     default: return "Couldn't unlock. Please try again.";
   }
