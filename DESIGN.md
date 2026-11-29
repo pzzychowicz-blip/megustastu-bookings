@@ -2249,6 +2249,9 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   show it. Leaving, it takes no taps (PopupShell's rule) and the key guard is off.
 - **z 600, the one layer above the refusal toast (400)**: a refusal is about the app,
   and nothing of the app shows over the lock.
+- **What is under it is closed, not only hidden**: opaque answers the eye alone, so
+  everything the app draws is `inert` while the lock is up (`UnderLock`), and neither
+  print sheet is in the page. A screen reader, Find in page and Cmd+P get nothing.
 - **Keys and buttons are `H.pad` (64)**: twelve round keys in a 3-column grid, `T.display`
   digits in the quiet button's registered look, Back bottom-left, Delete bottom-right.
   The four dots are 14px rings in `--text-secondary`, filled as digits arrive, and they

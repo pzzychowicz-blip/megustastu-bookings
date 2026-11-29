@@ -4,9 +4,13 @@
 // The lock is an opaque cover over a MOUNTED app (LockCover.jsx), and an opaque
 // cover answers only the eye. What is tested here is the rest.
 import { describe, it, expect } from "vitest";
+import { createElement, useContext } from "react";
+import { renderToString } from "react-dom/server";
 import { readFileSync, readdirSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { UnderLock } from "../src/components/UnderLock.jsx";
+import { UnderLockContext } from "../src/components/atoms.jsx";
 
 const raw = (rel) => readFileSync(new URL("../" + rel, import.meta.url), "utf8");
 const code = (rel) => stripComments(raw(rel)).join("\n");
@@ -37,5 +41,38 @@ describe("nothing prints while the device is locked", () => {
       expect(files, c).toEqual([c === "mgt-print-sheet" ? "DaySheet.jsx" : "TimelineSheet.jsx"]);
     }
     expect(print).toMatch(/#root \{ display: none !important; \}/);
+  });
+});
+
+describe("everything under the lock is closed, not only covered", () => {
+  // Measured on DEV before this: with a booking form open under the lock, the
+  // form was in the accessibility tree with the guest's name and phone, and
+  // `window.find` found the guest.
+  function Said() { return createElement("p", null, useContext(UnderLockContext) ? "under the lock" : "open"); }
+  it("locked, what is inside is inert and told so; unlocked, neither", () => {
+    expect(renderToString(createElement(UnderLock, { locked: true }, createElement(Said))))
+      .toBe('<div inert="" style="display:contents"><p>under the lock</p></div>');
+    expect(renderToString(createElement(UnderLock, { locked: false }, createElement(Said))))
+      .toBe('<div style="display:contents"><p>open</p></div>');
+  });
+  it("App puts the whole app in it and the cover outside it", () => {
+    const app = appCode();
+    const at = app.indexOf("<UnderLock locked={pin.covered}>{app}</UnderLock>");
+    expect(at).toBeGreaterThan(-1);
+    expect(app.match(/\{app\}/g), "the app is drawn once").toHaveLength(1);
+    expect(app.indexOf("<LockCover ", at), "after it, not in it").toBeGreaterThan(at);
+  });
+  it("what is portalled out of it closes itself, or is not there: a new portal joins this list", () => {
+    const files = COMPONENTS.filter((f) => /\bcreatePortal\(/.test(code("src/components/" + f))).sort();
+    expect(files).toEqual(["DaySheet.jsx", "Summary.jsx", "TimelineSheet.jsx", "atoms.jsx"]);
+    // The two sheets: App does not mount them while locked (above). The Summary's
+    // body goes into a slot of App's own, which is inside.
+    expect(code("src/components/Summary.jsx")).toMatch(/createPortal\(placed, bodySlot\)/);
+    // PopupShell, the only portal in atoms, asks.
+    const atoms = code("src/components/atoms.jsx");
+    expect(atoms.match(/\bcreatePortal\(/g)).toHaveLength(1);
+    const shell = atoms.slice(atoms.indexOf("export function PopupShell("), atoms.indexOf("document.body", atoms.indexOf("export function PopupShell(")));
+    expect(shell).toMatch(/const underLock = useContext\(UnderLockContext\);/);
+    expect(shell).toMatch(/inert=\{underLock\}/);
   });
 });

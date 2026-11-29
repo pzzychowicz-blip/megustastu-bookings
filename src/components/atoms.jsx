@@ -2112,6 +2112,12 @@ export const PresenceContext = createContext({ leaving: false, skipExit: functio
 // so it takes the specific name, and it now pairs with its own provider.
 export function useModalPresence() { return useContext(PresenceContext); }
 
+// v19.0.0 (/security-review): true while a PIN device's lock covers the app
+// (`UnderLock.jsx`, App's). App closes everything it draws with one `inert`; what
+// is portalled to <body> stands outside that element, so it asks this and closes
+// itself. `PopupShell` below is the one that does.
+export const UnderLockContext = createContext(false);
+
 // `handoff` (/code-review): the same hand-off for a close that comes from
 // OUTSIDE the popup, where `skipExit()` cannot be reached. TimelineView's drag
 // closes the quick-status card the moment it lifts the block, and the card's
@@ -2162,12 +2168,14 @@ export function ModalPresence({ show, children, outMs = EXIT_MS, handoff = false
 // of the screen. A scrim is never a copy target.
 export function PopupShell({ onScrimClick, cardRef, cardStyle, children }) {
   const { leaving } = useModalPresence();
+  const underLock = useContext(UnderLockContext);
   const off = leaving ? "none" : undefined;
   return createPortal(
     <div
       onClick={onScrimClick}
       className={leaving ? "mgt-scrim-out" : "mgt-scrim-in"}
       aria-hidden={leaving ? true : undefined}
+      inert={underLock}
       style={{
         position: "fixed", inset: 0, zIndex: 300,
         display: "flex", alignItems: "center", justifyContent: "center",

@@ -253,6 +253,7 @@ import { LoginScreen }     from "./components/LoginScreen";
 // v19.0.0 phase 4: PIN login's lock. The cover is synchronous (App draws it the
 // frame a lock starts); the lock screen inside it is a lazy chunk, below.
 import { LockCover }       from "./components/LockCover";
+import { UnderLock }       from "./components/UnderLock";
 import { usePinLock }      from "./hooks/usePinLock";
 import { useLockTriggers } from "./hooks/useLockTriggers";
 import { usePinRoster }    from "./hooks/usePinRoster";
@@ -5172,7 +5173,9 @@ export default function App(){
   return (
     <>
       {user?null:<SignedOutTheme />}
-      {app}
+      {/* v19.0.0 (/security-review): everything the app draws is closed under the
+          lock, not only covered (UnderLock.jsx). The cover stays outside it. */}
+      <UnderLock locked={pin.covered}>{app}</UnderLock>
       <ModalPresence show={pin.covered}>{pin.covered?(
         <LockCover fadeIn={!bootCover}>{pin.screen?(
           <Suspense fallback={null}><LockScreen state={pin.state} user={user} online={pin.online} draft={draftNow} /></Suspense>

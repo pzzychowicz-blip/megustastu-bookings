@@ -43549,3 +43549,9 @@ Safari. What they found, with Patryk's answers; one commit each.
   `#root`, because the print stylesheet hides `#root`, so Cmd+P on the lock screen printed the day. Measured on the tablet with the print
   media emulated: `#root` hidden, the sheet shown, 7 rows, 7 phone numbers. App mounts neither while `locked`.
   `tests/under-lock.test.js` (2) also holds the list of what the print stylesheet shows; both halves of the gate mutated, each caught.
+- **Everything under the lock is closed** (security, medium; Patryk: fix it). The cover is opaque over a mounted app, and only the two
+  content children were `inert`: with a booking form open under the lock, its dialog was in the accessibility tree with the guest's
+  name, phone and Delete, and `window.find` found the guest. App draws the app inside `UnderLock` (`inert`, `display: contents`);
+  `PopupShell`, portalled to `<body>`, asks the context. Measured on the tablet: the form open, locked, the tree went from 275 nodes
+  with the guest to 70 without, `window.find` false; after the PIN the form was there again. `tests/under-lock.test.js` (+3) renders it
+  and lists every portal.
