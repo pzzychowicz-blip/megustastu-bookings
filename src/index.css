@@ -63,6 +63,11 @@
   /* Text */
   --text-primary: #1a1d24;
   --text-muted: #5a6474;
+  /* v19.0.0: a <select>'s chevron (mkSel, atoms.jsx), the app's own
+     ChevronDownIcon in --text-muted. An image cannot read a custom property, so
+     the ink is written out here and once more under dark;
+     tests/select-chevron.test.js holds both to the token. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235a6474' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   /* Accent */
   /* v18.14.0 (M1): was #007aff, 4.02:1 under white, on the primary button of every
      form. The same blue, a step down, at 5.42:1. Dark keeps #0a84ff at 3.65:1, a
@@ -770,6 +775,7 @@
      customer history — at 3.92:1. Now 4.52:1. See tests/contrast.test.js's
      BASE note for how the surface was measured. */
   --text-muted: #a6a6ac;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6a6ac' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");   /* v19.0.0: see :root */
   /* v17.14.0: see --btn-disabled-ink in :root. Lighter than --text-muted
      because the disabled fill composites DARK here, and dimmer than white
      so the pill still reads as inactive.

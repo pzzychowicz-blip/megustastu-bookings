@@ -43404,3 +43404,11 @@ One commit each. His answers are in each item.
   Lock is already where Log out is, in the dot's popover. The popover now says who is signed in by NAME on a PIN device, with
   the email under it, since the chip was the only place that did. The phone's header is main's again. `tests/who-chip.test.js`
   is `tests/dot-lock.test.js`, which also holds that there is one Lock.
+- **One chevron in every droplist** (Patryk: "as if they were too much aligned to the right … all places across the app"). The
+  browser's arrow ignores `paddingRight` in Chrome on the Mac, so v17.8.0's 18px had never moved it: measured, 5px from the
+  edge, on the pill's border where a level menu is 696px wide. `mkSel` and Layout's `SEL_INP` take it away and draw the app's
+  ChevronDownIcon (`--select-chevron`, one SVG per theme because an image cannot read a token; the test holds its ink to
+  `--text-muted` and its path to the icon's). The country and time-zone pickers, which draw the icon themselves, move from
+  12 to the same inset (`SEL_CHEVRON_INSET`, 14). Every `<select>` in the app takes one of the two styles, which
+  `tests/select-chevron.test.js` (8) sweeps. Seen on DEV: both select sizes and both pickers in light, the pickers in dark.
+  Not seen on the Android tablet or iOS: `appearance: none` is why it should not differ there.

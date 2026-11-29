@@ -121,17 +121,23 @@ export function mkArea() {
   return { ...mkInp(), height: "auto", borderRadius: R.inset, resize: "vertical", alignContent: "center" };
 }
 
-// v17.8.0 — the dropdown mkInp. A <select> renders its disclosure arrow inside
-// its own padding box, hard against padding-right; mkInp's 12px puts that arrow
-// deep inside a pill's right CAP, which on a 43px-tall control is 21.5px wide
-// (`--r-pill` is 999px and CSS clamps a radius to half the box). The arrow then
-// reads as shoved into the curve rather than sitting in the control.
-// A single small glyph at the end of a pill wants padding ~= the radius, so it
-// lands where the cap is flattest. Text doesn't need this — it spans enough
-// height that the curve has already receded behind it, which is why the LEFT
-// 12px looks right and the right 12px doesn't.
+// v17.8.0 — the dropdown mkInp. v19.0.0 (Patryk): it draws its OWN chevron. The
+// browser's arrow was padded left of the pill's curve with `paddingRight`, which
+// only some engines read: in Chrome on the Mac it stayed 5px from the edge at any
+// padding (measured), on the border of a wide pill and in the curve of a narrow
+// one. So `appearance: none` takes it away and `--select-chevron` draws the app's
+// ChevronDownIcon (a select has no children and no ::after to put an icon in; the
+// image is in index.css, with its ink). One size and one inset, SEL_CHEVRON_INSET,
+// which the two pickers that draw the real icon use as their right padding.
+export const SEL_CHEVRON_INSET = 14;
 export function mkSel() {
-  return { ...mkInp(), paddingRight: 18, cursor: "pointer" };
+  return {
+    ...mkInp(),
+    appearance: "none",
+    background: "var(--select-chevron) no-repeat right " + SEL_CHEVRON_INSET + "px center / " + IC.inline + "px, var(--bg-input)",
+    paddingRight: SEL_CHEVRON_INSET + IC.inline + SP.base,
+    cursor: "pointer",
+  };
 }
 
 // v17.8.0 — the +/- stepper button. Settings.jsx (MINI_STEP_BTN) and

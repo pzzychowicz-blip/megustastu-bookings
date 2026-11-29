@@ -73,10 +73,10 @@ const TXT_INP = {
 };
 // Small select — combo / table pickers in the priorities editor (v15.9.0).
 const SEL_INP = {
-  background: "var(--bg-input)", border: "1px solid var(--field-edge)", borderRadius: R.pill,
-  // v17.8.0: paddingRight ~= this control's own pill radius (~15px on its 30px
-  // box), for the same reason mkSel exists — the arrow sat inside the curve.
-  padding: "6px 8px", paddingRight: 14, fontSize: T.body, fontWeight: FW.bold, color: "var(--text-primary)",
+  // v19.0.0: mkSel's chevron (its note has why), at this 30px box's own inset.
+  appearance: "none", background: "var(--select-chevron) no-repeat right 8px center / 12px, var(--bg-input)",
+  border: "1px solid var(--field-edge)", borderRadius: R.pill,
+  padding: "6px 8px", paddingRight: 24, fontSize: T.body, fontWeight: FW.bold, color: "var(--text-primary)",
   boxShadow: "var(--shadow-input)", cursor: "pointer"
 };
 // Segmented mini-button (zone-order / prefer-avoid toggles in the priorities editor).

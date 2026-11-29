@@ -37,7 +37,7 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { S, T, FW, SP, IC, EXIT_MS } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
-import { mkInp, TurnChevron } from "./atoms";
+import { mkInp, SEL_CHEVRON_INSET, TurnChevron } from "./atoms";
 import { CheckIcon } from "./Icons";
 import { useAcRow, AC_MENU, AC_ROW } from "../hooks/useAcRow";
 import { useMenuRoom } from "../hooks/useMenuRoom";
@@ -171,7 +171,7 @@ export function CountryPicker({ iso, onPick, pinned, exclude, ariaLabel = "Count
         title={description}
         onClick={function () { if (open) close(false); else openList(); }}
         style={Object.assign({}, mkInp(), {
-          width: "auto", flexShrink: 0, display: "flex", alignItems: "center", gap: SP.snug,
+          width: "auto", flexShrink: 0, paddingRight: SEL_CHEVRON_INSET, display: "flex", alignItems: "center", gap: SP.snug,
           cursor: disabled ? "default" : "pointer", whiteSpace: "nowrap",
         }, style)}
       >
