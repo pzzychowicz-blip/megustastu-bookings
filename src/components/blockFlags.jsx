@@ -24,8 +24,9 @@
 
 import { IC } from "../lib/constants";
 import { isLocked, countLabel, offZone, offZoneLabel } from "../lib/booking-logic";
+import { identityKey } from "../lib/customers";
 import { money } from "../lib/vouchers";
-import { StarIcon, LockIcon, NoShowIcon, DepositIcon, OverlapIcon, IndoorIcon, OutdoorIcon, AlertIcon } from "./Icons";
+import { StarIcon, LockIcon, NoShowIcon, DepositIcon, OverlapIcon, IndoorIcon, OutdoorIcon, AlertIcon, ClashIcon } from "./Icons";
 
 // v18.14.0 (correction 23): the slots a block keeps for them, so a flag eases in and
 // out rather than snapping. The same order as the list below, and
@@ -56,4 +57,26 @@ export function railFlagsOf(b, noShows, warn, currency) {
     warn && warn.overdue
       ? { k: "over", keep: 1, legend: "Overstaying", title: "Overstaying — " + warn.next + " needs this table at " + warn.nextTime, icon: <OverlapIcon size={IC.control} /> } : null
   ].filter(Boolean);
+}
+
+// v19.0.0 (Patryk): the flags a DAY's blocks carry, one entry per meaning, for the
+// legend under the Timeline's grid: {id, icon, legend}. What a booking CARRIES, not
+// what its block has room to draw, so the legend does not change with the zoom or as
+// a seated block grows. In the rail's order, and inside a slot by its words (the zone
+// slot has three meanings), so a booking arriving never reorders what is there. The
+// double-booked marker is not a rail flag (a block never drops it), so it is asked
+// for here, last, as the block draws it.
+export function dayFlagsOf(day, nsMap, warnings, clashes) {
+  const found = {};
+  day.forEach(function (b) {
+    railFlagsOf(b, nsMap[identityKey(b)] || 0, warnings[b.id], "").forEach(function (f) {
+      if (!found[f.legend]) found[f.legend] = { id: f.legend, slot: RAIL_KEYS.indexOf(f.k), icon: f.icon, legend: f.legend };
+    });
+  });
+  const list = Object.keys(found).map(function (k) { return found[k]; }).sort(function (a, b) {
+    return a.slot - b.slot || (a.legend < b.legend ? -1 : 1);
+  });
+  return day.some(function (b) { return clashes[b.id]; })
+    ? list.concat({ id: "clash", slot: RAIL_KEYS.length, icon: <ClashIcon size={IC.control} />, legend: "Double-booked" })
+    : list;
 }

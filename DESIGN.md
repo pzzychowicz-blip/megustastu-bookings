@@ -2033,6 +2033,11 @@ not inherit it from the tablet, and no field joins the stored prefs.
 - **The change eases both ways**, on the rows' `height`. The Settings sheet is over it,
   so what is seen is the page settling behind the blur. The type steps, because text
   cannot ease without reflowing every name for 385ms.
+- **The legend under the grid names the day's flags too (v19.0.0, Patryk):** icon and
+  words in the muted ink, after the pills and in their row, only the flags a booking of
+  the day carries. Not pills: a pill there stands for a block's colour, and a flag has
+  none. One that comes or goes on the day on screen opens sideways (`FoldRows`); a day
+  change replaces the list.
 
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)

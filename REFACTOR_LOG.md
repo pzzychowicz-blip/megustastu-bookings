@@ -43422,3 +43422,11 @@ One commit each. His answers are in each item.
   998. The PIN panel was seen with its password gate opened by a local edit, reverted before the commit. Left where they are:
   filter and tag chips, steppers beside their label, and "+ Add country", which is the last chip of its list.
   `tests/settings-right.test.js` (7).
+- **The Timeline's legend explains the day's flags** (Patryk; his answers: icon and words in the pills' row, and a flag counts
+  when a booking of the day CARRIES it, drawn or not, so a zoom changes nothing). `dayFlagsOf` (`blockFlags.jsx`) reads
+  `railFlagsOf`, so a flag added to the block cannot go unexplained, and uses the print's `legend` words; the double-booked
+  marker, which is not a rail flag, is named last. Seen on DEV, 09.12.2026: "Deposit taken · Prefers outdoor · Locked to its
+  tables · 2 or more past no-shows"; a booking changed elsewhere to prefer indoor and table 3 added "Not seated in the zone
+  asked for" and "Asked for particular tables", and changed back both left after their ease; today "Locked to its tables"
+  alone; at 375 the lines wrap with no sideways scroll. `tests/day-flags.test.js` (8). The double-booked entry was seen in
+  the tests only.
