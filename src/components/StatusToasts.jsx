@@ -2,8 +2,8 @@
 // v17.3.4: extracted VERBATIM from App.jsx (de-monolith extraction #2 — the
 // v15.8.0 "Notification layout" floating layer). Renders the TRANSIENT status
 // toasts (loading / resync / reconnect / sync-fix / wait-added / undo / drag /
-// reshuffled / load) absolutely positioned over the top-centre of mainView, so
-// they never reflow the grid. All STATE stays in BookingApp (the Phase D3
+// reshuffled / load) over the top-centre of mainView, so they never reflow the
+// grid. All STATE stays in BookingApp (the Phase D3
 // locked decision — this component is rendering only); App mounts it inside
 // the position:relative wrapper around <SlideView>{mainView}</SlideView>.
 //
@@ -57,6 +57,10 @@
 //  loadShown       — the 6s "Connected to the server" banner flag (NOT a loaded
 //                    signal — see the loadBannerShown gotcha in CLAUDE.md)
 //  loadMsg         — "Connected to the server — N bookings loaded."
+//  anchorRef       — v19.0.0: the layer itself, whose box the refusal toast
+//                    borrows (RefusalToast)
+//  stickAt         — v19.0.0: how far below the top of what scrolls the layer
+//                    stops when its place has scrolled away
 //  approval        — v19.0.0 phase 10: "Approved by Ben: delete bookings" while a
 //                    manager's approval holds and nothing is open for it, "" or
 //                    null otherwise (with a surface open, RefusalToast says it)
@@ -92,7 +96,7 @@ function toast(tone, body, opts) {
   return <ToastPill tone={tone} busy={busy} style={styleOverrides}>{body}</ToastPill>;
 }
 
-export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval}){
+export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
   // v17.8.0: the "Couldn't load bookings" node USED to live here. It moved to
   // NotificationStrip (see appBannerSections) in the strip audit: it is the one
   // message this layer carried that neither passes on its own nor can be acted
@@ -155,12 +159,21 @@ export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown
   // are null by then, the Undo pill faded out as a bare "Undo" (measured on the
   // tablet, 0.62 opacity, the sentence gone) and a drag message as an empty pane.
   // A toast that is still on but outranked keeps its live node.
-  // Floating layer — absolutely positioned over the TOP-CENTRE of mainView so the
-  // toast lands in the empty gap of the timeline toolbar (between the
-  // Optimizer/Reshuffle group on the left and the Follow/zoom group on the right)
-  // — more at-a-glance, and it tracks mainView's position. Anchored to the
-  // relative wrapper around mainView at App's render site; works in all views.
+  // Floating layer — over the TOP-CENTRE of mainView so the toast lands in the
+  // empty gap of the timeline toolbar (between the Optimizer/Reshuffle group on
+  // the left and the Follow/zoom group on the right) — more at-a-glance, and it
+  // tracks mainView's position. First in the wrapper around mainView at App's
+  // render site; works in all views.
+  //
+  // v19.0.0: STICKY with no height, where it was absolute (Patryk: fix it). The
+  // wrapper scrolls, in <main> or with the page, and the layer went with it: an
+  // Undo pill armed low on the List was off the screen before it could be read,
+  // and ten seconds later it was gone. No height, so it still takes no room and
+  // moves nothing; its padding is the inner box's, which would be height here.
+  // At rest it is where it was. Not in a split, where nothing under <main>
+  // scrolls and `stickAt` is 0.
   return <div
+    ref={anchorRef}
     /* v17.12.0: THE live region for transient status. `role="status"` is polite
        (it waits for a pause rather than interrupting) and atomic, so what is
        read is the toast currently in the slot — which is precisely this layer's
@@ -175,6 +188,6 @@ export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown
        lives in App rather than inside the strip. */
     role="status"
     aria-live="polite"
-    style={{position:"absolute",top:0,left:0,right:0,zIndex:60,display:"flex",justifyContent:"center",alignItems:"flex-start",padding:"6px 12px 0",pointerEvents:"none"}}><div
-    style={{width:"100%",maxWidth:480,display:"grid",justifyItems:"center",textAlign:"center"}}>{statusToasts.map(function(t){return <Toast key={t.key} show={t.key===topToastKey} style={{gridArea:"1 / 1",width:"fit-content",justifySelf:"center"}}>{t.on?t.node:null}</Toast>;})}</div></div>;
+    style={{position:"sticky",top:stickAt,height:0,flexShrink:0,zIndex:60,display:"flex",justifyContent:"center",alignItems:"flex-start",pointerEvents:"none"}}><div
+    style={{width:"100%",maxWidth:504,boxSizing:"border-box",padding:"6px 12px 0",display:"grid",justifyItems:"center",textAlign:"center"}}>{statusToasts.map(function(t){return <Toast key={t.key} show={t.key===topToastKey} style={{gridArea:"1 / 1",width:"fit-content",justifySelf:"center"}}>{t.on?t.node:null}</Toast>;})}</div></div>;
 }

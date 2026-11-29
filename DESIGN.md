@@ -993,6 +993,9 @@ explaining why is usually the one to read.
   boxes. Connection-shaped toasts use the header dot's own `--status-*` tokens
   so the same event is the same colour everywhere. No ⚠/⏰/⟳ glyphs — a glyph
   plus a coloured dot plus coloured text is three signals for one message.
+  **A toast stays on screen while the view under it scrolls (v19.0.0)**: its layer
+  is sticky, with no height, so at rest it stands over the view's top as it always
+  did. It was absolute and scrolled away, and the Undo pill with it.
   **All of them now live in ONE `NotificationStrip` pane** whose collapsed height
   is one row however many fire; adding a new in-flow notification means adding a
   section to App's `notifSections` in severity order, never a new pane.

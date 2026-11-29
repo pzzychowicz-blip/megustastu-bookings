@@ -29,7 +29,7 @@ import { auth } from "./firebase";
 // ./lib/* modules are no longer imported here — they're imported directly
 // by their own consumers. Eliminates 31 leftover dead imports from B1–B5.
 import {
-  OPEN, CLOSE, BLOCK_BG, S, BTN, R, EMPTY_FORM, hoursFor, weekRange, extendActiveGrid, INDOOR, OUTDOOR, ALL_TABLES, TIMELINE_TABLES, M, T, FW, H, IC, APP_NAME, VIEW_ORDER, SCROLL_CLEAR_RULER } from "./lib/constants";
+  OPEN, CLOSE, BLOCK_BG, S, BTN, R, EMPTY_FORM, hoursFor, weekRange, extendActiveGrid, INDOOR, OUTDOOR, ALL_TABLES, TIMELINE_TABLES, M, T, FW, H, IC, SP, APP_NAME, VIEW_ORDER, SCROLL_CLEAR_RULER } from "./lib/constants";
 
 import {
   getDur, toMins, sanitizeBlock,
@@ -2737,7 +2737,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // /code-review (session 7): the refusal toast on its own — `refused` is one
   // caller, and ⇧D under Automatic dark mode (onToggleDark) is the other.
   // v18.4.5: the toast is drawn in RefusalToast's fixed layer above every modal,
-  // so the message carries the box it is drawn in — the main view's wrapper, read
+  // so the message carries the box it is drawn in — StatusToasts' layer, read
   // here, when the refusal is raised (lib/toast-box.js). The timer turns `show`
   // off and KEEPS the text and the box, so the pill fades out where it was.
   // v19.0.0: over a phone's sheet it is at the bottom of the screen instead (`low`).
@@ -4694,7 +4694,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                   thing `inert` is meant to describe. This is the same finding
                   as notifAnnounce living outside <main>, one level down. */}<div inert={anyModal}><Reveal speed="move" show={notifSections.length>0}>{/* null, not an empty strip: Reveal caches its last truthy
                   children, so the pane fades out fully drawn instead of blanking a
-                  frame and then collapsing an empty box. */}{notifSections.length?<NotificationStrip sections={notifSections} collapseMax={generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div ref={toastAnchorRef} style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                  frame and then collapsing an empty box. */}{notifSections.length?<NotificationStrip sections={notifSections} collapseMax={generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                anchorRef={toastAnchorRef}
+                /* v19.0.0: 6 and the pill's own 6 clear .mgt-edge's 12px, the
+                   installed app's strip over the top of a scrolled page. */
+                stickAt={split?0:SP.snug}
                 bookingsReady={bookingsReady}
                 loadStalled={loadStalled}
                 resyncing={resyncing}

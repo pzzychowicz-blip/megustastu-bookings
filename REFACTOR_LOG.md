@@ -43627,3 +43627,11 @@ Safari. What they found, with Patryk's answers; one commit each.
   686 and never drops. On the iPad, and with nothing open, as before. Opening the form as the approval dialog leaves, its first frame is
   already right (177 over the form's buttons made that tall, the approval's being 69): the room is read in the commit that mounts it.
   `tests/sheet-room.test.js` (18); 25 mutations, each caught.
+- **The Undo pill stays on screen when the list is scrolled** (iPhone, medium, as old as v15.8.0; Patryk: fix it in this version). The toasts
+  stood at the top of the view and scrolled away with it, with Lock navigation on or off, so an Undo armed low on the List was never seen. Their
+  layer is sticky now, with no height (`StatusToasts`), and the refusal toast borrows the layer's own box, so the two stand in one place.
+  Measured in the pane in all three views, at 375 × 812 with Lock navigation off and at 998 × 507 with it off, on and in a split: at rest the
+  pill and the view are where they were, to the tenth of a pixel; scrolled to the end it stands 12px under the top of what scrolls (120 with
+  the header pinned), where it was up to 373px above the screen. With a real swipe, on the iPhone and the iPad, Lock navigation on and off: 12
+  under the top in all four (the view scrolled by 221, 491, 273 and 249px), and Undo pressed there undid it on both. `tests/toast-layer.test.js`
+  (8); 14 mutations, each caught.

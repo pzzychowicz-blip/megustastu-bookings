@@ -40,7 +40,7 @@ describe("the phone's bottom bar", () => {
   // reach). Measured on the iPhone 18 Pro Max simulator: content to 784 under a
   // bar from 735 before, the spacer last at 711–772 after. Only a split clamps.
   it("in the fixed shell, only a split clamps the column, so the spacer comes after the view", () => {
-    expect(App).toMatch(/ref=\{toastAnchorRef\} style=\{shellFixed\?\{position:"relative",flex:1,minHeight:split\?0:"auto",display:"flex",flexDirection:"column"\}/);
+    expect(App).toMatch(/<div style=\{shellFixed\?\{position:"relative",flex:1,minHeight:split\?0:"auto",display:"flex",flexDirection:"column"\}:\{position:"relative"\}\}><StatusToasts/);
     expect(App).toMatch(/inert=\{anyModal\}\s+style=\{shellFixed\?\{flex:1,minHeight:split\?0:"auto",display:"flex",flexDirection:"column"\}:undefined\}><SlideView key=\{slide\.k\} dir=\{slide\.dir\} fill=\{shellFixed&&!!split\}>/);
   });
 });
