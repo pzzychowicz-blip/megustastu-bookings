@@ -43,10 +43,11 @@ import { intoView } from "../lib/into-view";
 import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn, reduceMotionOn } from "./atoms";
 import { TrashIcon, LockIcon } from "./Icons";
 import { FoldRows } from "./FoldRows";
+import { PinField } from "./PinField";
 import { useIntoView } from "../hooks/useIntoView";
 import { countLabel } from "../lib/booking-logic";
 import { hourLabel } from "../lib/time-grid";
-import { PIN_LENGTH, pinRefusal, makeVerifier, pinSupported, pauseLeft } from "../lib/pin";
+import { pinRefusal, makeVerifier, pinSupported, pauseLeft } from "../lib/pin";
 import { PIN_LOCK_DEFAULTS, PIN_LOCK_NAMES, IDLE_MINS_MIN, IDLE_MINS_MAX, END_OF_DAY_MIN, END_OF_DAY_MAX } from "../lib/session-lock";
 import { keepErrorText } from "../lib/pin-self";
 import { shortName } from "../lib/lock-screen";
@@ -70,10 +71,6 @@ const TONE_INK = { muted: "var(--text-muted)", warn: "var(--warn-text)", danger:
 
 const NAME_FIRST = "Name this device first, so the activity log can say which device it was.";
 const NAME_KEPT = "A PIN device needs a name, so the activity log can say which device it was.";
-
-function digitsOf(v) {
-  return String(v).replace(/\D/g, "").slice(0, PIN_LENGTH);
-}
 
 export function PinSettings({ myUid, unlocked, onUnlock, onDirty, policy, onSetPolicy, roles, presence, presenceKey, online, onLockAll }) {
   const supported = pinSupported();
@@ -880,8 +877,8 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
 }
 
 // ── A new PIN, typed twice ──────────────────────────────────────────────────
-// Masked, so an admin who hands the device over never sees the PIN, and the
-// old one is replaced, never shown: only its check value is kept.
+// Dots (PinField), so an admin who hands the device over never sees the PIN, and
+// the old one is replaced, never shown: only its check value is kept.
 function PinBoxes({ person, isMe, onSaved, onCancel, onDirty }) {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
@@ -929,38 +926,25 @@ function PinBoxes({ person, isMe, onSaved, onCancel, onDirty }) {
   function onKey(e) {
     if (e.key === "Enter") { e.preventDefault(); save(); }
   }
-  const box = { ...mkInp(), flex: "0 1 120px", minWidth: 0 };
   return (
     <div ref={root} style={{ paddingTop: SP.base }}>
       <div style={{ display: "flex", gap: SP.base, flexWrap: "wrap", alignItems: "center" }}>
-        <input
-          ref={first}
-          className="mgt-hover-scale"
-          type="password"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={PIN_LENGTH}
-          aria-label={"New PIN for " + label}
-          title={"The 4 digits " + (isMe ? "you" : label) + " will unlock with"}
+        <PinField
+          inputRef={first}
+          label={"New PIN for " + label}
+          description={"The 4 digits " + (isMe ? "you" : label) + " will unlock with"}
           placeholder="New PIN"
-          value={a}
-          onChange={function (e) { setA(digitsOf(e.target.value)); if (err) setErr(null); }}
+          digits={a}
+          onDigits={function (v) { setA(v); if (err) setErr(null); }}
           onKeyDown={onKey}
-          style={box}
         />
-        <input
-          className="mgt-hover-scale"
-          type="password"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={PIN_LENGTH}
-          aria-label={"New PIN again for " + label}
-          title="The same 4 digits again, to be sure"
+        <PinField
+          label={"New PIN again for " + label}
+          description="The same 4 digits again, to be sure"
           placeholder="Again"
-          value={b}
-          onChange={function (e) { setB(digitsOf(e.target.value)); if (err) setErr(null); }}
+          digits={b}
+          onDigits={function (v) { setB(v); if (err) setErr(null); }}
           onKeyDown={onKey}
-          style={box}
         />
         <div style={ANSWERS}>
           <button

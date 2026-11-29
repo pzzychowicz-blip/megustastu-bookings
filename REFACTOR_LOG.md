@@ -43597,3 +43597,10 @@ Safari. What they found, with Patryk's answers; one commit each.
   the last row above the fold, the box 246 to 290 and Save PIN 298 to 342 of a body ending at 381; Add someone the same. The Reveal and the
   scroll wait while iOS slides its sheet in (no frames ran for 1.6s the first time). `tests/into-view.test.js` (13),
   `tests/keyboard-inset.test.js` (+2).
+- **A PIN box is not a password box** (iPhone and iPad, medium; Patryk: fix it). Each focus of New PIN or Again opened Safari's "Use a
+  strong password?" over the keyboard. Measured on iOS 27.2, on a page with nothing else on it: a password box with `autocomplete` `off`
+  and with `one-time-code`, a text box under `-webkit-text-security` with either, and one masked only after its first digit (at its second
+  focus) all bring it; a plain text box does not, empty, filled, focused again or saved. So `PinField` holds dots and the digits are
+  state (`pinEdit`, `lib/pin-dots.js`). Measured in the app on the iPhone: the digit keypad at once, `••••` in both boxes, no sheet on
+  going back to the first, none on Save PIN. The dots are drawn at `T.display`, 22 over 17: at the field's own size they were 6px
+  across. `tests/pin-dots.test.js` (15).
