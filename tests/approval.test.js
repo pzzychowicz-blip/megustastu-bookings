@@ -20,6 +20,7 @@ import * as activity from "../src/lib/activity.js";
 import * as bookingLogic from "../src/lib/booking-logic.js";
 import * as deleteUndo from "../src/lib/delete-undo.js";
 import * as pinStore from "../src/lib/pin-store.js";
+import * as recurringLib from "../src/lib/recurring.js";
 import { APPROVAL_TITLE, APPROVAL_OFFLINE, approvalLine, approvalErrorText } from "../src/lib/approval-copy.js";
 
 const {
@@ -386,10 +387,10 @@ describe("how long an approval lasts", () => {
 // compiled with the real core. The booking actions around it are stubs, except
 // Delete, which is App's own: it is the one that leaves over another connection.
 describe("App's gate", () => {
-  const LIFTED = ["refused", "askAbout", "later", "laterOn", "approved", "flashRefusal", "deleteRefused", "requestDelete", "delBooking"]
+  const LIFTED = ["refused", "askAbout", "later", "laterOn", "approved", "flashRefusal", "deleteRefused", "weekReturns", "requestDelete", "delBooking"]
     .map((n) => liftFunction(APP, n));
   const compile = compiler({
-    approval, roles, day, activity, "booking-logic": bookingLogic, "delete-undo": deleteUndo, "pin-store": pinStore,
+    approval, roles, day, activity, "booking-logic": bookingLogic, "delete-undo": deleteUndo, "pin-store": pinStore, recurring: recurringLib,
   });
   const TODAY = day.todayStr();
   const bk = (id, o) => ({
@@ -409,6 +410,7 @@ describe("App's gate", () => {
       modalStack: opts.surfaces.map((id) => ({ id, payload: true })),
       actionsRef: { current: {} },
       viewDate: TODAY, tableBlocks: [], autoOptimizer: false, vouchersOn: false, vouchersByCode: {},
+      today: TODAY, recurring: { rules: opts.rules || [] },
       redeemAskedRef: { current: false }, generalSettings: { undoSecs: 10 }, editId: null,
       setConfirmDel: (v) => h.calls.push("confirmDel " + v),
       setVoucherBack: () => h.calls.push("voucherBack"),
@@ -572,6 +574,51 @@ describe("App's gate", () => {
     const h = gate({ uid: "ben", bookings: [bk("b1", { recurringId: "R", recurringDate: TODAY })] });
     h.fn.delBooking("b1");
     expect(h.calls.slice(0, 2)).toEqual(["skip R today true own", "save nothing own"]);
+  });
+  // Somebody who may delete bookings and not manage standing ones: the database
+  // refuses their skip mark, so the generator made the week again.
+  describe("a standing booking's week, by somebody who may only delete", () => {
+    const ONLY_DELETE = (cap) => cap !== "recurringManage";
+    const RULE = { id: "R", active: true, startDate: "2020-01-01", skipDates: [] };
+    const week = (o) => [bk("s", { recurringId: "R", recurringDate: TODAY, ...o })];
+    it("is refused, naming the right, where nobody here can approve it", () => {
+      const h = gate({ pinOn: false, can: ONLY_DELETE, bookings: week(), rules: [RULE] });
+      expect(h.fn.delBooking("s")).toBe(false);
+      expect(h.fn.requestDelete("s")).toBe(undefined);
+      expect(h.calls).toEqual([]);
+      expect(h.said.map((m) => m.text)).toEqual(Array(2).fill("This is one week of a standing booking. You don't have permission to manage standing bookings."));
+    });
+    it("asks a manager who may both, for the right that is missing, and both writes are theirs", () => {
+      const h = gate({ can: ONLY_DELETE, bookings: week(), rules: [RULE] });
+      h.fn.requestDelete("s");
+      expect(h.asked).toMatchObject({ cap: "bookingDelete", need: ["bookingDelete", "recurringManage"], lacks: ["recurringManage"] });
+      expect(h.said).toEqual([]);
+      h.approve();
+      expect(h.said.map((m) => m.text)).toEqual(["Approved by Ben: manage standing bookings"]);
+      h.build().delBooking("s");
+      expect(h.calls.filter((c) => /^(skip|save)/.test(c))).toEqual(["skip R today true via", "save nothing via"]);
+    });
+    it("says it needs a connection when it could have asked", () => {
+      const h = gate({ can: ONLY_DELETE, online: false, bookings: week(), rules: [RULE] });
+      h.fn.requestDelete("s");
+      expect(h.said[0].text).toBe("This is one week of a standing booking. You don't have permission to manage standing bookings. Approvals need a connection.");
+    });
+    it.each([
+      ["its rule is gone", week(), []],
+      ["it is in the past", week({ recurringDate: "2021-03-01" }), [RULE]],
+      ["its date is skipped already", week(), [{ ...RULE, skipDates: [TODAY] }]],
+    ])("goes as any booking does when %s: it cannot come back, and no mark is written", (_, bookings, rules) => {
+      const h = gate({ can: ONLY_DELETE, bookings, rules });
+      h.fn.delBooking("s");
+      expect(h.asked).toBe(null);
+      expect(h.said).toEqual([]);
+      expect(h.calls.filter((c) => /^(skip|save)/.test(c))).toEqual(["save nothing own"]);
+    });
+    it("somebody who may do neither is told both", () => {
+      const h = gate({ pinOn: false, can: (c) => c !== "recurringManage" && c !== "bookingDelete", bookings: week(), rules: [RULE] });
+      h.fn.delBooking("s");
+      expect(h.said[0].text).toBe("You don't have permission to delete bookings and manage standing bookings.");
+    });
   });
   // Ben's approval of a plain delete, and then the person turns to a standing week
   // whose approver must hold two rights: one of them is not covered, so it asks.

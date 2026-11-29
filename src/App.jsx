@@ -68,7 +68,7 @@ import {
 import { useModalStack, modalMap, topModal, MODAL_Z } from "./hooks/useModalStack";
 import { useDismissals } from "./hooks/useDismissals";
 import { dirtyDates, reconcile } from "./lib/reconcile";
-import { dueOccurrences, withOccurrences } from "./lib/recurring";
+import { dueOccurrences, weekComesBack, withOccurrences } from "./lib/recurring";
 import { planDelete, planUndo, planCustomerDelete, withUndoDelta, landedSentence, deleteWords, cancelWords } from "./lib/delete-undo";
 import { CONFIRM_MODALS, markArmed, armSettled } from "./lib/arm-guard";
 import { afterIdle } from "./lib/after-frame";
@@ -262,7 +262,7 @@ import { lockNow, pinState } from "./lib/pin-store";
 // v19.0.0 phase 9: a lock by hand goes in the sign-in log, under the person.
 import { logSession }      from "./lib/session-log";
 // v19.0.0 phase 10: a manager's approval of one refused action on a PIN device.
-import { askOf, grantApproval, endApproval, approvalCovers, approvalVia, approvalText, approvalState, subscribeApproval, noteSurfaces, justSpent } from "./lib/approval";
+import { askOf, grantApproval, endApproval, approvalCovers, approvalVia, approvalText, needText, approvalState, subscribeApproval, noteSurfaces, justSpent } from "./lib/approval";
 import { WalkinForm }      from "./components/WalkinForm";
 import { PrefPickerModal } from "./components/PrefPickerModal";
 import { HistoryPopup }    from "./components/HistoryPopup";
@@ -384,7 +384,7 @@ import { useWaitlist } from "./hooks/useWaitlist";
 // vouchers are.
 import { useVouchers } from "./hooks/useVouchers";
 import { useRoles } from "./hooks/useRoles";
-import { capLabel, personName } from "./lib/roles";
+import { personName } from "./lib/roles";
 import { useVoucherDefaults } from "./hooks/useVoucherDefaults";
 // v18.5.0: the tag list (settings/tags), the 10th settings node — the guest and
 // occasion tags a booking can carry. Its decisions are lib/tags.js.
@@ -2748,18 +2748,21 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // their PIN, and `again` runs (lib/approval.js says what it covers and when it
   // ends). `how`, all optional: {again, also, must} as `askOf` reads them
   // (without `again` a refusal is only said), and what it is about, for the
-  // dialog (`about`) and the approver's log entry (`detail`, `booking`).
+  // dialog (`about`) and the approver's log entry (`detail`, `booking`). `own`:
+  // rights the PERSON needs as well as `cap` (the approver's are `must`), with
+  // `why`, said before the refusal when one of those is all they lack.
   // → false · true (refused and said) · "asked" (nothing to say: the dialog is
   // open and nothing has been refused yet, or this is the second tap of the press
   // an approval has just let through).
   function refused(cap,how){
-    if(can(cap)) return false;
     const h=how||{};
+    const lacks=[cap].concat(h.own||[]).filter(function(c){return !can(c);});
+    if(!lacks.length) return false;
     if([cap].concat(h.must||[]).every(function(c){return approvalCovers(c);})) return false;
     if(justSpent(cap)) return "asked";
     const ask=h.again?askOf({cap:cap,also:h.also,must:h.must,can:can,pinOn:pinOn,online:pinOnline,people:pinState().vault.people,roles:roles,uid:uid,now:Date.now()}):null;
     if(ask&&ask.need){setApproveAsk(Object.assign({},h,{cap:cap},ask));return "asked";}
-    flashRefusal("You don't have permission to "+capLabel(cap)+"."+(ask?" Approvals need a connection.":""));
+    flashRefusal((lacks.indexOf(cap)<0&&h.why?h.why+" ":"")+"You don't have permission to "+needText(lacks)+"."+(ask?" Approvals need a connection.":""));
     return true;
   }
   // What an approval is about, when it is one booking: the guest, the day and the
@@ -2889,10 +2892,14 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   // bookings for a standing booking's week (Patryk): the day is marked skipped on
   // its rule in the same breath, or the generator would put the booking back, and
   // both writes go over the approver's connection.
+  // And so does the person, for a week the generator would make again without
+  // that mark (Patryk, 2026-11-29): the database refuses their mark, so the
+  // booking came back. `own` is what the person needs beside the right asked.
   function deleteRefused(id,door){
     const b=bookings.find(function(x){return x.id===id;});
-    return refused("bookingDelete",Object.assign({again:later(door,id),must:b&&b.recurringId&&b.recurringDate?["recurringManage"]:[]},askAbout(id)));
+    return refused("bookingDelete",Object.assign({again:later(door,id),must:b&&b.recurringId&&b.recurringDate?["recurringManage"]:[],own:weekReturns(b)?["recurringManage"]:[],why:"This is one week of a standing booking."},askAbout(id)));
   }
+  function weekReturns(b){return weekComesBack(recurring.rules,b,bookings,today);}
   // v18.5.1 (#17): the money question, the rule and date to park and the write
   // are `planDelete` (lib/delete-undo.js). App keeps the gate and the effects.
   function delBooking(id){if(deleteRefused(id,"delBooking")) return false;
@@ -2908,8 +2915,11 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
     // v19.0.0 phase 10: an approved delete goes over the approver's connection,
     // because the rules ask the right of the account that writes
     // (lib/approval.js), and its skip date with it, first, as here.
-    const via=can("bookingDelete")?null:approvalVia("bookingDelete");
-    if(plan.skip){
+    // A mark nobody here may write is left out: the week it is for does not come
+    // back (or `deleteRefused` had stopped), and the write would only be refused.
+    const marks=can("recurringManage");
+    const via=can("bookingDelete")&&(marks||!weekReturns(bookings.find(function(x){return x.id===id;})))?null:approvalVia("bookingDelete");
+    if(plan.skip&&(via||marks)){
       const okSkip=addSkipDate(plan.skip.ruleId,plan.skip.date,true,via||undefined);
       if(!okSkip){setWriteWarning("Still syncing standing bookings — try deleting again in a moment.");setConfirmDel(null);return false;}
     }

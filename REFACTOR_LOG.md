@@ -43430,3 +43430,18 @@ One commit each. His answers are in each item.
   asked for" and "Asked for particular tables", and changed back both left after their ease; today "Locked to its tables"
   alone; at 375 the lines wrap with no sideways scroll. `tests/day-flags.test.js` (8). The double-booked entry was seen in
   the tests only.
+- **A standing booking's week no longer comes back** (the first of phase 10's open questions; Patryk: refuse, naming the
+  right). Deleting one asks Manage standing bookings beside Delete bookings whenever the generator would make the week again
+  (`weekComesBack`: its rule exists, the date is from today on, after the rule's start, not skipped). Refused: "This is one
+  week of a standing booking. You don't have permission to manage standing bookings." On a PIN device it is a question, for
+  the missing right, answered by somebody who holds both; both writes are theirs, the skip date first (phase 10's
+  connection). A past week, a week of a removed rule or one already skipped needs Delete bookings alone, as it cannot come
+  back, and the mark, which the database would only refuse, is not sent. `refused` gains `own` and `why`.
+  **The bug itself was not reproduced on DEV**, where Claude has one account, an admin: the refused mark is the rules' own test
+  (`tests/rules/`), and that the generator makes an unskipped week again is `tests/recurring.test.js`.
+  Measured on DEV with the right taken away by a temporary override (reverted; diff against the clean copy empty): the form's
+  Delete said the sentence and opened no confirm; with an approver it asked "Patryk can't manage standing bookings. Patryk's
+  PIN approves it this once." over "ZZ Weekly · Tue 01.12 19:00", the right PIN opened the delete confirm by itself, and after
+  Delete the booking was gone, `skipDates` held 2026-12-01 and the week was not made again.
+  Tests +19: `tests/approval.test.js`, `tests/recurring.test.js` (one agrees with the generator), `tests/delete-undo.test.js`.
+- **Cancelling keeps asking no right** (the second question): Patryk, leave as it is.

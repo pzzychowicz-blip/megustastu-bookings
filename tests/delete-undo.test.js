@@ -417,7 +417,9 @@ describe("the wiring", () => {
   // the pill would have lasted offers nothing.
   it("an approved delete writes over the approver's connection and arms its Undo when it lands", () => {
     const body = slice("functiondelBooking(", "constanyModal");
-    expect(body).toContain('constvia=can("bookingDelete")?null:approvalVia("bookingDelete");');
+    expect(body).toContain('constmarks=can("recurringManage");constvia=can("bookingDelete")&&(marks||!weekReturns(bookings.find(function(x){returnx.id===id;})))?null:approvalVia("bookingDelete");');
+    // The mark is written only by somebody who may.
+    expect(body).toContain("if(plan.skip&&(via||marks)){");
     expect(body.indexOf("constvia=")).toBeLessThan(body.indexOf("addSkipDate("));
     expect(body).toContain("constmove=via?withUndoDelta(plan.transform,undoDelta):null;");
     expect(body).toContain("saveBookings(move.transform,false,{via:via,onLanded:function(){if(move.age()<=(generalSettings.undoSecs||10)*1000)done(movedOthers(move.delta(),move.post(),[id]),move.delta());}})");
@@ -426,7 +428,7 @@ describe("the wiring", () => {
   it("both doors ask the one question, and a standing booking's approver holds standing bookings too", () => {
     expect(APP).toContain('functionrequestDelete(id){if(deleteRefused(id,"requestDelete"))return;setConfirmDel(id);}');
     const body = slice("functiondeleteRefused(", "functiondelBooking(");
-    expect(body).toContain('returnrefused("bookingDelete",Object.assign({again:later(door,id),must:b&&b.recurringId&&b.recurringDate?["recurringManage"]:[]},askAbout(id)));');
+    expect(body).toContain('returnrefused("bookingDelete",Object.assign({again:later(door,id),must:b&&b.recurringId&&b.recurringDate?["recurringManage"]:[],own:weekReturns(b)?["recurringManage"]:[],why:"Thisisoneweekofastandingbooking."},askAbout(id)));');
     // `skip` is the same pair of fields, so the rule asked for is the rule written.
     const standing = bk("s", "20:00", ["3"], { recurringId: "R", recurringDate: TODAY });
     expect(del("s", [standing]).skip).toEqual({ ruleId: "R", date: TODAY });
