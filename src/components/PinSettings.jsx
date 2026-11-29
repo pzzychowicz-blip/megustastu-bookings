@@ -117,6 +117,11 @@ function idleChoices(v) {
   return IDLE_CHOICES.concat(v).sort(function (a, b) { return a - b; });
 }
 const LIST_ROW = { display: "flex", gap: SP.base, alignItems: "center", flexWrap: "wrap", marginTop: SP.base };
+// v19.0.0 (Patryk): the list at the right, under its switch; and a question's or a
+// form's two buttons at the right, the one that acts last (AdminSettings has why).
+const LIST_MENU = { ...mkSel(), width: "auto", marginLeft: "auto" };
+const ANSWER_ROW = { display: "flex", gap: SP.base, marginTop: SP.base, flexWrap: "wrap", justifyContent: "flex-end" };
+const ANSWERS = { display: "flex", gap: SP.base, flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" };
 const LIST_LABEL = { fontSize: T.body, color: "var(--text-secondary)" };
 
 function LockPolicy({ policy, onSet }) {
@@ -138,7 +143,7 @@ function LockPolicy({ policy, onSet }) {
               value={policy.idleMins}
               onChange={function (e) { onSet({ idleMins: Number(e.target.value) }); }}
               title="How long a PIN device waits with nobody using it before it locks"
-              style={{ ...mkSel(), width: "auto" }}
+              style={LIST_MENU}
             >
               {idleChoices(policy.idleMins).map(function (m) {
                 return <option key={m} value={m}>{countLabel(m, "minute", "minutes")}</option>;
@@ -165,7 +170,7 @@ function LockPolicy({ policy, onSet }) {
               value={policy.endOfDayHour}
               onChange={function (e) { onSet({ endOfDayHour: Number(e.target.value) }); }}
               title="The hour, on the morning after, when a device still unlocked from the day before locks"
-              style={{ ...mkSel(), width: "auto" }}
+              style={LIST_MENU}
             >
               {END_HOURS.map(function (h) {
                 return <option key={h} value={h}>{hourLabel(h)}</option>;
@@ -518,14 +523,7 @@ function DevicePanel({ myUid, onDirty }) {
                   this device. Their accounts are not changed, and nothing in the database is.
                   To use PIN login here again, each person is added again.
                 </InlineAlert>
-                <div style={{ display: "flex", gap: SP.base, marginTop: SP.base, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="mgt-hover-scale"
-                    onClick={function () { if (answered.current) return; answered.current = true; turnOff(); }}
-                    title="Turn PIN login off and remove everyone's sign-in from this device"
-                    style={mkSolidBtn("var(--app-warn-solid)")}
-                  >Turn PIN login off</button>
+                <div style={ANSWER_ROW}>
                   <button
                     type="button"
                     className="mgt-hover-scale"
@@ -533,6 +531,13 @@ function DevicePanel({ myUid, onDirty }) {
                     title="Leave PIN login on for this device"
                     style={mkBtn()}
                   >Keep it on</button>
+                  <button
+                    type="button"
+                    className="mgt-hover-scale"
+                    onClick={function () { if (answered.current) return; answered.current = true; turnOff(); }}
+                    title="Turn PIN login off and remove everyone's sign-in from this device"
+                    style={mkSolidBtn("var(--app-warn-solid)")}
+                  >Turn PIN login off</button>
                 </div>
               </div>
             : null}
@@ -579,7 +584,7 @@ function DevicePanel({ myUid, onDirty }) {
               {/* Add me while you are not listed, and Add someone always:
                   one row, Add me folding out of it sideways (RowSlot) so Add
                   someone slides rather than jumps. */}
-              <div style={{ display: "flex", gap: SP.base, flexWrap: "wrap", marginTop: SP.base }}>
+              <div style={{ ...ANSWER_ROW, alignItems: "center" }}>
                 <RowSlot show={!meOn} gap={SP.base}>
                   {!meOn
                     ? <button
@@ -758,21 +763,23 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
           onKeyDown={onKey}
           style={{ ...mkInp(), flex: "1 1 160px", minWidth: 0 }}
         />
-        <button
-          type="button"
-          className="mgt-hover-scale"
-          onClick={submit}
-          disabled={busy}
-          title="Sign them in once and keep their sign-in on this device"
-          style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
-        >{busy ? "Adding…" : "Add"}</button>
-        <button
-          type="button"
-          className="mgt-hover-scale"
-          onClick={cancel}
-          title="Close without adding anybody"
-          style={mkBtn()}
-        >Cancel</button>
+        <div style={ANSWERS}>
+          <button
+            type="button"
+            className="mgt-hover-scale"
+            onClick={cancel}
+            title="Close without adding anybody"
+            style={mkBtn()}
+          >Cancel</button>
+          <button
+            type="button"
+            className="mgt-hover-scale"
+            onClick={submit}
+            disabled={busy}
+            title="Sign them in once and keep their sign-in on this device"
+            style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
+          >{busy ? "Adding…" : "Add"}</button>
+        </div>
       </div>
       <div role="alert">
         <Reveal show={!!err}>
@@ -864,21 +871,23 @@ function PinBoxes({ person, isMe, onSaved, onCancel, onDirty }) {
           onKeyDown={onKey}
           style={box}
         />
-        <button
-          type="button"
-          className="mgt-hover-scale"
-          onClick={save}
-          disabled={busy}
-          title={"Save this PIN for " + label}
-          style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
-        >{busy ? "Saving…" : "Save PIN"}</button>
-        <button
-          type="button"
-          className="mgt-hover-scale"
-          onClick={cancel}
-          title="Close without changing the PIN"
-          style={mkBtn()}
-        >Cancel</button>
+        <div style={ANSWERS}>
+          <button
+            type="button"
+            className="mgt-hover-scale"
+            onClick={cancel}
+            title="Close without changing the PIN"
+            style={mkBtn()}
+          >Cancel</button>
+          <button
+            type="button"
+            className="mgt-hover-scale"
+            onClick={save}
+            disabled={busy}
+            title={"Save this PIN for " + label}
+            style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
+          >{busy ? "Saving…" : "Save PIN"}</button>
+        </div>
       </div>
       <div style={{ ...HINT, marginTop: SP.tight }}>
         Four digits, not one digit four times and not a run like 1234 or 4321.

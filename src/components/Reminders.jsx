@@ -94,7 +94,8 @@ export function ReminderListItem({ reminder, onEdit, onDelete, onToggle }) {
           target cannot be undone.
           These HAVE visible text, so they take the 2.5.3 shape: the visible word
           LEADS and the reminder only disambiguates after it. */}
-      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+      {/* v19.0.0 (Patryk): at the right, under the switch. */}
+      <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
         <button
           onClick={() => onEdit(r)}
           aria-label={"Edit (" + rname + ")"}

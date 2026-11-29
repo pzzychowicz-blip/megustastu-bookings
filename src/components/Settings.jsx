@@ -1066,7 +1066,8 @@ export function GeneralTabContent({ can = function () { return true; }, appVersi
               disableDec={bd.restDur <= 15} disableInc={bd.restDur >= 360}
               onDec={() => onSaveBookingDefaults({ restDur: bd.restDur - 15 })} onInc={() => onSaveBookingDefaults({ restDur: bd.restDur + 15 })} />
           </div>
-          <div>
+          {/* v19.0.0 (Patryk): at the right, where Layout's "+ Add …" buttons are. */}
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <button
               onClick={addTier}
               disabled={!canAddTier}
@@ -1527,13 +1528,14 @@ function WaCostSection() {
         ) : null}
         </div></AutoHeight>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base, paddingTop: SP.tight }}>
+          {updated ? <span style={faint}>Updated at {updated}</span> : null}
           <button type="button" className="mgt-hover-scale mgt-press" disabled={loading} aria-busy={loading}
             onClick={function () { usage.load(); }}
             title="Ask Meta again for this month's WhatsApp figures"
-            style={mkBtn({ minHeight: H.control })}>
+            /* v19.0.0 (Patryk): at the right, after the time it last asked. */
+            style={mkBtn({ minHeight: H.control, marginLeft: "auto" })}>
             {loading ? "Asking…" : "Refresh"}
           </button>
-          {updated ? <span style={faint}>Updated at {updated}</span> : null}
         </div>
       </div>
     </Collapsible>

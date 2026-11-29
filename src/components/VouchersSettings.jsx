@@ -446,10 +446,13 @@ export function VouchersTabContent({
            " letters or digits; spaces and dashes are ignored). Generated numbers avoid 0/O and 1/I/L so they survive being read out over the phone."}
         </div>
 
-        <button type="button" onClick={doIssue}
-          title="Issue the voucher with this value and number"
-          className="mgt-hover-scale"
-          style={mkBtn({ fontSize: T.body, minHeight: 40, background: "var(--accent)" })}>Issue voucher</button>
+        {/* v19.0.0 (Patryk): at the right, where a form's action is everywhere else. */}
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <button type="button" onClick={doIssue}
+            title="Issue the voucher with this value and number"
+            className="mgt-hover-scale"
+            style={mkBtn({ fontSize: T.body, minHeight: 40, background: "var(--accent)" })}>Issue voucher</button>
+        </div>
 
         {/* The `role="alert"` wrapper is permanently mounted and only its CHILD
             is conditional — the booking form's shape, for the booking form's

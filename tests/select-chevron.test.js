@@ -57,8 +57,13 @@ describe("every droplist takes it", () => {
       while ((i = code.indexOf("<select", i + 1)) >= 0) {
         // The opening tag: up to its first <option> or a child expression.
         const tag = code.slice(i, code.indexOf("<option", i));
-        expect(tag, f).toMatch(/style=\{(mkSel\(\)|\{ \.\.\.mkSel\(\), [^}]*\}|SEL_INP)\}/);
-        expect(tag, f).not.toMatch(/mkSel\(\)[^}]*(background|padding)/);
+        const style = tag.match(/style=\{(mkSel\(\)|\{ \.\.\.mkSel\(\), [^}]*\}|[A-Z_]+)\}/);
+        expect(style, f + ": " + tag.slice(0, 120)).toBeTruthy();
+        // A named style is mkSel with a layout of its own, or SEL_INP.
+        const name = /^[A-Z_]+$/.test(style[1]) && style[1] !== "SEL_INP" ? style[1] : null;
+        const made = name ? (code.match(new RegExp("const " + name + " = (\\{ \\.\\.\\.mkSel\\(\\), [^}]*\\});")) || [])[1] : style[1];
+        expect(made, f + ": " + style[1]).toBeTruthy();
+        expect(made, f).not.toMatch(/background|padding|appearance/);
         n++;
       }
     });

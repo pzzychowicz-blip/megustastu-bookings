@@ -36,6 +36,23 @@ import { PinSettings } from "./PinSettings";
 
 const LEVEL_LABEL = { staff: "Staff", manager: "Manager", admin: "Admin" };
 
+// v19.0.0 (Patryk): what a person acts with sits at the right of its row, on every
+// width (DESIGN.md, "A control keeps its side"). A question's two answers take the
+// dialogs' order, the one that acts last, at the right edge. A menu named by the
+// words beside it ("Keep entries for") is at the right, under the switches.
+const ANSWER_ROW = { display: "flex", gap: SP.base, marginTop: SP.base, flexWrap: "wrap", justifyContent: "flex-end" };
+const MENU_ROW = { display: "flex", gap: SP.base, alignItems: "center", flexWrap: "wrap", marginTop: SP.base };
+const MENU_RIGHT = { ...mkSel(), width: "auto", marginLeft: "auto" };
+// A person's controls, one group that wraps as one and keeps the right. It
+// reserves what it takes with Remove ARMED ("Confirm — remove"), so the first tap
+// widens the button into room that is already there: without it the row could
+// wrap between the two taps and take the button from under the finger. Measured
+// 440 with the longest level and the button armed. Your own row, with no Remove,
+// reserves it too, so every Name box is one width.
+const PERSON_CTRLS = { display: "flex", gap: SP.base, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" };
+const PERSON_ARMED_W = 448;
+const PERSON_ROW_CTRLS = { ...PERSON_CTRLS, minWidth: "min(100%, " + PERSON_ARMED_W + "px)" };
+
 // ── The Modules section ─────────────────────────────────────────────────────
 // v18.0.0 phase 4. Its own section, deliberately NOT folded in beside "Enforce
 // roles" as the plan's wording suggested (Patryk's call): role enforcement is
@@ -115,17 +132,17 @@ function ModuleRow({ mod, on, warning, onToggle, onConfirm, onCancel }) {
                 <InlineAlert tone={ALERT_TONES.warn.tone} tint={ALERT_TONES.warn.tint}>
                   {warning}
                 </InlineAlert>
-                <div style={{ display: "flex", gap: SP.base, marginTop: SP.base, flexWrap: "wrap" }}>
-                  <button className="mgt-hover-scale"
-                    onClick={once(onConfirm)}
-                    title={"Turn " + mod.label + " off for everyone at the restaurant"}
-                    style={mkSolidBtn("var(--app-warn-solid)")}
-                  >Turn {mod.label} off anyway</button>
+                <div style={ANSWER_ROW}>
                   <button className="mgt-hover-scale"
                     onClick={once(onCancel)}
                     title={"Leave " + mod.label + " on"}
                     style={mkBtn()}
                   >Keep it on</button>
+                  <button className="mgt-hover-scale"
+                    onClick={once(onConfirm)}
+                    title={"Turn " + mod.label + " off for everyone at the restaurant"}
+                    style={mkSolidBtn("var(--app-warn-solid)")}
+                  >Turn {mod.label} off anyway</button>
                 </div>
               </div>
             : null}
@@ -863,7 +880,7 @@ export function AdminTabContent({
                 </div>
 
                 {r.kind === "invite"
-                  ? <>
+                  ? <div style={PERSON_CTRLS}>
                       <OutlineChip tone="neutral" size="micro">
                         invited as {LEVEL_LABEL[r.role]}
                       </OutlineChip>
@@ -873,8 +890,8 @@ export function AdminTabContent({
                         title={"Withdraw the invitation for " + displayName(r) + ", so it cannot be used"}
                         style={mkBtn()}
                       >Withdraw</button>
-                    </>
-                  : <>
+                    </div>
+                  : <div style={PERSON_ROW_CTRLS}>
                       {r.invite
                         ? <button className="mgt-hover-scale"
                             onClick={function () { setArmedUid(null); say(onApplyInvite(r.uid, r.invite)); }}
@@ -888,7 +905,7 @@ export function AdminTabContent({
                         aria-label={"Level for " + displayName(r)}
                         title={"Choose " + displayName(r) + "'s level"}
                         onChange={function (e) { setArmedUid(null); say(onSetRole(r.uid, { role: e.target.value || null })); }}
-                        style={mkSel()}
+                        style={{ ...mkSel(), width: "auto" }}
                       >
                         <option value="">No level (staff)</option>
                         {ROLES.map(function (x) { return <option key={x} value={x}>{LEVEL_LABEL[x]}</option>; })}
@@ -902,8 +919,8 @@ export function AdminTabContent({
                       {/* v18.2.0 (S4): two taps, and never on your own row. On
                           your own row it could only fail ("You can't remove your
                           own admin access"), so it is not offered at all. The
-                          button stays where it is when armed and the sentence
-                          lands UNDER the row: an explanation that appeared above
+                          button's right edge stays where it is when armed (the
+                          group's reserved room) and the sentence lands UNDER the row: an explanation that appeared above
                           it would move the button out from under the second
                           tap (the armed-confirm twin of the hover-lift trap). */}
                       {self ? null : <button className="mgt-hover-scale"
@@ -916,7 +933,7 @@ export function AdminTabContent({
                         title={armed ? "Remove " + displayName(r) + "'s access to the app" : "Remove " + displayName(r) + "'s access to the app (asks for a second tap)"}
                         style={mkDangerBtn()}
                       ><TrashIcon size={IC.control} />{armed ? "Confirm — remove" : "Remove"}</button>}
-                    </>}
+                    </div>}
               </div>
               {/* v18.14.0 (correction 28, Patryk): it eases open and closed, so
                   it left the wrapping row, whose `gap` would have appeared and
@@ -955,18 +972,20 @@ export function AdminTabContent({
             onChange={function (e) { setEmail(e.target.value); }}
             style={{ ...mkInp(), flex: "1 1 200px", minWidth: 0 }}
           />
-          <select className="mgt-hover-scale" value={role} aria-label="Level for the invitation" title="Choose the level the invited person gets" onChange={function (e) { setRole(e.target.value); }} style={mkSel()}>
-            {ROLES.map(function (x) { return <option key={x} value={x}>{LEVEL_LABEL[x]}</option>; })}
-          </select>
-          <button className="mgt-hover-scale"
-            onClick={function () {
-              const res = onInvite(email, role);
-              say(res);
-              if (res && res.ok) setEmail("");
-            }}
-            title="Invite this email address at the chosen level"
-            style={mkSolidBtn("var(--accent)")}
-          >Invite</button>
+          <div style={PERSON_CTRLS}>
+            <select className="mgt-hover-scale" value={role} aria-label="Level for the invitation" title="Choose the level the invited person gets" onChange={function (e) { setRole(e.target.value); }} style={{ ...mkSel(), width: "auto" }}>
+              {ROLES.map(function (x) { return <option key={x} value={x}>{LEVEL_LABEL[x]}</option>; })}
+            </select>
+            <button className="mgt-hover-scale"
+              onClick={function () {
+                const res = onInvite(email, role);
+                say(res);
+                if (res && res.ok) setEmail("");
+              }}
+              title="Invite this email address at the chosen level"
+              style={mkSolidBtn("var(--accent)")}
+            >Invite</button>
+          </div>
         </div>
       </Section>
 
@@ -1019,14 +1038,14 @@ export function AdminTabContent({
             every focus and in every forms list, rather than as the description
             it plainly is. The label now contains exactly the words the control
             is called by. */}
-        <label style={{ display: "flex", gap: SP.base, alignItems: "center", flexWrap: "wrap", marginTop: SP.base }}>
+        <label style={MENU_ROW}>
           <span style={{ fontSize: T.body, color: "var(--text-secondary)" }}>Keep entries for</span>
           <select
             value={retentionDays}
             onChange={function (e) { onSetRetention(Number(e.target.value)); }}
             title="How long the activity log keeps an entry"
             className="mgt-hover-scale"
-            style={{ ...mkSel(), width: "auto" }}
+            style={MENU_RIGHT}
           >
             {RETENTION_CHOICES.map(function (c) {
               return <option key={c.days} value={c.days}>{c.label}</option>;
@@ -1051,14 +1070,14 @@ export function AdminTabContent({
           <div style={{ fontWeight: FW.bold, fontSize: T.body, color: "var(--text-primary)" }}>
             WhatsApp messages
           </div>
-          <label style={{ display: "flex", gap: SP.base, alignItems: "center", flexWrap: "wrap", marginTop: SP.base }}>
+          <label style={MENU_ROW}>
             <span style={{ fontSize: T.body, color: "var(--text-secondary)" }}>Keep messages for</span>
             <select
               value={waRetentionDays}
               onChange={function (e) { onSetWaRetention(Number(e.target.value)); }}
               title="How long WhatsApp messages are kept"
               className="mgt-hover-scale"
-              style={{ ...mkSel(), width: "auto" }}
+              style={MENU_RIGHT}
             >
               {RETENTION_CHOICES.map(function (c) {
                 return <option key={c.days} value={c.days}>{c.label}</option>;

@@ -43412,3 +43412,13 @@ One commit each. His answers are in each item.
   12 to the same inset (`SEL_CHEVRON_INSET`, 14). Every `<select>` in the app takes one of the two styles, which
   `tests/select-chevron.test.js` (8) sweeps. Seen on DEV: both select sizes and both pickers in light, the pickers in dark.
   Not seen on the Android tablet or iOS: `appearance: none` is why it should not differ there.
+- **Settings' buttons at the right** (Patryk: Invite, Remove and Capabilities, and "check what else"). His answers: People on
+  one line with the controls in one group at the right; also the four menus named beside them (Time without use, End of the
+  day, Keep entries for, Keep messages for), PIN login's buttons and the module question's; and outside Admin, General's
+  + Add tier, Vouchers' Issue voucher, WhatsApp's Refresh and a reminder's Edit / Delete. Of two answers the one that acts is
+  at the far right, so Save PIN, Add, "Turn PIN login off" and "Turn … off anyway" now follow Cancel and Keep it on.
+  Measured on DEV: a person's row 176 → 76px in the 800px card; arming Remove keeps its right edge and its line (748 and
+  429.25 at 800; 342 and 350.5 at 375, where the group wraps under the name); every moved button ends at its card's 859 at
+  998. The PIN panel was seen with its password gate opened by a local edit, reverted before the commit. Left where they are:
+  filter and tag chips, steppers beside their label, and "+ Add country", which is the last chip of its list.
+  `tests/settings-right.test.js` (7).

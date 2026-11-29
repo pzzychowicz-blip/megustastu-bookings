@@ -2093,9 +2093,16 @@ screen reaches to the right on the next. **It is a preference, not a rule**, so
   line at the left; at 320 a new booking's Back and Save did too. After, each ends at
   its row's right edge. At 998 and 1440 nothing moved, because none of them wrapped.
 - **Not a flip:** controls that sit at the left on every screen stay there when they
-  wrap, which is their side. Admin's people rows are one (the level menu takes the
-  whole line on any screen, so Capabilities and Remove start the next), and so are
-  the two late-booking steppers in Settings → General.
+  wrap, which is their side: the two late-booking steppers in Settings → General.
+- **In Settings, what a person acts with is at the right of its row (v19.0.0, Patryk).**
+  Admin's people are one line: name and email, then the level menu, Capabilities and
+  Remove as one group at the right (the menu took `mkInp`'s whole width before, so a
+  person was three lines, 176px against 76 now). The group reserves its armed width
+  (`PERSON_ARMED_W`), so the first tap of Remove moves nothing, on the phone either, where
+  the group wraps under the name. Invite, the menus named beside them, PIN login's and a
+  module question's buttons, + Add tier, Issue voucher, WhatsApp's Refresh and a
+  reminder's Edit and Delete follow it. **Of two answers the one that acts is last**, as in
+  the dialogs (Cancel, Save PIN).
 - **Two places that give it up:** the phone's bottom bar, which holds Walk-in and
   + New where a thumb reaches them (v18.2.0, Patryk's choice), and the switcher's left
   edge on the compact header, which Follow and zoom take (The compact layout, above).
