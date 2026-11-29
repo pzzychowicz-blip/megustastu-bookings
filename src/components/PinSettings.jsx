@@ -37,10 +37,13 @@
 // PIN, Remove me) need no admin.
 
 import { useState, useEffect, useRef, useId, useSyncExternalStore } from "react";
-import { T, FW, SP, IC } from "../lib/constants";
-import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn } from "./atoms";
+import { T, FW, SP, IC, exitHold } from "../lib/constants";
+import { afterFrame } from "../lib/after-frame";
+import { intoView } from "../lib/into-view";
+import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn, reduceMotionOn } from "./atoms";
 import { TrashIcon, LockIcon } from "./Icons";
 import { FoldRows } from "./FoldRows";
+import { useIntoView } from "../hooks/useIntoView";
 import { countLabel } from "../lib/booking-logic";
 import { hourLabel } from "../lib/time-grid";
 import { PIN_LENGTH, pinRefusal, makeVerifier, pinSupported, pauseLeft } from "../lib/pin";
@@ -699,8 +702,19 @@ function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty, 
   const verb = p.verifier ? "Change PIN" : "Set PIN";
   const paused = !!p.verifier && pauseLeft(p.pausedUntil, now) > 0;
   const warnId = useId();
+  // The boxes bring themselves into view (useIntoView), and on a short screen that
+  // takes their row off the top. Once they have closed the row comes back, with the
+  // line that says what was saved.
+  const row = useRef(null);
+  const was = useRef(editing);
+  useEffect(function () {
+    const closed = was.current && !editing;
+    was.current = editing;
+    if (!closed) return undefined;
+    return afterFrame(function () { intoView(row.current, !reduceMotionOn()); }, exitHold("reveal"));
+  }, [editing]);
   return (
-    <div style={{ padding: SP.base + "px 0", borderTop: "1px solid var(--border-soft)" }}>
+    <div ref={row} style={{ padding: SP.base + "px 0", borderTop: "1px solid var(--border-soft)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: SP.base, flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 200px", minWidth: 0 }}>
           <div style={{ fontWeight: FW.semi, fontSize: T.body, color: "var(--text-primary)" }}>
@@ -773,6 +787,8 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const first = useRef(null);
+  const root = useRef(null);
+  useIntoView(root);
 
   const dirty = email !== "" || pw !== "";
   useEffect(function () { if (onDirty) onDirty("pin-add-someone", dirty); }, [dirty, onDirty]);
@@ -804,7 +820,7 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
     if (e.key === "Enter") { e.preventDefault(); submit(); }
   }
   return (
-    <div style={{ paddingTop: SP.base }}>
+    <div ref={root} style={{ paddingTop: SP.base }}>
       <div style={HINT}>
         Hand the device over: they type their own email and password. The password
         is used once, to keep their sign-in on this device, and is not stored.
@@ -872,6 +888,8 @@ function PinBoxes({ person, isMe, onSaved, onCancel, onDirty }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const first = useRef(null);
+  const root = useRef(null);
+  useIntoView(root);
   const label = person.name || person.email;
 
   // A half-typed PIN is a draft: closing Settings over it asks first, so
@@ -913,7 +931,7 @@ function PinBoxes({ person, isMe, onSaved, onCancel, onDirty }) {
   }
   const box = { ...mkInp(), flex: "0 1 120px", minWidth: 0 };
   return (
-    <div style={{ paddingTop: SP.base }}>
+    <div ref={root} style={{ paddingTop: SP.base }}>
       <div style={{ display: "flex", gap: SP.base, flexWrap: "wrap", alignItems: "center" }}>
         <input
           ref={first}

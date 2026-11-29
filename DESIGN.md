@@ -1810,6 +1810,9 @@ the keyboard goes.
   list opening under the field (names, phones, vouchers) room. The title pill is
   not hidden: that scroll already moves it out of view. The scroll runs only where
   the keyboard resized the layout (Android); iOS places the field itself.
+- **What opens under a row and is typed into brings itself into view** (`useIntoView`,
+  v19.0.0): Settings' PIN boxes and Add someone, which on a phone opened under the fold.
+  Nothing on the tablet, where the rule above places the field.
 - **The WhatsApp inbox** folds its title bar, the list's toolbar, the conversation
   list (two panes), the conversation's chips and actions, the linked booking, the
   request banner and the draft. The thread and the reply box stay.
@@ -2258,6 +2261,9 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   SHAKE after a wrong PIN (`mgt-shake`, sideways only, `--t-shift`; both reduced-motion
   rules remove it, and the status line still says why). They shake FILLED and empty when
   it ends, or when the next digit is typed.
+- **The email form keeps clear of the keyboard**: the cover pads by what the keyboard covers
+  (`useKeyboardInset`, both ends), so the card is centred in what can be seen and scrolls
+  inside the cover where it is taller (an iPad in landscape: 428 in 402).
 - **Every tap is at once** (`html { touch-action: manipulation }`, the whole app): the tablet
   held a tap back about 200ms for a possible second one, and lost quick digits. Scrolling and
   pinching are unchanged.

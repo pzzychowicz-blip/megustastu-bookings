@@ -21,17 +21,24 @@
 // reason: a fading layer that swallows the next tap) and is hidden from
 // assistive technology, and the guard is off from the first frame of the fade.
 //
+// The email form's fields raise an on-screen keyboard, which on iOS covers a
+// fixed box instead of resizing it. The cover keeps its edges and pads by what
+// is covered (`useKeyboardInset`), below and, where iOS moved the box up to show
+// the field, above, so the card stays centred in what can be seen.
+//
 // z-index 600: above everything the app draws, the refusal toast (400) and
 // the "refresh this device" card (350) included.
 import { useLayoutEffect, useRef, useState } from "react";
-import { S } from "../lib/constants";
+import { S, SP } from "../lib/constants";
 import { useModalPresence } from "./atoms";
+import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { setLockLayer } from "../lib/lock-keys";
 import { lockPageScroll } from "../lib/scroll-lock";
 import { afterLock } from "../lib/focus-return";
 
 export function LockCover({ fadeIn, children }) {
   const { leaving } = useModalPresence();
+  const kb = useKeyboardInset();
   const [enter] = useState(!!fadeIn);
   const ref = useRef(null);
   // What had focus when the lock came. Kept across StrictMode's second run of
@@ -66,7 +73,7 @@ export function LockCover({ fadeIn, children }) {
         position: "fixed", inset: 0, zIndex: 600,
         display: "flex", flexDirection: "column",
         overflowY: "auto", overscrollBehavior: "contain",
-        padding: 18, boxSizing: "border-box",
+        padding: SP.pane, paddingTop: SP.pane + kb.top, paddingBottom: SP.pane + kb.bottom, boxSizing: "border-box",
         background: "var(--bg-app)",
         fontFamily: "var(--font-app)", color: S.text,
         outline: "none",

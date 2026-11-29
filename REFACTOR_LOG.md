@@ -43589,3 +43589,11 @@ Safari. What they found, with Patryk's answers; one commit each.
   landed about 200ms late and quick ones were lost (5 of 5): the browser kept its double-tap zoom on. `html { touch-action: manipulation }`
   took them to 3 to 10ms with none lost (tried live on the tablet before it was written). Pinching and scrolling are unchanged, and the
   Timeline's `pan-x` and the Plan's `none` only narrow it. `tests/stylesheet.test.js` (+1): a missing rule shows nothing and throws nothing.
+- **Room for the keyboard** (iPhone and iPad, medium; Patryk: both). The lock's email form was centred in the whole cover, so the keyboard
+  covered Log in and Back; the cover pads by it now (`useKeyboardInset`). And Settings' PIN boxes and Add someone opened under the fold of
+  an iPhone, then under the keyboard: they bring themselves into view (`useIntoView`), and the person's row comes back once they close,
+  which on the tablet Save PIN had left just above the fold. Measured on the simulators: iPhone, the card 18 to 446 of a visible 447, Log in
+  313 to 357; iPad in landscape 402 visible, the card's 428 scrolling inside the cover with both fields and Log in showing; Change PIN on
+  the last row above the fold, the box 246 to 290 and Save PIN 298 to 342 of a body ending at 381; Add someone the same. The Reveal and the
+  scroll wait while iOS slides its sheet in (no frames ran for 1.6s the first time). `tests/into-view.test.js` (13),
+  `tests/keyboard-inset.test.js` (+2).
