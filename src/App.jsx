@@ -749,7 +749,7 @@ console.log(
 // ── Booking App ───────────────────────────────────────────────────────────────
 // v18.5.1: the List's tag filter with nothing chosen, one array for every mount.
 const NO_LIST_TAGS=[];
-export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
+export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // ── Phase D1 (v14.1.8): persistence state lives in ./hooks/usePersistence ──
   // `bookings`, `tableBlocks`, write-guards (bookingsLoaded/blocksLoaded/
   // firstLoadCount/hasConnectedRef), connection-status state, saveBookings/
@@ -2385,9 +2385,11 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
   },[onDraft,draftWhat,draftCount]);
   // v19.0.0 phase 5: a PIN device's automatic locks (after a time without use,
   // and at opening, the shift change, closing and the end of the day), asked
-  // only while it is unlocked: `locked` is App's cover. When is
-  // lib/session-lock.js's `dueLock`; the hook only asks it.
-  useLockTriggers({on:!!pinOn&&!locked,online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});
+  // only while it is unlocked: `locked` is App's cover, which is up too while a
+  // waking device reconnects (`pinHeld`, lib/lock-hold.js). That is not a lock,
+  // and this is what ends it. When is lib/session-lock.js's `dueLock`; the hook
+  // only asks it.
+  useLockTriggers({on:!!pinOn&&(!locked||!!pinHeld),online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});
   // v19.0.0 phase 6: a PIN device's people kept in step with People. Somebody
   // People listed and lists no more (an admin removed them) is taken off the
   // device, locked or not, so they cannot unlock it (lib/pin-roster.js).
@@ -5155,7 +5157,8 @@ export default function App(){
   const [draft,setDraft]=useState(null);
   // The cover fades in only over an app that was on screen. A cover that is up
   // from the first frame (a PIN device opening) is simply there: fading it in
-  // would show the app under it for a quarter of a second.
+  // would show the app under it for a quarter of a second. So is the hold's, on a
+  // device that was asleep.
   const [bootCover,setBootCover]=useState(pin.covered);
   if(bootCover&&!pin.covered) setBootCover(false);
   useEffect(function(){if(pin.pinOn){LockScreen.preload();ApprovalModal.preload();}},[pin.pinOn]);
@@ -5166,7 +5169,7 @@ export default function App(){
   // v17.6.0: `key={user.uid}` remounts BookingApp on an account switch, so a
   // previous user's per-device state can't survive into the next session; the
   // uid also feeds useUserPrefs' per-account node.
-  if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} pinOn={pin.pinOn} pinOnline={pin.online} onDraft={setDraft} />;
+  if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} pinOn={pin.pinOn} pinHeld={pin.held} pinOnline={pin.online} onDraft={setDraft} />;
   else if(pin.pinOn) app=null;
   else if(checking) app=<div style={BOOT_STYLE}>Loading...</div>;
   else app=<LoginScreen />;
@@ -5177,9 +5180,9 @@ export default function App(){
           lock, not only covered (UnderLock.jsx). The cover stays outside it. */}
       <UnderLock locked={pin.covered}>{app}</UnderLock>
       <ModalPresence show={pin.covered}>{pin.covered?(
-        <LockCover fadeIn={!bootCover}>{pin.screen?(
+        <LockCover fadeIn={!bootCover&&!pin.held}>{pin.screen?(
           <Suspense fallback={null}><LockScreen state={pin.state} user={user} online={pin.online} draft={draftNow} /></Suspense>
-        ):<div style={COVER_WAIT}>Loading...</div>}</LockCover>
+        ):<div style={COVER_WAIT}>{pin.held?"Reconnecting…":"Loading..."}</div>}</LockCover>
       ):null}</ModalPresence>
     </>
   );

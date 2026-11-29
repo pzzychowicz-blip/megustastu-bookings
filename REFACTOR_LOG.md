@@ -43611,3 +43611,11 @@ Safari. What they found, with Patryk's answers; one commit each.
   width, and on a row narrower than that Remove reserves its own. Measured at 320, 340, 375, 421, 430, 500, 560, 620 and 998, paused and not,
   in Chrome, and at 375 in Safari: the right edge and the line are the same before and after. `tests/pin-self.test.js` (+5),
   `tests/settings-right.test.js` (+2).
+- **A waking tablet is covered while it reconnects** (tablet, medium; Patryk: cover it, five seconds at most). A tablet that slept through its
+  idle time wakes offline for about two seconds, and offline nothing locks, so the day's bookings were on screen until the connection was
+  back and the lock came. Shown again offline with a lock due, the app is now covered (`lib/lock-hold.js`, `lockOrHold`), at once and with
+  "Reconnecting…"; then the lock, with its own reason; or, after 5 s with no network, the app as it was. The hold is not a lock: nothing is
+  stored, and no session ends. A tap on it is not use, which would have put off the lock it stands in for. Measured in the pane with the
+  clock 11 minutes on and the connection cut: covered within 40ms of being shown, the app back at 5.0s, the lock ("after 10 minutes without
+  use") 0.6s after the connection returned, with a press on the cover in between. `tests/lock-triggers.test.js` (+14),
+  `tests/lock-screen.test.js` (+1); 19 mutations, each caught.

@@ -32,6 +32,15 @@ export function coverOf(state, user, checking) {
   return { pinOn: true, covered: covered, screen: covered && (!checking || lock.locked !== false) };
 }
 
+// The cover with the hold over it (lock-hold.js): an unlocked PIN device covered
+// while it reconnects, blank. `held` says it is the hold's alone, which is not a
+// lock: the automatic locks go on asking under it, and it must never be asked for
+// what only a lock answers (`screen`, the log, presence).
+export function withHold(cover, hold) {
+  const held = cover.pinOn && !cover.covered && !!hold;
+  return { pinOn: cover.pinOn, covered: cover.covered || held, screen: cover.screen, held: held };
+}
+
 // ── Names ────────────────────────────────────────────────────────────────────
 // A person as the lock screen names them: the name stored with them, else
 // their email's first part. The stored name is People's (v19.0.0 phase 7),

@@ -27,13 +27,20 @@
 // `online === false` pauses every automatic lock (Patryk), inside `dueLock`;
 // the first tick after the connection is back catches up.
 //
-// The three parts are plain functions taking the window and the document, so
+// A tablet waking up is offline for a moment, so the lock that was due came
+// seconds after the app was on screen. Shown again offline with a lock due, the
+// app is covered while it reconnects, for five seconds at most (lib/lock-hold.js),
+// and then the lock comes, or the app is there as it was. A tap on that cover is
+// not use, or it would put off the very lock it stands in for.
+//
+// The parts are plain functions taking the window and the document, so
 // `tests/lock-triggers.test.js` drives them with fakes and a fake clock.
 
 import { useEffect, useRef } from "react";
 import { dueLock } from "../lib/session-lock";
 import { pinState, lockNow } from "../lib/pin-store";
 import { logSession } from "../lib/session-log";
+import { holdUp, raiseHold, dropHold } from "../lib/lock-hold";
 import { hoursFor } from "../lib/constants";
 
 export const LOCK_TICK_MS = 15000;
@@ -48,12 +55,13 @@ export function listenForUse(win, onUse) {
   };
 }
 
-// Ask `check` now, every `ms`, and whenever the page is shown again. → a
-// function that stops asking.
+// Ask `check` now, every `ms`, and whenever the page is shown again, which is
+// the one it is told (`check(true)`). → a function that stops asking.
 export function askEvery(win, doc, ms, check) {
-  function shown() { if (doc.visibilityState === "visible") check(); }
-  check();
-  const timer = win.setInterval(check, ms);
+  function shown() { if (doc.visibilityState === "visible") check(true); }
+  function ask() { check(false); }
+  ask();
+  const timer = win.setInterval(ask, ms);
   doc.addEventListener("visibilitychange", shown);
   return function () {
     win.clearInterval(timer);
@@ -77,6 +85,22 @@ export function lockIfDue(ctx) {
   return due;
 }
 
+// Would a lock be due if the connection were back? Offline only: online,
+// `lockIfDue` has just answered it.
+export function dueOnReconnect(ctx) {
+  const lock = pinState().lock;
+  if (ctx.online !== false || lock.locked) return false;
+  return !!dueLock(Object.assign({}, ctx, { online: true, sessionStart: lock.since }));
+}
+
+// One asking: lock if a lock is due, else cover the app while it reconnects
+// when the page has just been shown and one will be. The hold goes as soon as
+// there is nothing left to wait for.
+export function lockOrHold(ctx, shown) {
+  if (lockIfDue(ctx) || ctx.online !== false) dropHold();
+  else if (shown && dueOnReconnect(ctx)) raiseHold();
+}
+
 export function useLockTriggers({ on, online, policy, split, shiftsOn }) {
   const lastUse = useRef(0);
 
@@ -85,20 +109,21 @@ export function useLockTriggers({ on, online, policy, split, shiftsOn }) {
   useEffect(function () {
     if (!on) return undefined;
     lastUse.current = Date.now();
-    return listenForUse(window, function () { lastUse.current = Date.now(); });
+    const stop = listenForUse(window, function () { if (!holdUp()) lastUse.current = Date.now(); });
+    return function () { stop(); dropHold(); };
   }, [on]);
 
   useEffect(function () {
     if (!on) return undefined;
-    return askEvery(window, document, LOCK_TICK_MS, function () {
-      lockIfDue({
+    return askEvery(window, document, LOCK_TICK_MS, function (shown) {
+      lockOrHold({
         now: Date.now(),
         lastInputAt: lastUse.current,
         online: online,
         policy: policy,
         hoursOf: hoursFor,
         shifts: { split: split, enabled: shiftsOn },
-      });
+      }, shown);
     });
   }, [on, online, policy, split, shiftsOn]);
 }

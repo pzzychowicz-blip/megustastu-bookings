@@ -2252,6 +2252,10 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
 - **It fades in over an app that was on screen and is simply there at boot**
   (`mgt-scrim-in` / `-out`, `--t-move`): a fade-in over an app that was never shown would
   show it. Leaving, it takes no taps (PopupShell's rule) and the key guard is off.
+- **A device that wakes with a lock due is covered while it reconnects** (the hold,
+  `lib/lock-hold.js`): at once, with no fade, and blank but for "Reconnecting…". Then the
+  lock screen; or, after five seconds with no network, the app as it was, because offline
+  nothing locks by itself.
 - **z 600, the one layer above the refusal toast (400)**: a refusal is about the app,
   and nothing of the app shows over the lock.
 - **What is under it is closed, not only hidden**: opaque answers the eye alone, so

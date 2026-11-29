@@ -3,7 +3,7 @@
 // and what it says.
 import { describe, it, expect } from "vitest";
 import {
-  coverOf, shortName, unlockOption, optionText, unlockErrorText, draftNoteOf, draftWarning,
+  coverOf, withHold, shortName, unlockOption, optionText, unlockErrorText, draftNoteOf, draftWarning,
 } from "../src/lib/lock-screen.js";
 import { CLEAR_AFTER } from "../src/lib/pin.js";
 
@@ -43,6 +43,18 @@ describe("is the app covered?", () => {
   it("while the sign-in is still being read: covered, blank when it was unlocked, names when locked", () => {
     expect(coverOf(state(UNLOCKED_A), null, true)).toEqual({ pinOn: true, covered: true, screen: false });
     expect(coverOf(state({ ...UNLOCKED_A, locked: true }), null, true)).toEqual({ pinOn: true, covered: true, screen: true });
+  });
+  // v19.0.0 follow-up: an unlocked device covered while it reconnects (lock-hold.js).
+  it("the hold covers an unlocked device, blank, and is told apart from a lock", () => {
+    const open = coverOf(state(UNLOCKED_A), { uid: "uidA" }, false);
+    expect(withHold(open, true)).toEqual({ pinOn: true, covered: true, screen: false, held: true });
+    expect(withHold(open, false)).toEqual({ pinOn: true, covered: false, screen: false, held: false });
+    const shut = coverOf(state({ ...UNLOCKED_A, locked: true }), { uid: "uidA" }, false);
+    expect(withHold(shut, true), "a lock is a lock").toEqual({ pinOn: true, covered: true, screen: true, held: false });
+    const booting = coverOf(state(UNLOCKED_A), null, true);
+    expect(withHold(booting, true)).toEqual({ pinOn: true, covered: true, screen: false, held: false });
+    const off = coverOf({ device: null, vault: { people: {} }, lock: UNLOCKED_A }, { uid: "uidA" }, false);
+    expect(withHold(off, true), "no PIN login, no cover").toEqual({ pinOn: false, covered: false, screen: false, held: false });
   });
 });
 

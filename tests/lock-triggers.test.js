@@ -7,7 +7,7 @@
 // reason), the policy's copy on the device for the app-start lock, and the
 // wiring from App down to the hook, read from the source with comments
 // stripped.
-import { describe, it, expect, beforeEach, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
@@ -18,7 +18,10 @@ import {
   pinState, setLockState, setPinDevice, resetPinStore, PIN_POLICY_KEY, readPinPolicy, writePinPolicy,
 } from "../src/lib/pin-store.js";
 import { setActivitySink } from "../src/lib/activitySink.js";
-import { listenForUse, askEvery, lockIfDue, LOCK_TICK_MS, USE_EVENTS } from "../src/hooks/useLockTriggers.js";
+import {
+  listenForUse, askEvery, lockIfDue, dueOnReconnect, lockOrHold, LOCK_TICK_MS, USE_EVENTS,
+} from "../src/hooks/useLockTriggers.js";
+import { HOLD_MS, holdUp, subscribeHold, raiseHold, dropHold } from "../src/lib/lock-hold.js";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -89,6 +92,17 @@ describe("when it asks", () => {
     expect(win.timers.size).toBe(0);
     expect(doc.listeners).toEqual([]);
   });
+  // The hold is for a page that has just been shown, so the asking says which it is.
+  it("says whether it is asking because the page was shown", () => {
+    const win = fakeTarget();
+    const doc = fakeTarget();
+    const shown = [];
+    const stop = askEvery(win, doc, LOCK_TICK_MS, (s) => { shown.push(s); });
+    [...win.timers.values()][0].fn("a lateness some browsers pass");
+    doc.fire("visibilitychange");
+    stop();
+    expect(shown).toEqual([false, false, true]);
+  });
 });
 
 describe("lockIfDue", () => {
@@ -151,6 +165,111 @@ describe("lockIfDue", () => {
   });
 });
 
+// v19.0.0 follow-up (the tablet test): a tablet waking up is offline for about two
+// seconds, and offline nothing locks, so it showed the app before the lock came.
+describe("the hold: covered while it reconnects", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { dropHold(); vi.useRealTimers(); });
+
+  it("is up for five seconds at most, and says each change once", () => {
+    expect(HOLD_MS).toBe(5000);
+    const seen = [];
+    const stop = subscribeHold(() => { seen.push(holdUp()); });
+    expect(holdUp()).toBe(false);
+    raiseHold();
+    expect(holdUp()).toBe(true);
+    vi.advanceTimersByTime(HOLD_MS - 1);
+    expect(holdUp()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(holdUp()).toBe(false);
+    dropHold();
+    expect(seen, "dropping what is down says nothing").toEqual([true, false]);
+    stop();
+    raiseHold();
+    expect(seen).toHaveLength(2);
+  });
+  it("a page shown again has its own five seconds", () => {
+    raiseHold();
+    vi.advanceTimersByTime(4000);
+    raiseHold();
+    vi.advanceTimersByTime(4000);
+    expect(holdUp()).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(holdUp()).toBe(false);
+  });
+  it("dropped, it leaves no timer to end the next one early", () => {
+    raiseHold();
+    vi.advanceTimersByTime(4000);
+    dropHold();
+    raiseHold();
+    vi.advanceTimersByTime(4000);
+    expect(holdUp()).toBe(true);
+  });
+
+  const START = Date.UTC(2026, 10, 28, 15, 0);
+  const MIN = 60000;
+  const ctx = (extra) => ({
+    policy: { ...PIN_LOCK_DEFAULTS, atOpen: false, atSplit: false, atClose: false, atEndOfDay: false },
+    online: false, hoursOf: () => ({ open: 13, close: 22, closed: false }), shifts: { split: 17, enabled: true },
+    lastInputAt: START, now: START + 11 * MIN, ...extra,
+  });
+  const unlocked = () => setLockState({ locked: false, reason: null, uid: "uidA", since: START });
+
+  it("is asked for only offline, unlocked, with a lock due", () => {
+    unlocked();
+    expect(dueOnReconnect(ctx())).toBe(true);
+    expect(dueOnReconnect(ctx({ now: START + 9 * MIN })), "nothing due").toBe(false);
+    expect(dueOnReconnect(ctx({ online: true })), "online, the lock itself").toBe(false);
+    setLockState({ locked: true, reason: null, uid: "uidA", since: START });
+    expect(dueOnReconnect(ctx()), "locked already").toBe(false);
+    expect(pinState().lock.locked).toBe(true);
+  });
+  it("measures from the session's start in the store", () => {
+    setLockState({ locked: false, reason: null, uid: "uidA", since: START + 10 * MIN });
+    expect(dueOnReconnect(ctx({ sessionStart: 0 }))).toBe(false);
+  });
+  it("comes when the page is shown, not on a tick", () => {
+    unlocked();
+    lockOrHold(ctx(), false);
+    expect(holdUp(), "an outage in the middle of the day").toBe(false);
+    lockOrHold(ctx(), true);
+    expect(holdUp()).toBe(true);
+    expect(pinState().lock.locked, "it is not a lock").toBe(false);
+  });
+  it("a tick during it neither ends it nor makes it longer", () => {
+    unlocked();
+    lockOrHold(ctx(), true);
+    vi.advanceTimersByTime(3000);
+    lockOrHold(ctx({ now: START + 12 * MIN }), false);
+    expect(holdUp()).toBe(true);
+    vi.advanceTimersByTime(2000);
+    expect(holdUp()).toBe(false);
+  });
+  it("the connection back with the lock due: the lock first, then the hold goes", () => {
+    unlocked();
+    lockOrHold(ctx(), true);
+    const order = [];
+    const stop = subscribeHold(() => { order.push(pinState().lock.locked); });
+    lockOrHold(ctx({ online: true, now: START + 11 * MIN + 2000 }), false);
+    stop();
+    expect(holdUp()).toBe(false);
+    expect(pinState().lock).toMatchObject({ locked: true, reason: { reason: "idle", mins: 10 } });
+    expect(order, "never a frame with neither").toEqual([true]);
+  });
+  it("the connection back with no lock due: the app as it was", () => {
+    unlocked();
+    lockOrHold(ctx(), true);
+    lockOrHold(ctx({ online: true, policy: { ...ctx().policy, idleOn: false } }), false);
+    expect(holdUp()).toBe(false);
+    expect(pinState().lock.locked).toBe(false);
+  });
+  it("shown again with nothing due, nothing comes", () => {
+    unlocked();
+    lockOrHold(ctx({ now: START + 2 * MIN }), true);
+    expect(holdUp()).toBe(false);
+  });
+});
+
 describe("the policy's copy on this device", () => {
   it("is the defaults when absent or unreadable, and reads back what was written, sanitised", () => {
     expect(readPinPolicy()).toEqual(PIN_LOCK_DEFAULTS);
@@ -180,11 +299,29 @@ describe("the wiring", () => {
   const app = appCode();
   const HOOK = read("hooks/useLockTriggers.js");
   it("App hands BookingApp whether this is a PIN device and whether it is online", () => {
-    expect(app).toContain("locked={pin.covered} pinOn={pin.pinOn} pinOnline={pin.online}");
-    expect(app).toContain("export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){");
+    expect(app).toContain("locked={pin.covered} pinOn={pin.pinOn} pinHeld={pin.held} pinOnline={pin.online}");
+    expect(app).toContain("export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){");
   });
   it("BookingApp asks only while the device is unlocked, with the synced policy and the shifts", () => {
-    expect(app).toContain("useLockTriggers({on:!!pinOn&&!locked,online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});");
+    // Held is unlocked, and covered: what asks here is also what ends the hold.
+    expect(app).toContain("useLockTriggers({on:!!pinOn&&(!locked||!!pinHeld),online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});");
+  });
+  it("a tap on the hold's cover is not use, and the hold goes with the asking", () => {
+    expect(HOOK).toContain("listenForUse(window, function () { if (!holdUp()) lastUse.current = Date.now(); });");
+    expect(HOOK).toContain("return function () { stop(); dropHold(); };");
+    expect(HOOK).toContain("askEvery(window, document, LOCK_TICK_MS, function (shown) {");
+    expect(HOOK).toMatch(/lockOrHold\(\{[^}]*shifts: \{ split: split, enabled: shiftsOn \},\s*\}, shown\);/);
+  });
+  it("App draws the hold as its cover, at once and blank but for what it waits for", () => {
+    expect(app).toContain("<LockCover fadeIn={!bootCover&&!pin.held}>{pin.screen?(");
+    expect(app).toContain('<div style={COVER_WAIT}>{pin.held?"Reconnecting…":"Loading..."}</div>');
+    const PIN = read("hooks/usePinLock.js");
+    expect(PIN).toContain("const hold = useSyncExternalStore(subscribeHold, holdUp, holdUp);");
+    expect(PIN).toContain("const cover = withHold(coverOf(state, user, checking), hold);");
+    expect(PIN).toContain("return { pinOn: pinOn, covered: cover.covered, screen: cover.screen, held: cover.held, state: state, online: online };");
+  });
+  it("nothing stores it: it is not a lock", () => {
+    expect(read("lib/lock-hold.js")).not.toMatch(/localStorage|firebase|import /);
   });
   it("the hook counts the mount as use BEFORE it first asks, and asks with the restaurant's hours", () => {
     expect(HOOK.indexOf("listenForUse(window")).toBeGreaterThan(0);
