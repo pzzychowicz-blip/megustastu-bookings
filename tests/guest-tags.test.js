@@ -855,7 +855,8 @@ describe("a generated run of saves, deletes and erasures, on clocks that disagre
 describe("the timeline block's note corner", () => {
   const TL = stripComments(readFileSync(new URL("../src/components/TimelineView.jsx", import.meta.url), "utf8")).join("\n");
   it("is drawn for a note OR a tag", () => {
-    expect(TL).toContain("const hasNote = !!((b.notes && b.notes.trim()) || tags);");
+    // v19.0.0: one predicate, shared with the legend (tests/day-flags.test.js runs it).
+    expect(TL).toContain("const hasNote = hasNoteCorner(b, tags);");
     expect(TL).toMatch(/\(hasNote \? fold : 0\) \+ "px solid/);
   });
   it("is handed the same tag line the block's title shows", () => {

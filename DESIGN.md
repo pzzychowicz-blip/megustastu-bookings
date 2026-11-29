@@ -2037,7 +2037,8 @@ not inherit it from the tablet, and no field joins the stored prefs.
   words in the muted ink, after the pills and in their row, only the flags a booking of
   the day carries. Not pills: a pill there stands for a block's colour, and a flag has
   none. One that comes or goes on the day on screen opens sideways (`FoldRows`); a day
-  change replaces the list.
+  change replaces the list. The note corner leads it (`NoteCornerIcon`: the corner is
+  white on the block, so the legend draws it in ink).
 
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)

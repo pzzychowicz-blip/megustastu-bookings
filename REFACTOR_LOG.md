@@ -43470,3 +43470,10 @@ approval of settings stay in ROADMAP. Of the older entries: the emptied layout l
   both views, because `useDialog` resolves the name once, on open. Measured on DEV at 998 × 507: "More"; "Table 6 — Sun 29.11", then
   "Block table 6" after + Add block with the SAME element; 17px / 700, margin 0, the title row 24px as before. `tests/a11y.test.js`
   (+2) counts headings against Overlays in every file, so a new modal without one fails; it counts and does not pair them.
+- **The legend explains the note corner** (Patryk: "Note or tag", first). It is on a block with a note or a tag, so "Note" alone would
+  have been untrue. `hasNoteCorner` (`blockFlags.jsx`) is the one question, asked by the block and by `dayFlagsOf`, which now takes
+  `tagsOf(b)`, the block's own tag line; it stays out of `railFlagsOf`, so the rail and the printed sheet are as they were. The icon
+  is `NoteCornerIcon`, a block with its corner folded and filled: six candidates rasterised at the 14px it ships at, and the block's
+  pencil is a smudge at that size (Patryk's to overrule). Seen on DEV at 998 × 507, the
+  booking edited by a second write: a note brings the entry in sideways, clearing it folds it away, spaces bring nothing; 09.12 reads
+  "Note or tag · Deposit taken · Prefers outdoor · …". `tests/day-flags.test.js` (+5).

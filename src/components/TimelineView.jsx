@@ -44,7 +44,7 @@ import {
   S, TBL, TIMELINE_TABLES, R, M, T, FW, IC, SP, RIM_SOLID, exitHold } from "../lib/constants";
 import { pendingWipe, wipeOpen, armWipe } from "../lib/wipe-window";
 import { toMins, toTime, isIn, pct, liveBarDur, describeBooking, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
-import { railFlagsOf, dayFlagsOf, RAIL_KEYS } from "./blockFlags";
+import { railFlagsOf, dayFlagsOf, hasNoteCorner, RAIL_KEYS } from "./blockFlags";
 import { FoldRows } from "./FoldRows";
 import { noShowMap, identityKey, bookingTags, tagLine } from "../lib/customers";
 import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES } from "./atoms";
@@ -290,7 +290,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   // note. "Allergy" is the note that matters most at the table, and until now a
   // tagged booking with nothing typed in Notes looked like one with nothing to
   // read. `tags` is the block's tag line, the guest's and the occasion's.
-  const hasNote = !!((b.notes && b.notes.trim()) || tags);
+  const hasNote = hasNoteCorner(b, tags);
   // v17.9.0 (second pass): the label carries the NAME and nothing else.
   //
   // It used to accumulate four flags — " [L]" locked, " [!]" repeat no-show,
@@ -3090,11 +3090,11 @@ export const TimelineView = memo(function TimelineView({
       }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: "1 1 auto", minWidth: 0 }}>
           {legendEls}
-          {/* v19.0.0 (Patryk): the day's flags, icon and words, only those a booking
-              of the day carries. No pill: the pills stand for a block's colours, and
+          {/* v19.0.0 (Patryk): the day's flags and the note corner, icon and words, only
+              those a booking of the day carries. No pill: the pills stand for a block's colours, and
               a flag has none. Keyed to the day, so a day change replaces the list and
               only a flag that comes or goes on the day on screen slides. */}
-          <FoldRows key={date + (bookingsReady ? "" : "|loading")} items={dayFlagsOf(day, nsMap, warnings, clashes)} idOf={(f) => f.id} gap={8}>{(f) => (
+          <FoldRows key={date + (bookingsReady ? "" : "|loading")} items={dayFlagsOf(day, nsMap, warnings, clashes, (b) => tagLine(bookingTags(b, guestTags, tagList)))} idOf={(f) => f.id} gap={8}>{(f) => (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: sz.legend, color: S.muted, paddingRight: 4 }}>
               {f.icon}
               {f.legend}
