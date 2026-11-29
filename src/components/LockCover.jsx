@@ -9,7 +9,8 @@
 //   - registers itself with the key guard (lib/lock-keys.js), so no key reaches
 //     the app under it and focus that lands outside is pulled back in;
 //   - takes focus, unless something inside it has it already, so a field
-//     behind the lock that still held focus cannot take typing;
+//     behind the lock that still held focus cannot take typing, and gives it
+//     back when the lock ends (`afterLock`, lib/focus-return.js);
 //   - stops the page under it scrolling (lib/scroll-lock.js).
 // All three in a LAYOUT effect, so they hold from the commit that covers.
 //
@@ -27,17 +28,32 @@ import { S } from "../lib/constants";
 import { useModalPresence } from "./atoms";
 import { setLockLayer } from "../lib/lock-keys";
 import { lockPageScroll } from "../lib/scroll-lock";
+import { afterLock } from "../lib/focus-return";
 
 export function LockCover({ fadeIn, children }) {
   const { leaving } = useModalPresence();
   const [enter] = useState(!!fadeIn);
   const ref = useRef(null);
+  // What had focus when the lock came. Kept across StrictMode's second run of
+  // the effect, which finds focus on the cover already.
+  const held = useRef(null);
   useLayoutEffect(function () {
-    if (leaving) return undefined;
+    if (leaving) {
+      // Given back HERE, in the commit that uncovers, and not in the cleanup
+      // below: a cleanup runs among the DOM changes, and React puts focus back
+      // where it was before them (measured: the form's dialog had it, then
+      // <body>). `inert` left the app in those same changes.
+      const back = afterLock(held.current);
+      if (back) back.focus({ preventScroll: true });
+      return undefined;
+    }
     const el = ref.current;
     setLockLayer(el);
     const release = lockPageScroll(document);
-    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    if (el && !el.contains(document.activeElement)) {
+      held.current = document.activeElement;
+      el.focus({ preventScroll: true });
+    }
     return function () { setLockLayer(null); release(); };
   }, [leaving]);
   return (

@@ -75,4 +75,16 @@ export function openerFor(dialogEl) {
   );
 }
 
+// v19.0.0 — what a PIN device's lock hands focus back to. The lock takes focus for
+// as long as it is up (LockCover.jsx), and the same person's unlock finds the app as
+// they left it, so the keyboard should too: measured on the tablet with a booking
+// form open, it was left on <body>. `held` is what had focus when the lock came. A
+// text field answers with the DIALOG around it, for the second limit above: focus on
+// the field would raise the on-screen keyboard over a form nobody has touched yet.
+// Gone, because somebody else's unlock remounts the app, is nothing.
+export function afterLock(held) {
+  if (!held || !held.isConnected || typeof held.focus !== "function") return null;
+  return isTyping(held) ? held.closest('[role="dialog"]') : held;
+}
+
 trackBlurs();

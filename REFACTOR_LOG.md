@@ -43555,3 +43555,8 @@ Safari. What they found, with Patryk's answers; one commit each.
   `PopupShell`, portalled to `<body>`, asks the context. Measured on the tablet: the form open, locked, the tree went from 275 nodes
   with the guest to 70 without, `window.find` false; after the PIN the form was there again. `tests/under-lock.test.js` (+3) renders it
   and lists every portal.
+- **The lock hands focus back** (found checking the item above). After the same person's unlock over an open booking form, focus was on
+  `<body>`, with StrictMode off too, so a keyboard was nowhere. `LockCover` keeps what had focus when it took it and gives it back in the
+  commit that uncovers (`afterLock`): the control, or the dialog round a text field, so the on-screen keyboard does not rise by itself;
+  nothing when another person's unlock remounted the app. In the cover's cleanup React undid it (new row in `src/CLAUDE.md`). Measured on the
+  tablet: the form's dialog has focus, the keyboard stays down. `tests/focus-return.test.js` (+4).
