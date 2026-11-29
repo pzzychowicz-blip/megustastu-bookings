@@ -15,6 +15,8 @@
 // Props:
 //   connected  (bool)    — isOnline from usePersistence()
 //   userEmail  (string)  — currently signed-in user's email
+//   userName   (string)  — v19.0.0: their name as the app says it (`personName`),
+//                          on a PIN device; "" elsewhere. Above the email.
 //   devices    (array)   — v17.3.0: live presence list from usePresence()
 //                          [{key,email,ua,since}] — all connected tabs/devices
 //   myKey      (string)  — v17.3.0: this connection's presence key ("This device")
@@ -58,7 +60,7 @@ function sinceText(ts, offset) {
   return Math.floor(hrs / 24) + "d ago";
 }
 
-export function ConnectionStatus({ connected, hasConnected, userEmail, devices, myKey, onLogout, onLock, onReconnect, offset = 0 }) {
+export function ConnectionStatus({ connected, hasConnected, userEmail, userName, devices, myKey, onLogout, onLock, onReconnect, offset = 0 }) {
   const [open, setOpen] = useState(false);
   const [alignRight, setAlignRight] = useState(true);
   const wrapRef = useRef(null);
@@ -292,7 +294,12 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, devices, 
           ) : null}
           <div style={{ borderTop: "1px solid var(--border-soft)", paddingTop: 8 }}>
             <div style={{ fontSize: T.small, marginBottom: 2, color: S.muted }}>Signed in as</div>
-            <div style={{ fontSize: T.body, color: S.text, wordBreak: "break-all" }}>
+            {userName ? (
+              <div style={{ fontSize: T.body, fontWeight: FW.semi, color: S.text, wordBreak: "break-word" }}>
+                {userName}
+              </div>
+            ) : null}
+            <div style={{ fontSize: userName ? T.small : T.body, color: userName ? S.muted : S.text, wordBreak: "break-all" }}>
               {userEmail || "—"}
             </div>
           </div>

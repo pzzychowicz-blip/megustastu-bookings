@@ -377,7 +377,7 @@ describe("userRows — what the left pane lists", () => {
 });
 
 // v19.0.0 phase 7: how the app names a person — the lock screen's tiles, History,
-// the activity log and the who's-on chip.
+// the activity log and the connection popover.
 describe("personName — the name People gives them, else their email's first part", () => {
   const roles = sanitizeRoles({
     u1: { email: "Ana@B.c", name: "Ana García", role: "staff" },

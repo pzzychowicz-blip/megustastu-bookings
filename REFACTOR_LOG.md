@@ -43395,3 +43395,12 @@ before the commit, with the diff against the saved clean files empty but for tho
   device no longer holds somebody's sign-in).
 - **Gate:** entry 166.29 kB gz (553.53 kB) · 5282 tests · lint 0 errors, 63 warnings (each changed file's warnings the same
   as phase 9's, by rule) · style OK.
+
+### Adjustments after phase 10 (Patryk, 2026-11-29)
+
+One commit each. His answers are in each item.
+
+- **One Lock.** The "Ana · Lock" chip of phase 8 is gone (`WhoChip.jsx` deleted): it took room in a header that has none, and
+  Lock is already where Log out is, in the dot's popover. The popover now says who is signed in by NAME on a PIN device, with
+  the email under it, since the chip was the only place that did. The phone's header is main's again. `tests/who-chip.test.js`
+  is `tests/dot-lock.test.js`, which also holds that there is one Lock.
