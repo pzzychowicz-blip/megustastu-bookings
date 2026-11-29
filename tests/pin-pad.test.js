@@ -43,3 +43,57 @@ describe("the lock card keeps one size", () => {
     }
   });
 });
+
+describe("the pad's motion", () => {
+  const rowOf = (o) => pad(o).props.children[0];
+  const keysOf = (o) => all(pad(o)).filter((e) => e.type === "button");
+
+  // Emptied in the frame the shake began, what shook was four empty rings.
+  it("the dots shake as they are, and the owner hears when it is over", () => {
+    let heard = 0;
+    const row = rowOf({ count: 4, shakeKey: 1, onShaken: () => { heard++; } });
+    expect(row.props.className).toBe("mgt-shake");
+    expect(all(row).filter((e) => e.type === "span" && e.props.style.background).length).toBe(4);
+    row.props.onAnimationEnd();
+    expect(heard).toBe(1);
+    expect(rowOf({ count: 0, shakeKey: 0 }).props.className, "at rest nothing animates").toBeUndefined();
+  });
+  it("both screens keep them filled through it, and take whatever is typed by then", () => {
+    for (const src of [LOCK, APPROVE]) {
+      expect(src).toContain('if (!shake) setDigits("");');
+      expect(src).toContain("function shaken() { setDigits(typed.current); }");
+      expect(src).toContain("onShaken={shaken}");
+    }
+    // A new PIN refused: `go` empties the dots, so it fills them again for the shake.
+    expect(LOCK).toMatch(/go\(Object\.assign\(\{\}, v, \{ step: "new" \}\), n\.retry\);\s*setDigits\(pin\);\s*setShakeKey/);
+  });
+
+  // Twelve keys to half and back on every fourth digit, 80 to 200ms apart.
+  it("a PIN being checked greys nothing; one that cannot be typed greys every key but Back", () => {
+    expect(keysOf({ count: 4 }).every((k) => !k.props.disabled)).toBe(true);
+    const off = keysOf({ count: 2, disabled: true });
+    expect(off.filter((k) => !k.props.disabled).map((k) => k.props.children)).toEqual(["Back"]);
+    expect(LOCK).toContain("disabled={noPad} shakeKey={shakeKey}");
+    expect(APPROVE).toContain("disabled={!!blocked} shakeKey={shakeKey}");
+    expect(LOCK).not.toMatch(/disabled=\{busy \|\| noPad\}/);
+    // So the two buttons under the lock's pad refuse in their handlers instead.
+    expect(LOCK.match(/if \(!busyRef\.current\) go\(\{ kind: "pad", uid: view\.uid, mode: "check"/g)).toHaveLength(2);
+  });
+
+  // `opacity` is not in the shared transition and `filter` is, so a greyed key eases.
+  it("greys through what the keys' own transition eases", () => {
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const rule = /\.mgt-hover-scale, \.mgt-press \{\s*transition:([^;]+);/.exec(css)[1];
+    expect(rule).toContain("filter var(--t-tap) var(--ease-out)");
+    expect(rule).not.toContain("opacity");
+    for (const k of keysOf({ count: 2, disabled: true }).filter((k) => k.props.disabled)) {
+      expect(k.props.style.filter).toBe("opacity(0.5)");
+      expect(k.props.style.opacity).toBeUndefined();
+      expect(k.props.className).toBe("mgt-hover-scale");
+    }
+    for (const src of [LOCK, APPROVE, read("components/PinPad.jsx")]) {
+      expect(src).toContain('const OFF = { filter: "opacity(0.5)", cursor: "default" };');
+      expect(src).not.toContain("opacity: 0.5");
+    }
+  });
+});

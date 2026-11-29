@@ -43579,3 +43579,9 @@ Safari. What they found, with Patryk's answers; one commit each.
   560 × 281 to 660 × 374 in one frame, and Back took it back. The names are 660 wide and stand on the pad's height (`PIN_PAD_HEIGHT`), and
   two names fill the row (`auto-fit`, in the approval dialog too). Measured in the pane at 998 × 507: 660 × 374 at 169, 66.5 for the names,
   the pad and the names again. `tests/pin-pad.test.js` (3), which holds that height to the pad's own drawing.
+- **The pad's motion** (motion review: one high, two low; Patryk: all). Every fourth digit greyed the whole pad and its two buttons and
+  brought them back 80 to 200ms later, two flashes; a check greys nothing now, and the handlers refuse a tap meanwhile. A wrong PIN emptied
+  the dots in the frame the shake began, so four empty rings shook; they shake filled and empty at its `animationend` or the next digit.
+  The end of a pause relit the pad in one frame; it eases over 150ms, through `filter`, which the keys' own transition lists. Measured frame
+  by frame (headless, 998 × 507, 440 × 956, 1032 × 1376): filled through all 25 frames of the shake, no key disabled or greyed, the pad and
+  the card still; with reduced motion the dots empty without it. `tests/pin-pad.test.js` (+4), `tests/approval-modal.test.js` (+1).

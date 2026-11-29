@@ -85,7 +85,8 @@ const WARN = ALERT_TONES.warn;
 // The pad's own three, under it: smaller than its keys, because they are not
 // what the pad is mostly for.
 const SMALL = mkBtn({ minHeight: H.control, fontSize: T.body });
-const OFF = { opacity: 0.5, cursor: "default" };
+// Through `filter`, which `.mgt-hover-scale` eases and `opacity` is not in (PinPad.jsx).
+const OFF = { filter: "opacity(0.5)", cursor: "default" };
 // The names on the tablet, as tall as the pad a tap on one puts in their place.
 const NAMES_SIDE = { minHeight: PIN_PAD_HEIGHT, display: "flex", flexDirection: "column", justifyContent: "center" };
 
@@ -199,13 +200,16 @@ export default function LockScreen({ state, user, online, draft }) {
       if (viewRef.current === v) fail(unlockErrorText({ error: "?" }, nameOf(v), owner), false);
     });
   }
+  // After a wrong PIN the dots stay filled for the shake (`shaken` empties them,
+  // or the next digit shows its own); after any other answer they empty at once.
   function fail(text, shake, paused) {
     typed.current = "";
-    setDigits("");
+    if (!shake) setDigits("");
     setMsg(paused ? "" : text);
     setHeard(paused ? text : "");
     if (shake) setShakeKey(function (k) { return k + 1; });
   }
+  function shaken() { setDigits(typed.current); }
 
   // Four digits typed, on a pad in any of its modes.
   function full(v, pin) {
@@ -245,6 +249,7 @@ export default function LockScreen({ state, user, online, draft }) {
     }
     if (n.retry) {
       go(Object.assign({}, v, { step: "new" }), n.retry);
+      setDigits(pin);
       setShakeKey(function (k) { return k + 1; });
       return;
     }
@@ -438,14 +443,14 @@ export default function LockScreen({ state, user, online, draft }) {
           onClick={function () { go({ kind: "email", purpose: "forgot", email: person.email, uid: person.uid }); }}
           title={"Sign in with " + name + "'s email and password, then choose a new PIN"}
           style={SMALL}>Forgot PIN</button>
-        <button type="button" className="mgt-hover-scale" disabled={busy || noPad}
-          onClick={function () { go({ kind: "pad", uid: view.uid, mode: "check", then: "change" }); }}
+        <button type="button" className="mgt-hover-scale" disabled={noPad}
+          onClick={function () { if (!busyRef.current) go({ kind: "pad", uid: view.uid, mode: "check", then: "change" }); }}
           title={"Type " + name + "'s PIN, then choose a new one"}
-          style={Object.assign({}, SMALL, busy || noPad ? OFF : null)}>Change my PIN</button>
-        <button type="button" className="mgt-hover-scale" disabled={busy || noPad}
-          onClick={function () { go({ kind: "pad", uid: view.uid, mode: "check", then: "remove" }); }}
+          style={Object.assign({}, SMALL, noPad ? OFF : null)}>Change my PIN</button>
+        <button type="button" className="mgt-hover-scale" disabled={noPad}
+          onClick={function () { if (!busyRef.current) go({ kind: "pad", uid: view.uid, mode: "check", then: "remove" }); }}
           title={"Type " + name + "'s PIN to take " + name + " off this device"}
-          style={Object.assign({}, SMALL, busy || noPad ? OFF : null)}>Remove me</button>
+          style={Object.assign({}, SMALL, noPad ? OFF : null)}>Remove me</button>
       </div>
     ) : null;
     const words = (
@@ -465,7 +470,7 @@ export default function LockScreen({ state, user, online, draft }) {
           onBack={signinStep ? function () { notNow(view); } : back}
           backLabel={signinStep ? "Not now" : "Back"}
           backTitle={signinStep ? "Unlock now, without choosing a PIN" : toNames ? "Back to the names" : "Back, without changing anything"}
-          disabled={busy || noPad} shakeKey={shakeKey} />
+          disabled={noPad} shakeKey={shakeKey} onShaken={shaken} />
       </div>
     );
     body = side

@@ -45,7 +45,7 @@ function elements(node, out = []) {
 
 // ── The dialog, run ──────────────────────────────────────────────────────────
 describe("the dialog's keys, digits and answers", () => {
-  const NAMES = ["close", "go", "fail", "full", "takes", "press", "erase", "onKey"];
+  const NAMES = ["close", "go", "fail", "shaken", "full", "takes", "press", "erase", "onKey"];
   const LIFTED = NAMES.map((n) => liftFunction(SRC, n));
   const compile = compiler({ pin, "lock-screen": lockScreen, "session-log": sessionLog, "approval-copy": approvalCopy, "pin-status": pinStatus });
   const V = pin.makeVerifier("4821", { rounds: 10000 });
@@ -121,10 +121,12 @@ describe("the dialog's keys, digits and answers", () => {
     expect(h.asked).toHaveLength(1);
     expect(h.log).toHaveLength(2);
   });
-  it("a wrong PIN clears the digits, says so, shakes, and the pad takes four more", async () => {
+  it("a wrong PIN says so, shakes the dots as they are, and the pad takes four more", async () => {
     const h = dialog({ answers: [{ error: "wrong", result: { fails: 1 } }, { ok: true }] });
     h.type("1357");
     await flush();
+    expect(h.digits, "filled while they shake").toHaveLength(4);
+    h.fn.shaken();
     expect(h.digits).toBe("");
     expect(h.shakes).toBe(1);
     expect(h.shown()).toMatch(/Wrong PIN/);
@@ -143,12 +145,26 @@ describe("the dialog's keys, digits and answers", () => {
       expect(h.shakes).toBe(shakes);
     }
   });
+  it("a digit typed into the shake is the first of four, and Delete has nothing to take back", async () => {
+    const h = dialog({ answers: [{ error: "wrong", result: { fails: 1 } }, { ok: true }] });
+    h.type("1357");
+    await flush();
+    h.key("Backspace");
+    expect(h.digits, "nothing of the wrong PIN is left to delete").toHaveLength(4);
+    h.type("4");
+    expect(h.digits).toBe("4");
+    h.fn.shaken();
+    expect(h.digits, "the shake's end is not a reset").toBe("4");
+    h.type("821");
+    expect(h.asked[1]).toBe("ben 4821 true");
+  });
   it("any other answer is said without a shake, and so is a throw", async () => {
     for (const a of [{ error: "network" }, { error: "signedOut" }, "throw"]) {
       const h = dialog({ answers: [a] });
       h.type("4821");
       await flush();
       expect(h.shakes).toBe(0);
+      expect(h.digits, "and the dots empty at once").toBe("");
       expect(h.shown()).not.toBe("");
       expect(h.log).toEqual([]);
     }

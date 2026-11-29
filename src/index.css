@@ -1303,7 +1303,8 @@ html[data-holding] * {
 /* v19.0.0 phase 4: a wrong PIN shakes the lock screen's four dots, the
    pad's one way of saying "no" that needs no reading. Sideways only, and
    over in --t-shift; both reduced-motion rules below take it away (it is a
-   keyframe), and the sentence under the pad still says why. */
+   keyframe), and the status line still says why. The dots stay filled for it:
+   PinPad empties them at its `animationend`. */
 @keyframes mgt-shake {
   0%, 100% { transform: none; }
   15% { transform: translateX(-8px); }

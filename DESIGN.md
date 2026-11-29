@@ -2256,7 +2256,12 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   digits in the quiet button's registered look, Back bottom-left, Delete bottom-right.
   The four dots are 14px rings in `--text-secondary`, filled as digits arrive, and they
   SHAKE after a wrong PIN (`mgt-shake`, sideways only, `--t-shift`; both reduced-motion
-  rules remove it, and the sentence under the pad still says why).
+  rules remove it, and the status line still says why). They shake FILLED and empty when
+  it ends, or when the next digit is typed.
+- **The pad never greys for a check** (80 to 200ms: greying twelve keys and bringing them
+  back was two flashes on every fourth digit). It greys for a PIN that cannot be typed, and
+  through `filter: opacity(0.5)`, which `.mgt-hover-scale` eases and `opacity` is not in,
+  so the end of a pause is not one frame. The name buttons and the pad's own three do too.
 - **On the tablet in landscape (998 × 507) the pad sits beside the words** (width 600 or
   more and height under 640): stacked, the pad view is about 500px tall and runs out of
   screen. A phone stacks them in one column.

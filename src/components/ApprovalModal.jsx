@@ -49,7 +49,8 @@ const HEAD = { fontSize: T.title, fontWeight: FW.bold, color: S.text, margin: 0 
 const ABOUT = { fontSize: T.lead, fontWeight: FW.semi, color: S.text, marginTop: SP.base, overflowWrap: "anywhere" };
 const LINE = { fontSize: T.lead, color: S.muted, marginTop: SP.base };
 const STATUS = { color: S.text, fontWeight: FW.medium, marginTop: SP.base };
-const OFF = { opacity: 0.5, cursor: "default" };
+// Through `filter`, which `.mgt-hover-scale` eases and `opacity` is not in (PinPad.jsx).
+const OFF = { filter: "opacity(0.5)", cursor: "default" };
 // What `viewRef` holds once the dialog is done with: no key, tap or late answer
 // acts after it (ModalPresence keeps the dialog mounted through its exit).
 const CLOSED = { kind: "closed" };
@@ -119,13 +120,15 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
     setNow(Date.now());
     setView(next);
   }
+  // After a wrong PIN the dots stay filled for the shake, as on the lock screen.
   function fail(text, shake, paused) {
     typed.current = "";
-    setDigits("");
+    if (!shake) setDigits("");
     setMsg(paused ? "" : text);
     setHeard(paused ? text : "");
     if (shake) setShakeKey(function (k) { return k + 1; });
   }
+  function shaken() { setDigits(typed.current); }
 
   // Four digits typed. Its answer counts only on the pad it was asked from.
   function full(v, pin) {
@@ -228,7 +231,7 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
         <PinPad count={digits.length} onDigit={press} onDelete={erase}
           onBack={several ? function () { go({ kind: "names" }); } : null}
           backLabel="Back" backTitle="Back to the names"
-          disabled={busy || online === false || !!(opt && !opt.ok)} shakeKey={shakeKey} />
+          disabled={!!blocked} shakeKey={shakeKey} onShaken={shaken} />
       </div>
     </div>
   ) : (
