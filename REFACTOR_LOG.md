@@ -43604,3 +43604,10 @@ Safari. What they found, with Patryk's answers; one commit each.
   state (`pinEdit`, `lib/pin-dots.js`). Measured in the app on the iPhone: the digit keypad at once, `••••` in both boxes, no sheet on
   going back to the first, none on Save PIN. The dots are drawn at `T.display`, 22 over 17: at the field's own size they were 6px
   across. `tests/pin-dots.test.js` (15).
+- **Words and buttons** (three, low; Patryk: all). While Remove me ran, Keep me and Escape went back to the pad and stopped nothing: the
+  person was removed all the same, with nobody told. Now neither leaves (`backFrom`), and Keep me is greyed. The email view said "It unlocks
+  the tablet for you." on a phone: this device. And in Settings' PIN login rows, at 375px with Release showing, the first tap of Remove
+  wrapped the buttons, from 245 to 342 across and 351 down to 33 to 193 and 399, so the second missed it. The group reserves its armed
+  width, and on a row narrower than that Remove reserves its own. Measured at 320, 340, 375, 421, 430, 500, 560, 620 and 998, paused and not,
+  in Chrome, and at 375 in Safari: the right edge and the line are the same before and after. `tests/pin-self.test.js` (+5),
+  `tests/settings-right.test.js` (+2).

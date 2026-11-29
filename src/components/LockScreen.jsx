@@ -62,7 +62,7 @@ import {
 import { sessionLine } from "../lib/session-log";
 import { unlockOption, optionText, unlockErrorText, shortName, draftWarning } from "../lib/lock-screen";
 import { isPause, blockedLine } from "../lib/pin-status";
-import { emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
+import { backFrom, emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
 import { mainSignInGoes } from "../lib/pin-roster";
 import { lockReasonText } from "../lib/session-lock";
 import { setLockKeyHandler } from "../lib/lock-keys";
@@ -161,15 +161,11 @@ export default function LockScreen({ state, user, online, draft }) {
     const p = v.uid ? state.vault.people[v.uid] : null;
     return p ? shortName(p) : shortName({ name: "", email: v.email || "" });
   }
-  // One step back (and Escape): a mode of somebody's pad, Remove me's last step
-  // and Forgot PIN's email view go back to that person's pad; the rest to the
-  // names. The new-PIN steps after an email sign-in go to the names, still
-  // locked: Not now is the way to unlock without a PIN.
+  // One step back (Back, Keep me and Escape): `backFrom` says where, or not at all.
   function back() {
     const v = viewRef.current;
-    const toPad = !!v.uid && !!state.vault.people[v.uid] && (
-      (v.kind === "pad" && v.mode !== "unlock" && v.after !== "signin") || v.kind === "remove" || v.kind === "email");
-    go(toPad ? { kind: "pad", uid: v.uid, mode: "unlock" } : { kind: "names" });
+    const to = backFrom(v, !!v.uid && !!state.vault.people[v.uid], busyRef.current);
+    if (to) go(to);
   }
   // Whether the pad on screen takes a digit now: a new PIN always (no PIN of
   // theirs is being checked); otherwise only while that person can unlock.
@@ -353,10 +349,7 @@ export default function LockScreen({ state, user, online, draft }) {
   // The keys, from the guard. A field of the email form types by itself (its
   // default action); everything else is the pad's.
   function onKey(e, within) {
-    if (e.key === "Escape") {
-      if (viewRef.current.kind !== "names") back();
-      return;
-    }
+    if (e.key === "Escape") { back(); return; }
     const t = e.target;
     if (within && t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
     if (viewRef.current.kind !== "pad") return;
@@ -491,8 +484,8 @@ export default function LockScreen({ state, user, online, draft }) {
           style={mkDangerBtn({ width: "100%", marginTop: SP.gutter, minHeight: H.touch })}>
           <TrashIcon size={IC.control} />{busy ? "Removing…" : "Confirm — remove me"}
         </button>
-        <button type="button" onClick={back} title={"Keep " + name + " on this device"} className="mgt-hover-scale"
-          style={mkBtn({ width: "100%", marginTop: SP.wide, minHeight: H.touch })}>Keep me</button>
+        <button type="button" onClick={back} disabled={busy} title={"Keep " + name + " on this device"} className="mgt-hover-scale"
+          style={Object.assign(mkBtn({ width: "100%", marginTop: SP.wide, minHeight: H.touch }), busy ? OFF : null)}>Keep me</button>
       </>
     );
   } else if (kind === "email") {

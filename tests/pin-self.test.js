@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import {
-  emailCopy, emailNext, newPinNext, PINS_DIFFER, padCopy, removeCopy, keepErrorText,
+  backFrom, emailCopy, emailNext, newPinNext, PINS_DIFFER, padCopy, removeCopy, keepErrorText,
 } from "../src/lib/pin-self.js";
 import { CLEAR_AFTER } from "../src/lib/pin.js";
 
@@ -23,6 +23,33 @@ describe("a person's own place on the device", () => {
     expect(emailCopy("forgot").title).toBe("Forgot your PIN?");
     expect(emailCopy("signin").title).toBe("Sign in with email");
     expect(emailCopy(undefined), "anything else is the plain sign-in").toEqual(emailCopy("signin"));
+  });
+  it("says this device, which may be a phone, and never the tablet", () => {
+    const said = ["signin", "add", "forgot"].map((p) => emailCopy(p)).concat(removeCopy("Ana"),
+      [["unlock"], ["check", "change"], ["check", "remove"], ["new"]].map(([mode, then]) => padCopy({ mode, then }, "x")),
+      ["gone", "changed", "enrol", "forget", "?"].map((error) => ({ line: keepErrorText({ error }, "Ana") })));
+    for (const c of said) for (const t of Object.values(c)) expect(t).not.toMatch(/tablet/i);
+    expect(emailCopy("signin").line).toMatch(/It unlocks this device for you\.$/);
+  });
+  it("one step back is their pad from a mode, Remove me or Forgot PIN, and the names from the rest", () => {
+    const pad = { kind: "pad", uid: "uidA", mode: "unlock" }, names = { kind: "names" };
+    expect(backFrom({ kind: "pad", uid: "uidA", mode: "check", then: "change" }, true, false)).toEqual(pad);
+    expect(backFrom({ kind: "pad", uid: "uidA", mode: "new", step: "again", after: "change" }, true, false)).toEqual(pad);
+    expect(backFrom({ kind: "remove", uid: "uidA" }, true, false)).toEqual(pad);
+    expect(backFrom({ kind: "email", uid: "uidA", purpose: "forgot" }, true, false)).toEqual(pad);
+    expect(backFrom({ kind: "pad", uid: "uidA", mode: "unlock" }, true, false)).toEqual(names);
+    expect(backFrom({ kind: "pad", uid: "uidA", mode: "new", after: "signin" }, true, false), "still locked, Not now unlocks").toEqual(names);
+    expect(backFrom({ kind: "email", purpose: "add" }, false, false)).toEqual(names);
+    expect(backFrom({ kind: "pad", uid: "uidZ", mode: "check" }, false, false), "somebody gone from the device").toEqual(names);
+    expect(backFrom(names, false, false), "there is nothing before the names").toBeNull();
+  });
+  it("while Remove me runs there is no way back, which stopped nothing and read as kept", () => {
+    expect(backFrom({ kind: "remove", uid: "uidA" }, true, true)).toBeNull();
+    expect(backFrom({ kind: "remove", uid: "uidA" }, false, true)).toBeNull();
+    // Everywhere else a check that is running is left, as before: its answer is said
+    // only on the view it was asked from.
+    expect(backFrom({ kind: "pad", uid: "uidA", mode: "unlock" }, true, true)).toEqual({ kind: "names" });
+    expect(backFrom({ kind: "email", uid: "uidA" }, true, true)).toEqual({ kind: "pad", uid: "uidA", mode: "unlock" });
   });
   it("after an email sign-in, only somebody on the device with a PIN goes straight in", () => {
     expect(emailNext(ana, "signin")).toBeNull();
@@ -57,6 +84,22 @@ describe("a person's own place on the device", () => {
     expect(keepErrorText({ error: "enrol" }, "Ana")).toBe("Couldn't keep your sign-in on this device. Please try again.");
     expect(keepErrorText({ error: "forget" }, "Ana")).toBe("Couldn't take Ana's sign-in off this device. Please try again.");
     for (const junk of [null, {}, { error: "?" }]) expect(keepErrorText(junk, "Ana")).toBe("Couldn't save that. Please try again.");
+  });
+});
+
+describe("the lock screen goes back through it", () => {
+  const LOCK = stripComments(readFileSync(new URL("../src/components/LockScreen.jsx", import.meta.url), "utf8")).join("\n");
+  it("Back, Keep me and Escape ask it, with whether something is running now", () => {
+    expect(LOCK).toContain("const to = backFrom(v, !!v.uid && !!state.vault.people[v.uid], busyRef.current);");
+    expect(LOCK).toContain("if (to) go(to);");
+    expect(LOCK).toContain('if (e.key === "Escape") { back(); return; }');
+  });
+  it("Keep me says so: it waits, greyed, while the removal runs", () => {
+    const i = LOCK.indexOf(">Keep me</button>");
+    const tag = LOCK.slice(LOCK.lastIndexOf("<button", i), i);
+    expect(tag).toContain("onClick={back}");
+    expect(tag).toContain("disabled={busy}");
+    expect(tag).toContain("busy ? OFF : null");
   });
 });
 

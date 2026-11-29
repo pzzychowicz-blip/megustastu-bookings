@@ -693,12 +693,31 @@ function DevicePanel({ myUid, onDirty }) {
 // Phase 6 adds Release (while paused) and Remove, two taps like People's: the
 // first arms it in place and says what it does UNDER the row, so the button
 // stays under the finger for the second.
+//
+// ── The buttons reserve their ARMED width ────────────────────────────────────
+// People's rule (AdminSettings.jsx): the group takes what it takes with Remove armed,
+// so the row wraps alike before and after the first tap. On a phone that is more than
+// the row once Release is there too, and the group wrapped on that tap instead: at
+// 375px Remove went a line down and to the left, and the second tap missed it. So
+// where the row is narrower than the group, Remove reserves its own armed width and
+// the group is wrapped before the tap. Release's share stays once it has shown
+// (`held`): a pause ends by itself, and Remove must not move then either.
+// Measured on the Mac and rounded up: "Confirm — remove" 160.1, with "Change PIN" and
+// their gap 268.3, "Release" and its gap 85. Re-measure if a label, T.body or the
+// padding changes.
+const REMOVE_ARMED_W = 164;
+const ROW_ARMED_W = 276;
+const RELEASE_W = 88;
+
 function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty, onRelease, armed, onArm, onRemove, removing }) {
   const st = personStatus(p, now);
   const label = p.name || p.email;
   const verb = p.verifier ? "Change PIN" : "Set PIN";
   const paused = !!p.verifier && pauseLeft(p.pausedUntil, now) > 0;
   const warnId = useId();
+  const [held, setHeld] = useState(paused);
+  if (paused && !held) setHeld(true);
+  const room = ROW_ARMED_W + (held ? RELEASE_W : 0);
   // The boxes bring themselves into view (useIntoView), and on a short screen that
   // takes their row off the top. Once they have closed the row comes back, with the
   // line that says what was saved.
@@ -721,7 +740,7 @@ function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty, 
           {p.name ? <div style={{ fontSize: T.micro, color: "var(--text-muted)" }}>{p.email}</div> : null}
           <div style={{ fontSize: T.micro, color: TONE_INK[st.tone], marginTop: SP.hair }}>{st.text}</div>
         </div>
-        <div style={{ display: "flex", gap: SP.base, flexWrap: "wrap", alignItems: "center", marginLeft: "auto" }}>
+        <div style={{ ...ANSWERS, alignItems: "center", minWidth: "min(100%, " + room + "px)" }}>
           <RowSlot show={paused} gap={SP.base}>
             {paused
               ? <button
@@ -743,19 +762,21 @@ function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty, 
             title={p.verifier ? "Choose a new PIN for " + label + ". The old one stops working." : "Choose a PIN for " + label}
             style={mkBtn()}
           >{verb}</button>
-          <button
-            type="button"
-            className="mgt-hover-scale"
-            disabled={removing}
-            aria-describedby={armed ? warnId : undefined}
-            onClick={function () {
-              if (armed) { if (!armSettled()) return; onRemove(); }
-              else { markArmed(); onArm(); }
-            }}
-            aria-label={(armed ? "Confirm — remove " : "Remove ") + label}
-            title={armed ? "Take " + label + "'s sign-in off this device" : "Take " + label + "'s sign-in off this device (asks for a second tap)"}
-            style={Object.assign(mkDangerBtn(), removing ? { opacity: 0.7, cursor: "wait" } : null)}
-          ><TrashIcon size={IC.control} />{armed ? "Confirm — remove" : "Remove"}</button>
+          <div style={{ display: "flex", justifyContent: "flex-end", minWidth: "clamp(0px, (" + room + "px - 100%) * 99, " + REMOVE_ARMED_W + "px)" }}>
+            <button
+              type="button"
+              className="mgt-hover-scale"
+              disabled={removing}
+              aria-describedby={armed ? warnId : undefined}
+              onClick={function () {
+                if (armed) { if (!armSettled()) return; onRemove(); }
+                else { markArmed(); onArm(); }
+              }}
+              aria-label={(armed ? "Confirm — remove " : "Remove ") + label}
+              title={armed ? "Take " + label + "'s sign-in off this device" : "Take " + label + "'s sign-in off this device (asks for a second tap)"}
+              style={Object.assign(mkDangerBtn(), removing ? { opacity: 0.7, cursor: "wait" } : null)}
+            ><TrashIcon size={IC.control} />{armed ? "Confirm — remove" : "Remove"}</button>
+          </div>
         </div>
       </div>
       {/* The id only while armed: Reveal keeps a leaving copy for its exit

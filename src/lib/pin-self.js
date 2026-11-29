@@ -19,7 +19,7 @@ export function emailCopy(purpose) {
   if (purpose === "forgot") {
     return { title: "Forgot your PIN?", line: "Sign in with your email and password, then choose a new PIN." };
   }
-  return { title: "Sign in with email", line: "With your own email and password. It unlocks the tablet for you." };
+  return { title: "Sign in with email", line: "With your own email and password. It unlocks this device for you." };
 }
 
 // After an email sign-in on the lock screen, does the person choose a PIN
@@ -68,6 +68,18 @@ export function removeCopy(name) {
     title: "Remove " + name + " from this device?",
     line: "Your account is not changed. To use PIN login here again, sign in with your email and password and choose a PIN.",
   };
+}
+
+// One step back (Back, Keep me and Escape): a mode of somebody's pad, Remove me's last
+// step and Forgot PIN's email view go back to that person's pad, the rest to the names.
+// The new-PIN steps after an email sign-in go to the names, still locked: Not now is the
+// way to unlock without a PIN. → the view to show, or null to stay: on the names, and on
+// Remove me while it runs, where going back stopped nothing and read as "kept".
+export function backFrom(v, onDevice, busy) {
+  if (v.kind === "names" || (v.kind === "remove" && busy)) return null;
+  const toPad = onDevice && (
+    (v.kind === "pad" && v.mode !== "unlock" && v.after !== "signin") || v.kind === "remove" || v.kind === "email");
+  return toPad ? { kind: "pad", uid: v.uid, mode: "unlock" } : { kind: "names" };
 }
 
 // The sentence for a step that could not keep, change or remove somebody

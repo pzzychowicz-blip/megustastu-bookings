@@ -2108,7 +2108,9 @@ screen reaches to the right on the next. **It is a preference, not a rule**, so
   Remove as one group at the right (the menu took `mkInp`'s whole width before, so a
   person was three lines, 176px against 76 now). The group reserves its armed width
   (`PERSON_ARMED_W`), so the first tap of Remove moves nothing, on the phone either, where
-  the group wraps under the name. Invite, the menus named beside them, PIN login's and a
+  the group wraps under the name. PIN login's row does the same (`ROW_ARMED_W`), and where
+  that is more than the row (a phone, with Release there too) Remove reserves its own armed
+  width, so the group is wrapped before the tap and not by it. Invite, the menus named beside them, PIN login's and a
   module question's buttons, + Add tier, Issue voucher, WhatsApp's Refresh and a
   reminder's Edit and Delete follow it, and so do the PIN devices' state ("Unlocked by
   Ana", "Locked") and Lock all PIN devices under them. **Of two answers the one that acts is last**, as in

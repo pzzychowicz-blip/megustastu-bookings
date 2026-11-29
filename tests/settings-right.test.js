@@ -22,6 +22,30 @@ describe("Admin", () => {
       return i;
     }, 0);
   });
+  // v19.0.0 follow-up (the motion review): PIN login's rows took nothing, and on a 375px
+  // phone with Release showing the first tap of Remove wrapped the group: Remove went a
+  // line down and to the left, and the second tap missed it.
+  it("a PIN login row reserves its armed width too, and where that is wider than the row, Remove does", () => {
+    const num = (n) => Number(PIN.match(new RegExp("const " + n + " = (\\d+);"))[1]);
+    // Measured at T.body: "Confirm — remove" 160.1; with "Change PIN" and the gap 268.3;
+    // "Release" with its gap 85.
+    expect(num("REMOVE_ARMED_W")).toBeGreaterThanOrEqual(161);
+    expect(num("ROW_ARMED_W")).toBeGreaterThanOrEqual(269);
+    expect(num("RELEASE_W")).toBeGreaterThanOrEqual(85);
+    expect(PIN).toContain("const room = ROW_ARMED_W + (held ? RELEASE_W : 0);");
+    expect(PIN).toContain('<div style={{ ...ANSWERS, alignItems: "center", minWidth: "min(100%, " + room + "px)" }}>');
+    expect(PIN).toMatch(/const ANSWERS = \{[^}]*justifyContent: "flex-end", marginLeft: "auto" \};/);
+    const slot = PIN.indexOf('minWidth: "clamp(0px, (" + room + "px - 100%) * 99, " + REMOVE_ARMED_W + "px)"');
+    expect(slot).toBeGreaterThan(0);
+    const armed = PIN.indexOf('{armed ? "Confirm — remove" : "Remove"}</button>');
+    expect(armed).toBeGreaterThan(slot);
+    expect(PIN.slice(slot, armed), "Remove alone is in it").not.toContain("</div>");
+  });
+  it("Release's share stays once it has shown, so a pause that ends moves nothing", () => {
+    expect(PIN).toContain("const [held, setHeld] = useState(paused);");
+    expect(PIN).toContain("if (paused && !held) setHeld(true);");
+    expect(PIN.split("setHeld(").length - 1).toBe(1);
+  });
   it.each([["AdminSettings", ADMIN, "MENU_RIGHT", 2], ["PinSettings", PIN, "LIST_MENU", 2]])("%s' menus named beside them are at the right", (_, code, name, n) => {
     expect(code).toContain("const " + name + ' = { ...mkSel(), width: "auto", marginLeft: "auto" };');
     expect(code.split("style={" + name + "}").length - 1).toBe(n);
