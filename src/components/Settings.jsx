@@ -1623,7 +1623,7 @@ export function SettingsContent({
   tab, setTab,
   // v18.0.0 phase 3 — the Admin tab. `can` is what filters the tab list, and
   // it is the SAME function useKeyboardShortcuts filters the ←/→ cycle with.
-  can, isAdmin, myUid, roleRows, enforceRoles, onSetEnforceRoles,
+  can, isAdmin, myUid, roleRows, roles, enforceRoles, onSetEnforceRoles,
   // v18.0.0 phase 4 — the module registry. `moduleWarning(id)` is App's, not
   // the registry's: only App can count what a module holds.
   modules, hasModule, onSetModule, moduleWarning,
@@ -1833,7 +1833,7 @@ export function SettingsContent({
   } else if (cur === "vouchers") {
     // v18.0.0: gift vouchers — the records AND their configuration, because a
     // voucher setting is edited where vouchers are.
-    content = <VouchersTabContent vouchers={vouchers} bookings={bookings} currency={generalSettings ? generalSettings.currency : "€"} voucherDefaults={voucherDefaults} onIssue={onIssueVoucher} onVoid={onVoidVoucher} onSaveDefaults={onSaveVoucherDefaults} />;
+    content = <VouchersTabContent vouchers={vouchers} bookings={bookings} roles={roles} currency={generalSettings ? generalSettings.currency : "€"} voucherDefaults={voucherDefaults} onIssue={onIssueVoucher} onVoid={onVoidVoucher} onSaveDefaults={onSaveVoucherDefaults} />;
   } else if (cur === "whatsapp") {
     // v18.0.0 phase 5: `cur`, not `tab`. The sandbox tested the RAW requested
     // tab, which was safe there only because SETTINGS_TABS spliced this id out

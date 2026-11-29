@@ -43452,3 +43452,8 @@ One commit each. His answers are in each item.
   same 17px / 700 / 8px below. The archive confirm was not opened there (no listed conversation had a linked booking).
   `tests/a11y.test.js` (1), and `tests/short-viewport.test.js` counts the panel's headings apart from the confirm's. Left: the week view and the two block modals draw their title without a heading too, so they are
   still "Dialog"; those names were not asked about.
+- **A voucher names the person, not the email** (the fourth question; Patryk: show the name). Settings → Vouchers' "Issued … by"
+  and a reversed redemption's "by" go through one component (`By`, `VouchersSettings.jsx`): `personName`, with the stored email
+  as hover text, as History has it. `roles` is passed App → Settings → the tab → the row. Measured on DEV: two accounts' rows
+  read "Issued 21.11 by Patryk Gmail" and "Issued 14.11 by Patryk", each with its email as the title. No reversed redemption was
+  opened. `tests/voucher-by.test.js` (2).

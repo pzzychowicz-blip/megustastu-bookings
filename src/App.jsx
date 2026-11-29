@@ -4935,6 +4935,7 @@ export function BookingApp({uid, locked, pinOn, pinOnline, onDraft}){
             isAdmin={isAdmin}
             myUid={uid}
             roleRows={roleRows}
+            roles={roles}
             enforceRoles={enforceRoles}
             onSetEnforceRoles={settingsUndo.save.enforceRoles}
             modules={modules}
