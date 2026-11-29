@@ -43443,5 +43443,12 @@ One commit each. His answers are in each item.
   Delete said the sentence and opened no confirm; with an approver it asked "Patryk can't manage standing bookings. Patryk's
   PIN approves it this once." over "ZZ Weekly · Tue 01.12 19:00", the right PIN opened the delete confirm by itself, and after
   Delete the booking was gone, `skipDates` held 2026-12-01 and the week was not made again.
-  Tests +19: `tests/approval.test.js`, `tests/recurring.test.js` (one agrees with the generator), `tests/delete-undo.test.js`.
+  Tests +18: `tests/approval.test.js`, `tests/recurring.test.js` (one agrees with the generator), `tests/delete-undo.test.js`.
 - **Cancelling keeps asking no right** (the second question): Patryk, leave as it is.
+- **The inbox's confirms are named by their question** (a third question; Patryk: fix it). "Archive conversation?" and "Delete
+  conversation?" drew their title as a `<div>`, so `Overlay` found no heading and each was announced as "Dialog"; "Delete N
+  conversations?" (`InboxPanel`) was the same defect, found on the way. All three are the `<h2>` the other seven confirms use.
+  Measured on DEV: "Delete conversation?" and "Delete 8 conversations?" each name their own dialog over the inbox's, with the
+  same 17px / 700 / 8px below. The archive confirm was not opened there (no listed conversation had a linked booking).
+  `tests/a11y.test.js` (1), and `tests/short-viewport.test.js` counts the panel's headings apart from the confirm's. Left: the week view and the two block modals draw their title without a heading too, so they are
+  still "Dialog"; those names were not asked about.

@@ -677,6 +677,19 @@ describe("every modal is Overlay's modal (WCAG 4.1.2, 2.4.3)", () => {
     hasnt(App, "App.jsx", MODAL_SCRIM, "App's confirm dialogs go through Overlay");
   });
 
+  // v19.0.0: the inbox's three confirms drew their title as a <div>, so Overlay
+  // found no heading in them and each was announced as "Dialog".
+  it("a confirm's title is a heading, which is what names its dialog", () => {
+    const Inbox = read("components/whatsapp/InboxPanel.jsx");
+    const DIV_TITLE = /<div style=\{\{\s*fontSize: T\.title,\s*fontWeight: FW\.bold/;
+    expect(DIV_TITLE.test('<div style={{fontSize: T.title,fontWeight: FW.bold,marginBottom:8}}>')).toBe(true);
+    hasnt(App, "App's confirms", DIV_TITLE, "Overlay names a dialog by its ModalTitle or its first heading");
+    hasnt(Inbox, "the inbox's confirm", DIV_TITLE, "Overlay names a dialog by its ModalTitle or its first heading");
+    has(App, "Archive conversation?", /<h2 [^>]*>Archive conversation\?<\/h2>/, "named by its own question");
+    has(App, "Delete conversation?", /<h2 [^>]*>Delete conversation\?<\/h2>/, "named by its own question");
+    has(Inbox, "Delete N conversations?", /<h2 [^>]*>\{"Delete " \+ countLabel\(selected\.size/, "named by its own question");
+  });
+
   it("ReminderEditor is on Overlay, at z=250, and owns no scrim of its own", () => {
     has(Reminder, "Overlay import", /import\s*\{[^}]*\bOverlay\b[^}]*\}\s*from\s*"\.\/atoms"/,
       "it was the last modal outside the atom");

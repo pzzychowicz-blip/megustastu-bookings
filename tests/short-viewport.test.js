@@ -135,7 +135,11 @@ describe("the inbox keeps its name while its title bar is folded", () => {
     const title = Inbox.indexOf('<h2 className="mgt-sr-only" {...{ [MODAL_TITLE_ATTR]: "" }}>WhatsApp</h2>');
     expect(title).toBeGreaterThan(-1);
     expect(title).toBeLessThan(Inbox.indexOf("<Reveal show={!kbFold} inert={kbFold}"));
-    expect(Inbox.match(/<h2/g)).toHaveLength(1);
+    // The panel's own body has one: the second is the bulk delete's question,
+    // in a dialog of its own (v19.0.0, tests/a11y.test.js).
+    const panel = Inbox.slice(0, Inbox.indexOf("{confirmBulkDelete ?"));
+    expect(panel.match(/<h2/g)).toHaveLength(1);
+    expect(Inbox.match(/<h2/g)).toHaveLength(2);
     // v18.16.0 (follow-up): the wordmark is a BUTTON now (the menu's trigger), named
     // by its words and drawn in capitals by CSS, so a reader says "WhatsApp".
     expect(Inbox).toMatch(/<Reveal horizontal show=\{tab === "archived"\}>\s*\{tab === "archived" \? \(twoPane\s*\? <span style=\{\{ whiteSpace: "pre" \}\}> · Archived<\/span>/);

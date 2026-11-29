@@ -842,7 +842,7 @@ export function InboxPanel({
               <button onClick={() => { if (!armSettled()) return; setConfirmBulkDelete(false); runBulk("delete"); }} title={"Delete " + countLabel(selected.size, "conversation", "conversations") + " and " + (selected.size === 1 ? "its messages" : "their messages") + ", for good"} className="mgt-hover-scale mgt-press" style={mkDangerBtn()}><TrashIcon size={IC.control} />Delete {selected.size}</button>
             </div>}
           >
-            <div style={{ fontSize: T.title, fontWeight: FW.bold, color: "var(--text-primary)", marginBottom: 8 }}>{"Delete " + countLabel(selected.size, "conversation", "conversations") + "?"}</div>
+            <h2 style={{ fontSize: T.title, fontWeight: FW.bold, color: "var(--text-primary)", margin: 0, marginBottom: 8 }}>{"Delete " + countLabel(selected.size, "conversation", "conversations") + "?"}</h2>
             <div style={{ fontSize: T.body, color: "var(--text-muted)" }}>This permanently removes the selected conversations and their messages. This can't be undone.</div>
           </Overlay>
         ) : null}</ModalPresence>
