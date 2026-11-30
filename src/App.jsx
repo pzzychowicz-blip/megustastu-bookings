@@ -910,7 +910,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.10.0: the special-day editor — {id, draft} (SpecialDayModal).
   const specialDay = modalOpen.specialday || null;
   const setSpecialDay = setModalFns.specialday;
-  const [viewDate, setViewDate] = useState(todayStr());
+  const [viewDate, setViewDate] = useState(function(){return todayStr();});
   const showForm = !!modalOpen.form;
   const setShowForm = setModalFns.form;
   const [form, setForm] = useState(EMPTY_FORM);

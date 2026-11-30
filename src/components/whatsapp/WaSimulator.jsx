@@ -61,7 +61,7 @@ export function WaSimulator({ ctx, onClose }) {
   // Backend mode: scenarios/sends go through the LOCAL Phase-1b backend
   // (scripts/wa-backend-dev.mjs on :3999) instead of client-side Firebase
   // writes. Persisted per-device; health is re-checked on open + on toggle.
-  const [backendOn, setBackendOn] = useState(backendEnabled());
+  const [backendOn, setBackendOn] = useState(() => backendEnabled());
   const [health, setHealth] = useState(null); // null=unknown/down, object=alive
   useEffect(() => {
     let alive = true;

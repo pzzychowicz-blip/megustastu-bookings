@@ -43738,3 +43738,7 @@ and the connector. Each finding below was measured or read in Vercel's own docum
 - **Re-check asks the database once** (low). It read the conversation, then the messages, then the three settings, each after the last had
   answered. The five are asked for together, and the refusals come in the order they had. `tests/api-handlers.test.js` (+1, which holds every
   read until all five have begun); 4 mutations, each caught.
+- **The viewed date's first value is read once** (low). `useState(todayStr())` reads the clock, in the restaurant's zone, on every render of
+  BookingApp and keeps only the first answer; the simulator's panel read localStorage the same way. Both pass a function, and nothing else in
+  `src/` is seeded by a call. The guide's other React rules that apply without Next.js were read against the code and found nothing.
+  `tests/clock-reads.test.js` (+1); 2 mutations, each caught.
