@@ -16,6 +16,7 @@ import { setTimeZone } from "../src/lib/day.js";
 import { PIN_LOCK_DEFAULTS } from "../src/lib/session-lock.js";
 import {
   pinState, setLockState, setPinDevice, resetPinStore, PIN_POLICY_KEY, readPinPolicy, writePinPolicy,
+  PIN_USE_KEY, USE_EVERY_MS, readPinUse, writePinUse, clearPinStorage,
 } from "../src/lib/pin-store.js";
 import { setActivitySink } from "../src/lib/activitySink.js";
 import {
@@ -270,6 +271,81 @@ describe("the hold: covered while it reconnects", () => {
   });
 });
 
+// v19.0.0 /code-review: two pages of the app on one device share one lock, and
+// each heard only its own presses, so the one nobody was touching locked the
+// device in the middle of a booking in the other.
+describe("the last use, shared by the device's pages", () => {
+  const START = Date.UTC(2026, 10, 28, 15, 0);
+  const MIN = 60000;
+  const IDLE_ONLY = { ...PIN_LOCK_DEFAULTS, atOpen: false, atSplit: false, atClose: false, atEndOfDay: false };
+  const ctx = (extra) => ({
+    policy: IDLE_ONLY, online: true, hoursOf: () => ({ open: 13, close: 22, closed: false }),
+    shifts: { split: 17, enabled: true }, lastInputAt: START, ...extra,
+  });
+  const unlocked = () => setLockState({ locked: false, reason: null, uid: "uidA", since: START });
+  // What another page of this device wrote.
+  const otherPage = (at) => store.set(PIN_USE_KEY, JSON.stringify(at));
+
+  it("reads back what was written, and anything else as nobody's", () => {
+    expect(PIN_USE_KEY).toBe("mgt-pin-use");
+    expect(readPinUse()).toBe(0);
+    writePinUse(START);
+    expect(readPinUse()).toBe(START);
+    for (const junk of ["{not json", '"17"', "null", "-5", "[1]", "{}"]) {
+      store.set(PIN_USE_KEY, junk);
+      expect(readPinUse(), junk).toBe(0);
+    }
+  });
+  it("is written at most every five seconds, and at once after a clock set back", () => {
+    expect(USE_EVERY_MS).toBe(5000);
+    writePinUse(START);
+    writePinUse(START + USE_EVERY_MS - 1);
+    expect(readPinUse(), "a press a moment later").toBe(START);
+    writePinUse(START + USE_EVERY_MS);
+    expect(readPinUse()).toBe(START + USE_EVERY_MS);
+    writePinUse(START - 60 * MIN);
+    expect(readPinUse(), "the clock went back an hour").toBe(START - 60 * MIN);
+  });
+  it("a page nobody touches does not lock the device while another page is in use", () => {
+    unlocked();
+    otherPage(START + 10 * MIN);
+    expect(lockIfDue(ctx({ now: START + 11 * MIN })), "pressed a minute ago, over there").toBeNull();
+    expect(pinState().lock.locked).toBe(false);
+    // Read again each time, so the last press of the other page is what counts.
+    otherPage(START + 12 * MIN);
+    expect(lockIfDue(ctx({ now: START + 21 * MIN }))).toBeNull();
+    expect(lockIfDue(ctx({ now: START + 22 * MIN }))).toMatchObject({ reason: "idle", dueAt: START + 22 * MIN });
+    expect(pinState().lock.locked, "and then nobody used either").toBe(true);
+  });
+  it("a moment waits for the page in use too", () => {
+    const close = Date.UTC(2026, 10, 28, 22, 0);
+    const pol = { ...PIN_LOCK_DEFAULTS, idleOn: false };
+    unlocked();
+    otherPage(close + 20000);
+    expect(lockIfDue(ctx({ policy: pol, now: close + 61000 })), "41 s without use").toBeNull();
+    expect(lockIfDue(ctx({ policy: pol, now: close + 80000 }))).toMatchObject({ reason: "close" });
+  });
+  it("an old one changes nothing: this page's own use still counts", () => {
+    unlocked();
+    otherPage(START - 60 * MIN);
+    expect(lockIfDue(ctx({ lastInputAt: START + 10 * MIN, now: START + 11 * MIN }))).toBeNull();
+    expect(lockIfDue(ctx({ lastInputAt: START + 10 * MIN, now: START + 20 * MIN }))).toMatchObject({ reason: "idle" });
+  });
+  it("the cover while it reconnects asks it too", () => {
+    unlocked();
+    otherPage(START + 10 * MIN);
+    expect(dueOnReconnect(ctx({ online: false, now: START + 11 * MIN }))).toBe(false);
+    expect(dueOnReconnect(ctx({ online: false, now: START + 20 * MIN }))).toBe(true);
+  });
+  it("turning PIN login off takes it, and the next use is written at once", () => {
+    writePinUse(START);
+    clearPinStorage();
+    expect(store.has(PIN_USE_KEY)).toBe(false);
+    writePinUse(START + 1);
+    expect(readPinUse()).toBe(START + 1);
+  });
+});
+
 describe("the policy's copy on this device", () => {
   it("is the defaults when absent or unreadable, and reads back what was written, sanitised", () => {
     expect(readPinPolicy()).toEqual(PIN_LOCK_DEFAULTS);
@@ -306,8 +382,16 @@ describe("the wiring", () => {
     // Held is unlocked, and covered: what asks here is also what ends the hold.
     expect(app).toContain("useLockTriggers({on:!!pinOn&&(!locked||!!pinHeld),online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});");
   });
+  it("every use is written for the device's other pages, the mount and the unlock among them", () => {
+    const i = HOOK.indexOf("function used() {");
+    const j = HOOK.indexOf("listenForUse(window", i);
+    expect(i).toBeGreaterThan(0);
+    expect(HOOK.slice(i, j).replace(/\s+/g, " ")).toBe(
+      "function used() { lastUse.current = Date.now(); writePinUse(lastUse.current); } used(); const stop = ");
+    expect(HOOK.match(/lastUse\.current = /g), "nothing counts as use without it").toHaveLength(1);
+  });
   it("a tap on the hold's cover is not use, and the hold goes with the asking", () => {
-    expect(HOOK).toContain("listenForUse(window, function () { if (!holdUp()) lastUse.current = Date.now(); });");
+    expect(HOOK).toContain("listenForUse(window, function () { if (!holdUp()) used(); });");
     expect(HOOK).toContain("return function () { stop(); dropHold(); };");
     expect(HOOK).toContain("askEvery(window, document, LOCK_TICK_MS, function (shown) {");
     expect(HOOK).toMatch(/lockOrHold\(\{[^}]*shifts: \{ split: split, enabled: shiftsOn \},\s*\}, shown\);/);

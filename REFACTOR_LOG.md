@@ -43847,3 +43847,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   hours (run). A stamp more than a minute ahead says no more than junk does, so it locks, as junk always has; each stamp is judged on its own.
   Found with it, by the new test: an unreadable session start is 0, and `todayStr(0)` is today, so `lastMoment` looked back two days for a
   moment instead of nine. `tests/session-lock.test.js` (+4); 7 mutations, each caught.
+- **A page nobody touched locked the one in use.** Two pages of the app on one device share one lock, and each counted only its own presses:
+  ten minutes of booking in one tab, and the other decided "after 10 minutes without use" (run: pressed a second ago, locked). A use is
+  written to `mgt-pin-use` as well, at most every five seconds, and the asking reads it from storage beside the session's start; `dueLock`
+  judges it apart from the page's own, so one that cannot be read spoils nothing. Checked in two tabs on DEV, the idle one asking: no lock
+  due while the other is in use, one due eleven minutes after, and without the shared use one due at once. `tests/lock-triggers.test.js`
+  (+8), `tests/session-lock.test.js` (+1); 12 mutations, each caught.

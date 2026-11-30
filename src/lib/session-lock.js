@@ -180,9 +180,13 @@ function stamp(v, now) {
 }
 
 // Is an automatic lock due, and why?
-//   ctx = { now, lastInputAt, sessionStart, online, policy, hoursOf, shifts }
+//   ctx = { now, lastInputAt, sharedInputAt, sessionStart, online, policy,
+//           hoursOf, shifts }
 // → null, or { reason: "idle", mins, dueAt } or
 //   { reason: "open" | "split" | "close" | "endOfDay", hour, dueAt }.
+// `lastInputAt` is the asking page's last use, `sharedInputAt` the last one any
+// page of this device has written (pin-store.js): the device was last used at
+// the later of the two.
 // `online === false` pauses every automatic lock. When idle and a moment are
 // both due, the one that came due FIRST is the reason, so the screen says what
 // actually happened to a tablet that slept through both.
@@ -193,7 +197,7 @@ export function dueLock(ctx) {
   const start = stamp(ctx.sessionStart, now);
   // Unlocking is input (the pad's taps), so the quiet time never starts before
   // the session does, even if a stale `lastInputAt` is handed in.
-  const quietSince = Math.max(stamp(ctx.lastInputAt, now), start);
+  const quietSince = Math.max(stamp(ctx.lastInputAt, now), stamp(ctx.sharedInputAt, now), start);
   let best = null;
   if (p.idleOn) {
     const dueAt = quietSince + p.idleMins * 60000;

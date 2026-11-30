@@ -16,6 +16,11 @@
 // key pressed on the lock screen is stopped before it reaches this listener
 // (`lib/lock-keys.js`), which is right: nothing here listens while locked.
 //
+// A use counts for every page of the app on this device (v19.0.0 /code-review):
+// they share one lock, so it is written to storage too (`writePinUse`) and read
+// from there each time this asks. Before, the page nobody was touching locked
+// the device under the one in use.
+//
 // ── When it asks ────────────────────────────────────────────────────────────
 // At once, every 15 seconds, and each time the page is shown again. A tablet
 // waking from sleep ran no timers while it slept, and the page is shown before
@@ -38,7 +43,7 @@
 
 import { useEffect, useRef } from "react";
 import { dueLock } from "../lib/session-lock";
-import { pinState, lockNow } from "../lib/pin-store";
+import { pinState, lockNow, readPinUse, writePinUse } from "../lib/pin-store";
 import { logSession } from "../lib/session-log";
 import { holdUp, raiseHold, dropHold } from "../lib/lock-hold";
 import { hoursFor } from "../lib/constants";
@@ -69,15 +74,21 @@ export function askEvery(win, doc, ms, check) {
   };
 }
 
-// Lock the device if a lock is due. → what `dueLock` answered, or null. The
-// session's start is read from the store as it is asked, never from a render:
-// the unlock that began the session can be newer than any render. A device the
-// store already holds locked keeps the reason it was locked for. v19.0.0 phase
-// 9: the lock goes in the sign-in log as the device's doing, with its reason.
+// The question with what the device's storage says as it is asked, never from a
+// render: the session's start (the unlock that began it can be newer than any
+// render), and the last use of any of the device's pages.
+function asked(ctx, lock) {
+  return Object.assign({}, ctx, { sessionStart: lock.since, sharedInputAt: readPinUse() });
+}
+
+// Lock the device if a lock is due. → what `dueLock` answered, or null. A
+// device the store already holds locked keeps the reason it was locked for.
+// v19.0.0 phase 9: the lock goes in the sign-in log as the device's doing, with
+// its reason.
 export function lockIfDue(ctx) {
   const lock = pinState().lock;
   if (lock.locked) return null;
-  const due = dueLock(Object.assign({}, ctx, { sessionStart: lock.since }));
+  const due = dueLock(asked(ctx, lock));
   if (due) {
     lockNow(due);
     logSession("lock", { reason: due });
@@ -90,7 +101,7 @@ export function lockIfDue(ctx) {
 export function dueOnReconnect(ctx) {
   const lock = pinState().lock;
   if (ctx.online !== false || lock.locked) return false;
-  return !!dueLock(Object.assign({}, ctx, { online: true, sessionStart: lock.since }));
+  return !!dueLock(Object.assign(asked(ctx, lock), { online: true }));
 }
 
 // One asking: lock if a lock is due, else cover the app while it reconnects
@@ -108,8 +119,12 @@ export function useLockTriggers({ on, online, policy, split, shiftsOn }) {
   // policy that changes re-arms the question without counting as use.
   useEffect(function () {
     if (!on) return undefined;
-    lastUse.current = Date.now();
-    const stop = listenForUse(window, function () { if (!holdUp()) lastUse.current = Date.now(); });
+    function used() {
+      lastUse.current = Date.now();
+      writePinUse(lastUse.current);
+    }
+    used();
+    const stop = listenForUse(window, function () { if (!holdUp()) used(); });
     return function () { stop(); dropHold(); };
   }, [on]);
 

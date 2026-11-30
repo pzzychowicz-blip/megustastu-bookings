@@ -27,6 +27,8 @@
 // 4. (phase 5) This device's copy of the synced lock policy
 //    (`mgt-pin-policy`), so the app-start lock is known at boot, before
 //    anybody is signed in to read `settings/admin`.
+// 5. (/code-review) When any page of this device was last used (`mgt-pin-use`),
+//    so two pages that share the lock agree on whether anybody is using it.
 
 import { isVerifier } from "./pin";
 import { sanitizePinLock } from "./session-lock";
@@ -35,6 +37,7 @@ export const PIN_DEVICE_KEY = "mgt-pin-device";
 export const PIN_VAULT_KEY = "mgt-pin-vault";
 export const PIN_LOCK_KEY = "mgt-pin-lock";
 export const PIN_POLICY_KEY = "mgt-pin-policy";
+export const PIN_USE_KEY = "mgt-pin-use";
 
 // ── 1. The storage shape (pure) ──────────────────────────────────────────────
 // Everything read back is untrusted: another version, a hand edit, a broken
@@ -199,8 +202,9 @@ export function setLockState(lock) {
 
 // Everything PIN login keeps in localStorage, gone (turning the device off).
 export function clearPinStorage() {
-  [PIN_DEVICE_KEY, PIN_VAULT_KEY, PIN_LOCK_KEY].forEach(function (k) { writeKey(k, null); });
+  [PIN_DEVICE_KEY, PIN_VAULT_KEY, PIN_LOCK_KEY, PIN_USE_KEY].forEach(function (k) { writeKey(k, null); });
   cache = null;
+  useWritten = 0;
   listeners.forEach(function (fn) { fn(); });
 }
 
@@ -222,6 +226,7 @@ export function subscribePin(fn) {
 // For tests: forget the cached reading so the next one reads storage again.
 export function resetPinStore() {
   cache = null;
+  useWritten = 0;
 }
 
 // Ask the browser not to evict this origin's storage under pressure: the vault
@@ -284,4 +289,27 @@ export function readPinPolicy() {
 }
 export function writePinPolicy(policy) {
   writeKey(PIN_POLICY_KEY, sanitizePinLock(policy));
+}
+
+// ── 5. The last use, shared by this device's pages (v19.0.0 /code-review) ────
+// Two pages of the app on one device (two tabs, or a tab and the installed app)
+// share ONE lock, and each hears only its own presses: the page nobody was
+// touching locked the device in the middle of a booking in the other. So a use
+// is written here too, and `useLockTriggers` reads it each time it asks, from
+// storage and never a copy. Not in the store: nothing renders from it.
+//
+// Written at most every `USE_EVERY_MS` (one turn of a wheel is many events), so
+// another page reads a use at most that much too old. The page in use goes by
+// its own, and where storage is blocked that is all there is.
+export const USE_EVERY_MS = 5000;
+let useWritten = 0;
+export function readPinUse() {
+  return stampOf(readKey(PIN_USE_KEY));
+}
+export function writePinUse(now) {
+  // A `now` before the last write is a clock set back: written, or no use would
+  // be until the clock caught up.
+  if (now >= useWritten && now - useWritten < USE_EVERY_MS) return;
+  useWritten = now;
+  writeKey(PIN_USE_KEY, now);
 }

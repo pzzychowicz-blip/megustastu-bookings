@@ -273,7 +273,7 @@ describe("the store", () => {
     expect(pinState(), "read back from storage").toEqual(s1);
     off();
   });
-  it("an empty vault and PIN login off remove their keys; clearPinStorage removes all three", () => {
+  it("an empty vault and PIN login off remove their keys; clearPinStorage removes all that is left", () => {
     setPinVault(withPerson(EMPTY, person("u1"), 1));
     setPinVault(EMPTY);
     expect(store.has(PIN_VAULT_KEY)).toBe(false);

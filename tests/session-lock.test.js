@@ -194,6 +194,17 @@ describe("dueLock", () => {
     expect(dueLock({ ...c, sessionStart: at(D, 20, 0), lastInputAt: at(D, 14, 0), now: at(D, 14, 9) })).toBeNull();
     expect(dueLock({ ...c, sessionStart: at(D, 20, 0), lastInputAt: at(D, 14, 0), now: at(D, 14, 10) })).toMatchObject({ reason: "idle" });
   });
+  // v19.0.0 /code-review: a use in any page of the device (`mgt-pin-use`).
+  it("the device was last used at the later of this page's use and any other's", () => {
+    const c = { ...base, policy: { ...P, atOpen: false, atSplit: false, atClose: false, atEndOfDay: false }, sessionStart: at(D, 14, 0) };
+    const t = (own, shared, now) => dueLock({ ...c, lastInputAt: own, sharedInputAt: shared, now: now });
+    expect(t(at(D, 14, 0), at(D, 14, 30), at(D, 14, 39))).toBeNull();
+    expect(t(at(D, 14, 0), at(D, 14, 30), at(D, 14, 40))).toMatchObject({ reason: "idle", dueAt: at(D, 14, 40) });
+    expect(t(at(D, 14, 30), at(D, 14, 0), at(D, 14, 39))).toBeNull();
+    expect(t(at(D, 14, 30), at(D, 14, 0), at(D, 14, 40))).toMatchObject({ reason: "idle", dueAt: at(D, 14, 40) });
+    expect(t(at(D, 14, 30), at(D, 20, 0), at(D, 14, 40)), "one ahead of the clock spoils nothing").toMatchObject({ reason: "idle", dueAt: at(D, 14, 40) });
+    expect(t(at(D, 20, 0), at(D, 14, 30), at(D, 14, 39)), "either way round").toBeNull();
+  });
   it("a minute ahead is a clock that corrected itself, not one set back", () => {
     const now = at(D, 14, 0);
     const c = { ...base, sessionStart: now + 60000, lastInputAt: now + 60000, now: now };
