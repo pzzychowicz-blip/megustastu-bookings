@@ -43747,3 +43747,8 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   (`@firebase/util`, `protobufjs`); npm 12.2.3, asked from a scratch copy, named a third, `fsevents`, which ships built and has nothing to
   run, so the same answer covers it. Written as `npm install-scripts deny` writes it, the lockfile unchanged, and `ls` then says nothing is
   unreviewed. npm 11.11, the one installed here, ignores the field. `tests/install-scripts.test.js` (2); 3 mutations, each caught.
+- **A send whose chat could not be read says it was not sent** (low; found while writing the bullet below). Both sending endpoints read the
+  conversation unguarded, so a database error left as Vercel's bare 500, which gives no reason and reads the same as a function that died
+  after the message had gone. It is a 503 with its reason, and the 404, the 410 and this have one copy (`openConversation`,
+  `api/_lib/outbound-core.js`; `tests/wa-moved-reply.test.js` holds both endpoints to it). `tests/api-handlers.test.js` (+2); 9 mutations, each
+  caught.

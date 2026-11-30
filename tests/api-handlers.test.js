@@ -161,6 +161,12 @@ const convAt = (key) => fake.read("conversations/" + key);
 const msgsAt = (key) => Object.values(fake.read("messages/" + key) || {}).sort((a, b) => a.ts - b.ts);
 const KEY = "+34600111222";
 const openConv = (extra) => Object.assign({ phoneKey: KEY, phone: KEY, windowExpiresAt: Date.now() + 60000 }, extra || {});
+// Runs `fn` while one path cannot be read.
+const whileUnreadable = async (path, fn) => {
+  const ref = fake.db.ref;
+  fake.db.ref = (p) => { const r = ref(p); if (p === path) r.get = async () => { throw new Error("database unavailable"); }; return r; };
+  try { return await fn(); } finally { fake.db.ref = ref; }
+};
 // What Node's fetch rejects with (v19.0.0). Measured shapes: which of them mean
 // "nothing left this server" is tests/wa-time-limits.test.js's, over real sockets.
 const netFail = (cause) => vi.fn(async () => { throw Object.assign(new TypeError("fetch failed"), { cause }); });
@@ -251,6 +257,20 @@ describe("wa-send", () => {
     expect((await send({ phoneKey: KEY, text: "hi" })).statusCode).toBe(410);
     expect((await send({ phoneKey: "+34600999888", text: "hi" })).statusCode).toBe(410);
     expect(fake.state.writes).toEqual([]);
+  });
+
+  // v19.0.0: an uncaught read left as a bare 500, which says nothing about
+  // whether the message went. Nothing was sent, and the answer says so.
+  it("503 with a reason when the conversation cannot be read, and nobody is called", async () => {
+    goLive();
+    const f = graphFetch();
+    vi.stubGlobal("fetch", f);
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    const res = await whileUnreadable("conversations/" + KEY, () => send({ phoneKey: KEY, text: "hi" }));
+    expect([res.statusCode, res.body]).toEqual([503, { error: "the database could not be read" }]);
+    expect(f).not.toHaveBeenCalled();
+    expect(fake.state.writes).toEqual([]);
+    expect(console.error).toHaveBeenCalledWith("[wa-send] could not read the conversation:", "database unavailable");
   });
 
   it("200: stores the message with its author and updates the conversation, without moving the window", async () => {
@@ -2979,6 +2999,13 @@ describe("wa-media POST — what is refused, before anything is sent or stored",
     expect((await sendFile({ phoneKey: "+34600999888" })).statusCode).toBe(404);
     fake.state.tree = { conversations: { [KEY]: openConv({ windowExpiresAt: Date.now() - 1 }) } };
     expect((await sendFile()).statusCode).toBe(410);
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  it("503 with a reason when the conversation cannot be read, and nothing is uploaded", async () => {
+    const res = await whileUnreadable("conversations/" + KEY, () => sendFile());
+    expect([res.statusCode, res.body]).toEqual([503, { error: "the database could not be read" }]);
+    expect(fetch).not.toHaveBeenCalled();
     expect(fake.state.writes).toEqual([]);
   });
 

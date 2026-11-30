@@ -20,11 +20,9 @@
 //         All three auth statuses come from ONE mapping, `staffAuthError`
 //         in _lib/rtdb.js, shared by the five token-gated endpoints.
 //   400 — missing phoneKey/text
-//   404 — conversation does not exist (replies only go to existing threads)
-//   410 — 24h service window expired: Cloud API would reject a free-form
-//         message; only template messages are allowed then, and we opted out
-//         of proactive templates (Q15). The composer is already disabled
-//         client-side; this is the server-side enforcement of the same rule.
+//   404 / 410 / 503 — no such conversation, its 24h window has shut (templates
+//         are opted out of, Q15), or the database could not be read: not sent
+//         (`openConversation`, _lib/outbound-core.js)
 //   502 — WhatsApp refused it, or could not be reached: not sent
 //   504 — `unanswered: true`: no answer (ten seconds, _lib/meta.js), so it may
 //         have reached the customer (`sendFailed`, _lib/outbound-core.js)
@@ -44,10 +42,10 @@
 // v18.12.0: a conversation the sandbox simulator created (`sim: true`) is sent
 // as mock mode would, even on a live deployment (`simulated`, _lib/meta.js).
 
-import { verifyStaffToken, staffAuthError, getConversation } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError } from "./_lib/rtdb.js";
 import { readJsonBody, bearerToken } from "./_lib/request.js";
 import { sendText } from "./_lib/meta.js";
-import { storeSent, sendFailed } from "./_lib/outbound-core.js";
+import { openConversation, storeSent, sendFailed } from "./_lib/outbound-core.js";
 import { capOutbound, isSimConversation } from "../src/lib/whatsapp.js";
 
 export default async function handler(req, res) {
@@ -75,12 +73,8 @@ export default async function handler(req, res) {
   const text = capOutbound(body && typeof body.text === "string" ? body.text.trim() : "");
   if (!phoneKey || !text) { res.status(400).json({ error: "phoneKey and text are required" }); return; }
 
-  const conv = await getConversation(phoneKey);
-  if (!conv) { res.status(404).json({ error: "conversation not found" }); return; }
-  if (!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()) {
-    res.status(410).json({ error: "24h window expired — wait for the customer to message again" });
-    return;
-  }
+  const conv = await openConversation("[wa-send]", phoneKey, res);
+  if (!conv) return;
 
   // ── Send + persist ──────────────────────────────────────────────────────────
   let sent;

@@ -236,9 +236,14 @@ describe("movedReplyPlan: the answers", () => {
     expect(windowOpen(NOW + 1, NOW)).toBe(true);
     expect(windowOpen(NOW, NOW)).toBe(false);
     expect(windowOpen(undefined, NOW)).toBe(false);
-    const gate = "if (!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()) {";
-    expect(readFileSync(new URL("../api/wa-send.js", import.meta.url), "utf8")).toContain(gate);
-    expect(readFileSync(new URL("../api/wa-media.js", import.meta.url), "utf8")).toContain(gate);
+    // One copy of it since v19.0.0, and each of the two endpoints that send goes
+    // through it: the words in one file say nothing about a file that stopped asking.
+    expect(read("../api/_lib/outbound-core.js")).toContain("if (!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()) {");
+    for (const [file, tag] of [["wa-send", "[wa-send]"], ["wa-media", "[wa-media]"]]) {
+      const code = read("../api/" + file + ".js");
+      expect(code, file).toContain(`const conv = await openConversation("${tag}", phoneKey, res);\n  if (!conv) return;`);
+      expect(code.split("openConversation(").length - 1, file).toBe(1);
+    }
   });
 });
 

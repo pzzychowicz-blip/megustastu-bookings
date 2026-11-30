@@ -741,14 +741,15 @@ export function windowState(expiresAt, now = Date.now()) {
 }
 
 // ── May a free-text reply be SENT now: the server's question ─────────────────
-// v18.16.0 (/code-review). `api/wa-send.js` and `api/wa-media.js` refuse a chat
-// whose window has closed AND one that has no window at all
+// v18.16.0 (/code-review). Both sending endpoints (`openConversation`,
+// api/_lib/outbound-core.js, since v19.0.0) refuse a chat whose window has closed
+// AND one that has no window at all
 // (`!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()`): a coexistence
 // chat holding only the restaurant's own messages, or imported history, was
 // never opened by the guest (tests/api-handlers.test.js pins the missing stamp).
 // `windowState().expired` is the composer's question and answers false for
 // those, so a caller that must not promise a reply the server will refuse asks
-// this one. tests/wa-moved-reply.test.js holds the two files to it.
+// this one. tests/wa-moved-reply.test.js holds the server to it.
 export function windowOpen(expiresAt, now = Date.now()) {
   return Number(expiresAt) > now;
 }

@@ -11,8 +11,9 @@ this merges** — the single riskiest fact in the release, and the reason phase 
 `_lib/` holds the shared halves (`env` · `gemini` · `inbound-core` · `meta` · `rtdb`, and
 since v18.9.0 `coexist-core` · `sim-events` · `request`, the body reader and bearer parse
 every staff endpoint shares: a handler that writes either out again fails the tests;
-since v19.0.0 `outbound-core`, how a send by staff ends: `sendFailed`, and `storeSent`, the
-one way `wa-send` and `wa-media` store one, which answers `stored: false` and never throws);
+since v19.0.0 `outbound-core`, a send by staff: `openConversation` (404, 410, and 503 when the
+database cannot be read, never a throw), `sendFailed`, and `storeSent`, the one way `wa-send`
+and `wa-media` store one, which answers `stored: false` and never throws either);
 `rtdb.js` writes through **firebase-admin**, which bypasses the security rules entirely
 — see the CAS exemptions under the Rule of law below, which are about exactly that. The
 three `wa-sim-*.js` endpoints are the simulator's and must return 404 unless
@@ -195,7 +196,7 @@ lands in a URL or a request log (the harness's CORS allows both headers). Guards
 staff gate → 400 (phoneKey, a header that does not decode, a caption over `WA_CAPTION_MAX`) → 415
 (only `WA_SEND_TYPES`: JPEG, PNG, PDF) → 413 (over `WA_SEND_MAX_BYTES`, 4.2 MiB, by Content-Length
 and again while reading) → 400 (empty, or the first bytes are not what the Content-Type says:
-`sniffType`) → 404 → 410 (the window) → 502, or 504 (`unanswered`). The body is read BEFORE the conversation, so a refusal
+`sniffType`) → 404 → 410 (the window) or 503 (`openConversation`) → 502, or 504 (`unanswered`). The body is read BEFORE the conversation, so a refusal
 never leaves a request half-read. Then `uploadMedia` (`POST /{phone-number-id}/media`, multipart)
 and `sendMedia`: **ONE `/messages` call, the caption inside it** (checklist A4-5; `sendText` and
 `sendMedia` share `postMessage`, the one function that POSTs a message). The outbound message is

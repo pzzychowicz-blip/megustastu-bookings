@@ -50,7 +50,7 @@
 //   that does not decode, a caption over WA_CAPTION_MAX) · 415 (not a JPEG, PNG
 //   or PDF) · 413 (over WA_SEND_MAX_BYTES) · 400 (empty, or the bytes are not
 //   what the Content-Type says) · 404 (no conversation) · 410 (the 24-hour
-//   window is shut) · 502 (Meta refused the upload or the send, or the upload got
+//   window is shut) · 503 (the database could not be read) · 502 (Meta refused the upload or the send, or the upload got
 //   no answer: not sent) · 504 (`unanswered`: the SEND got none, so the customer
 //   may have it, `sendFailed` in _lib/outbound-core.js).
 // The body is read before the conversation is, so a refusal never leaves a
@@ -74,7 +74,7 @@ import { sendMode } from "./_lib/env.js";
 import { verifyStaffToken, staffAuthError, getMessage, getConversation, sanitizeKey } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 import { mediaInfo, downloadMedia, uploadMedia, sendMedia } from "./_lib/meta.js";
-import { storeSent, sendFailed } from "./_lib/outbound-core.js";
+import { openConversation, storeSent, sendFailed } from "./_lib/outbound-core.js";
 import {
   isPhoneKey, sanitizeMedia, sendKindOf, mediaLabel, mediaSnippet,
   WA_SEND_MAX_BYTES, WA_CAPTION_MAX, isSimConversation,
@@ -282,12 +282,8 @@ async function send(req, res) {
   if (!bytes.length) { res.status(400).json({ error: "no file" }); return; }
   if (sniffType(bytes) !== mime) { res.status(400).json({ error: "the file is not a " + (kind === "image" ? "photo" : "PDF") }); return; }
 
-  const conv = await getConversation(phoneKey);
-  if (!conv) { res.status(404).json({ error: "conversation not found" }); return; }
-  if (!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()) {
-    res.status(410).json({ error: "24h window expired — wait for the customer to message again" });
-    return;
-  }
+  const conv = await openConversation("[wa-media]", phoneKey, res);
+  if (!conv) return;
 
   // The stored shape is decided by the same function an inbound one is read by,
   // so a name with a control character in it is cleaned before it is SENT too.
