@@ -33,7 +33,9 @@
 
 import { initializeApp } from "firebase/app";
 import { getDatabase, forceWebSockets } from "firebase/database";
-import { getAuth } from "firebase/auth";
+import {
+  initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
+} from "firebase/auth";
 import * as mgt from "./tenants/mgt";
 
 // Statically imported and statically keyed, deliberately: a build-time map is
@@ -177,4 +179,18 @@ const app = initializeApp(firebaseConfig);
 forceWebSockets();
 
 export const db = getDatabase(app);
-export const auth = getAuth(app);
+
+// ── v19.0.0: sign-in without the popup code ──────────────────────────────────
+// `getAuth()` is this call plus the popup and redirect resolver, which the app
+// has no use for: it signs in with an email and a password only. On a phone, a
+// tablet or Safari the SDK starts that resolver on EVERY app open, waits for it
+// before it reads the stored sign-in, and the resolver's first act is a
+// <script> from apis.google.com that the CSP refuses: a console error each time
+// (measured on the sandbox with a phone's user agent) and 11 kB of code for
+// nothing. Without it `frame-src` can be 'none' too (vercel.json).
+// The three persistences are `getAuth()`'s own list, in its own order, so a
+// device keeps the sign-in it has. `tests/csp.test.js` fails a file that brings
+// the resolver back, `getAuth` included.
+export const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+});

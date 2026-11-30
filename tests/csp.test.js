@@ -25,10 +25,11 @@
 // than assuming it: when dist/ exists, source and built must agree.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { stripComments } from "../scripts/strip-comments.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -130,6 +131,29 @@ describe("CSP ↔ WhatsApp media", () => {
   it("keeps plugins and remote scripts out, which a document opened from a blob would inherit", () => {
     expect(directive("object-src")).toEqual(["'none'"]);
     expect(directive("script-src").filter((v) => !v.startsWith("'sha256-"))).toEqual(["'self'"]);
+  });
+});
+
+// v19.0.0: the app signs in with an email and a password, never a popup or a
+// redirect. `getAuth()` brings the SDK's popup code anyway, and on a phone, a
+// tablet or Safari that code starts on every app open with a <script> from
+// apis.google.com this policy refuses. `firebase.js` starts the sign-in without
+// it (`initializeAuth`), and one `getAuth` anywhere in the browser's code puts
+// it all back in the bundle.
+describe("CSP ↔ Firebase sign-in", () => {
+  const sources = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? sources(join(dir, e.name)) : /\.jsx?$/.test(e.name) ? [join(dir, e.name)] : []);
+  const code = (f) => stripComments(readFileSync(join(ROOT, f), "utf8")).join("\n");
+  const POPUP = /\b(getAuth|browserPopupRedirectResolver|signInWith(Popup|Redirect)|linkWith(Popup|Redirect)|reauthenticateWith(Popup|Redirect)|getRedirectResult|RecaptchaVerifier)\b/;
+
+  it("no browser file brings the popup code in", () => {
+    const files = sources("src");
+    expect(files).toContain(join("src", "firebase.js"));
+    expect(files.filter((f) => POPUP.test(code(f)))).toEqual([]);
+  });
+  it("the sign-in is kept where getAuth() keeps it, in its order, or every device is signed out", () => {
+    expect(code(join("src", "firebase.js")).replace(/\s+/g, " ")).toContain(
+      "initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence], })");
   });
 });
 

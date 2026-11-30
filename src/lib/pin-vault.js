@@ -54,7 +54,7 @@
 
 import { initializeApp, getApps, deleteApp } from "firebase/app";
 import {
-  initializeAuth, getAuth, indexedDBLocalPersistence, inMemoryPersistence,
+  initializeAuth, indexedDBLocalPersistence, inMemoryPersistence,
   updateCurrentUser, signInWithEmailAndPassword, signOut,
   reauthenticateWithCredential, EmailAuthProvider,
 } from "firebase/auth";
@@ -208,21 +208,15 @@ export function newDeviceId() {
 const AUTHS = new Map();
 
 // The Auth of one person's vault app, created on first use. IndexedDB
-// persistence and NO popup resolver, so no auth iframe ever loads for it.
+// persistence and NO popup resolver, as the main app's (firebase.js). Asked a
+// second time with the same options (an earlier copy of this module, after a
+// hot reload), the SDK answers with the instance it has.
 function vaultAuth(uid) {
   const known = AUTHS.get(uid);
   if (known) return known;
   const name = VAULT_APP_PREFIX + uid;
   const app = getApps().find(function (a) { return a.name === name; }) || initializeApp(auth.app.options, name);
-  let a;
-  try {
-    a = initializeAuth(app, { persistence: indexedDBLocalPersistence });
-  } catch (err) {
-    // Initialised already, by an earlier copy of this module (a hot reload):
-    // take that instance rather than fail.
-    if (err && err.code === "auth/already-initialized") a = getAuth(app);
-    else throw err;
-  }
+  const a = initializeAuth(app, { persistence: indexedDBLocalPersistence });
   AUTHS.set(uid, a);
   return a;
 }

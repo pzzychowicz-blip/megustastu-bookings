@@ -24,13 +24,14 @@ vi.mock("firebase/app", () => ({ initializeApp: () => ({}), getApps: () => [], d
 // v19.0.0 phase 4: App imports the PIN lock, whose vault (lib/pin-vault.js)
 // names eight more of the SDK's exports. A mock without them fails at import.
 vi.mock("firebase/auth", () => ({
-  getAuth: () => ({ currentUser: { email: "t@t" } }),
+  initializeAuth: () => ({ currentUser: { email: "t@t" } }),
   onAuthStateChanged: () => () => {},
   signOut: () => {},
   signInWithEmailAndPassword: () => {},
   sendPasswordResetEmail: () => {},
-  initializeAuth: () => ({}),
   indexedDBLocalPersistence: {},
+  browserLocalPersistence: {},
+  browserSessionPersistence: {},
   inMemoryPersistence: {},
   updateCurrentUser: async () => {},
   reauthenticateWithCredential: async () => {},

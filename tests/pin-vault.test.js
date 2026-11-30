@@ -62,11 +62,16 @@ vi.mock("firebase/auth", () => ({
   inMemoryPersistence: "MEM",
   initializeAuth: (app, deps) => {
     fb.state.calls.push(["initializeAuth", app.name, deps]);
-    if (app.auth) { const e = new Error("already"); e.code = "auth/already-initialized"; throw e; }
+    // The SDK's own rule: the same options again answer with the instance it
+    // has, other options throw.
+    if (app.auth) {
+      if (app.authDeps.persistence === deps.persistence) return app.auth;
+      const e = new Error("already"); e.code = "auth/already-initialized"; throw e;
+    }
+    app.authDeps = deps;
     app.auth = { app, currentUser: null, authStateReady: async () => {} };
     return app.auth;
   },
-  getAuth: (app) => app.auth,
   updateCurrentUser: async (a, u) => {
     fb.state.calls.push(["updateCurrentUser", a.app.name, u && u.uid]);
     a.currentUser = u ? { ...u } : null;
@@ -305,6 +310,18 @@ describe("the named apps", () => {
     const ia = fb.state.calls.find((c) => c[0] === "initializeAuth");
     expect(ia[2]).toEqual({ persistence: "IDB" });
     expect(fb.state.calls).toContainEqual(["updateCurrentUser", "mgt-pin-uidA", "uidA"]);
+  });
+  it("a vault app somebody else started (a hot reload's earlier copy) is used, not failed on", async () => {
+    vi.resetModules();
+    const first = await import("../src/lib/pin-vault.js");
+    fb.mainAuth.currentUser = fb.user("uidHot", "h@x.es");
+    await first.enrolCurrent();
+    const app = fb.state.apps.find((a) => a.name === VAULT_APP_PREFIX + "uidHot");
+    vi.resetModules();
+    const second = await import("../src/lib/pin-vault.js");
+    expect(await second.enrolCurrent()).toEqual({ uid: "uidHot", email: "h@x.es" });
+    expect(fb.state.apps.filter((a) => a.name === VAULT_APP_PREFIX + "uidHot")).toEqual([app]);
+    expect(fb.state.calls.filter((c) => c[0] === "initializeAuth" && c[1] === app.name)).toHaveLength(2);
   });
   it("Add me with nobody signed in refuses", async () => {
     await expect(enrolCurrent()).rejects.toThrow("Nobody is signed in on this device.");

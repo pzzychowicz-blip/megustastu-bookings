@@ -43675,3 +43675,16 @@ Safari. What they found, with Patryk's answers; one commit each.
   on the screen BEFORE that frame is not the page's: a kept picture of the app from when the screen went off (Android's or Chrome's), 0.8s on
   a page asleep for 20 seconds and 0.5s on a frozen one, then faded into the page. A mark put on the page as it was hidden was not in it, so
   nothing here can change it; a device locked before its screen went off shows the lock there. SECURITY.md §5 says so.
+
+### The Vercel review (2026-11-30)
+
+Patryk installed Vercel's plugin for Claude Code and asked which of its tools fit this app, with every finding fixed in this version. What was
+run, by hand and read-only against Vercel: the functions, caching, client-side security, environment, CI and React guides, the firewall guide,
+and the connector. Each finding below was measured or read in Vercel's own documentation before it counted.
+
+- **Sign-in starts without the popup code** (low). `getAuth()` brings the SDK's popup and redirect resolver, which an app with email and
+  password has no use for. On a phone, a tablet or Safari the SDK starts it on every app open and waits for it before reading the stored
+  sign-in, and it begins with a `<script>` from apis.google.com that the CSP refuses: one console error per open, seen on the sandbox with a
+  phone's user agent. `firebase.js` calls `initializeAuth` with `getAuth`'s own three persistences in its own order, so a device keeps the
+  sign-in it has. The vault's fallback to `getAuth` is gone too: the SDK answers the same call with the instance it has. Startup JavaScript
+  349,110 → 345,034 bytes gzipped. `tests/csp.test.js` (+2), `tests/pin-vault.test.js` (+1); 2 mutations, each caught.
