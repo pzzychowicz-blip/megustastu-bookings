@@ -56,7 +56,7 @@ import { useWinH } from "../hooks/useWinH";
 import { readCachedRestaurantName } from "../hooks/useGeneralSettings";
 import { PIN_LENGTH } from "../lib/pin";
 import {
-  peopleOf, pinState, unlockAs, checkAs, unlockChecked, setNewPin, keepSignedIn,
+  peopleOf, pinState, unlockAs, checkAs, unlockChecked, setNewPin, keepSignedIn, signInMain,
   removePerson, signOutMain, markUnlocked, logAs, tookOverFrom, LOG_WAIT_MS,
 } from "../lib/pin-vault";
 import { sessionLine } from "../lib/session-log";
@@ -126,6 +126,9 @@ export default function LockScreen({ state, user, online, draft }) {
   // A new PIN's first typing, while the pad asks for it again.
   const fresh = useRef("");
   const busyRef = useRef(false);
+  // Whether this screen is still there for an answer to act on.
+  const here = useRef(true);
+  useEffect(function () { here.current = true; return function () { here.current = false; }; }, []);
   const ref = useRef(null);
   const dialog = useDialog(ref);
 
@@ -297,12 +300,19 @@ export default function LockScreen({ state, user, online, draft }) {
     setDigits(typed.current);
   }
 
+  // Is an email sign-in asked for on `v` still wanted? Not once Back or Escape has
+  // left `v`, nor once the device has unlocked another way (a second tab) or this
+  // screen has gone. Asked when the password has been taken (`signInMain`), so a
+  // sign-in called off never switches the main app.
+  function stillOn(v) {
+    return here.current && viewRef.current === v && pinState().lock.locked;
+  }
   // After an email sign-in the main app holds that person: straight in, or the
   // new-PIN steps first (`emailNext`). The copy of their sign-in is kept either
   // way when they are on the device (`keepSignedIn`), which is also how a copy
   // that stopped working is replaced.
   function signedIn(v, u) {
-    if (!u || !u.uid) return;
+    if (!u || !u.uid || viewRef.current !== v) return;
     const next = emailNext(pinState().vault.people[u.uid] || null, v.purpose);
     if (!next) {
       const from = tookOverFrom(u.uid);
@@ -496,7 +506,9 @@ export default function LockScreen({ state, user, online, draft }) {
         <h2 {...TITLE_ATTR} style={HEAD}>{copy.title}</h2>
         <div style={{ ...LINE, marginBottom: SP.gutter }}>{copy.line}</div>
         {emailWarning ? <InlineAlert tone={WARN.tone} tint={WARN.tint} style={{ marginBottom: SP.wide }}>{emailWarning}</InlineAlert> : null}
-        <LoginForm autoFocus initialEmail={view.email || ""} onSignedIn={function (u) { signedIn(view, u); }} />
+        <LoginForm autoFocus initialEmail={view.email || ""}
+          signIn={function (email, password) { return signInMain(email, password, function () { return stillOn(view); }); }}
+          onSignedIn={function (u) { signedIn(view, u); }} />
         {alertLine}
         <button type="button" onClick={back} title={view.uid ? "Back to the PIN pad" : "Back to the names"} className="mgt-hover-scale"
           style={mkBtn({ width: "100%", marginTop: SP.wide, minHeight: H.touch })}>Back</button>

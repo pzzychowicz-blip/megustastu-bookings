@@ -19,13 +19,20 @@ import { auth } from "../firebase";
 import { T } from "../lib/constants";
 import { mkInp, mkBtn, InlineAlert, Reveal } from "./atoms";
 
+// Signing in here and now, on the main app: the login screen's.
+function signInHere(email, password) {
+  return signInWithEmailAndPassword(auth, email, password).then(function (cred) { return cred.user; });
+}
+
 // The email and password fields and the Log in button. `onSignedIn(user)` is
 // told about a sign-in that worked (the lock screen unlocks for that person);
-// `autoFocus` puts the cursor in the email field, for a form the person has
+// `signIn(email, password)` is how, resolving to the user, or to null when the
+// sign-in was called off while it was on its way (the lock screen's Back), which
+// is neither a success nor an error. `autoFocus` puts the cursor in the email field, for a form the person has
 // just asked for. `initialEmail` (v19.0.0 phase 6) fills the email in, for a
 // person the lock screen already knows (Forgot PIN), and the cursor then
 // starts in the password.
-export function LoginForm({ onSignedIn, autoFocus, initialEmail }) {
+export function LoginForm({ onSignedIn, signIn, autoFocus, initialEmail }) {
   const [email, setEmail] = useState(initialEmail || "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -40,10 +47,10 @@ export function LoginForm({ onSignedIn, autoFocus, initialEmail }) {
     }
     setLoading(true);
     setError("");
-    signInWithEmailAndPassword(auth, email, password)
-      .then((cred) => {
+    (signIn || signInHere)(email, password)
+      .then((user) => {
         setLoading(false);
-        if (onSignedIn) onSignedIn(cred.user);
+        if (onSignedIn && user) onSignedIn(user);
       })
       .catch((err) => {
         setLoading(false);

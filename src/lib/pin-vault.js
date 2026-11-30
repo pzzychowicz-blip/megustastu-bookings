@@ -263,6 +263,20 @@ export async function enrolWithPassword(email, password, wanted) {
   });
 }
 
+// The lock screen's email sign-in: the MAIN app's, once `wanted()` still says so
+// when the password has been taken. Apart until then, because the answer comes as
+// long after the press as the network takes, and somebody who went back meanwhile
+// has called it off: straight on the main app (LoginForm's own), it switched the
+// device's sign-in under the names, to a person nobody had unlocked for.
+// → {uid, email}, or null when it was called off.
+export async function signInMain(email, password, wanted) {
+  return signInApart(email, password, async function (user) {
+    if (!wanted()) return null;
+    await updateCurrentUser(auth, user);
+    return { uid: user.uid, email: user.email || email };
+  });
+}
+
 // Put somebody whose sign-in this device now holds (`enrolCurrent`,
 // `enrolWithPassword`) on it: the one way in, for Settings and the lock screen
 // alike. It asks whether PIN login is still on, because the copy took a moment:

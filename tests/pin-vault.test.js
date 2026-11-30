@@ -100,7 +100,7 @@ import {
   sanitizePinDevice, sanitizePinPerson, sanitizePinVault, sanitizeLockState, peopleOf,
   withPerson, withoutPerson, withPin, withUnlock, withWrongPin, newDeviceId,
   pinState, setPinDevice, setPinVault, setLockState, clearPinStorage, subscribePin, resetPinStore,
-  enrolCurrent, enrolWithPassword, joinDevice, switchTo, hasSession, forget, turnPinOff,
+  enrolCurrent, enrolWithPassword, signInMain, joinDevice, switchTo, hasSession, forget, turnPinOff,
   personStatus, confirmPassword, passwordError,
   withVerifier, markUnlocked, lockNow, lockAtAppStart, unlockAs,
   withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, removePerson, signOutMain, signInError,
@@ -346,6 +346,18 @@ describe("the named apps", () => {
     expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
     expect(fb.state.apps.some((a) => a.name === VAULT_APP_PREFIX + "uidB"), "no app of theirs is made").toBe(false);
     expect(fb.state.apps.every((a) => a.deleted), "and the throwaway goes").toBe(true);
+  });
+  // The lock screen's email sign-in: the main app's, unless Back called it off.
+  it("an email sign-in on the lock screen switches the main app only if it is still wanted", async () => {
+    fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
+    expect(await signInMain("b@x.es", "right", () => false)).toBeNull();
+    expect(fb.mainAuth.currentUser.uid, "called off: whoever the app held, it holds").toBe("uidA");
+    expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
+    expect(await signInMain("b@x.es", "right", () => true)).toEqual({ uid: "uidB", email: "b@x.es" });
+    expect(fb.state.calls).toContainEqual(["updateCurrentUser", "[DEFAULT]", "uidB"]);
+    expect(fb.mainAuth.currentUser.uid).toBe("uidB");
+    await expect(signInMain("b@x.es", "wrong", () => true)).rejects.toMatchObject({ code: "auth/invalid-credential" });
+    expect(fb.state.apps.map((a) => [a.name.startsWith("mgt-pin-add-"), a.deleted]), "all three throwaways are gone").toEqual([[true, true], [true, true], [true, true]]);
   });
   it("a wrong password throws Firebase's error and still deletes the throwaway", async () => {
     await expect(enrolWithPassword("b@x.es", "wrong")).rejects.toMatchObject({ code: "auth/invalid-credential" });

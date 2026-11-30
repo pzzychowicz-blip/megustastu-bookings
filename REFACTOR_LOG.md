@@ -43809,3 +43809,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   the copy; turning off (`turnPinOff`) asks again until nobody is left, so one who joins while it runs goes too. Found with it: Add
   someone's Cancel, "Close without adding anybody", added them when the sign-in was already on its way, and so did closing Settings. Both
   call it off before anything is kept. `tests/pin-vault.test.js` (+7), `tests/session-entries.test.js`; 7 mutations, each caught.
+- **Back did not call off an email sign-in on the lock screen.** The form signed in on the MAIN app, so an answer that came after Back (or
+  Escape) switched the device's sign-in under the names: the app under the cover became that person's with nobody's PIN, and for somebody new
+  the screen jumped to "Set a PIN for next time" (run through the screen's own functions). `LoginForm` takes how to sign in now, and the lock
+  screen's is made in a throwaway app and switches the main one only if its view is still on screen over a locked device. Back stays live
+  while it runs, because Firebase waits up to a minute for an answer. `tests/lock-screen-steps.test.js` (new, 6), `tests/pin-vault.test.js`
+  (+1); 6 mutations, each caught.
