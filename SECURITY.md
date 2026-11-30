@@ -208,6 +208,11 @@ Keep that in mind when writing either.
   `apiKey`s (`src/firebase.js` for DEV, `src/tenants/mgt.js` for PROD) are public by
   design, since they ship in every browser bundle. Access is controlled by §2, not by
   the key. GitHub's secret scanning lists exactly those two, as open alerts.
+- **No package may run a script when it is installed** (v19.0.0). `package.json`'s
+  `allowScripts` answers no for the three that have one: Firebase's writes a default config
+  this app does not use, protobufjs's prints a warning, and fsevents ships built. npm 12
+  blocks an undecided one by itself and npm 11 ignores the field, so it is also the place a
+  new dependency's script is decided (`tests/install-scripts.test.js` fails until it is).
 - **Three settings the repository cannot show, open since the 2026-11-10 review.** Each
   is a console check, and each decides whether something above holds:
   1. **DEV Firebase: is self-signup off, and anonymous sign-in?** Item 1 of §2 was

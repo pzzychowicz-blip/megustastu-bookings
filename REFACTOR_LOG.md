@@ -43742,3 +43742,8 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   BookingApp and keeps only the first answer; the simulator's panel read localStorage the same way. Both pass a function, and nothing else in
   `src/` is seeded by a call. The guide's other React rules that apply without Next.js were read against the code and found nothing.
   `tests/clock-reads.test.js` (+1); 2 mutations, each caught.
+- **No package runs a script when it is installed** (low; Patryk: no to them). npm 12 blocks an install script `package.json` has not decided
+  about and warns on every install; npm 11 runs it, in Vercel's build too. `allowScripts` answers no. The question named two packages
+  (`@firebase/util`, `protobufjs`); npm 12.2.3, asked from a scratch copy, named a third, `fsevents`, which ships built and has nothing to
+  run, so the same answer covers it. Written as `npm install-scripts deny` writes it, the lockfile unchanged, and `ls` then says nothing is
+  unreviewed. npm 11.11, the one installed here, ignores the field. `tests/install-scripts.test.js` (2); 3 mutations, each caught.
