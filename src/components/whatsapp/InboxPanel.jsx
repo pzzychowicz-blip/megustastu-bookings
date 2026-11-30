@@ -554,7 +554,7 @@ export function InboxPanel({
     <div onFocus={onViewFocus} onBlur={onViewBlur} onPointerDown={onViewPointerDown} style={{ flex: 1, minWidth: 0, display: twoPane || activeKey ? "flex" : "none", flexDirection: "column", height: "100%" }}>
       <ConversationView
         conv={activeConv} messages={activeMessages} onBack={() => setActiveKey(null)}
-        onSend={(t) => onSend(activeConv.phoneKey, t)} onSendMedia={onSendMedia ? (blob, meta) => onSendMedia(activeConv.phoneKey, blob, meta) : null} onAccept={(over) => onAccept(activeConv, over)} onDismiss={() => onDismiss(activeConv.phoneKey)}
+        onSend={(t, say) => onSend(activeConv.phoneKey, t, say)} onSendMedia={onSendMedia ? (blob, meta, say) => onSendMedia(activeConv.phoneKey, blob, meta, say) : null} onAccept={(over) => onAccept(activeConv, over)} onDismiss={() => onDismiss(activeConv.phoneKey)}
         templates={templates} bookings={bookings} contacts={contacts} draftOwner={draftOwner} tagList={tagList}
         contactsSynced={!!(waLink && waLink.contacts && waLink.contacts.firstAt)}
         showBack={!twoPane} phone={winW < 600} compact={compact} hideNumber={shortScreen}
@@ -562,7 +562,7 @@ export function InboxPanel({
         onArchive={onArchive} onUnarchive={onUnarchive} onDelete={onDelete} onMute={onMute}
         onCancelLinkedBooking={onCancelLinkedBooking} onOpenLinkedBooking={onOpenLinkedBooking}
         onDismissAcceptedBadge={onDismissAcceptedBadge} onMarkIntentHandled={onMarkIntentHandled}
-        onResend={onResend ? (msgId) => onResend(activeConv.phoneKey, msgId) : undefined}
+        onResend={onResend ? (msgId, say) => onResend(activeConv.phoneKey, msgId, say) : undefined}
         onOpenPhoto={onOpenPhoto ? (msg) => onOpenPhoto(activeConv.phoneKey, msg) : undefined}
         onApplyModify={onApplyModify}
         onRecheck={onRecheck}

@@ -257,6 +257,16 @@ export function ConversationView({
   function suggestReply(text) {
     if (composerRef.current) composerRef.current.insert(text);
   }
+  // v19.0.0: a Retry that did not go is said where Send's is, in the reply box of
+  // the thread it was pressed in. The box is asked when the answer comes: it may
+  // be gone by then, or holding another thread. What it was saying goes first, as
+  // a Send clears it.
+  function retrySend(msgId) {
+    const key = conv.phoneKey;
+    const say = (text) => (composerRef.current ? composerRef.current.say(key, text) : false);
+    say("");
+    onResend(msgId, say);
+  }
 
   const linkedBooking = conv.acceptedBookingId ? bookings.find((b) => b.id === conv.acceptedBookingId) : null;
   const intent = (conv.draftData && conv.draftData.intent) || null;
@@ -443,7 +453,7 @@ export function ConversationView({
       </Reveal>
       <div ref={threadRef} onScroll={onThreadScroll} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "14px" }}>
         {threadItems(msgsForConv, today).map((it) => (it.msg
-          ? <MessageBubble key={it.msg.id} msg={it.msg} isLast={it.msg.id === animateId} onRetry={onResend} phoneKey={conv.phoneKey} onOpenPhoto={onOpenPhoto} />
+          ? <MessageBubble key={it.msg.id} msg={it.msg} isLast={it.msg.id === animateId} onRetry={onResend ? retrySend : undefined} phoneKey={conv.phoneKey} onOpenPhoto={onOpenPhoto} />
           : <DaySeparator key={"day-" + it.day} label={it.label} enter={it.firstId === animateId} />))}
       </div>
       {/* Parsing/typing indicator — eased in while the inbound is being parsed

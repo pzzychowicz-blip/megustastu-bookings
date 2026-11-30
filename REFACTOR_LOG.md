@@ -43752,3 +43752,22 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   after the message had gone. It is a 503 with its reason, and the 404, the 410 and this have one copy (`openConversation`,
   `api/_lib/outbound-core.js`; `tests/wa-moved-reply.test.js` holds both endpoints to it). `tests/api-handlers.test.js` (+2); 9 mutations, each
   caught.
+- **How a send ended is said in the reply box, and a message that may have arrived is never called unsent** (medium; Patryk: both sentences,
+  and the strip only where the chat is not on screen). A text's failure went to the notification strip, which is behind the open inbox and
+  inert, and a connection that broke half way read as a plain failure. `src/lib/wa-send-outcome.js` sorts a send into three endings (it went,
+  it did not, nobody knows) and holds their sentences; both senders are one request (`postSend`), which refuses before anything leaves where
+  there is no connection, because a fetch that fails for that cannot be told from one that broke on the way. A text, a file and a Retry are all
+  said by `say`, in the box of the chat they were sent from; with another chat open, or the inbox closed, the strip says it with the guest's
+  name, and the sentence waits in its own chat too. The text stays in the box and the file stays attached unless the customer has it.
+  **Two faults found while doing it**: a second press on Retry, while the first was still waiting for WhatsApp, sent the customer the same text
+  again (one at a time per message now); and one slot held "a file is on its way" for every chat, so a second customer's file made the first
+  one's look unsent, and sendable again (the box's state is four maps of chats). Live on DEV at 998×507 with the endpoint's answers stubbed in
+  the page: for a text, unanswered, refused, a bare 500, no connection, stored nowhere, and an answer that came with another chat open or the
+  inbox closed; for a file, unanswered, stored nowhere and an answer with another chat open; for a Retry, unanswered and refused (two presses,
+  one request). Not seen there: "the connection dropped", which the dev server words as the harness not running, and two files in two chats at
+  once, since one chat on DEV has an open window; both are held by tests.
+  `tests/wa-send-outcome.test.js` (45), `tests/wa-media.test.js`, `tests/wa-reply-drafts.test.js`; 68 mutations, the one missed (by the
+  test's own helper) caught once the helper was fixed. The startup bundle is 0.5 kB gz larger.
+- **Checked live over the whole section**: the app's start, the lock by hand, the lock at the app's start and both PIN unlocks, over the
+  sign-in that starts without the popup code (both sign-ins in the same IndexedDB store, nothing in the console, the test device taken off
+  again). Not seen before a deployment: the CSP, the region, the time limits and the headers as production serves them.

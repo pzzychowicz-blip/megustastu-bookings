@@ -41,7 +41,8 @@ export async function openConversation(tag, phoneKey, res) {
 //   504 { error, unanswered: true }        — **they may** (Patryk, 2026-11-30):
 //         WhatsApp did not answer in time, or the connection broke after the
 //         request left. Nothing is stored, because nobody knows. The client's
-//         sentence for it says to look at the phone before sending it again.
+//         sentence for it (`SEND_UNANSWERED`, src/lib/wa-send-outcome.js) says to
+//         look at the phone before sending it again.
 export function sendFailed(tag, e, res) {
   console.error(tag + " provider send failed:", e.message);
   if (e.unanswered) res.status(504).json({ error: e.message, unanswered: true });

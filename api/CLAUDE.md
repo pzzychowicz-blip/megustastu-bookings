@@ -60,18 +60,19 @@ key must name a file PRODUCTION deploys, or its build fails**: never `wa-sim-*` 
 wildcard. `tests/vercel-functions.test.js` holds it, and a new endpoint is decided there.
 
 **What a call to Meta that got no answer means (v19.0.0, `_lib/meta.js`).** Every call goes
-through `ask` or `reach`, the ONE `fetch` in the file, and has a limit: 10 s for a message and
-a file's address, 15 for a file's FIRST byte (never the rest of it) and for the counts, 30 for
+through `ask` or `reach`, the ONE `fetch` in the file, and has a limit: 10 s for a message and a
+file's address, 15 for a file's FIRST byte (never the rest of it) and for the counts, 30 for
 each onboarding call, 60 for an upload. `noAnswer` sorts a `fetch` that failed into two kinds
 that are opposites to a customer: `neverSent` (no connection, or a header or an address `fetch`
 refused) and no answer. Only `postMessage` turns the second into `unanswered`, with a 5xx that
 carries no Graph error (something in front of Meta gave up). `sendFailed`
 (`_lib/outbound-core.js`) answers it **504 `{ error, unanswered: true }`**, any other failure
-502, and neither stores anything. A 200 whose body was lost IS sent (`wamid: null`); a write's
-200 is done (Meta runs a sync once), and a read's is no answer (`bodyLost`, never "0
-messages"). An auto-reply nobody answered keeps its claim, so it is not sent again. **Never
-forward a `fetch` error's own message**: it quotes a header it refuses, and that header is the
-bearer token (measured, Node 24). A new call to Meta goes through `ask`, and
+502, and neither stores anything; the client's half is `src/lib/wa-send-outcome.js`, which reads
+a 5xx with no `error` sentence as "may have gone" too. A 200 whose body was lost IS sent
+(`wamid: null`); a write's 200 is done (Meta runs a sync once), and a read's is no answer
+(`bodyLost`, never "0 messages"). An auto-reply nobody answered keeps its claim, so it is not
+sent again. **Never forward a `fetch` error's own message**: it quotes a header it refuses, and
+that header is the bearer token (measured, Node 24). A new call to Meta goes through `ask`, and
 `tests/wa-time-limits.test.js` fails until its limit is in the list there.
 
 **The `jose` override in `package.json` is load-bearing for every function here**
@@ -196,14 +197,16 @@ lands in a URL or a request log (the harness's CORS allows both headers). Guards
 staff gate → 400 (phoneKey, a header that does not decode, a caption over `WA_CAPTION_MAX`) → 415
 (only `WA_SEND_TYPES`: JPEG, PNG, PDF) → 413 (over `WA_SEND_MAX_BYTES`, 4.2 MiB, by Content-Length
 and again while reading) → 400 (empty, or the first bytes are not what the Content-Type says:
-`sniffType`) → 404 → 410 (the window) or 503 (`openConversation`) → 502, or 504 (`unanswered`). The body is read BEFORE the conversation, so a refusal
-never leaves a request half-read. Then `uploadMedia` (`POST /{phone-number-id}/media`, multipart)
-and `sendMedia`: **ONE `/messages` call, the caption inside it** (checklist A4-5; `sendText` and
-`sendMedia` share `postMessage`, the one function that POSTs a message). The outbound message is
+`sniffType`) → 404 → 410 (the window) or 503 (`openConversation`) → 502, or 504 (`unanswered`).
+The body is read BEFORE the conversation, so a refusal never leaves a request half-read.
+Then `uploadMedia` (`POST /{phone-number-id}/media`, multipart) and `sendMedia`: **ONE `/messages`
+call, the caption inside it** (checklist A4-5; `sendText` and `sendMedia` share `postMessage`, the
+one function that POSTs a message). The outbound message is
 stored with `media` (through `sanitizeMedia`, so a sent name is cleaned before it is SENT too) and
 `authorEmail`, the snippet updated and the conversation un-archived, by `storeSent` as `wa-send` does:
 **once Meta has it the answer is a 200**, with `stored: false` when the database refused it, because a
-500 there reads as "not sent" and the customer gets it twice. In mock mode the upload returns `MOCK.<kind>.<random>`, which the GET above answers with the sample.
+500 there reads as "not sent" and the customer gets it twice. In mock mode the upload returns
+`MOCK.<kind>.<random>`, which the GET above answers with the sample.
 
 **`wa-prune.js` — the nightly message prune (v18.8.0 phase 7).** Vercel Cron calls it at
 04:00 UTC (`vercel.json`'s `crons`, the first cron in the repo; `tests/sandbox-branch.test.js`

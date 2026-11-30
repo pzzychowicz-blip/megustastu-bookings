@@ -27,6 +27,7 @@
 
 import { auth } from "../firebase";
 import { WA_SANDBOX } from "./waSandbox";
+import { sendError } from "./wa-send-outcome";
 
 // Where the real pipeline lives:
 //   · DEV (dev server)     → the local harness on :3999, on the SAME HOST as the
@@ -106,45 +107,63 @@ export async function backendHealth() {
   } catch { return null; }
 }
 
-// Staff reply through the real endpoint. Throws with a readable message on
-// any failure (caller surfaces it via setWriteWarning).
-export async function sendViaBackend(phoneKey, text) {
+// ── A send by staff: one request, for a text and for a file (v19.0.0) ────────
+// Resolves the server's answer, or rejects with what is known of how it ended
+// (lib/wa-send-outcome.js holds the three endings and their sentences):
+//
+//   · before anything leaves, the message certainly did not go: nobody signed in,
+//     no connection at all, or a sign-in token that could not be renewed for the
+//     want of one. Asked first, because a fetch that fails for that reason cannot
+//     be told from one that broke half way.
+//   · a fetch that REJECTS is `dropped`: the browser does not say whether the
+//     request had already left. Not on the dev server, where it is the harness
+//     that is not running, and saying how to start it is all that helps.
+//   · an answer that is not a 200 is `sendError`'s.
+//   · a 200 whose body was lost went: the server only says 200 once it has.
+const NO_CONNECTION = "no connection";
+async function postSend(path, headers, body) {
   const user = auth.currentUser;
   if (!user) throw new Error("not signed in");
-  const idToken = await user.getIdToken();
-  const res = await fetch(WA_BACKEND_URL + "/api/wa-send", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + idToken },
-    body: JSON.stringify({ phoneKey, text }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  if (navigator.onLine === false) throw new Error(NO_CONNECTION);
+  let idToken;
+  try {
+    idToken = await user.getIdToken();
+  } catch (e) {
+    throw e && e.code === "auth/network-request-failed" ? new Error(NO_CONNECTION) : e;
+  }
+  let res;
+  try {
+    res = await fetch(WA_BACKEND_URL + path, {
+      method: "POST",
+      headers: Object.assign({}, headers, { Authorization: "Bearer " + idToken }),
+      body,
+    });
+  } catch {
+    if (import.meta.env.DEV) throw new Error("backend not running (" + HARNESS_CMD + ")");
+    const e = new Error("could not reach the server");
+    e.dropped = true;
+    throw e;
+  }
+  const data = (await res.json().catch(() => null)) || {};
+  if (!res.ok) throw sendError(res.status, data);
   return data;
 }
 
+// Staff reply through the real endpoint.
+export function sendViaBackend(phoneKey, text) {
+  return postSend("/api/wa-send", { "Content-Type": "application/json" }, JSON.stringify({ phoneKey, text }));
+}
 
 // A photo or a PDF through `POST /api/wa-media` (v18.8.0): the file is the raw
 // body and its type the Content-Type; the caption and a document's name go in
 // two percent-encoded headers, so neither lands in a URL. Resolves the server's
-// answer once the message is SENT and stored (the listener then echoes it);
-// rejects with a readable message, which the composer shows beside the file it
-// kept, so sending again is one tap.
-export async function sendMediaViaBackend(phoneKey, blob, { mime, filename, caption }) {
-  const user = auth.currentUser;
-  if (!user) throw new Error("not signed in");
-  const idToken = await user.getIdToken();
-  const headers = { "Content-Type": mime, Authorization: "Bearer " + idToken };
+// answer once the message is SENT (the listener then echoes it); the composer
+// keeps the file until then, so sending again is one tap.
+export function sendMediaViaBackend(phoneKey, blob, { mime, filename, caption }) {
+  const headers = { "Content-Type": mime };
   if (caption) headers["X-Caption"] = encodeURIComponent(caption);
   if (filename) headers["X-Filename"] = encodeURIComponent(filename);
-  let res;
-  try {
-    res = await fetch(WA_BACKEND_URL + "/api/wa-media?phoneKey=" + encodeURIComponent(phoneKey), { method: "POST", headers, body: blob });
-  } catch {
-    throw new Error(import.meta.env.DEV ? "backend not running (" + HARNESS_CMD + ")" : "could not reach the server");
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-  return data;
+  return postSend("/api/wa-media?phoneKey=" + encodeURIComponent(phoneKey), headers, blob);
 }
 
 // Manual re-check — ask the server to re-read the conversation's recent thread

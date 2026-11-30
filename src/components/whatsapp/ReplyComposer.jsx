@@ -14,9 +14,15 @@
 // The file belongs to the THREAD it was picked in (`threadKey`). This component
 // is not remounted when another conversation is opened, so a file kept in plain
 // state would follow the user to the next customer and be sent there. Every
-// piece of attachment state carries its key and is read only for its own, and
-// the files themselves are kept per thread, as the text is (/code-review: one
-// slot meant a file picked for a second customer dropped the first one's).
+// piece of state here is a map of threads, read only for the open one, as the
+// text is (/code-review: one slot meant a file picked for a second customer
+// dropped the first one's; v19.0.0: one slot for "a send is in flight" let a
+// second customer's file make the first one's look unsent, and sendable again).
+//
+// v19.0.0: how a send ENDED is said here too, for a text as for a file, in the
+// box of the thread it was sent from (`say`; lib/wa-send-outcome.js has the
+// sentences, and useWhatsApp.js sends the ones this box is not on screen for to
+// the notification strip).
 
 import { useState, useRef, useEffect, useImperativeHandle } from "react";
 import { Reveal, mkSolidBtn, InlineAlert } from "../atoms";
@@ -102,6 +108,17 @@ function TemplateChips({ templates, convLang, onInsert, scrollLang }) {
 // device does not stop being a touch screen while the inbox is open.
 const TOUCH = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
 
+// One thread's place in a map of threads; a falsy value takes it away. The map it
+// was given where there is nothing to take, so clearing nothing draws nothing.
+function putFor(set, key, value) {
+  set((m) => {
+    if (!value && !(key in m)) return m;
+    const out = Object.assign({}, m);
+    if (value) out[key] = value; else delete out[key];
+    return out;
+  });
+}
+
 // The round button beside the box: Insert template and Attach.
 const sideBtn = (on) => ({
   flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
@@ -161,27 +178,23 @@ export function ReplyComposer({ onSend, disabled, noWindow = false, templates, c
     setReplyDraft(draftOwner, k, v);
   }
   const [tplOpen, setTplOpen] = useState(false);
-  // Attachment state, each piece keyed to the thread it belongs to.
-  const [atts, setAtts] = useState({});             // {threadKey: {blob, url?, name, size, mime, kind}}
-  const [noteState, setNoteState] = useState(null); // {key, text}: a refusal or a failed send
-  const [busyKey, setBusyKey] = useState(null);     // the thread a send is in flight for
-  const [readyKey, setReadyKey] = useState(null);   // the thread a photo is being shrunk for
+  // Each a map of threads (`putFor`).
+  const [atts, setAtts] = useState({});             // the file waiting: {blob, url?, name, size, mime, kind}
+  const [notes, setNotes] = useState({});           // a refusal, or how a send ended
+  const [sendingIn, setSendingIn] = useState({});   // a file is on its way
+  const [preparingIn, setPreparingIn] = useState({}); // a photo is being shrunk
   const areaRef = useRef(null);
   const fileRef = useRef(null);
+  // The thread on screen, and null once this box has gone, which is `say`'s answer.
   const threadRef = useRef(threadKey);
-  useEffect(() => { threadRef.current = threadKey; }, [threadKey]);
+  useEffect(() => {
+    threadRef.current = threadKey;
+    return () => { threadRef.current = null; };
+  }, [threadKey]);
   const att = atts[threadKey] || null;
-  // `null` takes the thread's file away; `key` is the thread it belongs to.
-  function setAtt(key, value) {
-    setAtts((d) => {
-      const out = Object.assign({}, d);
-      if (value) out[key] = value; else delete out[key];
-      return out;
-    });
-  }
-  const note = noteState && noteState.key === threadKey ? noteState.text : "";
-  const busy = busyKey !== null && busyKey === threadKey;
-  const preparing = readyKey !== null && readyKey === threadKey;
+  const note = notes[threadKey] || "";
+  const busy = !!sendingIn[threadKey];
+  const preparing = !!preparingIn[threadKey];
   const canAttach = !!onSendMedia && !disabled;
   // A photo's preview URL is given back once nothing shows it: its chip has
   // folded away (removed, sent or replaced), or the composer itself is gone.
@@ -200,6 +213,14 @@ export function ReplyComposer({ onSend, disabled, noWindow = false, templates, c
   const caption = txt.trim();
   const captionLong = !!att && caption.length > WA_CAPTION_MAX;
 
+  // How a send ended, in the box of the thread it was sent from, and whether that
+  // is the box on screen: where it is not, the caller says it in the strip as
+  // well. It waits here either way, for that thread to be opened again.
+  function say(key, text) {
+    putFor(setNotes, key, text);
+    return threadRef.current === key;
+  }
+
   async function send() {
     if (att) {
       if (busy || captionLong || !onSendMedia) return;
@@ -208,22 +229,20 @@ export function ReplyComposer({ onSend, disabled, noWindow = false, templates, c
       // what is typed after it must survive the send (/code-review): the sent
       // caption is taken off the front, and anything else is left as it is.
       const sent = txt;
-      setBusyKey(key);
-      setNoteState(null);
+      putFor(setSendingIn, key, true);
+      putFor(setNotes, key, "");
       try {
-        const r = await onSendMedia(att.blob, { mime: att.mime, filename: att.kind === "document" ? att.name : "", caption });
-        setAtt(key, null);
-        // The text was this thread's caption, wherever you are now.
-        setTxt((cur) => (cur.startsWith(sent) ? cur.slice(sent.length).replace(/^\s+/, "") : cur), key);
-        // The customer has it, and the thread does not (the server could not
-        // store it): said here, so nobody sends it a second time.
-        if (r && r.stored === false) setNoteState({ key, text: "Sent to the customer, but it could not be saved in this thread. Don’t send it again." });
-      } catch (e) {
-        // The server says "send failed: <Meta's reason>"; the sentence already says it.
-        const why = e && e.message ? e.message.replace(/^send failed:\s*/i, "") : "unknown error";
-        setNoteState({ key, text: "Couldn’t send: " + why + ". The file is still attached." });
+        // The file stays here until it has gone, so its sentence says so; the
+        // strip, which may be read with this box closed, does not.
+        const went = await onSendMedia(att.blob, { mime: att.mime, filename: att.kind === "document" ? att.name : "", caption },
+          (text, failed) => say(key, failed ? text + " The file is still attached." : text));
+        if (went) {
+          putFor(setAtts, key, null);
+          // The text was this thread's caption, wherever you are now.
+          setTxt((cur) => (cur.startsWith(sent) ? cur.slice(sent.length).replace(/^\s+/, "") : cur), key);
+        }
       } finally {
-        setBusyKey((cur) => (cur === key ? null : cur));
+        putFor(setSendingIn, key, false);
       }
       return;
     }
@@ -231,11 +250,13 @@ export function ReplyComposer({ onSend, disabled, noWindow = false, templates, c
     if (!t) return;
     const key = threadKey;
     const typed = txt;
-    const went = onSend(t);
+    putFor(setNotes, key, "");
+    const went = onSend(t, (text) => say(key, text));
     setTxt("");
     // v18.10.0 (/code-review): a send the server refused stored nothing, so
     // the kept draft must not have been the casualty. `false` puts the text
     // back, into that thread's box, unless something was typed there since.
+    // v19.0.0: one that MAY have gone is `false` too, and says so above the text.
     if (went && typeof went.then === "function") {
       went.then((ok) => { if (ok === false) setTxt((cur) => cur || typed, key); });
     }
@@ -250,36 +271,37 @@ export function ReplyComposer({ onSend, disabled, noWindow = false, templates, c
   // v18.8.0 phase 8: the draft card's "Suggest these" puts its reply in here
   // the way a template chip does (after what is typed, then the focus), so
   // staff read it and press Send themselves. No deps: the handle is rebuilt
-  // each render, so it always writes to the open thread.
-  useImperativeHandle(ref, () => ({ insert: insertTemplate }));
+  // each render, so it always writes to the open thread. v19.0.0: `say` is for a
+  // Retry, pressed on a bubble (ConversationView).
+  useImperativeHandle(ref, () => ({ insert: insertTemplate, say }));
   async function onPick(e) {
     const f = e.target.files && e.target.files[0];
     e.target.value = ""; // so picking the same file again still fires
     if (!f) return;
     const key = threadKey;
     const refusal = attachRefusal(f);
-    if (refusal) { setNoteState({ key, text: refusal }); return; }
-    setNoteState(null);
+    putFor(setNotes, key, refusal);
+    if (refusal) return;
     if (attachKind(f) === "pdf") {
-      setAtt(key, { blob: f, name: f.name || "document.pdf", size: f.size, mime: "application/pdf", kind: "document" });
+      putFor(setAtts, key, { blob: f, name: f.name || "document.pdf", size: f.size, mime: "application/pdf", kind: "document" });
       // The caption is what comes next, as after a photo.
       if (areaRef.current) areaRef.current.focus();
       return;
     }
-    setReadyKey(key);
+    putFor(setPreparingIn, key, true);
     try {
       const blob = await shrinkPhoto(f);
-      setAtt(key, { blob, url: URL.createObjectURL(blob), name: f.name || "photo.jpg", size: blob.size, mime: "image/jpeg", kind: "image" });
+      putFor(setAtts, key, { blob, url: URL.createObjectURL(blob), name: f.name || "photo.jpg", size: blob.size, mime: "image/jpeg", kind: "image" });
     } catch {
-      setNoteState({ key, text: "This photo could not be read. Try another, or send it from WhatsApp on the phone." });
+      putFor(setNotes, key, "This photo could not be read. Try another, or send it from WhatsApp on the phone.");
     } finally {
-      setReadyKey((cur) => (cur === key ? null : cur));
+      putFor(setPreparingIn, key, false);
     }
     if (threadRef.current === key && areaRef.current) areaRef.current.focus();
   }
   function removeAtt() {
-    setAtt(threadKey, null);
-    setNoteState(null);
+    putFor(setAtts, threadKey, null);
+    putFor(setNotes, threadKey, "");
   }
   // E → toggle the quick-reply template chips (handled here so the composer owns
   // its own state; only fires when not typing in an input/textarea).
@@ -365,7 +387,7 @@ export function ReplyComposer({ onSend, disabled, noWindow = false, templates, c
           value={txt}
           // A refusal or a failed send leaves when you type, as InlineAlert
           // does in a form: it is about what you did, and you are moving on.
-          onChange={(e) => { setTxt(e.target.value); if (note) setNoteState(null); }}
+          onChange={(e) => { setTxt(e.target.value); if (note) putFor(setNotes, threadKey, ""); }}
           onKeyDown={onKey}
           // v18.10.0 (the mobile-native audit): 16px under a finger
           // (.mgt-touch-16, index.css; it is 14px for the desk), and the
