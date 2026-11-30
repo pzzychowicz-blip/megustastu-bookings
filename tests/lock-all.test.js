@@ -297,7 +297,7 @@ describe("Settings' Undo never notices a press", () => {
     const hook = read("hooks/useRoles.js");
     expect(hook.match(/setAdminSettings\(/g)).toHaveLength(2);
     expect(hook.match(/setAdminSettings\(withoutLockAll\(next\)\)/g)).toHaveLength(2);
-    expect(hook).toContain("useState(function () { return withoutLockAll(DEFAULT_ADMIN_SETTINGS); })");
+    expect(hook).toContain("return Object.assign(withoutLockAll(DEFAULT_ADMIN_SETTINGS), { pinLock: readPinPolicy() });");
     expect(hook).toContain("return withoutLockAll(next);");
     expect(hook.match(/adminRef\.current = next;/g)).toHaveLength(3);
     // Heard in the listener, so only what was read, and nowhere else in the hook.

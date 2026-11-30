@@ -43853,3 +43853,8 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   judges it apart from the page's own, so one that cannot be read spoils nothing. Checked in two tabs on DEV, the idle one asking: no lock
   due while the other is in use, one due eleven minutes after, and without the shared use one due at once. `tests/lock-triggers.test.js`
   (+8), `tests/session-lock.test.js` (+1); 12 mutations, each caught.
+- **A device could lock by a rule that was switched off.** `useRoles` started at the default policy, every lock on, and the triggers ask it
+  before `settings/admin` has been read: with the idle lock off, a device opened offline and left for ten minutes locked "after 10 minutes
+  without use" as its connection came back. The state starts at this device's own copy of the policy now, which the app-start lock already
+  read; a device that has never read one still starts with every lock on. `tests/lock-triggers.test.js` (+4, the state's initialiser run);
+  4 mutations, each caught.

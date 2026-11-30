@@ -9,11 +9,14 @@
 // stripped.
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { Linter } from "eslint";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { setTimeZone } from "../src/lib/day.js";
-import { PIN_LOCK_DEFAULTS } from "../src/lib/session-lock.js";
+import { PIN_LOCK_DEFAULTS, dueLock } from "../src/lib/session-lock.js";
+import { withoutLockAll } from "../src/lib/lock-all.js";
+import { DEFAULT_ADMIN_SETTINGS } from "../src/hooks/useRoles.js";
 import {
   pinState, setLockState, setPinDevice, resetPinStore, PIN_POLICY_KEY, readPinPolicy, writePinPolicy,
   PIN_USE_KEY, USE_EVERY_MS, readPinUse, writePinUse, clearPinStorage,
@@ -360,6 +363,50 @@ describe("the policy's copy on this device", () => {
     const MAIN = read("main.jsx");
     expect(MAIN).toContain("lockAtAppStart(readPinPolicy().onAppStart);");
     expect(MAIN.indexOf("lockAtAppStart(")).toBeLessThan(MAIN.indexOf(".render("));
+  });
+  // v19.0.0 /code-review: useRoles' state started at the defaults, every lock on,
+  // and useLockTriggers asks it before settings/admin has been read. Opened
+  // offline with the idle lock off, left for ten minutes, and the connection back:
+  // that asking locked the device.
+  describe("is what useRoles starts from", () => {
+    const ROLES = read("hooks/useRoles.js");
+    // The state's own initialiser, run with the real parts.
+    const start = () => {
+      const m = /const \[adminSettings, setAdminSettings\] = useState\((function \(\) \{[\s\S]*?\n {2}\})\);/.exec(ROLES);
+      expect(m, "useRoles' initialiser").not.toBeNull();
+      const free = new Linter().verify("const f = " + m[1] + ";", [{ rules: { "no-undef": "error" }, languageOptions: { ecmaVersion: "latest", sourceType: "script", globals: { Object: "readonly" } } }])
+        .filter((x) => x.ruleId === "no-undef").map((x) => /'(\w+)'/.exec(x.message)[1]);
+      expect([...new Set(free)].sort()).toEqual(["DEFAULT_ADMIN_SETTINGS", "readPinPolicy", "withoutLockAll"]);
+      return new Function("DEFAULT_ADMIN_SETTINGS", "readPinPolicy", "withoutLockAll", "return (" + m[1] + ")();")(DEFAULT_ADMIN_SETTINGS, readPinPolicy, withoutLockAll);
+    };
+    it("the policy as this device last read it, and the rest at the defaults", () => {
+      writePinPolicy({ ...PIN_LOCK_DEFAULTS, idleOn: false, idleMins: 25 });
+      const s = start();
+      expect(s.pinLock).toEqual({ ...PIN_LOCK_DEFAULTS, idleOn: false, idleMins: 25 });
+      const { lockAll, ...rest } = DEFAULT_ADMIN_SETTINGS;
+      expect(lockAll).toBeDefined();
+      expect({ ...s, pinLock: null }, "and no press").toEqual({ ...rest, pinLock: null });
+    });
+    it("a device that has never read one starts with every lock on", () => {
+      expect(start().pinLock).toEqual(PIN_LOCK_DEFAULTS);
+    });
+    it("does not change the defaults it starts from", () => {
+      writePinPolicy({ ...PIN_LOCK_DEFAULTS, idleOn: false });
+      start();
+      expect(DEFAULT_ADMIN_SETTINGS.pinLock).toEqual(PIN_LOCK_DEFAULTS);
+      expect(DEFAULT_ADMIN_SETTINGS.lockAll).toBeDefined();
+    });
+    it("opened offline with the idle lock off, nothing is due as the connection comes back", () => {
+      const at = Date.UTC(2026, 10, 28, 15, 0);
+      const policy = { ...PIN_LOCK_DEFAULTS, idleOn: false, atOpen: false, atSplit: false, atClose: false, atEndOfDay: false };
+      const due = (pinLock) => dueLock({
+        now: at + 11 * 60000, lastInputAt: at, sessionStart: at, online: true, policy: pinLock,
+        hoursOf: () => ({ open: 13, close: 22, closed: false }), shifts: { split: 17, enabled: true },
+      });
+      writePinPolicy(policy);
+      expect(due(start().pinLock)).toBeNull();
+      expect(due(DEFAULT_ADMIN_SETTINGS.pinLock), "the defaults lock it").toMatchObject({ reason: "idle" });
+    });
   });
   it("useRoles writes it from every read of settings/admin, and from nowhere else", () => {
     const ROLES = read("hooks/useRoles.js");

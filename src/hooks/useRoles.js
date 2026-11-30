@@ -56,7 +56,7 @@ import {
 import { sanitizeModules, withModule, moduleOn, DEFAULT_MODULES } from "../lib/modules";
 import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
 import { sanitizePinLock } from "../lib/session-lock";
-import { writePinPolicy, pinState } from "../lib/pin-store";
+import { readPinPolicy, writePinPolicy, pinState } from "../lib/pin-store";
 import { isListedLeaver, holdLeavers } from "../lib/pin-roster";
 import { sanitizeLockAll, withoutLockAll, hearLockAll, pressLockAll } from "../lib/lock-all";
 
@@ -142,7 +142,16 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
   const [roles, setRoles] = useState([]);
   const [invites, setInvites] = useState([]);
   // Without the press (`withoutLockAll`): only the mirror below holds it.
-  const [adminSettings, setAdminSettings] = useState(function () { return withoutLockAll(DEFAULT_ADMIN_SETTINGS); });
+  //
+  // The lock policy starts as this device last read it, not at the defaults
+  // (v19.0.0 /code-review): `useLockTriggers` asks it before this node has been
+  // read, and the defaults have every lock on, so a device opened offline locked
+  // "after 10 minutes without use" as it reconnected, with the idle lock off.
+  // The app-start lock reads the same copy (`main.jsx`). The mirror stays at the
+  // defaults: nothing reads it until the node has been.
+  const [adminSettings, setAdminSettings] = useState(function () {
+    return Object.assign(withoutLockAll(DEFAULT_ADMIN_SETTINGS), { pinLock: readPinPolicy() });
+  });
   const rolesRef = useRef([]);        // mirrors — see the updater-side-write gotcha
   const invitesRef = useRef([]);
   const rolesLoaded = useRef(false);
@@ -272,10 +281,10 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
       adminLoaded.current = true;
       // v19.0.0 phase 5: this device's copy of the lock policy, for the one
       // question asked before anybody is signed in: does the app start lock
-      // (`main.jsx`)? Written from every READ, never from the default the
-      // state starts at, so a page reloaded before the node arrives keeps the
-      // policy it last read. On every device, so one that turns PIN login on
-      // later already holds it.
+      // (`main.jsx`)? And for this state, until the node has been read. Written
+      // from every READ and from nowhere else, so a page reloaded before the
+      // node arrives keeps the policy it last read. On every device, so one
+      // that turns PIN login on later already holds it.
       writePinPolicy(next.pinLock);
       // v19.0.0 phase 11: Lock all PIN devices. Heard here, so only ever a value
       // that was READ: the state's default would look like the count falling to 0
