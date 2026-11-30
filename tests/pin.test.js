@@ -66,6 +66,19 @@ describe("wrong tries", () => {
     expect(r).toEqual({ fails: 15, pausedUntil: 0, cleared: true });
     expect(paused).toBe(90.5 * 60 * 1000);
   });
+  // v19.0.0 /code-review: the pause was set by a clock six hours fast, and the clock
+  // corrected itself. "Paused for 361 minutes", for the fifth wrong try in a row.
+  it("a pause further off than any the pad gives is none: the clock was set back since", () => {
+    const real = Date.UTC(2026, 10, 30, 14, 0);
+    const r = afterWrongPin(PAUSE_AFTER - 1, real + 6 * 3600000);
+    expect(pauseLeft(r.pausedUntil, real + 6 * 3600000), "at the time").toBe(FIRST_PAUSE_MS);
+    expect(pauseLeft(r.pausedUntil, real)).toBe(0);
+    expect(pauseLeft(afterWrongPin(r.fails, real).pausedUntil, real), "the next wrong try pauses again").toBe(2 * FIRST_PAUSE_MS);
+    // The longest pause, and a clock that has just moved back a minute, still count.
+    expect(pauseLeft(real + MAX_PAUSE_MS, real)).toBe(MAX_PAUSE_MS);
+    expect(pauseLeft(real + MAX_PAUSE_MS + 60000, real)).toBe(MAX_PAUSE_MS + 60000);
+    expect(pauseLeft(real + MAX_PAUSE_MS + 60001, real)).toBe(0);
+  });
   it("pauseLeft is what is left, never negative, 0 for junk", () => {
     expect(pauseLeft(1000, 400)).toBe(600);
     expect(pauseLeft(1000, 1000)).toBe(0);

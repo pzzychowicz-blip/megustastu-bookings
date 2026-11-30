@@ -93,9 +93,17 @@ export function afterWrongPin(fails, now) {
   return { fails: n, pausedUntil: ms ? now + ms : 0, cleared: false };
 }
 
-// How much of a pause is left, in ms: 0 when there is none.
+// A clock that corrects itself by seconds moves behind the pause it has just set.
+const CLOCK_SLACK_MS = 60 * 1000;
+
+// How much of a pause is left, in ms: 0 when there is none. One further off than
+// any the pad gives is none either: the tablet's clock was set back since (v19.0.0
+// /code-review), and a fast clock that corrected itself kept the person out until
+// it caught up, hours for a pause of 30 seconds. The count stays, so their next
+// wrong try pauses them again.
 export function pauseLeft(pausedUntil, now) {
-  return Number.isFinite(pausedUntil) && pausedUntil > now ? pausedUntil - now : 0;
+  const left = pausedUntil - now;   // junk is NaN, which is none
+  return left > 0 && left <= MAX_PAUSE_MS + CLOCK_SLACK_MS ? left : 0;
 }
 
 // A wait as people say it: "30 seconds", "1 minute", "15 minutes". Rounded UP

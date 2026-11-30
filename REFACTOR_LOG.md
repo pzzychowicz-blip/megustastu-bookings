@@ -43873,3 +43873,7 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   cleans both, and the box starts from the name as the app shows it. `tests/roles.test.js` (+2); 5 mutations, each caught.
 - **A test's introduction stood above other tests.** "The hook cannot go round it" in `tests/write-gate.test.js` was left above the two approval
   blocks when they were put in before its own. Moved back over it; no test changed.
+- **A clock set back kept a paused PIN paused** (the clock fix's other half, found while writing up what the review had disproved). A pause set
+  while the tablet's clock was six hours fast read "Paused for 361 minutes" once it was right (run), for a pause of 30 seconds. `pauseLeft`
+  takes one further off than any the pad gives as none; the count stays, so the next wrong try pauses again. The three screens still start
+  their tick on the stored time, because their own clock can be older than the pause. `tests/pin.test.js` (+1); 3 mutations, each caught.
