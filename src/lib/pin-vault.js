@@ -570,8 +570,12 @@ export function tookOverFrom(uid) {
   return p ? shortName(p) : "";
 }
 
-// The writes waiting on each person's connection, so the last to settle closes it.
-const WAITING = new Map();
+// The writes waiting on each connection, so the last to settle closes it. By the
+// DATABASE, not by the person (v19.0.0 /code-review): a write given up with its
+// sign-in (Remove me, offline) never settles once `forget` has deleted the
+// database under it, so counted by person its one stayed, and that person's next
+// connection on this device was never closed.
+const WAITING = new WeakMap();
 
 // How long Remove me waits for its entry before it forgets the sign-in the
 // entry is written with (`logAs`'s `waitMs`). Online it takes a fraction of
@@ -637,15 +641,14 @@ async function withConnection(uid, work) {
   const u = a.currentUser;
   if (!u || u.uid !== uid || !u.email) return false;
   const vdb = getDatabase(a.app);
-  WAITING.set(uid, (WAITING.get(uid) || 0) + 1);
+  WAITING.set(vdb, (WAITING.get(vdb) || 0) + 1);
   try {
     goOnline(vdb);
     return await work(vdb, u);
   } finally {
-    const n = (WAITING.get(uid) || 1) - 1;
-    if (n > 0) WAITING.set(uid, n);
-    else {
-      WAITING.delete(uid);
+    const n = WAITING.get(vdb) - 1;
+    WAITING.set(vdb, n);
+    if (n === 0) {
       // A database deleted meanwhile (`forget`) has no connection to close.
       try { goOffline(vdb); } catch { /* deleted */ }
     }

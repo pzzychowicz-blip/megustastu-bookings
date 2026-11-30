@@ -875,6 +875,32 @@ describe("the sign-in log (phase 9)", () => {
     expect(await b).toBe(true);
     expect(fb.state.calls.filter((c) => c[0] === "goOffline")).toEqual([["goOffline", "mgt-pin-uidB"]]);
   });
+  // v19.0.0 /code-review: the writes were counted by person, and one given up with
+  // its sign-in never settles, so its one stayed: the next connection of somebody
+  // who came back to this device was never closed.
+  it("a write given up with the sign-in does not keep the next connection of the same person open", async () => {
+    await twoPeople();
+    fb.state.setResult = () => new Promise(() => {});
+    vi.useFakeTimers();
+    try {
+      const p = logAs("uidB", [{ kind: "session", text: "left" }], LOG_WAIT_MS);
+      await vi.advanceTimersByTimeAsync(LOG_WAIT_MS);
+      expect(await p).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await removePerson("uidB")).toEqual({ ok: true });
+    expect(fb.state.calls).toContainEqual(["deleteApp", "mgt-pin-uidB"]);
+    // Back on the device, with a sign-in and a database of their own.
+    fb.mainAuth.currentUser = fb.user("uidB", "b@x.es");
+    await enrolCurrent();
+    setPinVault(withPerson(pinState().vault, person("uidB"), 2));
+    fb.state.setResult = null;
+    fb.state.calls = [];
+    expect(await logAs("uidB", [{ kind: "session", text: "back" }])).toBe(true);
+    const order = fb.state.calls.filter((c) => /^(goOnline|set|goOffline)$/.test(c[0])).map((c) => c[0]);
+    expect(order).toEqual(["goOnline", "set", "goOffline"]);
+  });
 });
 
 // Ben approves one action of Ana's, with Ana still signed in: his PIN is asked as the

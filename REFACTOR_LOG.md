@@ -43858,3 +43858,7 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   without use" as its connection came back. The state starts at this device's own copy of the policy now, which the app-start lock already
   read; a device that has never read one still starts with every lock on. `tests/lock-triggers.test.js` (+4, the state's initialiser run);
   4 mutations, each caught.
+- **An abandoned log line left a connection open.** The writes waiting on a person's own connection were counted by person, and one given up
+  with its sign-in (Remove me, offline) never settles once its database is deleted (read in the SDK: an interrupted `set` is neither sent nor
+  failed), so its one stayed: somebody who came back to the device had their next connection opened and never closed (run: `goOffline` called
+  0 times). Counted by database now. `tests/pin-vault.test.js` (+1); 4 mutations, each caught, the old counting among them.
