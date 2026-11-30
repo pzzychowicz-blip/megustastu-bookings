@@ -43779,11 +43779,20 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   the automatic reply or be skipped by Meta's resend: the reply and the draft would never be made. `tests/api-handlers.test.js` (+25),
   `tests/wa-send-outcome.test.js`; 30 mutations, two missed by a webhook test that stopped at its first read and caught once it asked about
   each wait.
+- **A sign-in that could not be checked is not a refused one, and an endpoint's waits fit in its time** (low; found while asking what else a
+  send waits for). Checking a sign-in needs Google's public keys, which an instance's first request fetches with no limit: 45 seconds on a
+  server that took the connection and said nothing (measured, firebase-admin 14.5), so a send could be cut before it had begun and read as
+  "may have reached the customer". And keys that could not be fetched were a 401 "invalid token", which sends staff to sign in again for a
+  fault that is not theirs. Both are a 503 now, "your sign-in could not be checked, try again in a moment", on every endpoint staff call; the
+  SDK gives the second the code of a bad token, so its words tell them apart. The waits of one request, each a millisecond inside its own
+  limit, add up to 50 s for a text, 110 for a file and 56 for a Re-check, and a test holds each under its `maxDuration`, since past it Vercel
+  answers instead. `tests/api-handlers.test.js` (+16), `tests/wa-rtdb-hardening.test.js`, `tests/wa-send-outcome.test.js`;
+  18 mutations, each caught.
 - **Checked live over the whole section**: the app's start, the lock by hand, the lock at the app's start and both PIN unlocks, over the
   sign-in that starts without the popup code (both sign-ins in the same IndexedDB store, nothing in the console, the test device taken off
   again). And a send from the app's own reply box through the real endpoints, with firebase-admin on the database emulator and a stand-in for
   Meta on real sockets: sent and stored (0.4 s); Meta silent (504 at 10.0 s), broken off, a gateway's 502 and a refusal, each with its own
   sentence; a 200 whose body was lost (stored); Meta out of reach, a chat whose window had shut and one that does not exist; the database out
-  of reach (503 at 10.0 s, Meta not called, the text back in the box), the same press again once it was back (0.1 s), and the database gone
-  after Meta had taken the message (`stored: false` at 14 s; the message in its thread 6 s after the database returned). Not seen before a
-  deployment: the CSP, the region, the time limits and the headers as production serves them.
+  of reach (503 at 10.0 s, Meta not called, the text back in the box), the same press again once it was back (0.1 s), the database gone
+  after Meta had taken the message (`stored: false` at 14 s; the message in its thread 6 s after the database returned), and Google's keys
+  silent (503 at 10.0 s). Not seen before a deployment: the CSP, the region, the time limits and the headers as production serves them.

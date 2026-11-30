@@ -34,7 +34,8 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 const fake = vi.hoisted(() => {
   // `failWrite(op, path)` → true makes that write throw (a database error the
   // code under test has to survive), before anything is changed.
-  const state = { tree: {}, writes: [], queries: [], failWrite: null, noIndex: false };
+  // `verify(token)`, when set, is Google's answer to a sign-in check.
+  const state = { tree: {}, writes: [], queries: [], failWrite: null, noIndex: false, verify: null };
   const parts = (p) => p.split("/").filter(Boolean);
   const read = (p) => parts(p).reduce((n, k) => (n != null && typeof n === "object" ? n[k] : undefined), state.tree);
   const write = (p, v) => {
@@ -122,7 +123,11 @@ vi.mock("firebase-admin/app", () => ({ initializeApp: () => ({}), getApps: () =>
 vi.mock("firebase-admin/database", () => ({ getDatabase: () => fake.db }));
 vi.mock("firebase-admin/auth", () => ({
   getAuth: () => ({
-    verifyIdToken: async (t) => { if (fake.TOKENS[t]) return fake.TOKENS[t]; throw new Error("bad token"); },
+    verifyIdToken: async (t) => {
+      if (fake.state.verify) return fake.state.verify(t);
+      if (fake.TOKENS[t]) return fake.TOKENS[t];
+      throw new Error("bad token");
+    },
   }),
 }));
 vi.mock("../api/_lib/gemini.js", async (orig) => Object.assign({}, await orig(), { parseThread: vi.fn() }));
@@ -179,6 +184,7 @@ beforeEach(() => {
   fake.state.queries = [];
   fake.state.failWrite = null;
   fake.state.noIndex = false;
+  fake.state.verify = null;
   vi.stubEnv("FIREBASE_SERVICE_ACCOUNT", '{"project_id":"test"}');
   ["WA_STAFF_EMAILS", "WA_SEND_MODE", "WA_LLM_MODE", "WA_DB_URL", "WA_ALLOW_UNSIGNED", "WA_SIM_ENABLED",
     "META_APP_SECRET", "META_WA_TOKEN", "META_PHONE_NUMBER_ID", "META_VERIFY_TOKEN", "GEMINI_API_KEY", "GEMINI_MODEL", "TENANT_WA_CONTEXT", "TENANT_TIME_ZONE",
@@ -3570,8 +3576,9 @@ describe("v18.12.0 — a simulator conversation never reaches Meta, whatever WA_
 // firebase-admin's get(), set() and update() wait for a connection for ever:
 // while there is none they neither answer nor fail (measured, `inTime` in
 // api/_lib/rtdb.js), so every answer written for a database that "fails" was
-// never given. What STAFF wait on is given up after ten seconds, with an answer
-// that says what happened. The webhook is not: the last test here holds that.
+// never given. Nor has the sign-in check a limit. What STAFF wait on is given up
+// after ten seconds, with an answer that says what happened. The webhook is not:
+// the last test here holds that.
 describe("a database that does not answer — staff are told after ten seconds", () => {
   const realRef = fake.db.ref;
   let wake;
@@ -3604,6 +3611,8 @@ describe("a database that does not answer — staff are told after ten seconds",
   const text = () => call(sendHandler, { token: "staff", body: { phoneKey: KEY, text: "Mesa confirmada" } });
   const recheck = () => call(recheckHandler, { token: "staff", body: { phoneKey: KEY } });
   const view = () => mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } });
+  const config = () => call(configHandler, { method: "GET", token: "staff" });
+  const usage = () => call(usageHandler, { method: "GET", token: "staff" });
   const UNREAD = [503, { error: "the database could not be read" }];
   const answer = (res) => [res.statusCode, res.body];
 
@@ -3707,31 +3716,111 @@ describe("a database that does not answer — staff are told after ten seconds",
   it("the connected number: Integrations answers without it, and the counter asks about the environment's account", async () => {
     vi.stubEnv("META_PHONE_NUMBER_ID", "555");
     silence((op, path) => path === "waLink");
-    const config = await at(10000, call(configHandler, { method: "GET", token: "staff" }));
-    expect([config.statusCode, config.body.phoneNumberIdMatches, config.body.set.META_PHONE_NUMBER_ID]).toEqual([200, null, true]);
+    const keys = await at(10000, config());
+    expect([keys.statusCode, keys.body.phoneNumberIdMatches, keys.body.set.META_PHONE_NUMBER_ID]).toEqual([200, null, true]);
     goLive();
     vi.stubEnv("META_WABA_ID", "1003233032795372");
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ currency: "EUR" }) })));
-    const usage = await at(10000, call(usageHandler, { method: "GET", token: "staff" }));
-    expect([usage.statusCode, usage.body.source]).toEqual([200, "env"]);
+    const counted = await at(10000, usage());
+    expect([counted.statusCode, counted.body.source]).toEqual([200, "env"]);
   });
 
-  // The whole database silent, whatever an endpoint asks of it first: the gate,
-  // a read or a write. A new staff endpoint joins this list.
-  it.each([
+  // A new staff endpoint joins this list.
+  const STAFF = [
     ["wa-send", text],
     ["wa-media (send)", () => sendFile()],
     ["wa-media", view],
     ["wa-recheck", recheck],
-    ["wa-config", () => call(configHandler, { method: "GET", token: "staff" })],
-    ["wa-usage", () => call(usageHandler, { method: "GET", token: "staff" })],
+    ["wa-config", config],
+    ["wa-usage", usage],
     ["wa-onboard", () => call(onboardHandler, { method: "GET", token: "staff" })],
     ["wa-onboard (connect)", () => call(onboardHandler, { token: "staff", body: { code: "x" } })],
-  ])("%s never waits for ever", async (name, request) => {
+  ];
+  it("the list is every endpoint staff call, and no other", () => {
+    const names = readdirSync(new URL("../api/", import.meta.url)).filter((f) => f.endsWith(".js")).map((f) => f.slice(0, -3));
+    const staff = names.filter((f) => !/^wa-sim-/.test(f) && !["wa-inbound", "wa-prune"].includes(f));
+    expect([...new Set(STAFF.map(([n]) => n.split(" ")[0]))].sort()).toEqual(staff.sort());
+  });
+
+  // The whole database silent, whatever an endpoint asks of it first: the gate,
+  // a read or a write.
+  it.each(STAFF)("%s never waits for ever", async (name, request) => {
     vi.stubEnv("META_PHONE_NUMBER_ID", "555");
     silence();
     expect((await at(10000, request())).statusCode).toBeGreaterThanOrEqual(200);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const UNCHECKED = [503, { error: "your sign-in could not be checked, try again in a moment" }];
+  it.each(STAFF)("%s: a sign-in Google does not answer about is not a refused one, and nothing is done", async (name, request) => {
+    goLive();
+    vi.stubGlobal("fetch", vi.fn());
+    const reads = vi.fn();
+    fake.db.ref = (path) => { reads(path); return realRef(path); };
+    fake.state.verify = () => new Promise(() => {});
+    expect(answer(await at(10000, request()))).toEqual(UNCHECKED);
+    expect(vi.getTimerCount()).toBe(0);
+    // Nor one whose keys could not be fetched, in the SDK's own words (measured):
+    // it gives them the code of a bad token.
+    for (const words of ["Error fetching public keys for Google certs: oops", "Error while making request: getaddrinfo ENOTFOUND www.googleapis.com. Error code: ENOTFOUND"]) {
+      fake.state.verify = async () => { throw Object.assign(new Error(words), { code: "auth/argument-error" }); };
+      expect(answer(await request())).toEqual(UNCHECKED);
+    }
+    expect(console.error.mock.calls.filter((c) => c[0] === "[wa] a sign-in could not be checked:").map((c) => c[1])).toEqual([
+      "Google did not answer", expect.stringMatching(/^Error fetching/), expect.stringMatching(/^Error while making/),
+    ]);
+    // And a token that is bad still is.
+    fake.state.verify = async () => { throw Object.assign(new Error("Firebase ID token has expired. Error while making request"), { code: "auth/id-token-expired" }); };
+    expect(answer(await request())).toEqual([401, { error: "invalid token" }]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  // Past its `maxDuration` Vercel answers for an endpoint, with no reason in it,
+  // and a send that is cut reads as one the customer may have. So the waits of
+  // one request, each a millisecond inside its own limit, fit in it.
+  const VERCEL = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")).functions;
+  const slowly = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms));
+  it.each([
+    ["wa-send", 50, 200, text],
+    ["wa-media", 110, 200, () => sendFile()],
+    ["wa-media", 45, 200, view],
+    ["wa-recheck", 46, 200, recheck],
+    ["wa-recheck", 56, 500, recheck, "its answer cannot be written"],
+    ["wa-config", 20, 200, config],
+    ["wa-usage", 45, 200, usage],
+  ])("%s answers before Vercel would, however slow everything is: %i seconds", async (name, seconds, status, request, unwritten) => {
+    goLive();
+    vi.stubEnv("META_WABA_ID", "1003233032795372");
+    fake.state.tree = {
+      conversations: { [KEY]: openConv({ windowExpiresAt: Date.now() + 3600000 }) },
+      messages: { [KEY]: { wamid_P: MEDIA_MSG({ kind: "image", mediaId: "77", mime: "image/jpeg" }) } },
+    };
+    fake.state.verify = () => slowly(9999, fake.TOKENS.staff);
+    fake.db.ref = (path) => {
+      const r = realRef(path);
+      ["get", "set", "update"].forEach((op) => {
+        const real = r[op];
+        r[op] = async (...a) => { await (unwritten && op === "update" ? new Promise(() => {}) : slowly(9999)); return real(...a); };
+      });
+      return r;
+    };
+    parseThread.mockImplementation(() => slowly(15999, { intent: "question", language: "es" }));
+    vi.stubGlobal("fetch", vi.fn((url) => {
+      const json = (v) => ({ ok: true, status: 200, headers: new Headers(), body: null, json: async () => v });
+      if (url.endsWith("/media")) return slowly(59999, json({ id: "1122334455" }));
+      if (url.endsWith("/messages")) return slowly(9999, json({ messages: [{ id: "wamid.OUT" }] }));
+      if (url.includes("pricing_analytics")) return slowly(14999, json({ currency: "EUR" }));
+      if (url.startsWith("https://graph.facebook.com/")) return slowly(9999, json({ url: "https://lookaside.fbsbx.com/x", mime_type: "image/jpeg", file_size: 3 }));
+      return slowly(14999, json(null));
+    }));
+    const from = Date.now();
+    let res = null, took = null;
+    request().then((r) => { res = r; took = Date.now() - from; });
+    const limit = VERCEL["api/" + name + ".js"].maxDuration * 1000;
+    for (let t = 0; t < limit && !res; t += 1000) await vi.advanceTimersByTimeAsync(1000);
+    expect([res && res.statusCode, Math.ceil(took / 1000)]).toEqual([status, seconds]);
+    expect(took).toBeLessThan(limit - 3000);
   });
 
   // A write given up on may land late, and Meta sends again what was not answered:

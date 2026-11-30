@@ -17,6 +17,8 @@
 //   503 — server misconfigured: no FIREBASE_SERVICE_ACCOUNT (no token can be
 //         verified at all), or WA_STAFF_EMAILS is unset on a backend where it
 //         is required (WA_SEND_MODE=live, or WA_DB_URL off the DEV database).
+//         Or the sign-in could not be checked (v19.0.0): Google's keys did not
+//         come within ten seconds.
 //         All three auth statuses come from ONE mapping, `staffAuthError`
 //         in _lib/rtdb.js, shared by the five token-gated endpoints.
 //   400 — missing phoneKey/text

@@ -57,6 +57,8 @@ function liveConfig() {
 // again to a customer who may have had it. A send has ten seconds (Patryk,
 // 2026-11-30). The others take longer by nature, and nobody presses twice
 // because of them.
+// Raising one raises an endpoint's total, which must stay under its function's
+// own limit (tests/api-handlers.test.js, "answers before Vercel would").
 const ANSWER_MS = 10 * 1000;  // a message, a file's address
 const FILE_MS = 15 * 1000;    // a file's FIRST byte, never the rest of it
 const USAGE_MS = 15 * 1000;   // two months of daily pricing buckets

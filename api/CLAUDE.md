@@ -76,11 +76,12 @@ sent again. **Never forward a `fetch` error's own message**: it quotes a header 
 that header is the bearer token (measured, Node 24). A new call to Meta goes through `ask`, and
 `tests/wa-time-limits.test.js` fails until its limit is in the list there.
 
-**What staff wait on gives the database ten seconds (v19.0.0, `inTime`, `_lib/rtdb.js`).**
-firebase-admin waits for a connection for ever: without one, `get()`, `set()` and `update()`
-neither answer nor fail (measured, 14.5: 25 s, with a server never there and with one that
-stopped), so no answer written for a database that "fails" was ever given, and a send hung until
-Vercel cut it. `inTime` is on the read before a send (503, `unreadable`: nothing was sent), the two
+**What staff wait on gives Google ten seconds (v19.0.0, `inTime`, `_lib/rtdb.js`).**
+firebase-admin waits for a database connection for ever: without one, `get()`, `set()` and
+`update()` neither answer nor fail (measured, 14.5: 25 s, with a server never there and with one
+that stopped), so no answer written for a database that "fails" was ever given, and a send hung
+until Vercel cut it. Nor has `verifyIdToken` a limit on fetching Google's keys (45 s). `inTime` is
+on the sign-in check, the read before a send (503, `unreadable`: nothing was sent), the two
 writes after it (`stored: false`; the list's line is only logged), a file's message, a Re-check's
 reads and writes, the two role gates and the connected number. **A write given up on is still
 queued and lands when the connection is back** (measured: 6 s), so `stored: false` means "not
@@ -88,8 +89,11 @@ confirmed", and "Don't send it again" is right either way. **The webhook, the pr
 onboarding's own calls wait on purpose**: a conversation write that landed late would hold its
 claim on the automatic reply, a message that did would be skipped by Meta's resend, and the reply
 and the draft would never be made. A new call staff wait on goes through `inTime`;
-`tests/api-handlers.test.js` runs every staff endpoint on a silent database, and holds the
-webhook's waiting.
+`tests/api-handlers.test.js` runs every staff endpoint on a silent database, holds the webhook's
+waiting, and adds up each endpoint's waits: the total must stay under its `maxDuration`, or Vercel
+answers for it. **A sign-in that could not be checked is `SIGNIN_UNCHECKED`, a 503**, never
+"invalid token": the SDK gives a failed key fetch a bad token's code, so `KEYS_UNREAD` reads its
+words (measured; changed words fall back to the 401).
 
 **The `jose` override in `package.json` is load-bearing for every function here**
 (`"overrides": { "jose": "^5.9.6" }`, currently resolving to 5.10.0). firebase-admin

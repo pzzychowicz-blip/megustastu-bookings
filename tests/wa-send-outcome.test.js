@@ -232,6 +232,7 @@ describe("the request itself (lib/wa-backend.js)", () => {
           [502, { error: "send failed: (#131030) Recipient not in allowed list" }, "Couldn’t send: (#131030) Recipient not in allowed list."],
           [503, { error: "the database could not be read" }, "Couldn’t send: the database could not be read."],
           [401, { error: "invalid token" }, "Couldn’t send: invalid token."],
+          [503, { error: "your sign-in could not be checked, try again in a moment" }, "Couldn’t send: your sign-in could not be checked, try again in a moment."],
           [413, notJson, "Couldn’t send: HTTP 413."],
           [504, { error: "WhatsApp did not answer", unanswered: true }, SEND_UNANSWERED],
           [500, notJson, SEND_UNANSWERED],
