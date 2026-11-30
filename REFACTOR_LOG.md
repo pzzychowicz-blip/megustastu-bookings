@@ -43862,3 +43862,7 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   with its sign-in (Remove me, offline) never settles once its database is deleted (read in the SDK: an interrupted `set` is neither sent nor
   failed), so its one stayed: somebody who came back to the device had their next connection opened and never closed (run: `goOffline` called
   0 times). Counted by database now. `tests/pin-vault.test.js` (+1); 4 mutations, each caught, the old counting among them.
+- **A booking's History could take the app to the error screen.** The hover text on each line's author asked `h.by` for its "@" without asking
+  whether it was text, so a line whose author is stored as `true` or a number (a hand edit, an old import) threw as the popup opened, where
+  v18.20.0 drew the line (run). Such a line is said as "staff", as one nobody signed is. `tests/history-popup.test.js` (new, 2, the popup drawn
+  with no DOM); 2 mutations, each caught.

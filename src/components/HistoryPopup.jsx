@@ -74,7 +74,7 @@ export function HistoryPopup({ booking, roles, onClose }) {
             >
               <span style={{ fontWeight: FW.semi, color: S.text }}>{dateStr + " " + timeStr}</span>
               {" — "}
-              <span title={h.by && h.by.indexOf("@") > 0 ? h.by : undefined} style={{ color: "var(--accent)", fontWeight: FW.semi }}>{personName(h.by, roles) || "staff"}</span>
+              <span title={typeof h.by === "string" && h.by.indexOf("@") > 0 ? h.by : undefined} style={{ color: "var(--accent)", fontWeight: FW.semi }}>{personName(h.by, roles) || "staff"}</span>
               <div style={{ marginTop: 2, color: S.text }}>{formatDaysIn(h.action)}</div>
             </div>
           );
