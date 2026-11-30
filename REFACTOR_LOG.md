@@ -42785,7 +42785,8 @@ PINs, easy ones refused; 5 wrong tries pause, doubling, capped at 15 minutes, 15
 PIN and never sees one; each person keeps their own display preferences; a different person unlocking over an unsaved draft is
 warned, then the draft is discarded; offline, automatic locks pause and only the last person can unlock; leavers leave the
 tablet once People loads without them; a manager PIN covers service and money rights plus Delete booking. **`SCHEMA` 6 → 9**
-(`settings/admin.pinLock`, phase 5; `settings/layout.v` and `settings/admin.lockAll`, the last additions). No rules change, no CSP change, no endpoint, no service-worker change.
+(`settings/admin.pinLock`, phase 5; `settings/layout.v` and `settings/admin.lockAll`, the last additions). No rules change, no service-worker
+change; the Vercel review (below) narrowed the CSP and gave the endpoints their time limits.
 
 ### Step 0 — the spike (DEV, nothing committed)
 
@@ -43797,7 +43798,11 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   after Meta had taken the message (`stored: false` at 14 s; the message in its thread 6 s after the database returned), and Google's keys
   silent (503 at 10.0 s). Not seen before a deployment: the CSP, the region, the time limits and the headers as production serves them.
 
-#### /code-review fixes
+### /code-review fixes (the ship run)
+
+The review (`/code-review` at max, over `origin/main...HEAD`) raised fifteen; each was checked before it was acted on, and all fifteen were
+fixed here, one commit each (Patryk: every finding in this session, nothing to ROADMAP). Two more were found while the fixes were read over
+and the disproved ones written up, and are fixed here too: `dropCopy` and the pause.
 
 - **A second approval forgot what the first one had opened.** An edit approved, then a table pick approved inside its form: the second
   took the form and the picker for what it was asked FROM, so the picker closing ended both, and Save asked for the edit's right again (run
@@ -43877,3 +43882,11 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   while the tablet's clock was six hours fast read "Paused for 361 minutes" once it was right (run), for a pause of 30 seconds. `pauseLeft`
   takes one further off than any the pad gives as none; the count stays, so the next wrong try pauses again. The three screens still start
   their tick on the stored time, because their own clock can be older than the pause. `tests/pin.test.js` (+1); 3 mutations, each caught.
+- **Disproved, with nothing changed.** A wrong-PIN pause ended by moving the tablet's clock: SECURITY.md §5 says so ("The count and the clock are
+  the device's"). A lock reason reading "NaN:00": every hour is rounded where it is read (`clampHours`, `lib/special-days.js`; `sanitizeShifts`;
+  `sanitizePinLock`). A voucher's author crashing as History's did: `sanitizeVoucher` makes one that is not text "" (`lib/vouchers.js`). Ctrl+Z
+  undoing a setting under the approval dialog: Settings' shortcut asks whether Settings is the topmost surface (`onTop`, App).
+- **The dev database's crash entries** were read before the push: the newest are `usePinRoster.js:38` at 19:30, three dev pages hot-reloaded as a hook
+  was added to it. A fresh load of the head filed none.
+- **Gate at the ship run's head:** entry 562.87 kB / 170.02 kB gz · 5,783 tests (also in UTC and Pacific/Auckland) · lint 0 errors, 63 warnings ·
+  style OK. No rules change, so no `test:rules`.
