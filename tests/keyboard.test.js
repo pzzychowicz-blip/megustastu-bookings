@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { activatesItself, isTyping, stepPress, raisesKeyboard, focusedBlockOf } from "../src/lib/keyboard.js";
+import { activatesItself, isTyping, stepPress, liftPress, raisesKeyboard, focusedBlockOf } from "../src/lib/keyboard.js";
 
 function el(tagName, attrs = {}) {
   return {
@@ -73,6 +73,89 @@ describe("stepPress — a stepper that steps once per press, from a pointer OR a
     let n = 0;
     stepPress(() => { n++; }).onClick(fake({ detail: 0 }));
     expect(n).toBe(1);
+  });
+});
+
+// v19.0.0 follow-up: two thumbs on the PIN pad. A browser makes no click of a touch
+// that overlapped another, so both digits were lost.
+describe("liftPress — a key that counts when its own finger lifts", () => {
+  // A 64px key at (100, 200), as it is drawn, and a finger on it.
+  const key = (name) => ({ name, contains(t) { return t === this; }, getBoundingClientRect: () => ({ left: 100, top: 200, right: 164, bottom: 264 }) });
+  const touch = (target, x = 132, y = 232) => ({ target, clientX: x, clientY: y });
+  const lift = (el, changedTouches, cancelable = true) => ({ cancelable, currentTarget: el, changedTouches, preventDefault() { this.prevented = true; } });
+  const on = (h, e) => { h.onTouchEnd(e); return e; };
+
+  it("counts the finger that came down on it, and cancels the click that would count again", () => {
+    let n = 0;
+    const el = key("5");
+    const e = on(liftPress(() => { n++; }), lift(el, [touch(el)]));
+    expect(n).toBe(1);
+    expect(e.prevented).toBe(true);
+  });
+
+  it("cancels the click BEFORE it acts, which may take the key away", () => {
+    const el = key("5");
+    const e = lift(el, [touch(el)]);
+    liftPress(() => { expect(e.prevented).toBe(true); }).onTouchEnd(e);
+    expect.assertions(1);
+  });
+
+  it("another finger still on the screen changes nothing: the touch is its own", () => {
+    let n = 0;
+    const el = key("5"), other = key("7");
+    const e = Object.assign(lift(el, [touch(el)]), { touches: [touch(other, 300, 300)] });
+    on(liftPress(() => { n++; }), e);
+    expect(n).toBe(1);
+  });
+
+  it("a finger that slid off it types nothing, and whatever click is left is the browser's", () => {
+    let n = 0;
+    const el = key("5");
+    for (const [x, y] of [[91, 232], [173, 232], [132, 191], [132, 273]]) {
+      const e = on(liftPress(() => { n++; }), lift(el, [touch(el, x, y)]));
+      expect(e.prevented, x + "," + y).toBeUndefined();
+    }
+    expect(n).toBe(0);
+  });
+
+  it("a finger that rolled over its edge as it lifted still counts", () => {
+    let n = 0;
+    const el = key("5");
+    for (const [x, y] of [[92, 232], [172, 232], [132, 192], [132, 272]]) on(liftPress(() => { n++; }), lift(el, [touch(el, x, y)]));
+    expect(n).toBe(4);
+  });
+
+  it("a finger that came down on another key is that key's, wherever it lifts", () => {
+    let n = 0;
+    const el = key("5");
+    on(liftPress(() => { n++; }), lift(el, [touch(key("6"))]));
+    expect(n).toBe(0);
+  });
+
+  it("two fingers lifted in one event: each key counts its own, once", () => {
+    let n = 0;
+    const el = key("5");
+    on(liftPress(() => { n++; }), lift(el, [touch(key("6")), touch(el)]));
+    expect(n).toBe(1);
+    on(liftPress(() => { n++; }), lift(el, [touch(el), touch(el, 140, 240)]));
+    expect(n).toBe(2);
+  });
+
+  it("a swipe that scrolled types nothing: its touchend cannot be cancelled", () => {
+    let n = 0;
+    const el = key("5");
+    const e = on(liftPress(() => { n++; }), lift(el, [touch(el)], false));
+    expect(n).toBe(0);
+    expect(e.prevented).toBeUndefined();
+  });
+
+  it("a click counts, from a mouse, a key or assistive tech, whatever its detail", () => {
+    let n = 0;
+    const h = liftPress(() => { n++; });
+    h.onClick({ detail: 1 });
+    h.onClick({ detail: 0 });
+    h.onClick();
+    expect(n).toBe(3);
   });
 });
 

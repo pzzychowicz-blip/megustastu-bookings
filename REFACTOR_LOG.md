@@ -43635,3 +43635,11 @@ Safari. What they found, with Patryk's answers; one commit each.
   the header pinned), where it was up to 373px above the screen. With a real swipe, on the iPhone and the iPad, Lock navigation on and off: 12
   under the top in all four (the view scrolled by 221, 491, 273 and 249px), and Undo pressed there undid it on both. `tests/toast-layer.test.js`
   (8); 14 mutations, each caught.
+- **Two thumbs can type a PIN** (tablet and phones, medium; Patryk: count the lift). A browser makes a click of a touch only when that finger
+  was alone on the screen, so when the next finger landed before the last one lifted BOTH digits were lost. Measured on the pad in headless
+  Chromium, with an overlap of 2, 5, 10, 20, 40 and 80ms, and on the iPhone and iPad (iOS 27.2), two fingers at once: 0 digits of 2 each
+  time. One finger never lost any, at gaps from 200 to 0ms and holds down to 2. A digit and Delete now count when their own finger lifts
+  (`liftPress`, `lib/keyboard.js`): 2 of 2 in all of them, and the right PIN typed with each finger landing 20 and 60ms before the last one
+  lifted is read in order. A finger slid off its key types nothing; nor does a swipe from a key that scrolls the card (Chromium at 400 × 420,
+  the iPhone on its side); the mouse, the keyboard and a script's click count once. `tests/keyboard.test.js` (+9), `tests/pin-pad.test.js`
+  (+4); 19 mutations, each caught.

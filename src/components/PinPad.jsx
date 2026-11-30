@@ -22,11 +22,16 @@
 // on every fourth digit was two flashes of the whole pad, 80 to 200ms apart, and a
 // disabled button loses its focus. The owner's handlers take no digit meanwhile.
 //
+// A digit and Delete count when their own finger lifts (`liftPress`), so two
+// thumbs whose taps overlap type every digit: as clicks, both were lost. Back is
+// a click, because it takes away what is under the finger.
+//
 // Hardware keys (digits, Backspace) do not come through here: on the lock
 // screen every keydown is the key guard's (lib/lock-keys.js), which hands it
 // to the lock screen, which calls the same two functions these keys do.
 import { H, T, FW, SP } from "../lib/constants";
 import { PIN_LENGTH } from "../lib/pin";
+import { liftPress } from "../lib/keyboard";
 import { mkBtn } from "./atoms";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "back", "0", "delete"];
@@ -77,13 +82,13 @@ export function PinPad({ count, onDigit, onDelete, onBack, backLabel, backTitle,
           }
           if (k === "delete") {
             return (
-              <button key={k} type="button" onClick={onDelete} disabled={disabled || count === 0}
+              <button key={k} type="button" {...(disabled || count === 0 ? null : liftPress(onDelete))} disabled={disabled || count === 0}
                 title="Delete the last digit" className="mgt-hover-scale"
                 style={Object.assign(mkBtn({ minHeight: H.pad, padding: 0, fontSize: T.body }), disabled || count === 0 ? OFF : null)}>Delete</button>
             );
           }
           return (
-            <button key={k} type="button" onClick={function () { onDigit(k); }} disabled={disabled}
+            <button key={k} type="button" {...(disabled ? null : liftPress(function () { onDigit(k); }))} disabled={disabled}
               title={"Type " + k} className="mgt-hover-scale"
               style={Object.assign(mkBtn({ minHeight: H.pad, padding: 0, fontSize: T.display, fontWeight: FW.semi }), disabled ? OFF : null)}>{k}</button>
           );

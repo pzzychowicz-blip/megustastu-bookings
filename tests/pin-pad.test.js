@@ -44,6 +44,45 @@ describe("the lock card keeps one size", () => {
   });
 });
 
+// v19.0.0 follow-up: typed with two thumbs, both digits were lost as clicks.
+describe("the pad's keys count the lift", () => {
+  const keyed = (o) => Object.fromEntries(all(pad(o)).filter((e) => e.type === "button").map((b) => [b.props.children, b.props]));
+  const el = { contains: () => true, getBoundingClientRect: () => ({ left: 0, top: 0, right: 64, bottom: 64 }) };
+  const lift = () => ({ cancelable: true, currentTarget: el, changedTouches: [{ target: el, clientX: 32, clientY: 32 }], preventDefault() {} });
+
+  it("every digit, by a finger and by a click, and each its own", () => {
+    const got = [];
+    const keys = keyed({ onDigit: (d) => got.push(d) });
+    for (const d of "1234567890") { keys[d].onTouchEnd(lift()); keys[d].onClick({ detail: 1 }); }
+    expect(got.join("")).toBe("11223344556677889900");
+  });
+
+  it("Delete too, so it can overlap a digit", () => {
+    let n = 0;
+    const { Delete } = keyed({ count: 2, onDelete: () => { n++; } });
+    Delete.onTouchEnd(lift());
+    Delete.onClick({ detail: 0 });
+    expect(n).toBe(2);
+  });
+
+  it("but Back is a click alone: it takes away what is under the finger", () => {
+    const { Back } = keyed({});
+    expect(Back.onTouchEnd).toBeUndefined();
+    expect(typeof Back.onClick).toBe("function");
+  });
+
+  it("a key that cannot be pressed hears nothing at all", () => {
+    const off = keyed({ count: 2, disabled: true });
+    for (const k of [..."1234567890", "Delete"]) {
+      expect(off[k].onTouchEnd, k).toBeUndefined();
+      expect(off[k].onClick, k).toBeUndefined();
+    }
+    const none = keyed({ count: 0 }).Delete;
+    expect(none.disabled).toBe(true);
+    expect(none.onTouchEnd).toBeUndefined();
+  });
+});
+
 describe("the pad's motion", () => {
   const rowOf = (o) => pad(o).props.children[0];
   const keysOf = (o) => all(pad(o)).filter((e) => e.type === "button");

@@ -98,6 +98,41 @@ export function stepPress(apply) {
   };
 }
 
+// ── liftPress ────────────────────────────────────────────────────────────────
+// v19.0.0: the press handlers for a key somebody types with (the PIN pad's).
+//
+// A browser makes a `click` of a touch only when that finger was alone on the
+// screen. Typed with two thumbs, the next finger lands before the last one lifts
+// and NEITHER gets a click, so both digits were lost, with an overlap of 2ms as
+// with one of 80 (measured, Chromium and iOS 27.2). `touchend` comes for every
+// finger, on the key it came down on, so a touch counts there. Its click is
+// cancelled: it would count again, or land on what the last digit put in the
+// key's place.
+//
+// Only a finger still over its key, so sliding off cancels, as it did; and only a
+// cancelable `touchend`, because a swipe that scrolled ends in one that is not.
+// Everything else (a mouse, a key, assistive tech) comes as a click. React does
+// not listen to `touchend` passively, so it can be cancelled.
+const LIFT_SLACK = 8; // a pressed key is drawn smaller, and a finger rolls as it lifts
+export function liftPress(apply) {
+  return {
+    onTouchEnd: function (e) {
+      if (!e.cancelable) return;
+      const el = e.currentTarget;
+      const box = el.getBoundingClientRect();
+      const here = Array.from(e.changedTouches).some(function (t) {
+        return el.contains(t.target) &&
+          t.clientX >= box.left - LIFT_SLACK && t.clientX <= box.right + LIFT_SLACK &&
+          t.clientY >= box.top - LIFT_SLACK && t.clientY <= box.bottom + LIFT_SLACK;
+      });
+      if (!here) return;
+      e.preventDefault();
+      apply();
+    },
+    onClick: function () { apply(); },
+  };
+}
+
 // v18.16.0: the Timeline block that has the keyboard's focus, for `N` ("a new
 // booking after this one"). → null | { id, tableId }. The block's outer element
 // carries `data-bk` (its booking) and `data-tbl` (its row); focus sits on the
