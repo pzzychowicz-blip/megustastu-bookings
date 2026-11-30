@@ -43648,3 +43648,5 @@ Safari. What they found, with Patryk's answers; one commit each.
   kept `<body>` and gave nothing back. It asks the record of recent blurs too now (`heldAtLock`), as a dialog does. Measured on both, with a
   booking form open and locked: a focused text field gave `<body>` after the unlock and gives the form's dialog, a focused button gets focus
   itself; in Chrome both as before. `tests/focus-return.test.js` (+5); 9 mutations, each caught.
+- **SECURITY.md §5, PIN login** (Patryk: add it): what the lock holds against and what it does not, where the PIN is kept, what an approval
+  covers, and the two limits that are accepted.

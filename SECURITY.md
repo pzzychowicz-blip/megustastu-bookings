@@ -274,3 +274,37 @@ Keep that in mind when writing either.
 - **Keep personal data out of it:** no backup files, exports or screenshots with real
   guests. That includes GitHub Actions artifacts and logs, which are public on a public
   repository.
+
+---
+
+## 5. PIN login on a shared device (v19.0.0)
+
+A PIN says WHO is at a shared device. It is not what protects the data: that is each
+person's own Firebase sign-in, which the device keeps (IndexedDB, one named app per
+person, `mgt-pin-<uid>`), and a PIN unlock really switches the account, so §2's rules
+and the activity log see the right person. What to do about a lost tablet, a forgotten
+PIN or a leaver is `RUNBOOK.md` §6.
+
+- **What the lock holds against: a person at the device, through the app.** Nothing of the
+  app is on screen, everything under the cover is `inert` (a screen reader and Find in page
+  get nothing), no key reaches it and nothing prints. `/wa-connect`, on the same origin and
+  with the same sign-in, asks the lock too. Printing, the modals under the cover and
+  `/wa-connect` were the three findings of the security review, fixed in this version:
+  **a new page on this origin, or anything portalled to `<body>`, has to ask as well.**
+- **What it does not hold against: the device's storage.** The sign-ins are on its disk, as
+  in any browser left signed in, so developer tools, USB debugging or a copy of the disk are
+  past the lock. The tablet's own screen lock is what stands there, and a lost tablet means
+  a new password for everybody on it: signing out on another device revokes nothing here.
+- **The PIN is never stored**, on the device or in the database. The device keeps a salted
+  PBKDF2-SHA256 value (16-byte salt, 100,000 rounds) in localStorage. It must never go in
+  the database, where every account reads everything (§2) and 10,000 PINs fall to anyone who
+  holds the value. The fifth wrong try pauses 30 seconds, each one after doubles it up to 15
+  minutes, and the fifteenth clears the PIN. The count and the clock are the device's, so
+  this stops a person guessing at the pad and not a program that can write its storage.
+- **A manager's approval covers one action** (`lib/approval.js`). Where the rules ask the
+  right of `auth.uid` (Delete booking, and a standing booking's skipped week) the write goes
+  over the approver's own connection. The other approvable rights were client-side before
+  PIN login and still are: §2 lists the eight the rules hold.
+- **Known and accepted:** offline nothing locks by itself (Patryk: service goes on); and what a
+  device says about itself in `presence` is that account's own word, so the list of PIN
+  devices is information and not a control.
