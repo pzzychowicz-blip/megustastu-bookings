@@ -404,6 +404,38 @@ describe("wa-recheck", () => {
     expect(parseThread).not.toHaveBeenCalled();
   });
 
+  // v19.0.0: the conversation, the messages and the three settings, each read
+  // once and none waiting for another: every read is held until all have begun.
+  it("asks for everything it reads at once, and refuses as it did once it has it", async () => {
+    const reads = [];
+    let release;
+    const held = new Promise((r) => { release = r; });
+    const realRef = fake.db.ref;
+    fake.db.ref = (path) => {
+      const r = realRef(path);
+      const get = r.get;
+      r.get = async () => { reads.push(path); await held; return get(); };
+      return r;
+    };
+    try {
+      fake.state.tree = { conversations: { [KEY]: openConv() } };
+      const done = recheck({ phoneKey: KEY });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(reads.slice().sort()).toEqual(["conversations/" + KEY, "messages/" + KEY, "settings/general/timeZone", "settings/operatingHours", "settings/tags"]);
+      release();
+      const res = await done;
+      expect([res.statusCode, res.body.error]).toEqual([400, "no messages to check"]);
+      expect(fake.state.writes).toEqual([]);
+    } finally {
+      fake.db.ref = realRef;
+    }
+    // Messages with no conversation (an erased guest's): still a 404, unread by the model.
+    fake.state.tree = { messages: { [KEY]: thread([{ direction: "in", text: "hola" }]) } };
+    expect((await recheck({ phoneKey: KEY })).statusCode).toBe(404);
+    expect(parseThread).not.toHaveBeenCalled();
+    expect(fake.state.writes).toEqual([]);
+  });
+
   it("hands the model the thread without the auto-ack, the pending draft, the hours, the occasion tags and the time zone", async () => {
     const hours = { days: { 1: { open: 13, close: 22 } } };
     fake.state.tree = {

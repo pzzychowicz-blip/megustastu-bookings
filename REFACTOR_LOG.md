@@ -43735,3 +43735,6 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   refuses, so a Meta token with a line break inside it would have been answered to the browser and logged, in `send failed: Headers.append:
   "Bearer …"`. None of `fetch`'s own words is forwarded now. `tests/wa-time-limits.test.js` (39), `tests/api-handlers.test.js` (+8);
   40 mutations, the one missed caught by a case of its own.
+- **Re-check asks the database once** (low). It read the conversation, then the messages, then the three settings, each after the last had
+  answered. The five are asked for together, and the refusals come in the order they had. `tests/api-handlers.test.js` (+1, which holds every
+  read until all five have begun); 4 mutations, each caught.

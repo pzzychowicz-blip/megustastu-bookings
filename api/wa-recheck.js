@@ -60,15 +60,18 @@ export default async function handler(req, res) {
   if (!isPhoneKey(raw)) { res.status(400).json({ error: "valid phoneKey required" }); return; }
 
   try {
-    const conv = await getConversation(phoneKey);
+    // v19.0.0: asked for together, one wait on the database instead of three.
+    // None of them needs another's answer, only the key, which is checked above.
+    const [conv, history, hours, occasions, timeZone] = await Promise.all([
+      getConversation(phoneKey), readMessages(phoneKey, WA_RECHECK_HISTORY),
+      readOperatingHours(), readOccasionTags(), readTimeZone(),
+    ]);
     if (!conv) { res.status(404).json({ error: "unknown conversation" }); return; }
-    const history = await readMessages(phoneKey, WA_RECHECK_HISTORY);
     if (!history.length) { res.status(400).json({ error: "no messages to check" }); return; }
 
     // Same draft-awareness as the inbound path: a PENDING draft is context the
     // model merges into, an accepted/dismissed one is not.
     const existingDraft = pendingDraftOf(conv);
-    const [hours, occasions, timeZone] = await Promise.all([readOperatingHours(), readOccasionTags(), readTimeZone()]);
     // isAutoAck is dropped, not passed through: the one-time "Thanks for your
     // message! We'll get back to you shortly." is a bot line, and handing it to
     // the model as a STAFF turn — under a prompt that says to ignore whatever
