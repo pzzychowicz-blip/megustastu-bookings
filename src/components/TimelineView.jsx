@@ -2890,11 +2890,13 @@ export const TimelineView = memo(function TimelineView({
   // have, and it would have pinned the notification strip above the grid.
   // Opaque (DESIGN.md: a surface that carries data), because rows pass under it.
   // `top` is its own padding negated, so that gap scrolls away and the ticks sit
-  // at the very top. `data-sticky-top` is how a drag's edge scroll finds it.
+  // at the very top, or under an installed app's strip where the page itself is
+  // what scrolls (`--edge-h`, 0 everywhere else). `data-sticky-top` is how a drag's
+  // edge scroll finds it.
   const rulerPad = toolbarFolded ? SP.tight : SP.base;
   const ruler = (
     <div ref={rulerRef} data-sticky-top="" style={{
-      position: "sticky", top: -rulerPad, zIndex: 20, display: "flex",
+      position: "sticky", top: "calc(var(--edge-h, 0px) - " + rulerPad + "px)", zIndex: 20, display: "flex",
       paddingTop: rulerPad, background: "var(--tl-ruler-bg)"
     }}>
       <div style={{

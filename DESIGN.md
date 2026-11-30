@@ -1839,6 +1839,10 @@ mechanism in all three. The now-pill rides it; the now-line stays with the rows.
   sticky from inside that padding, which showed a sliver of rows above the ruler.
 - **A dragged block paints above it** (z 30 against 20), and a drop never lands on a
   row hidden under it.
+- **In an installed app it stands under the strip** (`.mgt-edge`, 12px) when the page
+  itself is what scrolls (v19.0.0): at the very top, half of the hour labels were under
+  it. `--edge-h` says how much the strip covers, 0 in a browser tab and inside `main`,
+  which starts below the header; anything new that sticks to the page's top reads it.
 - The notification strip still scrolls away, Patryk's v17.5.0 decision. A swipe that
   starts on the ruler does not pan the grid.
 

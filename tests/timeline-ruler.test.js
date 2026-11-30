@@ -17,6 +17,10 @@ describe("the ruler is one strip, kept over the grid's minute", () => {
   it("sticks, and is what a drag's edge scroll looks for", () => {
     expect(Timeline).toMatch(/data-sticky-top="" style=\{\{\s*position: "sticky"/);
   });
+  it("at the very top of what scrolls, or under an installed app's strip", () => {
+    expect(Timeline).toMatch(/position: "sticky", top: "calc\(var\(--edge-h, 0px\) - " \+ rulerPad \+ "px\)", zIndex: 20,/);
+    expect(Timeline).toContain("paddingTop: rulerPad, background");
+  });
   it("is painted above the grid and not inside it, whose scroller clips both axes", () => {
     expect(Timeline.indexOf("{ruler}")).toBeGreaterThan(-1);
     expect(Timeline.indexOf("{ruler}")).toBeLessThan(Timeline.indexOf("{labelCol}"));
@@ -59,6 +63,24 @@ describe("what the sticking depends on", () => {
   });
 });
 
+// v19.0.0: with Lock navigation off the page itself scrolls, and an installed app
+// paints 12px of the page's colour over its top. Half of the hour labels were there.
+describe("the installed app's strip", () => {
+  const css = read("index.css").replace(/\/\*[^]*?\*\//g, "");
+
+  it("is as tall as what sticks under it is told, and only in an installed app", () => {
+    expect(css.match(/--edge-h:\s*[^;]+;/g)).toEqual(["--edge-h: 0px;", "--edge-h: 12px;"]);
+    const app = css.slice(css.indexOf("@media (display-mode: standalone)"));
+    expect(css.indexOf(":root { --edge-h: 0px; }")).toBeLessThan(css.indexOf("@media (display-mode: standalone)"));
+    expect(app).toMatch(/^@media \(display-mode: standalone\) \{\s*:root \{ --edge-h: 12px; \}\s*\.mgt-edge \{[^}]*\bheight: var\(--edge-h\);/);
+  });
+
+  it("covers nothing that scrolls inside main, which starts below the header", () => {
+    expect(appCode().replace(/\s+/g, " ")).toMatch(/<main id="mgt-main" tabIndex=\{-1\} style=\{shellFixed\?Object\.assign\(\{flex:1,minHeight:0,display:"flex",flexDirection:"column", "--edge-h":"0px"\},[^]*?\):undefined\}>/);
+    expect(appCode().match(/"--edge-h"/g)).toHaveLength(1);
+  });
+});
+
 describe("scrollBounds: the top of the band under a stuck ruler", () => {
   afterEach(() => vi.unstubAllGlobals());
   function scrollerWith(rulerRect) {
@@ -74,5 +96,33 @@ describe("scrollBounds: the top of the band under a stuck ruler", () => {
   });
   it("ignores it at rest, further down the page", () => {
     expect(scrollBounds(scrollerWith({ top: 162, bottom: 190 })).top).toBe(104);
+  });
+
+  // v19.0.0: the page itself scrolling, in an installed app and out of one. The
+  // strip is hidden outside it, and a hidden box's bottom is 0.
+  function page(strip, rulerRect) {
+    const body = { querySelector: () => (rulerRect ? { getBoundingClientRect: () => rulerRect } : null) };
+    vi.stubGlobal("window", { innerHeight: 594 });
+    vi.stubGlobal("document", {
+      body, documentElement: {}, scrollingElement: {},
+      querySelector: (sel) => (sel === ".mgt-edge" && strip != null ? { getBoundingClientRect: () => ({ bottom: strip }) } : null),
+    });
+    return body;
+  }
+  it("under the strip, a ruler stuck below its top is stuck", () => {
+    expect(scrollBounds(page(12, { top: 8, bottom: 36 })).top).toBe(36);
+    expect(scrollBounds(page(12, { top: 4, bottom: 36 })).top).toBe(36);
+    expect(scrollBounds(page(12, { top: 162, bottom: 190 })).top).toBe(12);
+    expect(scrollBounds(page(12, null)).top).toBe(12);
+  });
+  it("in a browser tab nothing changes", () => {
+    expect(scrollBounds(page(0, { top: -4, bottom: 24 })).top).toBe(24);
+    expect(scrollBounds(page(0, { top: 162, bottom: 190 })).top).toBe(0);
+    expect(scrollBounds(page(null, null)).top).toBe(0);
+  });
+  it("and the strip is not over a scroller that starts below the header", () => {
+    const sc = scrollerWith({ top: 100, bottom: 128 });
+    vi.stubGlobal("document", { querySelector: (sel) => (sel === ".mgt-edge" ? { getBoundingClientRect: () => ({ bottom: 400 }) } : null), body: {}, documentElement: {}, scrollingElement: {} });
+    expect(scrollBounds(sc).top).toBe(128);
   });
 });

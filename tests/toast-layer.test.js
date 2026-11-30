@@ -63,7 +63,7 @@ describe("where it stops", () => {
   });
 
   it("clears the installed app's strip over a scrolled page", () => {
-    const edge = Number(CSS.match(/\.mgt-edge\s*\{\s*display:\s*block;[^}]*height:\s*(\d+)px/)[1]);
+    const edge = Number(CSS.match(/:root\s*\{\s*--edge-h:\s*([1-9]\d*)px/)[1]);
     expect(SP.snug + 6).toBeGreaterThanOrEqual(edge);
   });
 

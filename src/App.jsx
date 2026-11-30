@@ -4664,7 +4664,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
             several open at once (a 3+ row late banner) would eat the viewport.
             When shellFixed is off this div is a plain, style-less wrapper and
             the page scrolls exactly as it always did. */}
-            <main id="mgt-main" tabIndex={-1} style={shellFixed?Object.assign({flex:1,minHeight:0,display:"flex",flexDirection:"column"},
+            <main id="mgt-main" tabIndex={-1} style={shellFixed?Object.assign({flex:1,minHeight:0,display:"flex",flexDirection:"column",
+              /* v19.0.0: what scrolls in here starts below the header, so an
+                 installed app's strip is not over it (index.css, .mgt-edge). */
+              "--edge-h":"0px"},
               /* With a split the panes own the scrolling, so this region must
                  NOT scroll — a flex:1 child of an overflowY:auto parent resolves
                  to CONTENT height, which would collapse a top/bottom split. The

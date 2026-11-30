@@ -43660,3 +43660,12 @@ Safari. What they found, with Patryk's answers; one commit each.
   six; on the iPhone and iPad two fingers that moved 5px, 2 of 2. Still nothing: a finger slid off its key, a swipe from a key that scrolled
   the card (179px in Chromium at 400 × 420, 80 on the iPhone on its side), an 18px swipe. One finger that moved 8 to 12px, which Chrome had
   called a scroll, types its digit, once. `tests/keyboard.test.js` (+6); 30 mutations, each caught.
+- **The hour ruler stands under the installed app's strip** (found in the same pass, medium; as old as the strip over the ruler, v18.14.2;
+  Patryk: fix it here). An installed app paints 12px of the page's colour over its top (`.mgt-edge`), and with Lock navigation off the page
+  itself is what scrolls, so a stuck ruler had 9px of its hour labels under it. `--edge-h` says how much of the page's top the strip covers:
+  0, 12 in an installed app, and 0 again inside `main` when the shell scrolls there. The strip's own height, the ruler's `top`, body's
+  `scroll-padding-top` and a drag's edge scroll (`scrollBounds`) read it. Measured with the strip forced on (no installed DEV app to open) at
+  998 × 507 in Chromium and on the tablet, the iPhone and the iPad: 9px hidden, now 0 (the labels from 3 to 15). A block focused from behind
+  the ruler lands 8px clear of it, as in a tab; a booking held with a real touch under it scrolled the page from 364 to 203 and went to the
+  row under the finger, undone. Unchanged: a browser tab, Lock navigation on (Chromium, iPhone), a split. `tests/timeline-ruler.test.js`
+  (+6); 17 mutations, each caught.
