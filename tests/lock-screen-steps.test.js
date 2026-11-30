@@ -199,3 +199,29 @@ describe("a PIN chosen after an email sign-in", () => {
     expect(h.msg).toBe("Somebody else signed in on this device meanwhile. Please sign in again.");
   });
 });
+
+// Somebody taken off the device under the pad: by Settings in another tab, or because
+// People lists them no more.
+describe("a pad whose person has gone from the device", () => {
+  const PAD = (mode, o) => ({ kind: "pad", uid: "ben", mode, ...o });
+  const CHANGE = PAD("new", { step: "new", after: "change" });
+  const SIGNIN = PAD("new", { step: "new", after: "signin", first: false, set: false, email: "ben@x.es" });
+  it("takes no digit, in any mode", () => {
+    for (const v of [PAD("unlock"), PAD("check", { then: "change" }), CHANGE, { ...CHANGE, step: "again" }]) {
+      setPinVault({ people: { ana: person("ana", "Ana"), ben: person("ben", "Ben") } });
+      expect(screen({ view: v }).fn.takesDigits(v), v.mode + " while they are on it").toBe(true);
+      setPinVault({ people: { ana: person("ana", "Ana") } });
+      const h = screen({ view: v });
+      for (const d of "5937") h.fn.press(d);
+      expect([h.fn.takesDigits(v), h.env.typed.current], v.mode + " once they have gone").toEqual([false, ""]);
+    }
+  });
+  it("but for a new PIN after an email sign-in, which somebody new to the device types too", () => {
+    setPinVault({ people: { ana: person("ana", "Ana") } });
+    expect(screen({ view: SIGNIN }).fn.takesDigits(SIGNIN)).toBe(true);
+  });
+  it("and what is drawn asks the same question", () => {
+    expect(SRC).toContain('const kind = needsThemHere(view) && !person ? "names" : view.kind;');
+    expect(SRC.match(/needsThemHere\(/g), "the drawing and the digits").toHaveLength(2);
+  });
+});

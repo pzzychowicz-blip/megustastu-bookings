@@ -43825,3 +43825,7 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   never said that they joined or that a PIN was set, because those lines were written with the answer and the answer belongs to the view that
   had gone (run). They go out with the save; the unlock's line stays the view's. `tests/lock-screen-steps.test.js` (+4); 2 mutations, each
   caught.
+- **Change my PIN's pad outlived a removed person.** Taken off the device under it (Settings in another tab, a leaver), the new-PIN pad stood
+  with no name on it and took eight digits before it said that they were gone (run), because any new-PIN pad was let stand without its
+  person, and only the one after an email sign-in may. One question, `needsThemHere` (`lib/pin-self.js`), says what is drawn and what takes a
+  digit. `tests/lock-screen-steps.test.js` (+3), `tests/pin-self.test.js` (+1); 3 mutations, each caught.

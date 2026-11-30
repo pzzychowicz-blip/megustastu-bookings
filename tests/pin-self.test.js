@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import {
-  backFrom, emailCopy, emailNext, newPinNext, PINS_DIFFER, padCopy, removeCopy, keepErrorText,
+  backFrom, needsThemHere, emailCopy, emailNext, newPinNext, PINS_DIFFER, padCopy, removeCopy, keepErrorText,
 } from "../src/lib/pin-self.js";
 import { CLEAR_AFTER } from "../src/lib/pin.js";
 
@@ -42,6 +42,15 @@ describe("a person's own place on the device", () => {
     expect(backFrom({ kind: "email", purpose: "add" }, false, false)).toEqual(names);
     expect(backFrom({ kind: "pad", uid: "uidZ", mode: "check" }, false, false), "somebody gone from the device").toEqual(names);
     expect(backFrom(names, false, false), "there is nothing before the names").toBeNull();
+  });
+  it("every view about somebody needs them on the device, but a new PIN after an email sign-in", () => {
+    const pad = (mode, after) => ({ kind: "pad", uid: "uidA", mode, after });
+    for (const v of [pad("unlock"), pad("check"), pad("new", "change"), pad("new"), { kind: "remove", uid: "uidA" }]) {
+      expect(needsThemHere(v), v.kind + " " + v.mode + " " + v.after).toBe(true);
+    }
+    for (const v of [pad("new", "signin"), { kind: "names" }, { kind: "email", uid: "uidA", purpose: "forgot" }]) {
+      expect(needsThemHere(v), v.kind + " " + v.mode + " " + v.after).toBe(false);
+    }
   });
   it("while Remove me runs there is no way back, which stopped nothing and read as kept", () => {
     expect(backFrom({ kind: "remove", uid: "uidA" }, true, true)).toBeNull();

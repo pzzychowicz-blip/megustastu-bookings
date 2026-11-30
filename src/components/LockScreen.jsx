@@ -62,7 +62,7 @@ import {
 import { sessionLine } from "../lib/session-log";
 import { unlockOption, optionText, unlockErrorText, shortName, draftWarning } from "../lib/lock-screen";
 import { isPause, blockedLine } from "../lib/pin-status";
-import { backFrom, emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
+import { backFrom, needsThemHere, emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
 import { mainSignInGoes } from "../lib/pin-roster";
 import { lockReasonText } from "../lib/session-lock";
 import { setLockKeyHandler } from "../lib/lock-keys";
@@ -133,11 +133,8 @@ export default function LockScreen({ state, user, online, draft }) {
   const dialog = useDialog(ref);
 
   const person = view.uid ? state.vault.people[view.uid] || null : null;
-  // A view about somebody who was removed meanwhile (Settings in another tab, a
-  // leaver) shows the names. The new-PIN steps after an email sign-in are the
-  // exception: that person may not be on the device yet.
-  const needsPerson = (view.kind === "pad" && view.mode !== "new") || view.kind === "remove";
-  const kind = needsPerson && !person ? "names" : view.kind;
+  // A view about somebody who was removed meanwhile shows the names.
+  const kind = needsThemHere(view) && !person ? "names" : view.kind;
   const opt = person ? unlockOption(person, ctx) : null;
 
   // A pause counts down on screen and ends by itself: tick while anybody is in one.
@@ -170,13 +167,15 @@ export default function LockScreen({ state, user, online, draft }) {
     const to = backFrom(v, !!v.uid && !!state.vault.people[v.uid], busyRef.current);
     if (to) go(to);
   }
-  // Whether the pad on screen takes a digit now: a new PIN always (no PIN of
-  // theirs is being checked); otherwise only while that person can unlock.
+  // Whether the pad on screen takes a digit now: a new PIN, with nobody's checked;
+  // otherwise only while that person can unlock. Never for somebody who has gone, the
+  // new PIN of Change my PIN included (v19.0.0 /code-review: that pad stayed with no
+  // name on it and took eight digits before it said so).
   function takesDigits(v) {
     if (v.kind !== "pad") return false;
-    if (v.mode === "new") return true;
-    const p = state.vault.people[v.uid];
-    return !!p && unlockOption(p, { now: Date.now(), online: online, sessionUid: lastUid }).ok;
+    const p = v.uid ? state.vault.people[v.uid] : null;
+    if (!p && needsThemHere(v)) return false;
+    return v.mode === "new" || unlockOption(p, { now: Date.now(), online: online, sessionUid: lastUid }).ok;
   }
 
   // A step that waits for the vault. Its answer is said only on the view it was

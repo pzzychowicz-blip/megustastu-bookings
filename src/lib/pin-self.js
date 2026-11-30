@@ -82,6 +82,14 @@ export function backFrom(v, onDevice, busy) {
   return toPad ? { kind: "pad", uid: v.uid, mode: "unlock" } : { kind: "names" };
 }
 
+// Is a view about somebody who must still be on the device? Every pad and Remove me's
+// last step: when they have gone (Settings in another tab, a leaver) the names are what
+// is drawn, and no digit is taken for them. Only the new-PIN steps after an email
+// sign-in are not, because that person may not be on the device yet.
+export function needsThemHere(v) {
+  return v.kind === "remove" || (v.kind === "pad" && !(v.mode === "new" && v.after === "signin"));
+}
+
 // The sentence for a step that could not keep, change or remove somebody
 // (`keepSignedIn`, `setNewPin`, `removePerson`).
 export function keepErrorText(r, name) {
