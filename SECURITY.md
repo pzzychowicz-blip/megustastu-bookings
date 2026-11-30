@@ -158,7 +158,8 @@ An EU business (Fuerteventura, Spain). What the app keeps about people, and wher
 | Download backup | the database on a device: the whole of it since v18.1.1, partial before that | as long as the file is kept. Treat it as the database |
 
 **Where data leaves Firebase** (the database itself is Google Firebase, in
-`europe-west1`):
+`europe-west1`; the server functions that read and write it run in Paris since v19.0.0,
+`cdg1` in `vercel.json`, and in Washington before):
 - **Meta (WhatsApp Cloud API):** every WhatsApp message, in both directions.
 - **Google (Gemini API):** in live parse mode (`WA_LLM_MODE=live`), the first 1,000
   characters of each inbound message (`WA_PARSE_TEXT_LEN`), plus up to 12 recent

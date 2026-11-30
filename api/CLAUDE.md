@@ -47,6 +47,15 @@ the Gemini model (`llmModel`, `geminiModel()` in `_lib/env.js`, which every Gemi
 uses: the default when `GEMINI_MODEL` is unset; in env.js and not gemini.js so this endpoint
 never loads the booking-logic chain)
 
+**Where they run, and for how long (v19.0.0, `vercel.json`).** One region, `cdg1` (Paris),
+because both databases are in Belgium (europe-west1) and one inbound message makes five to
+seven calls to it, each waiting for the last; they ran in Washington until then. The free
+plan allows one region. `maxDuration` is 60 s for the endpoints staff wait on and 120 for
+`wa-media`; `wa-inbound`, `wa-prune` and `wa-onboard` keep Vercel's 300 (a history delivery,
+a batch, and an onboarding that has spent Meta's one sync when it is cut). **A `functions`
+key must name a file PRODUCTION deploys, or its build fails**: never `wa-sim-*` and never a
+wildcard. `tests/vercel-functions.test.js` holds it, and a new endpoint is decided there.
+
 **The `jose` override in `package.json` is load-bearing for every function here**
 (`"overrides": { "jose": "^5.9.6" }`, currently resolving to 5.10.0). firebase-admin
 verifies ID tokens through `jwks-rsa`, which declares `jose ^6.1.3` and loads it with

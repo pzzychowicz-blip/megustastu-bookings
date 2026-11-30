@@ -4,6 +4,14 @@
     { "source": "/privacy", "destination": "/privacy.html" },
     { "source": "/wa-connect", "destination": "/wa-connect.html" }
   ],
+  "regions": ["cdg1"],
+  "functions": {
+    "api/wa-config.js": { "maxDuration": 60 },
+    "api/wa-media.js": { "maxDuration": 120 },
+    "api/wa-recheck.js": { "maxDuration": 60 },
+    "api/wa-send.js": { "maxDuration": 60 },
+    "api/wa-usage.js": { "maxDuration": 60 }
+  },
   "crons": [
     { "path": "/api/wa-prune", "schedule": "0 4 * * *" }
   ],

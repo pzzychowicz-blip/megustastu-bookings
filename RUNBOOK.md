@@ -90,6 +90,12 @@ the connection dot), and the crash trail below catches a crash.
 vercel.com/status and the project's latest deployment. If the page loads, it was a
 blip; UptimeRobot also emails when it comes back.
 
+**The app opens but WhatsApp does not.** The server functions run in ONE Vercel region,
+Paris (`cdg1`, v19.0.0; the free plan allows one), and the app itself does not depend on
+it. If Vercel's status page lists trouble there, change `regions` in `vercel.json` to
+`["fra1"]` (Frankfurt), merge, and change it back when it is over. Meta sends a message
+the webhook could not take again, for up to seven days.
+
 ## 4. Crashes: three ways to hear about one
 
 1. **On the device.** Anything uncaught becomes a `crash` entry in the activity log

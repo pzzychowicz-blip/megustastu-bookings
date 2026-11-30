@@ -43708,3 +43708,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   first sign-in call 774 → 641 ms, the median of five cold starts each in real Chrome. Under automation neither Playwright nor Chrome acts on
   a hint, so the first comparison read as no gain (`mgt-measurement-traps`). The inline script and its hash are untouched.
   `tests/csp.test.js` (+1); 3 mutations, each caught.
+- **The server functions run beside the database** (medium; Patryk: Paris). They ran in Washington (`iad1`, read from the sandbox's own
+  `x-vercel-id`) while both databases are in Belgium, and one inbound message makes five to seven calls to the database, each waiting for the
+  last. `vercel.json` says `cdg1`, the one region the free plan allows, for both projects. And each endpoint staff wait on stops after 60
+  seconds, 120 for a file, instead of 300: the webhook, the nightly job and the onboarding keep 300. A `functions` key that names a file a
+  project does not deploy fails its build, so none names a simulator handler. Not seen live: it takes a deployment.
+  `tests/vercel-functions.test.js` (5); 7 mutations, each caught.
