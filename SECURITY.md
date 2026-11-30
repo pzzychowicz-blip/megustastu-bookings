@@ -7,7 +7,8 @@ Operational notes for the app's security posture. Companion to
 
 ## 1. HTTP security headers (`vercel.json`)
 
-`vercel.json` sets response headers on every route (`source: "/(.*)"`). Vercel
+`vercel.json` sets response headers on every route, in two rules: the app's, and the
+`/wa-connect` page's, whose policy adds Meta's SDK (v18.9.0). Vercel
 applies them to the deployed site only — **they do NOT apply to
 `npm run dev` on localhost**, so local development is unaffected.
 
@@ -39,13 +40,20 @@ fonts/images, and every network endpoint covered by `connect-src`):
   (thousands of `style={…}` props; the stylesheet itself has been a hashed
   `src/index.css` asset since v17.15.1, no longer a `<style>` block in
   `index.html`); `'unsafe-inline'` for **styles** is unavoidable and low-risk.
-- `connect-src` — Firebase Realtime Database (`*.firebasedatabase.app`,
-  `*.firebaseio.com`, both https + wss) and Auth/installations
-  (`*.googleapis.com`).
-- `img-src 'self' data:` · `font-src 'self'` (system-font stack, no web fonts)
-  · `frame-src 'self' https://*.firebaseapp.com` (defensive — email/password
-  auth needs no iframe, but the SDK may create one) · `object-src 'none'` ·
-  `base-uri 'self'` · `form-action 'self'` · `frame-ancestors 'none'`.
+- `connect-src` — sign-in (`identitytoolkit.googleapis.com`), its token
+  (`securetoken.googleapis.com`) and the databases
+  (`wss://*.europe-west1.firebasedatabase.app`: the SDK is sent on from a database's
+  address to a server in the same domain). Narrowed in v19.0.0 from every
+  `googleapis.com` host and every Firebase database there is, which was somewhere to
+  send the bookings for any script that got into the page. **A restaurant whose
+  database is in another region adds its domain here**, and `tests/csp.test.js` fails
+  until it does.
+- `img-src 'self' data: blob:` and `media-src 'self' blob:` (a WhatsApp photo or voice
+  note is a blob URL) · `font-src 'self'` (system-font stack, no web fonts)
+  · `frame-src 'none'` (since v19.0.0: sign-in is email and password, and it starts
+  without the SDK's popup code, the only thing here that would open a frame) ·
+  `object-src 'none'` · `base-uri 'self'` · `form-action 'self'` ·
+  `frame-ancestors 'none'`.
 
 ### If you change the inline no-flash script
 

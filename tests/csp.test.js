@@ -134,6 +134,37 @@ describe("CSP ↔ WhatsApp media", () => {
   });
 });
 
+// v19.0.0: what the page may talk to, host by host. It was any googleapis.com
+// host (Google's storage and spreadsheets among them), any Firebase database in
+// the world and any firebaseapp.com frame, so a script smuggled into the page had
+// somewhere of its own to send the bookings. Two hosts sign in, one domain holds
+// the databases (the SDK is sent on from a database's address to a server beside
+// it, `s-…` in the SAME domain, so the domain is as narrow as this can be), and
+// nothing is framed. Measured with the policy enforced: headless Chromium on the
+// dev server, since the Browser pane ignores a policy (mgt-measurement-traps).
+describe("CSP ↔ the hosts the app talks to", () => {
+  const SIGN_IN = ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"];
+  // Every database a build can open: DEV's, and each restaurant's.
+  const databases = () => [join("src", "firebase.js"), ...readdirSync(join(ROOT, "src/tenants")).map((f) => join("src/tenants", f))]
+    .flatMap((f) => [...stripComments(readFileSync(join(ROOT, f), "utf8")).join("\n").matchAll(/databaseURL:\s*"https:\/\/([^"/]+)"/g)].map((m) => m[1]));
+  const domainOf = (host) => host.slice(host.indexOf(".") + 1);
+
+  it("signs in, refreshes its token, reaches its databases, and nothing else", () => {
+    const wss = [...new Set(databases().map((h) => "wss://*." + domainOf(h)))];
+    expect(directive("connect-src")).toEqual(["'self'", ...SIGN_IN, ...wss]);
+  });
+  it("can reach every restaurant's database, and the server it is sent on to", () => {
+    // A restaurant whose database is in another region fails HERE rather than
+    // showing "Loading bookings…" for ever on the day it opens.
+    const found = databases();
+    expect(found.length, "DEV and at least one restaurant").toBeGreaterThanOrEqual(2);
+    for (const h of found) expect([h, directive("connect-src").includes("wss://*." + domainOf(h))]).toEqual([h, true]);
+  });
+  it("frames nothing", () => {
+    expect(directive("frame-src")).toEqual(["'none'"]);
+  });
+});
+
 // v19.0.0: the app signs in with an email and a password, never a popup or a
 // redirect. `getAuth()` brings the SDK's popup code anyway, and on a phone, a
 // tablet or Safari that code starts on every app open with a <script> from
@@ -165,7 +196,9 @@ describe("CSP ↔ Firebase sign-in", () => {
 // one path twice (two CSPs on one response are BOTH enforced, which would
 // block the SDK), the page's policy is the app's plus exactly the three
 // additions and minus the boot script's hash (the page has no inline script
-// for it to match), and every other security header is the same on both.
+// for it to match), and every other security header is the same on both. Where
+// the app frames nothing, the page frames Meta's alone ('none' beside a host is
+// not 'none').
 describe("CSP ↔ the /wa-connect page", () => {
   // Vercel matches `source` with path-to-regexp; these two patterns use only
   // a lookahead and an optional group, which mean the same in a JS RegExp.
@@ -189,7 +222,7 @@ describe("CSP ↔ the /wa-connect page", () => {
     const expected = Object.assign({}, app, {
       "script-src": app["script-src"].filter((v) => !v.startsWith("'sha256-")).concat("https://connect.facebook.net"),
       "connect-src": app["connect-src"].concat("https://*.facebook.com"),
-      "frame-src": app["frame-src"].concat("https://*.facebook.com"),
+      "frame-src": ["https://*.facebook.com"],
     });
     expect(page).toEqual(expected);
   });

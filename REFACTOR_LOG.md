@@ -43694,3 +43694,12 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   and can only ever send a build TO the sandbox, as the override beside it. The check Vercel gives a pull request stays, and it is the only
   thing that tests `vercel.json` before a merge. Built both ways and read in the output: `preview` says DEV, `production` and a local build say
   PROD, in the app's chunk and in /wa-connect's. `tests/firebase-split.test.js` (5); 5 mutations, each caught.
+- **The content security policy names its hosts** (medium; Patryk: narrow it). The page could talk to any googleapis.com host (Google's
+  storage and spreadsheets among them), any Firebase database in the world and any firebaseapp.com frame: somewhere to send the bookings for
+  any script that got in. It is now the two sign-in hosts, `wss://*.europe-west1.firebasedatabase.app` (the SDK is sent on from a database's
+  address to a server in the same domain, so the domain is as narrow as it can be) and no frame at all; /wa-connect keeps Meta's hosts and
+  drops its own origin and firebaseapp.com from what it may frame. Enforced on the dev server and asked in headless Chromium, because the
+  Browser pane ignores a policy (`mgt-measurement-traps`): sign-in, token and both database addresses answered, seven hosts, two databases
+  elsewhere and the frames were refused, nothing was refused as the app started, and a phone's user agent no longer logs the apis.google.com
+  error. A restaurant with its database in another region adds its domain, and the test fails until it does. `tests/csp.test.js` (+3);
+  6 mutations, each caught.
