@@ -43829,3 +43829,8 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   with no name on it and took eight digits before it said that they were gone (run), because any new-PIN pad was let stand without its
   person, and only the one after an email sign-in may. One question, `needsThemHere` (`lib/pin-self.js`), says what is drawn and what takes a
   digit. `tests/lock-screen-steps.test.js` (+3), `tests/pin-self.test.js` (+1); 3 mutations, each caught.
+- **A People removal the server never took still wiped the person's PIN.** The SDK shows a removal on the device that made it at once, and
+  `usePinRoster` read that as "People lists them no more": an admin's Remove that was refused, or made offline and lost with the page, deleted
+  the PIN and the sign-in of somebody still in People. `useRoles` holds whoever its write removes until the server answers (`holdLeavers`),
+  and nobody held has left; a refused removal's row is back before the answer is heard (read in the SDK, `repoUpdate`). `tests/pin-roster.test.js`
+  (+7, useRoles' own write lifted and run); 7 mutations, each caught.

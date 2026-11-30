@@ -1,10 +1,10 @@
 // src/lib/pin-roster.js
 //
 // v19.0.0 phase 6 — this device's PIN people kept in step with People (`/roles`,
-// the Admin tab's list of who may use the app). Pure: the vault (`pin-store.js`'s
-// shape) and the role rows go in, a plan comes out, and BookingApp's
-// `usePinRoster` carries it out on every read of the roles. It imports only
-// `roles.js`, which the startup bundle holds anyway, so it costs next to nothing.
+// the Admin tab's list of who may use the app). Pure but for the holds at the end:
+// the vault (`pin-store.js`'s shape) and the role rows go in, a plan comes out, and
+// BookingApp's `usePinRoster` carries it out on every read of the roles. It imports
+// only `roles.js`, which the startup bundle holds anyway, so it costs next to nothing.
 
 import { cleanPersonName } from "./roles.js";
 
@@ -33,8 +33,9 @@ import { cleanPersonName } from "./roles.js";
 // → `{vault, leavers}`: `vault` with `listedAt` stamped on everybody People lists
 // who has no stamp yet and each listed person's name as People has it (the SAME
 // vault when nothing changes, so a caller can tell nothing changed and an effect
-// cannot loop on its own write), and the uids of the people who have left, sorted.
-export function rosterPlan(vault, roles, now) {
+// cannot loop on its own write), and the uids of the people who have left, sorted:
+// none of `held` (`heldLeavers`, at the end), whose removal may yet be refused.
+export function rosterPlan(vault, roles, now, held) {
   const people = vault && vault.people ? vault.people : {};
   const rows = Array.isArray(roles) ? roles : [];
   const inPeople = {};
@@ -53,7 +54,7 @@ export function rosterPlan(vault, roles, now) {
         if (!next) next = Object.assign({}, people);
         next[uid] = Object.assign({}, p, stamp ? { listedAt: now } : null, { name: name });
       }
-    } else if (rows.length && p.listedAt > 0) {
+    } else if (rows.length && p.listedAt > 0 && (held || []).indexOf(uid) < 0) {
       leavers.push(uid);
     }
   });
@@ -84,4 +85,47 @@ export function mainSignInGoes(mainUid, removed, left, locked) {
   if (!mainUid) return false;
   if ((removed || []).indexOf(mainUid) >= 0) return true;
   return left === 0 && !!locked;
+}
+
+// ── A removal the server has not taken yet (v19.0.0 /code-review) ────────────
+// Somebody taken out of People on THIS device is gone from what it reads at once,
+// before the server has answered, and for as long as the device is offline. Read as
+// "they have left", that deleted their PIN and their sign-in here for a removal the
+// server then refused, or never heard because the page was closed. So `useRoles`
+// holds them from its write to the server's answer, and nobody held has left. The
+// SDK puts a refused removal's row back before it answers, so there is no moment
+// with neither the row nor the hold.
+//
+// Kept here and not in a hook, because a person switch remounts BookingApp while the
+// write it sent is still on its way. `hearHeld` hands every change to a plain
+// `setState`, which is queued behind the `setRoles` of the same message.
+const waiting = new Map(); // uid → how many removals of theirs are waiting
+const hearing = new Set();
+let held = Object.freeze([]);
+function heldChanged() {
+  held = Object.freeze(Array.from(waiting.keys()).sort());
+  hearing.forEach(function (fn) { fn(held); });
+}
+export function heldLeavers() { return held; }
+// → unsubscribe. `fn` gets the list now and on every change.
+export function hearHeld(fn) {
+  hearing.add(fn);
+  fn(held);
+  return function () { hearing.delete(fn); };
+}
+// Hold `uids` → the function that lets them go.
+export function holdLeavers(uids) {
+  let mine = uids;
+  if (!mine.length) return function () {};
+  mine.forEach(function (u) { waiting.set(u, (waiting.get(u) || 0) + 1); });
+  heldChanged();
+  return function () {
+    if (!mine.length) return;
+    mine.forEach(function (u) {
+      const n = waiting.get(u) - 1;
+      if (n > 0) waiting.set(u, n); else waiting.delete(u);
+    });
+    mine = [];
+    heldChanged();
+  };
 }

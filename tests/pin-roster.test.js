@@ -7,7 +7,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { rosterPlan, isListedLeaver, mainSignInGoes } from "../src/lib/pin-roster.js";
+import { liftFunction, compiler } from "./lift.js";
+import * as pinRoster from "../src/lib/pin-roster.js";
+import { rosterPlan, isListedLeaver, mainSignInGoes, holdLeavers, heldLeavers, hearHeld } from "../src/lib/pin-roster.js";
+import * as writePath from "../src/lib/write-path.js";
+import * as schema from "../src/lib/schema.js";
+import * as dbErrors from "../src/lib/dbError.js";
+import * as activity from "../src/lib/activity.js";
+import * as activitySink from "../src/lib/activitySink.js";
 import { sanitizePinVault, NAME_MAX } from "../src/lib/pin-store.js";
 import { PERSON_NAME_MAX } from "../src/lib/roles.js";
 import { appCode } from "./app-source.js";
@@ -41,6 +48,12 @@ describe("who People lists, and who has left", () => {
       expect(plan.leavers, JSON.stringify(roles)).toEqual([]);
       expect(plan.vault).toBe(v);
     }
+  });
+  it("somebody held has not left yet; everybody else has", () => {
+    const v = vaultOf(person("ana", { listedAt: 2 }), person("dan", { listedAt: 2 }));
+    expect(rosterPlan(v, [row("ben")], 100, ["ana"]).leavers).toEqual(["dan"]);
+    expect(rosterPlan(v, [row("ben")], 100, []).leavers).toEqual(["ana", "dan"]);
+    expect(rosterPlan(v, [{ ...row("ana"), name: "Ana" }], 100, ["ana"]).vault.people.ana.name, "and a held person with a row is still kept in step").toBe("Ana");
   });
   it("a row without a usable uid lists nobody", () => {
     const v = vaultOf(person("ana", { listedAt: 2 }), person("ben"));
@@ -114,8 +127,95 @@ describe("must the main sign-in go too?", () => {
 
 const read = (path) => stripComments(readFileSync(fileURLToPath(new URL("../" + path, import.meta.url)), "utf8")).join("\n");
 
+// v19.0.0 /code-review: a removal echoes on the device that made it before the server
+// has answered, and "People lists them no more" deleted their PIN and sign-in there.
+describe("a removal the server has not taken", () => {
+  it("holds a person until every removal of theirs is answered, and says so each time", () => {
+    const heard = [];
+    const stop = hearHeld((list) => heard.push(list.join()));
+    const first = holdLeavers(["ben", "ana"]);
+    const again = holdLeavers(["ana"]);
+    first();
+    first();
+    expect(heldLeavers(), "Ana's second removal is still waiting").toEqual(["ana"]);
+    again();
+    expect(heldLeavers()).toEqual([]);
+    expect(heard).toEqual(["", "ana,ben", "ana,ben", "ana", ""]);
+    stop();
+    holdLeavers(["ana"])();
+    expect(heard, "nothing more is heard after that").toHaveLength(5);
+  });
+  it("holding nobody changes nothing", () => {
+    const before = heldLeavers();
+    holdLeavers([])();
+    expect(heldLeavers()).toBe(before);
+  });
+
+  // useRoles' own write, lifted and run: what it holds, and until when.
+  const ROLES = read("src/hooks/useRoles.js");
+  const LIFTED = [
+    liftFunction(ROLES, "roleWithId"),
+    liftFunction(ROLES, "stripId"),
+    liftFunction(ROLES.replace("const saveKeyed = useCallback(function (", "function saveKeyed("), "saveKeyed"),
+  ];
+  const compile = compiler({ "pin-roster": pinRoster, "write-path": writePath, schema, dbError: dbErrors, activity, activitySink });
+  function people(...rows) {
+    const h = { mirror: { current: rows }, writes: [], held: [], warned: "" };
+    h.fn = compile(ROLES, LIFTED, {
+      db: null, ref: (db, node) => node, lastStampRef: { current: 0 }, lastPatchSigRef: { current: null },
+      console: { warn: () => {} },
+      setWriteWarning: (t) => { h.warned = t; },
+      update: (node, patch) => {
+        // What is held by the time the SDK echoes the write on this device.
+        h.held.push(heldLeavers().join());
+        return new Promise((yes, no) => { h.writes.push({ node, patch, yes, no }); });
+      },
+    });
+    h.save = (node, next) => h.fn.saveKeyed(node, h.mirror, () => {}, { current: true }, next);
+    return h;
+  }
+  const without = (uid) => (prev) => prev.filter((r) => r.uid !== uid);
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const V = vaultOf(person("ana", { listedAt: 2 }), person("ben", { listedAt: 2 }));
+  const leavers = (h) => rosterPlan(V, h.mirror.current, 100, heldLeavers()).leavers;
+
+  it("nobody leaves while it waits, and they do when the server takes it", async () => {
+    const h = people(row("ana"), row("ben"));
+    h.save("roles", without("ana"));
+    expect([h.held, leavers(h)], "held before the write echoes").toEqual([["ana"], []]);
+    await flush();
+    expect(leavers(h), "for as long as it waits").toEqual([]);
+    h.writes[0].yes();
+    await flush();
+    expect([heldLeavers(), leavers(h)]).toEqual([[], ["ana"]]);
+  });
+  it("a refused one leaves them as they were", async () => {
+    const h = people(row("ana"), row("ben"));
+    h.save("roles", without("ana"));
+    h.mirror.current = [row("ana"), row("ben")]; // the SDK puts the row back first
+    h.writes[0].no(new Error("PERMISSION_DENIED"));
+    await flush();
+    expect([heldLeavers(), leavers(h)]).toEqual([[], []]);
+    expect(h.warned).toMatch(/Couldn't save that change/);
+  });
+  it("any other change to People, and an invitation, hold nobody", () => {
+    const h = people(row("ana"), row("ben"));
+    h.save("roles", (prev) => prev.map((r) => (r.uid === "ana" ? { ...r, name: "Ana" } : r)));
+    h.save("invites", without("ana"));
+    expect(h.writes.map((w) => w.node)).toEqual(["roles", "invites"]);
+    expect(h.writes[1].patch).toEqual({ ana: null });
+    expect(h.held).toEqual(["", ""]);
+  });
+});
+
 describe("the places that carry it out", () => {
   const HOOK = read("src/hooks/usePinRoster.js");
+  it("usePinRoster leaves whoever is held, and asks again when that changes", () => {
+    expect(HOOK).toContain("const [held, setHeld] = useState(heldLeavers);");
+    expect(HOOK).toContain("return hearHeld(setHeld);");
+    expect(HOOK).toContain("rosterPlan(vault, roles, Date.now(), held)");
+    expect(HOOK).toContain("[on, ready, roles, vault, uid, held]");
+  });
   it("usePinRoster signs the main app out BEFORE it takes anybody off", () => {
     const out = HOOK.indexOf("V.signOutMain()");
     const off = HOOK.indexOf("V.removePerson(");

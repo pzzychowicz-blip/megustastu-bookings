@@ -22,10 +22,13 @@
 // stays out of the startup bundle: it is imported when there is a leaver, which
 // is rare. A person whose sign-in cannot be forgotten stays on the device
 // (`removePerson`), and the next read of the roles tries again.
+//
+// Somebody an admin removes on THIS device goes when the server has taken the
+// removal, not when it is tapped (`held`, v19.0.0 /code-review).
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { subscribePin, pinState, setPinVault, lockNow } from "../lib/pin-store";
-import { rosterPlan, mainSignInGoes } from "../lib/pin-roster";
+import { rosterPlan, mainSignInGoes, heldLeavers, hearHeld } from "../lib/pin-roster";
 import { shortName } from "../lib/lock-screen";
 import { logSession } from "../lib/session-log";
 
@@ -34,12 +37,14 @@ import { logSession } from "../lib/session-log";
 export function usePinRoster({ on, ready, roles, uid }) {
   const state = useSyncExternalStore(subscribePin, pinState, pinState);
   const vault = state.vault;
+  const [held, setHeld] = useState(heldLeavers);
+  useEffect(function () { return hearHeld(setHeld); }, []);
   // The uids being taken off right now, so a read of the roles that lands while
   // one is in flight does not start a second.
   const going = useRef(new Set());
   useEffect(function () {
     if (!on || !ready) return;
-    const plan = rosterPlan(vault, roles, Date.now());
+    const plan = rosterPlan(vault, roles, Date.now(), held);
     if (plan.vault !== vault) setPinVault(plan.vault);
     const todo = plan.leavers.filter(function (u) { return !going.current.has(u); });
     if (!todo.length) return;
@@ -71,5 +76,5 @@ export function usePinRoster({ on, ready, roles, uid }) {
     }).finally(function () {
       todo.forEach(function (u) { going.current.delete(u); });
     });
-  }, [on, ready, roles, vault, uid]);
+  }, [on, ready, roles, vault, uid, held]);
 }

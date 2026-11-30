@@ -57,7 +57,7 @@ import { sanitizeModules, withModule, moduleOn, DEFAULT_MODULES } from "../lib/m
 import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
 import { sanitizePinLock } from "../lib/session-lock";
 import { writePinPolicy, pinState } from "../lib/pin-store";
-import { isListedLeaver } from "../lib/pin-roster";
+import { isListedLeaver, holdLeavers } from "../lib/pin-roster";
 import { sanitizeLockAll, withoutLockAll, hearLockAll, pressLockAll } from "../lib/lock-all";
 
 // The flag's node. `v` is the presence marker every settings node carries —
@@ -205,6 +205,10 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     if (isDuplicatePatch(sig, lastPatchSigRef.current, nowMs)) return true;
     lastPatchSigRef.current = { sig: sig, at: nowMs };
 
+    // v19.0.0 /code-review: whoever this takes out of People keeps their PIN on
+    // this device until the server has taken it (`lib/pin-roster.js`).
+    const letGo = holdLeavers(node === "roles" ? ids.filter(function (id) { return patch[id] === null; }) : []);
+
     // v18.0.0 session 8: `node` is "roles" or "invites", so one hook point names
     // whichever this call was for. Success path only — `.then` before `.catch`.
     update(ref(db, node), patch).then(function () {
@@ -213,7 +217,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     }).catch(function (err) {
       console.warn(describeWriteError(node, err));
       setWriteWarning("Couldn't save that change — this device's data was out of date, or you do not have permission. Please reload and try again.");
-    });
+    }).finally(letGo);
     return true;
   }, [setWriteWarning]);
 
