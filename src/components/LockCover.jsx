@@ -34,15 +34,16 @@ import { useModalPresence } from "./atoms";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { setLockLayer } from "../lib/lock-keys";
 import { lockPageScroll } from "../lib/scroll-lock";
-import { afterLock } from "../lib/focus-return";
+import { afterLock, heldAtLock } from "../lib/focus-return";
 
 export function LockCover({ fadeIn, children }) {
   const { leaving } = useModalPresence();
   const kb = useKeyboardInset();
   const [enter] = useState(!!fadeIn);
   const ref = useRef(null);
-  // What had focus when the lock came. Kept across StrictMode's second run of
-  // the effect, which finds focus on the cover already.
+  // What had focus when the lock came (`heldAtLock`). Kept across StrictMode's
+  // second run of the effect, which finds focus on the cover already, or asks the
+  // same question again.
   const held = useRef(null);
   useLayoutEffect(function () {
     if (leaving) {
@@ -58,7 +59,7 @@ export function LockCover({ fadeIn, children }) {
     setLockLayer(el);
     const release = lockPageScroll(document);
     if (el && !el.contains(document.activeElement)) {
-      held.current = document.activeElement;
+      held.current = heldAtLock(el);
       el.focus({ preventScroll: true });
     }
     return function () { setLockLayer(null); release(); };

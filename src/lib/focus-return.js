@@ -63,13 +63,31 @@ export function pickOpener(active, isBody, inDialog, usable, blurs, now) {
   return null;
 }
 
+function isPage(el) { return el === document.body || el === document.documentElement; }
+
 // The DOM half: what `useDialog` calls in its mount effect.
 export function openerFor(dialogEl) {
   return pickOpener(
     document.activeElement,
-    function (el) { return el === document.body || el === document.documentElement; },
+    isPage,
     function (el) { return !!dialogEl && dialogEl.contains(el); },
     function (el) { return el.isConnected && typeof el.focus === "function" && !isTyping(el); },
+    recent,
+    performance.now()
+  );
+}
+
+// v19.0.0 — what had focus when a PIN device's lock came, asked by its cover as it
+// takes focus itself. The app is made `inert` in the commit BEFORE the cover's, and
+// Safari has dropped focus by then (measured on iOS 27.2: <body> had it, and nothing
+// was given back), so the blur just before answers, as it does for a dialog. A text
+// field counts here: `afterLock` says what it gets.
+export function heldAtLock(layer) {
+  return pickOpener(
+    document.activeElement,
+    isPage,
+    function (el) { return layer.contains(el); },
+    function (el) { return el.isConnected && typeof el.focus === "function"; },
     recent,
     performance.now()
   );

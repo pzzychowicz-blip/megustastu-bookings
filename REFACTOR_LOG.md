@@ -43643,3 +43643,8 @@ Safari. What they found, with Patryk's answers; one commit each.
   lifted is read in order. A finger slid off its key types nothing; nor does a swipe from a key that scrolls the card (Chromium at 400 × 420,
   the iPhone on its side); the mouse, the keyboard and a script's click count once. `tests/keyboard.test.js` (+9), `tests/pin-pad.test.js`
   (+4); 19 mutations, each caught.
+- **The lock hands focus back in Safari too** (iPhone and iPad, low; found in the last pass over the fixes). The app is made `inert` in the
+  commit before the cover's (`ModalPresence` mounts its child in an effect), and Safari has dropped focus by the time the cover asks, so it
+  kept `<body>` and gave nothing back. It asks the record of recent blurs too now (`heldAtLock`), as a dialog does. Measured on both, with a
+  booking form open and locked: a focused text field gave `<body>` after the unlock and gives the form's dialog, a focused button gets focus
+  itself; in Chrome both as before. `tests/focus-return.test.js` (+5); 9 mutations, each caught.
