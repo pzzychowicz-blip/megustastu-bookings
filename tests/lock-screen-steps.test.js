@@ -29,14 +29,15 @@ const read = (rel) => stripComments(readFileSync(new URL("../src/" + rel, import
 const SRC = read("components/LockScreen.jsx");
 const LIFTED = [
   "go", "nameOf", "back", "takesDigits", "run", "fail", "full", "press", "erase",
-  "stillOn", "signedIn", "notNow", "unlockedByEmail",
+  "stillOn", "signedIn", "notNow", "unlockIfTheirs", "unlockedByEmail",
 ].map((n) => liftFunction(SRC, n));
 const compile = compiler({ pin, "lock-screen": lockScreen, "session-log": sessionLog, "pin-self": pinSelf, "pin-status": pinStatus, "arm-guard": armGuard });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const VERIFIER = { alg: "PBKDF2-SHA256", rounds: 100000, salt: "AAAAAAAAAAAAAAAAAAAAAA==", hash: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" };
 const person = (uid, name) => ({ uid, email: uid + "@x.es", name, verifier: VERIFIER });
 
-// The screen on `o.view`. `o.keep`: what `keepSignedIn` answers.
+// The screen on `o.view`. `o.keep`: what `keepSignedIn` answers; `o.main`: who the
+// main app holds (whoever is asked about, when a scenario does not say).
 function screen(o) {
   const h = { log: [], msg: "" };
   h.env = {
@@ -51,6 +52,7 @@ function screen(o) {
     unlockChecked: () => Promise.resolve({ ok: true }),
     setNewPin: () => Promise.resolve({ ok: true }),
     keepSignedIn: (uid, p) => { h.log.push("keep " + uid + (p ? " with a PIN" : "")); return Promise.resolve(o.keep || { ok: true }); },
+    mainIs: (uid) => (o.main === undefined ? true : o.main === uid),
     markUnlocked: (uid) => h.log.push("unlock " + uid),
     logAs: (uid, es) => h.log.push("log " + uid + ": " + es.filter(Boolean).map((e) => e.text.replace(" · Bar", "")).join(", ")),
   };
@@ -110,5 +112,47 @@ describe("an email sign-in that answers after the person has moved on", () => {
     expect(FORM).toContain("(signIn || signInHere)(email, password)");
     expect(FORM, "a sign-in called off is neither a success nor an error").toContain("if (onSignedIn && user) onSignedIn(user);");
     expect(FORM.match(/signInWithEmailAndPassword\(/g), "only the login screen's own").toHaveLength(1);
+  });
+});
+
+// Two tabs of the app on one device share the main sign-in: unlocked for the first
+// person while it holds the second's, the app writes as the second.
+describe("an email sign-in the main app no longer holds", () => {
+  const SIGNIN = { kind: "email", purpose: "signin" };
+  const NEW = (uid, first) => ({ kind: "pad", uid, mode: "new", step: "new", after: "signin", first, set: first, email: uid + "@x.es" });
+  const CHANGED = "Somebody else signed in on this device meanwhile. Please sign in again.";
+  it("does not unlock, and says why: straight in, Not now, and Not now for somebody new", async () => {
+    const straight = screen({ view: SIGNIN, keep: { error: "changed" }, main: "ana" });
+    straight.fn.signedIn(SIGNIN, { uid: "ben", email: "ben@x.es" });
+    await flush();
+    expect([straight.log, straight.msg]).toEqual([["keep ben"], CHANGED]);
+    const later = screen({ view: NEW("ben", false), keep: { error: "changed" }, main: "ana" });
+    later.fn.notNow(later.env.viewRef.current);
+    await flush();
+    expect([later.log, later.msg]).toEqual([["keep ben"], CHANGED]);
+    const first = screen({ view: NEW("new", true), main: "ana" });
+    first.fn.notNow(first.env.viewRef.current);
+    await flush();
+    expect([first.log, first.msg], "nothing is kept for them, so nothing else would have asked").toEqual([[], CHANGED]);
+  });
+  it("nor when nobody is signed in any more, whatever the copy answered", async () => {
+    for (const keep of [{ error: "enrol" }, { ok: true }]) {
+      const h = screen({ view: SIGNIN, keep, main: null });
+      h.fn.signedIn(SIGNIN, { uid: "ben", email: "ben@x.es" });
+      await flush();
+      expect([h.log, h.msg]).toEqual([["keep ben"], CHANGED]);
+    }
+  });
+  it("a copy that could not be kept is no reason to leave its owner out", async () => {
+    const h = screen({ view: SIGNIN, keep: { error: "enrol" }, main: "ben" });
+    h.fn.signedIn(SIGNIN, { uid: "ben", email: "ben@x.es" });
+    await flush();
+    expect(h.log).toEqual(["keep ben", "unlock ben", "log ben: signed in with email"]);
+  });
+  it("PIN login turned off meanwhile has no lock to open", async () => {
+    const h = screen({ view: SIGNIN, keep: { error: "off" }, main: "ben" });
+    h.fn.signedIn(SIGNIN, { uid: "ben", email: "ben@x.es" });
+    await flush();
+    expect([h.log, h.msg]).toEqual([["keep ben"], "PIN login was turned off on this device."]);
   });
 });

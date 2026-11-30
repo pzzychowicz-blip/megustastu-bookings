@@ -43815,3 +43815,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   screen's is made in a throwaway app and switches the main one only if its view is still on screen over a locked device. Back stays live
   while it runs, because Firebase waits up to a minute for an answer. `tests/lock-screen-steps.test.js` (new, 6), `tests/pin-vault.test.js`
   (+1); 6 mutations, each caught.
+- **An email sign-in could unlock the device as one person while the app was signed in as another.** `keepSignedIn` answered `changed` when
+  the main app held somebody else by then (two tabs of the app), and the lock screen unlocked and logged the first person all the same, so
+  their bookings were written as the second (run). Every email unlock without a new PIN asks `mainIs` as it happens now and says "Somebody
+  else signed in on this device meanwhile."; a copy that could not be kept still lets its owner in. Found with it: the copy was made before
+  the question, so the other person's sign-in stayed on a device they need not be on. `tests/lock-screen-steps.test.js` (+4),
+  `tests/pin-vault.test.js`; 5 mutations, each caught.

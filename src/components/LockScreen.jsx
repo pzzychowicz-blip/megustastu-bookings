@@ -56,7 +56,7 @@ import { useWinH } from "../hooks/useWinH";
 import { readCachedRestaurantName } from "../hooks/useGeneralSettings";
 import { PIN_LENGTH } from "../lib/pin";
 import {
-  peopleOf, pinState, unlockAs, checkAs, unlockChecked, setNewPin, keepSignedIn, signInMain,
+  peopleOf, pinState, unlockAs, checkAs, unlockChecked, setNewPin, keepSignedIn, signInMain, mainIs,
   removePerson, signOutMain, markUnlocked, logAs, tookOverFrom, LOG_WAIT_MS,
 } from "../lib/pin-vault";
 import { sessionLine } from "../lib/session-log";
@@ -316,7 +316,7 @@ export default function LockScreen({ state, user, online, draft }) {
     const next = emailNext(pinState().vault.people[u.uid] || null, v.purpose);
     if (!next) {
       const from = tookOverFrom(u.uid);
-      run(v, keepSignedIn(u.uid, null), function () { unlockedByEmail(u.uid, from); });
+      run(v, keepSignedIn(u.uid, null), function (r) { unlockIfTheirs(u.uid, from, r); });
       return;
     }
     go({ kind: "pad", uid: u.uid, mode: "new", step: "new", after: "signin", first: next.first, set: next.set, email: u.email || "" });
@@ -326,8 +326,18 @@ export default function LockScreen({ state, user, online, draft }) {
   function notNow(v) {
     if (busyRef.current) return;
     const from = tookOverFrom(v.uid);
-    if (v.first) { unlockedByEmail(v.uid, from); return; }
-    run(v, keepSignedIn(v.uid, null), function () { unlockedByEmail(v.uid, from); });
+    if (v.first) { unlockIfTheirs(v.uid, from, {}); return; }
+    run(v, keepSignedIn(v.uid, null), function (r) { unlockIfTheirs(v.uid, from, r); });
+  }
+  // Only for whoever the main app holds NOW (v19.0.0 /code-review): another tab of
+  // the app may have signed somebody else in meanwhile, and the device was then
+  // unlocked as one person and wrote as the other. A copy of their sign-in that
+  // could not be kept is no reason to leave them out. PIN login turned off
+  // meanwhile is: there is no lock to open.
+  function unlockIfTheirs(uid, from, r) {
+    const why = r.error === "off" ? r : mainIs(uid) ? null : { error: "changed" };
+    if (why) { fail(keepErrorText(why, ""), false); return; }
+    unlockedByEmail(uid, from);
   }
   // The device is theirs after an email sign-in, and the sign-in log says so
   // (phase 9). With no copy kept (Not now, for somebody new) `logAs` writes

@@ -177,7 +177,8 @@ describe("who signs each entry", () => {
     expect(f).toContain('sessionLine(had ? "pinChange" : "pinSet", { self: true }),');
   });
   it("whose session it took over is asked before the unlock is recorded, which replaces it", () => {
-    for (const fn of ["signedIn", "notNow"]) before(body(LOCK, fn), "tookOverFrom(", "unlockedByEmail(");
+    for (const fn of ["signedIn", "notNow"]) before(body(LOCK, fn), "tookOverFrom(", "unlockIfTheirs(");
+    expect(body(LOCK, "unlockIfTheirs")).toContain("unlockedByEmail(uid, from);");
     before(body(LOCK, "unlockedByEmail"), "markUnlocked(uid);", "logAs(");
   });
   it("Remove me writes its entry before the sign-in it is written with is signed out or forgotten", () => {

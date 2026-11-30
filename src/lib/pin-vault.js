@@ -485,6 +485,13 @@ export async function setNewPin(uid, pin) {
   return { ok: true };
 }
 
+// Does the main app hold `uid`'s sign-in right now? The lock screen asks before it
+// unlocks for somebody who signed in with their email a moment ago: another tab of
+// the app may have signed somebody else in since.
+export function mainIs(uid) {
+  return !!auth.currentUser && auth.currentUser.uid === uid;
+}
+
 // After somebody signs in with their email on the lock screen, the main app
 // holds THEIR sign-in: keep a copy on this device (`enrolCurrent`), adding
 // them when they are new, and with `pin` give them that PIN. The copy is made
@@ -494,13 +501,14 @@ export async function setNewPin(uid, pin) {
 // somebody else by now, nothing is kept. → `{ok: true}`, or `{error: "changed"
 // | "enrol" | "gone" | "off"}` (PIN login turned off on this device meanwhile).
 export async function keepSignedIn(uid, pin) {
+  // Asked before the copy, or somebody else's would be made and left here.
+  if (auth.currentUser && !mainIs(uid)) return { error: "changed" };
   let r;
   try {
     r = await enrolCurrent();
   } catch {
     return { error: "enrol" };
   }
-  if (r.uid !== uid) return { error: "changed" };
   const j = joinDevice(r);
   if (!j.ok) return j;
   return pin ? setNewPin(uid, pin) : { ok: true };

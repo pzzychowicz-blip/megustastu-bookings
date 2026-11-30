@@ -103,7 +103,7 @@ import {
   enrolCurrent, enrolWithPassword, signInMain, joinDevice, switchTo, hasSession, forget, turnPinOff,
   personStatus, confirmPassword, passwordError,
   withVerifier, markUnlocked, lockNow, lockAtAppStart, unlockAs,
-  withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, removePerson, signOutMain, signInError,
+  withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, mainIs, removePerson, signOutMain, signInError,
   logAs, tookOverFrom, LOG_WAIT_MS, approveAs, updateAs,
 } from "../src/lib/pin-vault.js";
 import { setActivitySink } from "../src/lib/activitySink.js";
@@ -643,7 +643,12 @@ describe("PIN management (phase 6)", () => {
     const v = pinState().vault;
     expect(await keepSignedIn("uidB", "5937")).toEqual({ error: "changed" });
     expect(pinState().vault).toEqual(v);
+    // Nor a copy of whoever it holds instead, who need not be on this device.
+    expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
+    expect(fb.state.apps.some((a) => a.name === VAULT_APP_PREFIX + "uidA")).toBe(false);
+    expect([mainIs("uidA"), mainIs("uidB")]).toEqual([true, false]);
     fb.mainAuth.currentUser = null;
+    expect(mainIs("uidB")).toBe(false);
     expect(await keepSignedIn("uidB", "5937")).toEqual({ error: "enrol" });
     expect(pinState().vault).toEqual(v);
   });
