@@ -57,8 +57,8 @@ import { logSession, deviceName } from "../lib/session-log";
 import { markArmed, armSettled } from "../lib/arm-guard";
 import {
   NAME_MAX, pinState, subscribePin, peopleOf, personStatus, stampText,
-  setPinDevice, setPinVault, setLockState, clearPinStorage, keepStorage, newDeviceId,
-  withPerson, withPin, withTriesReset, enrolCurrent, enrolWithPassword, forgetAll, removePerson,
+  setPinDevice, setPinVault, setLockState, keepStorage, newDeviceId,
+  withPin, withTriesReset, enrolCurrent, enrolWithPassword, joinDevice, removePerson, turnPinOff,
   confirmPassword, passwordError, signInError,
 } from "../lib/pin-vault";
 
@@ -433,39 +433,29 @@ function DevicePanel({ myUid, onDirty }) {
     setAskOff(true);
   }
 
+  // Off, with everybody's sign-in (`turnPinOff`). With any sign-in it could not
+  // remove, it stays a PIN device and says so, rather than reading "off" over
+  // sign-ins that are still here.
   function turnOff() {
-    const uids = peopleOf(pinState().vault).map(function (p) { return p.uid; });
+    const n = peopleOf(pinState().vault).length;
     // The entry names the device, whose record goes with PIN login.
     const was = deviceName();
     setAskOff(false);
     setEditing(null);
-    if (!uids.length) {
-      clearPinStorage();
-      setNote("PIN login is off on this device.");
-      logSession("pinLogin", { on: false, device: was });
-      return;
-    }
+    setAdding(false);
     setBusy("off");
-    setNote("Removing the sign-ins from this device…");
-    forgetAll(uids).then(function (failed) {
-      if (!failed.length) {
-        clearPinStorage();
-        setNote("PIN login is off on this device.");
-        logSession("pinLogin", { on: false, device: was });
-      } else {
-        // Keep exactly the people whose sign-in this device still holds: it
-        // stays a PIN device and says so, rather than reading "off" over
-        // sign-ins that are still here.
-        const v = pinState().vault;
-        const keep = {};
-        failed.forEach(function (uid) { if (v.people[uid]) keep[uid] = v.people[uid]; });
-        setPinVault({ people: keep });
+    if (n) setNote("Removing the sign-ins from this device…");
+    turnPinOff().then(function (failed) {
+      setBusy(null);
+      setNow(Date.now());
+      if (failed.length) {
         setNote("");
         setErr("Couldn't remove " + countLabel(failed.length, "sign-in", "sign-ins") +
           " from this device, so PIN login stays on. Try turning it off again.");
+        return;
       }
-      setBusy(null);
-      setNow(Date.now());
+      setNote("PIN login is off on this device.");
+      logSession("pinLogin", { on: false, device: was });
     });
   }
 
@@ -474,10 +464,12 @@ function DevicePanel({ myUid, onDirty }) {
     start();
     setBusy("add");
     enrolCurrent().then(function (r) {
-      setPinVault(withPerson(pinState().vault, { uid: r.uid, email: r.email }, Date.now()));
-      logSession("join");
+      const j = joinDevice(r);
       setBusy(null);
       setNow(Date.now());
+      // PIN login went off meanwhile (another tab): nobody joins.
+      if (!j.ok) { setErr(keepErrorText(j, "")); return; }
+      logSession("join");
       setEditing(r.uid);
       setNote("You are on this device. Choose your PIN.");
     }, function () {
@@ -500,16 +492,18 @@ function DevicePanel({ myUid, onDirty }) {
   // listed keeps their PIN and gets a fresh copy of their sign-in, which is
   // also the repair for one this device no longer holds.
   function added(r) {
-    const before = pinState().vault.people[r.uid];
-    setPinVault(withPerson(pinState().vault, { uid: r.uid, email: r.email }, Date.now()));
+    const j = joinDevice(r);
+    setAdding(false);
+    setArmed(null);
+    setNow(Date.now());
+    // PIN login went off in the moment between their sign-in and this: nobody joins.
+    if (!j.ok) { setErr(keepErrorText(j, "")); return; }
+    const before = j.before;
     // A renewed sign-in changes nobody on the device, so only a new person is logged.
     if (!before) {
       const listed = pinState().vault.people[r.uid];
       logSession(r.uid === myUid ? "join" : "add", { name: listed ? shortName(listed) : "" });
     }
-    setAdding(false);
-    setArmed(null);
-    setNow(Date.now());
     if (before && before.verifier) {
       setNote((before.name || r.email) + "'s sign-in on this device is renewed. Their PIN is unchanged.");
       return;
@@ -607,7 +601,7 @@ function DevicePanel({ myUid, onDirty }) {
                   <button
                     type="button"
                     className="mgt-hover-scale"
-                    onClick={function () { if (answered.current) return; answered.current = true; turnOff(); }}
+                    onClick={function () { if (answered.current || busy) return; answered.current = true; turnOff(); }}
                     title="Turn PIN login off and remove everyone's sign-in from this device"
                     style={mkSolidBtn("var(--app-warn-solid)")}
                   >Turn PIN login off</button>
@@ -798,7 +792,9 @@ function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty, 
 // Typed by THEM: the password is used once, by a throwaway sign-in
 // (`enrolWithPassword`), and only the sign-in it gives is kept on the device,
 // never the password. Nobody signed in changes. A half-typed form is a draft,
-// so closing Settings over it asks first.
+// so closing Settings over it asks first. Cancel, and closing Settings, call a
+// sign-in off that is still on its way (`asked`): "Close without adding anybody"
+// holds whenever it is pressed.
 function AddSomeone({ onAdded, onCancel, onDirty }) {
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
@@ -807,6 +803,9 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
   const first = useRef(null);
   const root = useRef(null);
   useIntoView(root);
+  // Which press a sign-in's answer belongs to, moved on by Cancel and by leaving.
+  const asked = useRef(0);
+  useEffect(function () { return function () { asked.current += 1; }; }, []);
 
   const dirty = email !== "" || pw !== "";
   useEffect(function () { if (onDirty) onDirty("pin-add-someone", dirty); }, [dirty, onDirty]);
@@ -819,17 +818,26 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
     if (!e || !pw) { setErr("Enter their email and password."); return; }
     setBusy(true);
     setErr(null);
-    enrolWithPassword(e, pw).then(function (r) {
+    asked.current += 1;
+    const mine = asked.current;
+    function wanted() { return asked.current === mine; }
+    enrolWithPassword(e, pw, wanted).then(function (r) {
+      if (!wanted()) return;
       setBusy(false);
+      // Null: PIN login was turned off meanwhile, which is what is said above.
+      if (!r) return;
       setEmail("");
       setPw("");
       onAdded(r);
     }, function (x) {
+      if (!wanted()) return;
       setBusy(false);
       setErr(signInError(x));
     });
   }
   function cancel() {
+    asked.current += 1;
+    setBusy(false);
     setEmail("");
     setPw("");
     onCancel();

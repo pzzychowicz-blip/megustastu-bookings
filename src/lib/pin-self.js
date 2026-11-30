@@ -89,6 +89,7 @@ export function keepErrorText(r, name) {
     case "gone": return name + " is no longer on this device.";
     case "changed": return "Somebody else signed in on this device meanwhile. Please sign in again.";
     case "enrol": return "Couldn't keep your sign-in on this device. Please try again.";
+    case "off": return "PIN login was turned off on this device.";
     case "forget": return "Couldn't take " + name + "'s sign-in off this device. Please try again.";
     default: return "Couldn't save that. Please try again.";
   }

@@ -63,7 +63,7 @@ import { auth } from "../firebase";
 import { checkPin, makeVerifier, needsRehash, afterWrongPin, CLEAR_AFTER, pauseLeft, pauseMs, waitText } from "./pin";
 import { countLabel } from "./booking-logic";
 import { todayStr, localDay, formatDay, clockTime } from "./day";
-import { pinState, setPinVault, sanitizePinVault, markUnlocked } from "./pin-store";
+import { pinState, setPinVault, sanitizePinVault, markUnlocked, clearPinStorage } from "./pin-store";
 import { shortName } from "./lock-screen";
 import { sessionLine, logSession } from "./session-log";
 import { emitActivity } from "./activitySink";
@@ -233,23 +233,51 @@ export async function enrolCurrent() {
   return { uid: u.uid, email: u.email || "" };
 }
 
-// Sign someone in with their email and password straight into their own vault
-// app, leaving the main sign-in alone: "Add someone", and "Forgot PIN" for a
-// person already enrolled. The uid is only known after the sign-in, so it runs
-// in a throwaway app kept in memory, then copies the result into the person's
-// own app and deletes the throwaway. A wrong password throws Firebase's error.
-export async function enrolWithPassword(email, password) {
+// Sign somebody in with their email and password in a throwaway app kept in
+// memory, so the main sign-in is left alone until `work(user)` has said what
+// becomes of theirs (the uid is only known after the sign-in). The throwaway is
+// deleted either way. A wrong password throws Firebase's error.
+async function signInApart(email, password, work) {
   const tmp = initializeApp(auth.app.options, "mgt-pin-add-" + newDeviceId());
   try {
     const t = initializeAuth(tmp, { persistence: inMemoryPersistence });
     const cred = await signInWithEmailAndPassword(t, email, password);
-    const a = vaultAuth(cred.user.uid);
-    await a.authStateReady();
-    await updateCurrentUser(a, cred.user);
-    return { uid: cred.user.uid, email: cred.user.email || email };
+    return await work(cred.user);
   } finally {
     await deleteApp(tmp).catch(function () {});
   }
+}
+
+// "Add someone": their sign-in straight into their own vault app, nobody's on
+// screen changed. `wanted()` is asked once they are signed in, which takes as
+// long as the network does: by then Cancel, Settings closing or PIN login going
+// off on this device may have called it off, and nothing is kept.
+// → {uid, email}, or null when it was called off.
+export async function enrolWithPassword(email, password, wanted) {
+  return signInApart(email, password, async function (user) {
+    if (!pinState().device || (wanted && !wanted())) return null;
+    const a = vaultAuth(user.uid);
+    await a.authStateReady();
+    await updateCurrentUser(a, user);
+    return { uid: user.uid, email: user.email || email };
+  });
+}
+
+// Put somebody whose sign-in this device now holds (`enrolCurrent`,
+// `enrolWithPassword`) on it: the one way in, for Settings and the lock screen
+// alike. It asks whether PIN login is still on, because the copy took a moment:
+// somebody written to the vault after it was turned off stayed on a device that
+// says off, with their sign-in. Their copy is forgotten instead.
+// → {ok: true, before} (the person as this device had them, or null), or
+// {error: "off"}.
+export function joinDevice(r) {
+  const st = pinState();
+  if (!st.device) {
+    forget(r.uid).catch(function () { /* nothing more can be done with it here */ });
+    return { error: "off" };
+  }
+  setPinVault(withPerson(st.vault, { uid: r.uid, email: r.email }, Date.now()));
+  return { ok: true, before: st.vault.people[r.uid] || null };
 }
 
 // Make `uid` the signed-in person on this device.
@@ -306,16 +334,6 @@ export async function forget(uid) {
   await signOut(a);
   AUTHS.delete(uid);
   await deleteApp(a.app);
-}
-
-// Everybody's, for turning PIN login off. One failure does not stop the rest;
-// the uids that could not be forgotten come back.
-export async function forgetAll(uids) {
-  const failed = [];
-  for (const uid of uids) {
-    try { await forget(uid); } catch { failed.push(uid); }
-  }
-  return failed;
 }
 
 // The admin's own password, asked before Settings opens this device's half of
@@ -460,7 +478,7 @@ export async function setNewPin(uid, pin) {
 // person whose copy stopped working ("This device no longer holds…") gets one
 // that works. `uid` is who the lock screen saw sign in: if the main app holds
 // somebody else by now, nothing is kept. → `{ok: true}`, or `{error: "changed"
-// | "enrol" | "gone"}`.
+// | "enrol" | "gone" | "off"}` (PIN login turned off on this device meanwhile).
 export async function keepSignedIn(uid, pin) {
   let r;
   try {
@@ -469,7 +487,8 @@ export async function keepSignedIn(uid, pin) {
     return { error: "enrol" };
   }
   if (r.uid !== uid) return { error: "changed" };
-  setPinVault(withPerson(pinState().vault, { uid: r.uid, email: r.email }, Date.now()));
+  const j = joinDevice(r);
+  if (!j.ok) return j;
   return pin ? setNewPin(uid, pin) : { ok: true };
 }
 
@@ -486,6 +505,26 @@ export async function removePerson(uid) {
   }
   setPinVault(withoutPerson(pinState().vault, uid));
   return { ok: true };
+}
+
+// Turn PIN login off on this device: everybody's sign-in forgotten, then all it
+// keeps in localStorage. It asks again until nobody is left to forget, because
+// somebody can join while it runs (Add someone, an email sign-in in another tab).
+// → the uids whose sign-in could not be removed: with any, PIN login stays on and
+// lists exactly them, so it never reads "off" over sign-ins the device still holds.
+export async function turnPinOff() {
+  const failed = [];
+  function left() {
+    return Object.keys(pinState().vault.people).filter(function (u) { return failed.indexOf(u) < 0; });
+  }
+  for (let uids = left(); uids.length; uids = left()) {
+    for (const uid of uids) {
+      const r = await removePerson(uid);
+      if (!r.ok) failed.push(uid);
+    }
+  }
+  if (!failed.length) clearPinStorage();
+  return failed;
 }
 
 // Sign the MAIN app out, when the person it holds must not stay on a locked

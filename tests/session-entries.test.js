@@ -195,8 +195,10 @@ describe("who signs each entry", () => {
     expect(SET).not.toContain("logAs");
     expect(body(SET, "toggle")).toContain('logSession("pinLogin", { on: true, device: v });');
     const off = body(SET, "turnOff");
-    expect(off.match(/logSession\("pinLogin", \{ on: false, device: was \}\);/g)).toHaveLength(2);
-    before(off, "const was = deviceName();", "clearPinStorage();");
+    // The name is read while the record is there, and nothing is said of a device it
+    // could not turn off.
+    before(off, "const was = deviceName();", "turnPinOff()");
+    before(off, "if (failed.length) {", 'logSession("pinLogin", { on: false, device: was });');
     expect(body(SET, "addMe")).toContain('logSession("join");');
     expect(body(SET, "saved")).toContain('logSession(p.verifier ? "pinChange" : "pinSet", p.uid === myUid ? { self: true } : { name: shortName(p) });');
     expect(body(SET, "added")).toContain('logSession(r.uid === myUid ? "join" : "add", { name: listed ? shortName(listed) : "" });');

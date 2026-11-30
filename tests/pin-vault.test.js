@@ -100,7 +100,7 @@ import {
   sanitizePinDevice, sanitizePinPerson, sanitizePinVault, sanitizeLockState, peopleOf,
   withPerson, withoutPerson, withPin, withUnlock, withWrongPin, newDeviceId,
   pinState, setPinDevice, setPinVault, setLockState, clearPinStorage, subscribePin, resetPinStore,
-  enrolCurrent, enrolWithPassword, switchTo, hasSession, forget, forgetAll,
+  enrolCurrent, enrolWithPassword, joinDevice, switchTo, hasSession, forget, turnPinOff,
   personStatus, confirmPassword, passwordError,
   withVerifier, markUnlocked, lockNow, lockAtAppStart, unlockAs,
   withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, removePerson, signOutMain, signInError,
@@ -327,6 +327,7 @@ describe("the named apps", () => {
     await expect(enrolCurrent()).rejects.toThrow("Nobody is signed in on this device.");
   });
   it("Add someone signs in inside a throwaway in-memory app, copies into theirs, and deletes the throwaway", async () => {
+    setPinDevice({ id: "dev123", name: "Bar", since: 1 });
     expect(await enrolWithPassword("b@x.es", "right")).toEqual({ uid: "uidB", email: "b@x.es" });
     const tmp = fb.state.apps[0];
     expect(tmp.name).toMatch(/^mgt-pin-add-/);
@@ -335,6 +336,16 @@ describe("the named apps", () => {
     expect(fb.state.calls).toContainEqual(["updateCurrentUser", "mgt-pin-uidB", "uidB"]);
     expect(fb.state.calls).toContainEqual(["deleteApp", tmp.name]);
     expect(fb.mainAuth.currentUser, "the main sign-in is untouched").toBeNull();
+  });
+  // v19.0.0 /code-review: Cancel says "Close without adding anybody", and added them.
+  it("a sign-in called off while it was on its way keeps nothing of theirs", async () => {
+    setPinDevice({ id: "dev123", name: "Bar", since: 1 });
+    expect(await enrolWithPassword("b@x.es", "right", () => false)).toBeNull();
+    setPinDevice(null);
+    expect(await enrolWithPassword("b@x.es", "right", () => true), "PIN login turned off meanwhile").toBeNull();
+    expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
+    expect(fb.state.apps.some((a) => a.name === VAULT_APP_PREFIX + "uidB"), "no app of theirs is made").toBe(false);
+    expect(fb.state.apps.every((a) => a.deleted), "and the throwaway goes").toBe(true);
   });
   it("a wrong password throws Firebase's error and still deletes the throwaway", async () => {
     await expect(enrolWithPassword("b@x.es", "wrong")).rejects.toMatchObject({ code: "auth/invalid-credential" });
@@ -367,7 +378,7 @@ describe("the named apps", () => {
     expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
     expect(fb.mainAuth.currentUser.uid).toBe("uidA");
   });
-  it("forget signs the vault app out and deletes it; forgetAll carries on past a failure", async () => {
+  it("forget signs the vault app out and deletes it, and leaves the main sign-in alone", async () => {
     fb.mainAuth.currentUser = fb.user("uidD", "d@x.es");
     await enrolCurrent();
     expect(await hasSession("uidD")).toBe(true);
@@ -376,7 +387,6 @@ describe("the named apps", () => {
     expect(fb.state.calls).toContainEqual(["deleteApp", "mgt-pin-uidD"]);
     expect(await hasSession("uidD"), "a fresh app finds nothing").toBe(false);
     expect(fb.mainAuth.currentUser.uid, "the main sign-in stays").toBe("uidD");
-    expect(await forgetAll(["uidD", "uidE"])).toEqual([]);
   });
   it("the admin's password is checked for the person signed in now, and changes nobody's sign-in", async () => {
     fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
@@ -601,6 +611,7 @@ describe("PIN management (phase 6)", () => {
     expect(await setNewPin("nobody", "5937")).toEqual({ error: "gone" });
   });
   it("an email sign-in keeps a copy of the sign-in on screen, adds the person and gives them their PIN", async () => {
+    setPinDevice({ id: "dev123", name: "Bar", since: 1 });
     fb.mainAuth.currentUser = fb.user("uidC", "c@x.es");
     expect(await keepSignedIn("uidC", "5937")).toEqual({ ok: true });
     expect(fb.state.calls).toContainEqual(["updateCurrentUser", "mgt-pin-uidC", "uidC"]);
@@ -623,6 +634,60 @@ describe("PIN management (phase 6)", () => {
     fb.mainAuth.currentUser = null;
     expect(await keepSignedIn("uidB", "5937")).toEqual({ error: "enrol" });
     expect(pinState().vault).toEqual(v);
+  });
+  // v19.0.0 /code-review: one way on to the device, and it asks whether PIN login
+  // is still on. Until then whoever answered after it was turned off was written
+  // to a device that says off, with their sign-in kept.
+  it("joins the device: a new person, or a fresh copy for one already on it", async () => {
+    await twoPeople();
+    expect(joinDevice({ uid: "uidC", email: "c@x.es" })).toEqual({ ok: true, before: null });
+    expect(who("uidC")).toMatchObject({ email: "c@x.es", verifier: null });
+    const before = who("uidB");
+    expect(joinDevice({ uid: "uidB", email: "b@x.es" })).toEqual({ ok: true, before });
+    expect(who("uidB"), "their PIN is kept").toEqual({ ...before, email: "b@x.es" });
+  });
+  it("nobody joins a device PIN login has left: their copy is forgotten, and nothing is written", async () => {
+    fb.mainAuth.currentUser = fb.user("uidC", "c@x.es");
+    expect(joinDevice(await enrolCurrent())).toEqual({ error: "off" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await hasSession("uidC"), "Settings' Add me").toBe(false);
+    expect(await keepSignedIn("uidC", "5937")).toEqual({ error: "off" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await hasSession("uidC"), "the lock screen's email sign-in").toBe(false);
+    expect(pinState().vault).toEqual(EMPTY);
+    expect([...store.keys()]).toEqual([]);
+    expect(fb.mainAuth.currentUser.uid, "the sign-in on screen stays").toBe("uidC");
+  });
+  it("turning PIN login off forgets everybody's sign-in and all it kept here", async () => {
+    await twoPeople();
+    await enrolCurrent();
+    expect(await turnPinOff()).toEqual([]);
+    expect(await hasSession("uidA")).toBe(false);
+    expect(await hasSession("uidB")).toBe(false);
+    expect([...store.keys()]).toEqual([]);
+    expect(pinState().device).toBeNull();
+    expect(fb.mainAuth.currentUser.uid).toBe("uidA");
+    expect(await turnPinOff(), "with nobody on it, only the storage").toEqual([]);
+  });
+  it("…and somebody who joins while it runs", async () => {
+    await twoPeople();
+    const off = turnPinOff();
+    fb.mainAuth.currentUser = fb.user("uidC", "c@x.es");
+    expect(joinDevice(await enrolCurrent()).ok, "the record is still there: it is turning off").toBe(true);
+    expect(await off).toEqual([]);
+    expect(await hasSession("uidC")).toBe(false);
+    expect(pinState().vault).toEqual(EMPTY);
+    expect([...store.keys()]).toEqual([]);
+  });
+  it("a sign-in that cannot be removed keeps PIN login on, with exactly the people it still holds", async () => {
+    await twoPeople();
+    fb.state.signOutError = new Error("idb");
+    expect((await turnPinOff()).sort()).toEqual(["uidA", "uidB"]);
+    expect(pinState().device, "never 'off' over sign-ins still here").not.toBeNull();
+    expect(Object.keys(pinState().vault.people).sort()).toEqual(["uidA", "uidB"]);
+    fb.state.signOutError = null;
+    expect(await turnPinOff(), "and it can be turned off again").toEqual([]);
+    expect(pinState().device).toBeNull();
   });
   it("Remove forgets the sign-in's copy, then the person; the main sign-in stays", async () => {
     await twoPeople();
@@ -927,6 +992,22 @@ describe("the source", () => {
     const STORE = stripComments(readFileSync(fileURLToPath(new URL("../src/lib/pin-store.js", import.meta.url)), "utf8")).join("\n");
     expect(STORE).not.toMatch(/from\s+["'](firebase\/|\.\.\/firebase|\.\/pin-vault)/);
     expect(SRC, "and the vault hands it on whole").toContain('export * from "./pin-store";');
+  });
+  // v19.0.0 /code-review: a door that writes the person itself skips the question
+  // whether PIN login is still on here, and Add someone's Cancel only means it if
+  // the answer still on its way asks.
+  it("has one way on to the device, and one way off with everybody", () => {
+    const read = (rel) => stripComments(readFileSync(fileURLToPath(new URL("../src/" + rel, import.meta.url)), "utf8")).join("\n");
+    const SET = read("components/PinSettings.jsx"), LOCK = read("components/LockScreen.jsx");
+    for (const [name, src] of [["PinSettings", SET], ["LockScreen", LOCK]]) {
+      expect(src, name).not.toMatch(/withPerson\(|clearPinStorage\(|\bforget\(/);
+    }
+    expect(SRC.match(/setPinVault\(withPerson\(/g)).toHaveLength(1);
+    expect(SET).toContain("enrolWithPassword(e, pw, wanted)");
+    const add = SET.slice(SET.indexOf("function AddSomeone("), SET.indexOf("function PinBoxes("));
+    expect(add.slice(add.indexOf("function cancel()"), add.indexOf("function onKey")), "Cancel").toContain("asked.current += 1;");
+    expect(add, "leaving the form").toContain("useEffect(function () { return function () { asked.current += 1; }; }, []);");
+    expect(add.match(/if \(!wanted\(\)\) return;/g), "its answer and its error alike").toHaveLength(2);
   });
   it("never loads a popup resolver (the auth iframe) and never stores a check value by hand", () => {
     expect(SRC).not.toMatch(/popupRedirectResolver|browserPopupRedirectResolver/);

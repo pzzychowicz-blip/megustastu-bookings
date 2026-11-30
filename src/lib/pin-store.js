@@ -181,7 +181,7 @@ export function pinState() {
 }
 
 // Turn PIN login on (a record) or off (null) on this device. Off does not
-// forget anybody's sign-in by itself: `forgetAll` does, and the caller runs it.
+// forget anybody's sign-in by itself: the vault's `turnPinOff` is what does both.
 export function setPinDevice(device) {
   const d = device === null ? null : sanitizePinDevice(device);
   commit("device", d, PIN_DEVICE_KEY, d);

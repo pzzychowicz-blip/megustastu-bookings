@@ -43803,3 +43803,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   took the form and the picker for what it was asked FROM, so the picker closing ended both, and Save asked for the edit's right again (run
   through the real core: `bookingEdit` no longer covered). `grantApproval`, added to one in force, now keeps the first one's base less what
   has closed, and counts what is open past it as opened. `tests/approval.test.js` (+2).
+- **Turning PIN login off could leave somebody's sign-in behind.** Add me, Add someone and an email sign-in on the lock screen each wrote
+  the person when their sign-in answered, and nobody asked whether PIN login was still on: run through the real module, the device read off
+  with `uidB` in `mgt-pin-vault` and their sign-in in IndexedDB. They join through one function now, `joinDevice`, which refuses and forgets
+  the copy; turning off (`turnPinOff`) asks again until nobody is left, so one who joins while it runs goes too. Found with it: Add
+  someone's Cancel, "Close without adding anybody", added them when the sign-in was already on its way, and so did closing Settings. Both
+  call it off before anything is kept. `tests/pin-vault.test.js` (+7), `tests/session-entries.test.js`; 7 mutations, each caught.
