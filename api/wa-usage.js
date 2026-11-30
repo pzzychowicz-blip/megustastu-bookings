@@ -23,7 +23,8 @@
 // (`waCostView`: manager and admin by default, grantable to staff, the same
 // `can` the app asks, read from `/roles` and `settings/admin.enforceRoles`) →
 // the mock answer → `{ configured: false }` → 503 (no `META_WA_TOKEN`) → Meta,
-// whose refusal is a 502 carrying Meta's own message.
+// whose refusal is a 502 carrying Meta's own message, and whose silence (15
+// seconds, _lib/meta.js) is a 502 that says so.
 
 import { env, sendMode } from "./_lib/env.js";
 import { verifyStaffToken, assertCapability, staffAuthError, readWaLink } from "./_lib/rtdb.js";
@@ -76,7 +77,8 @@ export default async function handler(req, res) {
     answer = await pricingAnalytics(account.wabaId, bounds.askFrom, bounds.askTo, token);
   } catch (e) {
     console.error("[wa-usage] Meta refused the pricing analytics call:", e && e.message);
-    res.status(502).json({ error: "Meta did not answer: " + ((e && e.message) || "unknown error") });
+    // v19.0.0: a call with no answer (`noAnswer`, _lib/meta.js) has no reason to give.
+    res.status(502).json({ error: "Meta did not answer" + (e && e.noAnswer ? "." : ": " + ((e && e.message) || "unknown error")) });
     return;
   }
   const months = summariseUsage(pricingPoints(answer), bounds);

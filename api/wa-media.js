@@ -18,7 +18,8 @@
 //   410 — the file is gone: Meta answers 4xx (it keeps a received file 7 days,
 //         a sent one 30), or a simulator id on a deployment no longer in mock
 //   413 — larger than MEDIA_VIEW_MAX (the browser holds the whole file)
-//   502 — Meta failed otherwise
+//   502 — Meta failed otherwise, or did not answer (_lib/meta.js has the limits;
+//         none is on a file once it has begun to arrive)
 //
 // **The media id is read from the database, never from the request.** The
 // browser names a MESSAGE; the id goes into a Graph path with the
@@ -49,7 +50,9 @@
 //   that does not decode, a caption over WA_CAPTION_MAX) · 415 (not a JPEG, PNG
 //   or PDF) · 413 (over WA_SEND_MAX_BYTES) · 400 (empty, or the bytes are not
 //   what the Content-Type says) · 404 (no conversation) · 410 (the 24-hour
-//   window is shut) · 502 (Meta refused the upload or the send).
+//   window is shut) · 502 (Meta refused the upload or the send, or the upload got
+//   no answer: not sent) · 504 (`unanswered`: the SEND got none, so the customer
+//   may have it, `sendFailed` in _lib/outbound-core.js).
 // The body is read before the conversation is, so a refusal never leaves a
 // half-sent request behind it. Then ONE upload and ONE /messages call
 // (`sendMedia`: the caption is inside the message), and the outbound message is
@@ -71,7 +74,7 @@ import { sendMode } from "./_lib/env.js";
 import { verifyStaffToken, staffAuthError, getMessage, getConversation, sanitizeKey } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 import { mediaInfo, downloadMedia, uploadMedia, sendMedia } from "./_lib/meta.js";
-import { storeSent } from "./_lib/outbound-core.js";
+import { storeSent, sendFailed } from "./_lib/outbound-core.js";
 import {
   isPhoneKey, sanitizeMedia, sendKindOf, mediaLabel, mediaSnippet,
   WA_SEND_MAX_BYTES, WA_CAPTION_MAX, isSimConversation,
@@ -301,8 +304,7 @@ async function send(req, res) {
     mediaId = await uploadMedia(bytes, mime, filename, kind, { simulated });
     sent = await sendMedia(conv.phone || phoneKey, { kind, mediaId, caption: text, filename }, { simulated });
   } catch (e) {
-    console.error("[wa-media] provider send failed:", e.message);
-    res.status(502).json({ error: "send failed: " + e.message });
+    sendFailed("[wa-media]", e, res);
     return;
   }
   const media = sanitizeMedia(Object.assign({}, draft, { mediaId }));

@@ -142,7 +142,10 @@ code:
   to the local harness and to no Vercel project.
 - `wa-prune` is called by Vercel Cron and answers only to `CRON_SECRET`.
 - Keys (the Meta token, the Gemini key, the service account) live in the deployment's
-  environment variables and never in the database.
+  environment variables and never in the database. Nor in an answer or a log line: a call
+  that fails is reported in the app's own words, never in `fetch`'s, whose message quotes
+  a header it refuses (Meta's bearer, v19.0.0) and whose URL holds the key (Gemini,
+  v18.14.1).
 - The simulator's endpoints are left out of production deployments by `.vercelignore`,
   and return 404 unless `WA_SIM_ENABLED=1`.
 

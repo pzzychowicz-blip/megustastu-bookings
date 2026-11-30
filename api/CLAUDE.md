@@ -11,8 +11,8 @@ this merges** — the single riskiest fact in the release, and the reason phase 
 `_lib/` holds the shared halves (`env` · `gemini` · `inbound-core` · `meta` · `rtdb`, and
 since v18.9.0 `coexist-core` · `sim-events` · `request`, the body reader and bearer parse
 every staff endpoint shares: a handler that writes either out again fails the tests;
-since v19.0.0 `outbound-core`, what follows a send the customer has: `storeSent`, the one
-way `wa-send` and `wa-media` store one, which answers `stored: false` and never throws);
+since v19.0.0 `outbound-core`, how a send by staff ends: `sendFailed`, and `storeSent`, the
+one way `wa-send` and `wa-media` store one, which answers `stored: false` and never throws);
 `rtdb.js` writes through **firebase-admin**, which bypasses the security rules entirely
 — see the CAS exemptions under the Rule of law below, which are about exactly that. The
 three `wa-sim-*.js` endpoints are the simulator's and must return 404 unless
@@ -57,6 +57,21 @@ plan allows one region. `maxDuration` is 60 s for the endpoints staff wait on an
 a batch, and an onboarding that has spent Meta's one sync when it is cut). **A `functions`
 key must name a file PRODUCTION deploys, or its build fails**: never `wa-sim-*` and never a
 wildcard. `tests/vercel-functions.test.js` holds it, and a new endpoint is decided there.
+
+**What a call to Meta that got no answer means (v19.0.0, `_lib/meta.js`).** Every call goes
+through `ask` or `reach`, the ONE `fetch` in the file, and has a limit: 10 s for a message and
+a file's address, 15 for a file's FIRST byte (never the rest of it) and for the counts, 30 for
+each onboarding call, 60 for an upload. `noAnswer` sorts a `fetch` that failed into two kinds
+that are opposites to a customer: `neverSent` (no connection, or a header or an address `fetch`
+refused) and no answer. Only `postMessage` turns the second into `unanswered`, with a 5xx that
+carries no Graph error (something in front of Meta gave up). `sendFailed`
+(`_lib/outbound-core.js`) answers it **504 `{ error, unanswered: true }`**, any other failure
+502, and neither stores anything. A 200 whose body was lost IS sent (`wamid: null`); a write's
+200 is done (Meta runs a sync once), and a read's is no answer (`bodyLost`, never "0
+messages"). An auto-reply nobody answered keeps its claim, so it is not sent again. **Never
+forward a `fetch` error's own message**: it quotes a header it refuses, and that header is the
+bearer token (measured, Node 24). A new call to Meta goes through `ask`, and
+`tests/wa-time-limits.test.js` fails until its limit is in the list there.
 
 **The `jose` override in `package.json` is load-bearing for every function here**
 (`"overrides": { "jose": "^5.9.6" }`, currently resolving to 5.10.0). firebase-admin
@@ -180,7 +195,7 @@ lands in a URL or a request log (the harness's CORS allows both headers). Guards
 staff gate → 400 (phoneKey, a header that does not decode, a caption over `WA_CAPTION_MAX`) → 415
 (only `WA_SEND_TYPES`: JPEG, PNG, PDF) → 413 (over `WA_SEND_MAX_BYTES`, 4.2 MiB, by Content-Length
 and again while reading) → 400 (empty, or the first bytes are not what the Content-Type says:
-`sniffType`) → 404 → 410 (the window) → 502. The body is read BEFORE the conversation, so a refusal
+`sniffType`) → 404 → 410 (the window) → 502, or 504 (`unanswered`). The body is read BEFORE the conversation, so a refusal
 never leaves a request half-read. Then `uploadMedia` (`POST /{phone-number-id}/media`, multipart)
 and `sendMedia`: **ONE `/messages` call, the caption inside it** (checklist A4-5; `sendText` and
 `sendMedia` share `postMessage`, the one function that POSTs a message). The outbound message is
@@ -320,7 +335,8 @@ a reason for a line of `wa-inbound.js` or `_lib/coexist-core.js`:
   (`settings/whatsapp.autoReply`, default on). `processInbound` asks `readWaAutoReply`
   (`_lib/rtdb.js`, through the client's own `waAutoReplyOn`) only for a first message.
   Off keeps the `autoAckSent` claim and sends nothing, so that number never gets one; a
-  read that fails sends nothing and hands the claim back, like a failed send.
+  read that fails sends nothing and hands the claim back, like a failed send (one nobody
+  answered keeps it, v19.0.0).
 
 **Tests (v18.4.5).** `tests/api-handlers.test.js` RUNS `wa-send`, `wa-recheck`, `wa-config`,
 `_lib/inbound-core.js` and `_lib/meta.js`: it replaces the three `firebase-admin` modules

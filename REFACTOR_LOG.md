@@ -43725,3 +43725,13 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   again. `wa-media` has answered 200 with `stored: false` since v18.8.0, and both endpoints now store through one function (`storeSent`,
   `api/_lib/outbound-core.js`). What the reply box says about it is the bullet on how a send ended, below. `tests/api-handlers.test.js` (+4);
   12 mutations, each caught.
+- **Meta gets ten seconds to answer, and silence is not a failure** (medium; Patryk: ten seconds, and say it may have arrived). No call to
+  Meta had a limit. One that hung held its function for Vercel's 300 seconds, and a SEND that hung then read as a plain failure, which staff
+  answer by sending it again. `api/_lib/meta.js` has one `fetch` now, a limit for each kind of call, and sorts a failure into the two kinds
+  that are opposites to a customer. Nothing left this server (a refused connection, an unknown host; measured on Node 24 and held over real
+  sockets): 502, not sent. Anything else: 504 with `unanswered: true`, nothing stored, and an automatic reply that got no answer is not sent
+  again. A 5xx without Graph's own error counts as no answer (something in front of Meta gave up); a 200 whose body was lost is sent; a
+  read's lost body is no answer, never "0 messages this month". **The measuring found one thing worse**: `fetch` quotes a header value it
+  refuses, so a Meta token with a line break inside it would have been answered to the browser and logged, in `send failed: Headers.append:
+  "Bearer …"`. None of `fetch`'s own words is forwarded now. `tests/wa-time-limits.test.js` (39), `tests/api-handlers.test.js` (+8);
+  40 mutations, the one missed caught by a case of its own.

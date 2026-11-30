@@ -1,12 +1,25 @@
 // api/_lib/outbound-core.js
 //
-// WhatsApp backend — what follows a message STAFF sent (v19.0.0), one copy for
-// the two endpoints that send one: api/wa-send.js (a text) and api/wa-media.js's
-// POST (a photo or a PDF). The automatic reply is inbound-core.js's, which has a
-// rule of its own for each failure.
+// WhatsApp backend — how a send by STAFF ends (v19.0.0), one copy for the two
+// endpoints that send: api/wa-send.js (a text) and api/wa-media.js's POST (a
+// photo or a PDF). The automatic reply is inbound-core.js's, which has a rule of
+// its own for each ending.
 
 import { appendMessage, upsertConversation } from "./rtdb.js";
 import { snippet, replyUnarchives } from "../../src/lib/whatsapp.js";
+
+// sendFailed(tag, e, res) — the answer for a send that threw (_lib/meta.js).
+//
+//   502 { error: "send failed: …" }       — the customer does not have it
+//   504 { error, unanswered: true }        — **they may** (Patryk, 2026-11-30):
+//         WhatsApp did not answer in time, or the connection broke after the
+//         request left. Nothing is stored, because nobody knows. The client's
+//         sentence for it says to look at the phone before sending it again.
+export function sendFailed(tag, e, res) {
+  console.error(tag + " provider send failed:", e.message);
+  if (e.unanswered) res.status(504).json({ error: e.message, unanswered: true });
+  else res.status(502).json({ error: "send failed: " + e.message });
+}
 
 // storeSent(tag, phoneKey, conv, msg, line) → is it in the thread?
 //

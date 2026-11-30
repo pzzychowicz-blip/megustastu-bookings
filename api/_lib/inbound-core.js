@@ -246,10 +246,14 @@ export async function processInbound({ phone, text, ts, wamid, profileName, pars
     } catch (e) {
       // Auto-ack failure must never fail the inbound — log, release, move on.
       console.warn("[wa-inbound] auto-ack send failed: " + e.message);
-      try {
-        await upsertConversation(phoneKey, { autoAckSent: false });
-      } catch (e2) {
-        console.warn("[wa-inbound] could not release the auto-ack claim: " + e2.message);
+      // v19.0.0 (Patryk): one that got no answer may have arrived, and an
+      // automatic reply is not sent a second time, so its claim stays.
+      if (!e.unanswered) {
+        try {
+          await upsertConversation(phoneKey, { autoAckSent: false });
+        } catch (e2) {
+          console.warn("[wa-inbound] could not release the auto-ack claim: " + e2.message);
+        }
       }
     }
     if (sent) {

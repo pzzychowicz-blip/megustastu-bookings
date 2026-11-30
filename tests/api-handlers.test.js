@@ -161,6 +161,11 @@ const convAt = (key) => fake.read("conversations/" + key);
 const msgsAt = (key) => Object.values(fake.read("messages/" + key) || {}).sort((a, b) => a.ts - b.ts);
 const KEY = "+34600111222";
 const openConv = (extra) => Object.assign({ phoneKey: KEY, phone: KEY, windowExpiresAt: Date.now() + 60000 }, extra || {});
+// What Node's fetch rejects with (v19.0.0). Measured shapes: which of them mean
+// "nothing left this server" is tests/wa-time-limits.test.js's, over real sockets.
+const netFail = (cause) => vi.fn(async () => { throw Object.assign(new TypeError("fetch failed"), { cause }); });
+const REFUSED = { code: "ECONNREFUSED", syscall: "connect" };
+const BROKEN = { code: "UND_ERR_SOCKET" };
 
 beforeEach(() => {
   fake.state.tree = {};
@@ -308,6 +313,31 @@ describe("wa-send", () => {
     const res = await send({ phoneKey: KEY, text: "hi" });
     expect([res.statusCode, res.body.error]).toEqual([502, "send failed: Recipient not allowed"]);
     expect(fake.state.writes).toEqual([]);
+  });
+
+  // v19.0.0 (Patryk): a send nobody answered may be a message the customer has,
+  // so it is its own answer and never the plain failure staff send again after.
+  it("504 and unanswered when WhatsApp breaks off; 502 when it was never reached; nothing is stored either way", async () => {
+    goLive();
+    fake.state.tree = { conversations: { [KEY]: openConv({ archived: true, archivedAt: 5 }) } };
+    const end = async (f) => { vi.stubGlobal("fetch", f); const r = await send({ phoneKey: KEY, text: "hi" }); return [r.statusCode, r.body]; };
+    expect(await end(netFail(BROKEN))).toEqual([504, { error: "WhatsApp did not answer", unanswered: true }]);
+    // Something in front of Meta gave up: it does not know either.
+    expect(await end(vi.fn(async () => new Response("<html>", { status: 502 })))).toEqual([504, { error: "Graph API error 502", unanswered: true }]);
+    expect(await end(netFail(REFUSED))).toEqual([502, { error: "send failed: could not reach WhatsApp" }]);
+    expect(await end(vi.fn(async () => new Response(JSON.stringify({ error: { message: "Something went wrong" } }), { status: 500 })))).toEqual([502, { error: "send failed: Something went wrong" }]);
+    expect(fake.state.writes).toEqual([]);
+    expect(convAt(KEY)).toMatchObject({ archived: true });
+  });
+
+  it("a 200 whose body cannot be read is a message that went: stored, with no id of Meta's", async () => {
+    goLive();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>")));
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    const res = await send({ phoneKey: KEY, text: "hi" });
+    expect([res.statusCode, res.body.stored, res.body.wamid, res.body.status]).toEqual([200, true, null, "sent"]);
+    expect(msgsAt(KEY)).toHaveLength(1);
+    expect(msgsAt(KEY)[0].providerMsgId || null).toBe(null);
   });
 
   // v19.0.0: the write after the send was unguarded, so a database error was a
@@ -632,6 +662,15 @@ describe("wa-usage", () => {
     expect(res.statusCode).toBe(502);
     expect(res.body.error).toMatch(/Unsupported get request/);
   });
+  // v19.0.0: an empty answer is not "0 messages this month", and silence has no
+  // reason to give.
+  it("Meta's silence is a 502 that says so, a 200 whose body was lost included", async () => {
+    for (const f of [netFail(BROKEN), netFail(REFUSED), vi.fn(async () => new Response("<html>"))]) {
+      vi.stubGlobal("fetch", f);
+      const res = await get();
+      expect([res.statusCode, res.body]).toEqual([502, { error: "Meta did not answer." }]);
+    }
+  });
 
   describe("the capability", () => {
     const REFUSED = [403, "Not authorised: you do not have permission to see WhatsApp costs."];
@@ -845,6 +884,25 @@ describe("wa-onboard", () => {
       expect(res.body.steps.find((s) => s.id === "history")).toEqual({ id: "history", ok: true });
     });
 
+    // v19.0.0: Meta runs a sync once, and its status says whether it ran.
+    it("a sync whose body was lost after its 200 is done; a step with no answer says so and is never a token", async () => {
+      const f = meta();
+      vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+        const r = await f(url, init);
+        const step = f.calls[f.calls.length - 1].step;
+        if (step === "contacts" || step === "history") return new Response("<html>");
+        if (step === "phone") throw Object.assign(new TypeError("fetch failed"), { cause: BROKEN });
+        return r;
+      }));
+      const res = await connect(ids());
+      expect(res.statusCode).toBe(502);
+      expect(res.body.steps.map((s) => [s.id, s.ok, s.error])).toEqual([
+        ["exchange", true, undefined], ["link", true, undefined], ["subscribe", true, undefined],
+        ["contacts", true, undefined], ["history", true, undefined], ["phone", false, "WhatsApp did not answer"]]);
+      expect(fake.read("waLink/history/requestedAt")).toEqual(expect.any(Number));
+      expect(JSON.stringify(res.body)).not.toContain(BIZ);
+    });
+
     it("a failed link stops before the syncs: 500, and Meta's one sync is not spent", async () => {
       fake.state.failWrite = (op, path) => path === "waLink";
       const f = meta(); vi.stubGlobal("fetch", f);
@@ -1028,6 +1086,31 @@ describe("processInbound", () => {
     expect(convAt(KEY).autoAckSent).toBe(true);
     await processInbound({ phone: KEY, text: "gracias", ts: TS + 120000, wamid: "wamid.H3" });
     expect(msgsAt(KEY).filter((m) => m.isAutoAck).length).toBe(1);
+  });
+
+  // v19.0.0 (Patryk): it may have arrived, and an automatic reply is not sent
+  // a second time. Staff see no bubble for it, because nobody knows.
+  it("an auto-ack nobody answered keeps its claim, and the next inbound sends no second one", async () => {
+    goLive();
+    vi.stubGlobal("fetch", netFail(BROKEN));
+    await processInbound({ phone: KEY, text: "Hola", ts: TS, wamid: "wamid.N1" });
+    expect(msgsAt(KEY).map((m) => m.direction)).toEqual(["in"]);
+    expect(convAt(KEY).autoAckSent).toBe(true);
+    const f = graphFetch();
+    vi.stubGlobal("fetch", f);
+    await processInbound({ phone: KEY, text: "¿Hola?", ts: TS + 60000, wamid: "wamid.N2" });
+    expect(f).not.toHaveBeenCalled();
+    expect(msgsAt(KEY).map((m) => m.direction)).toEqual(["in", "in"]);
+  });
+
+  it("an auto-ack that never left hands its claim back, and the next inbound sends it", async () => {
+    goLive();
+    vi.stubGlobal("fetch", netFail(REFUSED));
+    await processInbound({ phone: KEY, text: "Hola", ts: TS, wamid: "wamid.R1" });
+    expect(convAt(KEY).autoAckSent).toBe(false);
+    vi.stubGlobal("fetch", graphFetch());
+    await processInbound({ phone: KEY, text: "¿Hola?", ts: TS + 60000, wamid: "wamid.R2" });
+    expect(msgsAt(KEY).filter((m) => m.isAutoAck)).toHaveLength(1);
   });
 
   it("an auto-ack that was sent keeps its claim even if its bubble cannot be stored", async () => {
@@ -2704,6 +2787,20 @@ describe("wa-media GET", () => {
     vi.stubGlobal("fetch", metaFetch({ infoStatus: 500 }));
     expect((await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } })).statusCode).toBe(502);
   });
+  it("502 when Meta does not answer at either call, an address whose body was lost included; nothing is served", async () => {
+    seedMedia(MEDIA_MSG({ kind: "image", mediaId: "1234567890" }));
+    const broken = Object.assign(new TypeError("fetch failed"), { cause: BROKEN });
+    const good = metaFetch();
+    for (const f of [
+      vi.fn(async () => { throw broken; }),
+      vi.fn(async () => new Response("<html>")),
+      vi.fn(async (url) => { if (url.startsWith("https://graph.facebook.com/")) return good(url); throw broken; }),
+    ]) {
+      vi.stubGlobal("fetch", f);
+      const res = await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } });
+      expect([res.statusCode, res.body, res.bytes.length]).toEqual([502, { error: "could not reach WhatsApp" }, 0]);
+    }
+  });
   it("413 for a file larger than the browser is handed, before the download starts", async () => {
     seedMedia(MEDIA_MSG({ kind: "document", mediaId: "555", filename: "big.pdf" }));
     const f = metaFetch({ info: { file_size: MEDIA_VIEW_MAX + 1 } });
@@ -3012,6 +3109,24 @@ describe("A4-5 — one message per send, the caption inside it", () => {
     vi.stubGlobal("fetch", graphFetch({ sendStatus: 400 }));
     const sent = await sendFile();
     expect([sent.statusCode, sent.body.error]).toEqual([502, "send failed: Recipient not allowed"]);
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  // v19.0.0: an upload puts nothing in front of anybody, so it is a plain
+  // failure however it ended; only the message can be one the customer has.
+  it("an upload nobody answered is a 502 and no message follows; a message nobody answered is a 504, sent once", async () => {
+    const good = graphFetch();
+    const breakAt = (end) => vi.fn(async (url, init) => { if (url.endsWith(end)) throw Object.assign(new TypeError("fetch failed"), { cause: BROKEN }); return good(url, init); });
+    const noUpload = breakAt("/media");
+    vi.stubGlobal("fetch", noUpload);
+    const up = await sendFile({ caption: "La carta" });
+    expect([up.statusCode, up.body]).toEqual([502, { error: "send failed: WhatsApp did not answer" }]);
+    expect(messageCalls(noUpload)).toHaveLength(0);
+    const noAnswer = breakAt("/messages");
+    vi.stubGlobal("fetch", noAnswer);
+    const sent = await sendFile({ caption: "La carta" });
+    expect([sent.statusCode, sent.body]).toEqual([504, { error: "WhatsApp did not answer", unanswered: true }]);
+    expect(messageCalls(noAnswer)).toHaveLength(1);
     expect(fake.state.writes).toEqual([]);
   });
 });

@@ -25,6 +25,9 @@
 //         message; only template messages are allowed then, and we opted out
 //         of proactive templates (Q15). The composer is already disabled
 //         client-side; this is the server-side enforcement of the same rule.
+//   502 — WhatsApp refused it, or could not be reached: not sent
+//   504 — `unanswered: true`: no answer (ten seconds, _lib/meta.js), so it may
+//         have reached the customer (`sendFailed`, _lib/outbound-core.js)
 //
 // On success: sends via meta.sendText (mock → fake wamid + "delivered";
 // live → Graph API + "sent", later advanced by webhook statuses[]), appends
@@ -44,7 +47,7 @@
 import { verifyStaffToken, staffAuthError, getConversation } from "./_lib/rtdb.js";
 import { readJsonBody, bearerToken } from "./_lib/request.js";
 import { sendText } from "./_lib/meta.js";
-import { storeSent } from "./_lib/outbound-core.js";
+import { storeSent, sendFailed } from "./_lib/outbound-core.js";
 import { capOutbound, isSimConversation } from "../src/lib/whatsapp.js";
 
 export default async function handler(req, res) {
@@ -86,8 +89,7 @@ export default async function handler(req, res) {
     // the send mode: its phone is made up and may be somebody's real number.
     sent = await sendText(conv.phone || phoneKey, text, { simulated: isSimConversation(conv) });
   } catch (e) {
-    console.error("[wa-send] provider send failed:", e.message);
-    res.status(502).json({ error: "send failed: " + e.message });
+    sendFailed("[wa-send]", e, res);
     return;
   }
   const ts = Date.now();
