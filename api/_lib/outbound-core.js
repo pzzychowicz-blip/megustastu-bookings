@@ -6,7 +6,7 @@
 // `storeSent`). The automatic reply is inbound-core.js's, which has a rule of its
 // own for each ending.
 
-import { appendMessage, upsertConversation, getConversation } from "./rtdb.js";
+import { appendMessage, upsertConversation, getConversation, inTime, unreadable } from "./rtdb.js";
 import { snippet, replyUnarchives } from "../../src/lib/whatsapp.js";
 
 // openConversation(tag, phoneKey, res) → the conversation a send goes to, or null
@@ -15,16 +15,16 @@ import { snippet, replyUnarchives } from "../../src/lib/whatsapp.js";
 //   404 — nobody has this chat: a reply never opens a thread
 //   410 — its 24-hour window has shut, or never opened: WhatsApp takes no free
 //         text then. The composer is already disabled; this is the same rule
-//   503 — the database could not be read. **An answer, never a throw**: nothing
-//         was sent, and a crash leaves as Vercel's bare 500, which reads the same
-//         as a function that died after the message had gone
+//   503 — the database could not be read, or did not answer in time (`inTime`,
+//         rtdb.js). **An answer, never a throw and never a wait**: nothing was
+//         sent, and a crash or a function out of time leaves as Vercel's own bare
+//         answer, which reads the same as one that died after the message had gone
 export async function openConversation(tag, phoneKey, res) {
   let conv;
   try {
-    conv = await getConversation(phoneKey);
+    conv = await inTime(getConversation(phoneKey));
   } catch (e) {
-    console.error(tag + " could not read the conversation:", e && e.message);
-    res.status(503).json({ error: "the database could not be read" });
+    unreadable(tag, "the conversation", e, res);
     return null;
   }
   if (!conv) { res.status(404).json({ error: "conversation not found" }); return null; }
@@ -54,9 +54,11 @@ export function sendFailed(tag, e, res) {
 // **The customer HAS it by now, whatever the database says next.** A failed
 // write was a 500, which the composer reads as "not sent": it offered the same
 // thing again, and the customer got it twice (v18.8.0 /code-review, for a file;
-// a text was still written that way until v19.0.0). So a store that fails is
-// an answer, never a throw: the endpoint says 200 with `stored: false`, and the
-// composer says it went and is not in the thread.
+// a text was still written that way until v19.0.0). So a store that fails, or
+// that the database does not confirm in time, is an answer, never a throw: the
+// endpoint says 200 with `stored: false`, and the composer says it went and is
+// not in the thread. A write given up on may still land; the sentence says not
+// to send it again either way.
 //
 // The conversation's line is written second and alone: a message that is in the
 // thread stays sent AND stored if only its line fails, and no line is written
@@ -68,7 +70,7 @@ export function sendFailed(tag, e, res) {
 // shows for it (a file's is not its text).
 export async function storeSent(tag, phoneKey, conv, msg, line) {
   try {
-    await appendMessage(phoneKey, msg);
+    await inTime(appendMessage(phoneKey, msg));
   } catch (e) {
     console.error(tag + " sent, but not stored:", e && e.message);
     return false;
@@ -76,7 +78,7 @@ export async function storeSent(tag, phoneKey, conv, msg, line) {
   const patch = { lastMessageAt: msg.ts, lastMessageSnippet: snippet(line) };
   if (replyUnarchives(conv)) { patch.archived = false; patch.archivedAt = null; }
   try {
-    await upsertConversation(phoneKey, patch);
+    await inTime(upsertConversation(phoneKey, patch));
   } catch (e) {
     console.error(tag + " stored, but the conversation line was not updated:", e && e.message);
   }

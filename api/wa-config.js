@@ -30,7 +30,7 @@
 // deployment cannot answer, which is different from a key that is not set.
 
 import { env, llmMode, sendMode, geminiModel, geminiCalled } from "./_lib/env.js";
-import { verifyStaffToken, staffAuthError, readWaLink } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError, readWaLink, inTime } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 
 // Every key `api/_lib/env.js` reads, plus the two the harness/sandbox use. Kept
@@ -64,7 +64,7 @@ async function phoneNumberIdMatches() {
   const envId = env("META_PHONE_NUMBER_ID", null);
   if (!envId) return null;
   let link;
-  try { link = await readWaLink(); } catch { return null; }
+  try { link = await inTime(readWaLink()); } catch { return null; }
   if (!link || !link.phoneNumberId) return null;
   return String(link.phoneNumberId) === String(envId);
 }

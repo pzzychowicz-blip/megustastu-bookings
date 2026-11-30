@@ -27,7 +27,7 @@
 // seconds, _lib/meta.js) is a 502 that says so.
 
 import { env, sendMode } from "./_lib/env.js";
-import { verifyStaffToken, assertCapability, staffAuthError, readWaLink } from "./_lib/rtdb.js";
+import { verifyStaffToken, assertCapability, staffAuthError, readWaLink, inTime } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 import { pricingAnalytics } from "./_lib/meta.js";
 import { monthBounds, summariseUsage, pricingPoints, currencyOf } from "../src/lib/wa-usage.js";
@@ -40,7 +40,7 @@ const REFUSAL = "Not authorised: you do not have permission to see WhatsApp cost
 // The account to ask about, and where its id came from. A `waLink` that is the
 // sandbox simulator's (`sim: true`) names no account at Meta.
 async function accountId() {
-  const link = await readWaLink().catch(() => null);
+  const link = await inTime(readWaLink()).catch(() => null);
   const linked = link && link.sim !== true ? String(link.wabaId || "") : "";
   if (META_ID_RE.test(linked)) return { wabaId: linked, source: "link" };
   const fromEnv = String(env("META_WABA_ID", "") || "").trim();

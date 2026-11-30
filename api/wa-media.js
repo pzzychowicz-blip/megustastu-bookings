@@ -18,6 +18,7 @@
 //   410 — the file is gone: Meta answers 4xx (it keeps a received file 7 days,
 //         a sent one 30), or a simulator id on a deployment no longer in mock
 //   413 — larger than MEDIA_VIEW_MAX (the browser holds the whole file)
+//   503 — the database could not be read (`unreadable`, _lib/rtdb.js)
 //   502 — Meta failed otherwise, or did not answer (_lib/meta.js has the limits;
 //         none is on a file once it has begun to arrive)
 //
@@ -50,9 +51,10 @@
 //   that does not decode, a caption over WA_CAPTION_MAX) · 415 (not a JPEG, PNG
 //   or PDF) · 413 (over WA_SEND_MAX_BYTES) · 400 (empty, or the bytes are not
 //   what the Content-Type says) · 404 (no conversation) · 410 (the 24-hour
-//   window is shut) · 503 (the database could not be read) · 502 (Meta refused the upload or the send, or the upload got
-//   no answer: not sent) · 504 (`unanswered`: the SEND got none, so the customer
-//   may have it, `sendFailed` in _lib/outbound-core.js).
+//   window is shut) · 503 (the database could not be read) · 502 (Meta refused
+//   the upload or the send, or the upload got no answer: not sent) · 504
+//   (`unanswered`: the SEND got none, so the customer may have it, `sendFailed`
+//   in _lib/outbound-core.js).
 // The body is read before the conversation is, so a refusal never leaves a
 // half-sent request behind it. Then ONE upload and ONE /messages call
 // (`sendMedia`: the caption is inside the message), and the outbound message is
@@ -71,7 +73,7 @@ import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { sendMode } from "./_lib/env.js";
-import { verifyStaffToken, staffAuthError, getMessage, getConversation, sanitizeKey } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError, getMessage, getConversation, sanitizeKey, inTime, unreadable } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 import { mediaInfo, downloadMedia, uploadMedia, sendMedia } from "./_lib/meta.js";
 import { openConversation, storeSent, sendFailed } from "./_lib/outbound-core.js";
@@ -162,7 +164,13 @@ async function view(req, res) {
     res.status(400).json({ error: "phoneKey and msgId are required" });
     return;
   }
-  const msg = await getMessage(phoneKey, msgId);
+  let msg;
+  try {
+    msg = await inTime(getMessage(phoneKey, msgId));
+  } catch (e) {
+    unreadable("[wa-media]", "the message", e, res);
+    return;
+  }
   const media = msg ? sanitizeMedia(msg.media) : null;
   if (!media) { res.status(404).json({ error: msg ? "this message has no media" : "message not found" }); return; }
   const filename = media.filename || "";
@@ -173,9 +181,18 @@ async function view(req, res) {
     // so the sample is served for one of those whatever the send mode. The
     // conversation is read only on this path; a production deployment has no
     // simulator conversations, so it still answers 410 there.
-    if (sendMode() !== "mock" && !isSimConversation(await getConversation(phoneKey))) {
-      res.status(410).json({ error: "a simulator file — not available on this deployment" });
-      return;
+    if (sendMode() !== "mock") {
+      let conv;
+      try {
+        conv = await inTime(getConversation(phoneKey));
+      } catch (e) {
+        unreadable("[wa-media]", "the conversation", e, res);
+        return;
+      }
+      if (!isSimConversation(conv)) {
+        res.status(410).json({ error: "a simulator file — not available on this deployment" });
+        return;
+      }
     }
     const sample = SAMPLES[media.kind];
     const bytes = await readFile(sample.url);

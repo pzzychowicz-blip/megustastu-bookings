@@ -3565,3 +3565,198 @@ describe("v18.12.0 — a simulator conversation never reaches Meta, whatever WA_
     expect("sim" in convAt(KEY)).toBe(false);
   });
 });
+
+// ── A database that does not answer (v19.0.0) ───────────────────────────────
+// firebase-admin's get(), set() and update() wait for a connection for ever:
+// while there is none they neither answer nor fail (measured, `inTime` in
+// api/_lib/rtdb.js), so every answer written for a database that "fails" was
+// never given. What STAFF wait on is given up after ten seconds, with an answer
+// that says what happened. The webhook is not: the last test here holds that.
+describe("a database that does not answer — staff are told after ten seconds", () => {
+  const realRef = fake.db.ref;
+  let wake;
+  // Every database call `match(op, path)` names is held until `wake()`.
+  const silence = (match = () => true) => {
+    const held = new Promise((r) => { wake = r; });
+    fake.db.ref = (path) => {
+      const r = realRef(path);
+      ["get", "set", "update", "transaction"].forEach((op) => {
+        const real = r[op];
+        r[op] = async (...a) => { if (match(op, path || "")) await held; return real(...a); };
+      });
+      return r;
+    };
+  };
+  // Lets what can go on without the clock go on.
+  const settle = async () => { for (let i = 0; i < 8; i++) await vi.advanceTimersByTimeAsync(0); };
+  // A request that ends at `ms` and not a millisecond sooner.
+  const at = async (ms, request) => {
+    let res = null;
+    request.then((r) => { res = r; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(ms - 1);
+    expect(res).toBe(null);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(res).not.toBe(null);
+    return res;
+  };
+  const text = () => call(sendHandler, { token: "staff", body: { phoneKey: KEY, text: "Mesa confirmada" } });
+  const recheck = () => call(recheckHandler, { token: "staff", body: { phoneKey: KEY } });
+  const view = () => mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } });
+  const UNREAD = [503, { error: "the database could not be read" }];
+  const answer = (res) => [res.statusCode, res.body];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    fake.state.tree = { conversations: { [KEY]: openConv({ archived: true, archivedAt: 5, lastMessageSnippet: "antes" }) } };
+  });
+  afterEach(() => { fake.db.ref = realRef; vi.useRealTimers(); });
+
+  it.each([["a text", "[wa-send]", text], ["a file", "[wa-media]", () => sendFile()]])(
+    "%s whose chat is not read in time was not sent: a 503, and the read that answers late sends nothing", async (name, tag, send) => {
+      goLive();
+      const f = graphFetch();
+      vi.stubGlobal("fetch", f);
+      silence((op, path) => op === "get" && path === "conversations/" + KEY);
+      expect(answer(await at(10000, send()))).toEqual(UNREAD);
+      expect(console.error).toHaveBeenCalledWith(tag + " could not read the conversation:", "the database did not answer");
+      wake();
+      await settle();
+      expect(f).not.toHaveBeenCalled();
+      expect(fake.state.writes).toEqual([]);
+    });
+
+  it.each([["a text", "[wa-send]", text], ["a file", "[wa-media]", () => sendFile()]])(
+    "%s that is not stored in time went all the same: a 200 with stored: false, and no line for it", async (name, tag, send) => {
+      silence((op, path) => op === "set" && path.startsWith("messages/"));
+      const res = await at(10000, send());
+      expect([res.statusCode, res.body.ok, res.body.stored]).toEqual([200, true, false]);
+      expect(fake.state.writes).toEqual([]);
+      expect(convAt(KEY)).toMatchObject({ archived: true, lastMessageSnippet: "antes" });
+      expect(console.error).toHaveBeenCalledWith(tag + " sent, but not stored:", "the database did not answer");
+      // The write given up on is still queued. Landing late, it is the message in
+      // its thread and nothing else.
+      wake();
+      await settle();
+      expect(msgsAt(KEY)).toHaveLength(1);
+      expect(convAt(KEY)).toMatchObject({ archived: true, lastMessageSnippet: "antes" });
+    });
+
+  it.each([["a text", "[wa-send]", text], ["a file", "[wa-media]", () => sendFile()]])(
+    "%s whose line in the list is not written in time is sent and stored", async (name, tag, send) => {
+      silence((op, path) => op === "update" && path.startsWith("conversations/"));
+      const res = await at(10000, send());
+      expect([res.statusCode, res.body.stored, msgsAt(KEY).length]).toEqual([200, true, 1]);
+      expect(console.error).toHaveBeenCalledWith(tag + " stored, but the conversation line was not updated:", "the database did not answer");
+    });
+
+  it("an answer just inside the ten seconds is an answer, and a request that had them leaves no timer behind", async () => {
+    silence((op) => op === "get");
+    let res = null;
+    text().then((r) => { res = r; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(res).toBe(null);
+    wake();
+    await settle();
+    expect([res.statusCode, res.body.stored]).toEqual([200, true]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a customer's file: its message, and the conversation a simulator's file is asked about", async () => {
+    silence();
+    expect(answer(await at(10000, view()))).toEqual(UNREAD);
+    expect(console.error).toHaveBeenCalledWith("[wa-media] could not read the message:", "the database did not answer");
+    fake.db.ref = realRef;
+    goLive();
+    vi.stubGlobal("fetch", vi.fn());
+    seedMedia(MEDIA_MSG({ kind: "image", mediaId: "MOCK.image.1", mime: "image/jpeg" }));
+    silence((op, path) => path === "conversations/" + KEY);
+    expect(answer(await at(10000, view()))).toEqual(UNREAD);
+    expect(console.error).toHaveBeenCalledWith("[wa-media] could not read the conversation:", "the database did not answer");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a Re-check: nothing is read, so the model is not asked and nothing is written", async () => {
+    silence((op, path) => path === "settings/tags");
+    expect(answer(await at(10000, recheck()))).toEqual(UNREAD);
+    expect(console.error).toHaveBeenCalledWith("[wa-recheck] could not read the conversation:", "the database did not answer");
+    wake();
+    await settle();
+    expect(parseThread).not.toHaveBeenCalled();
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  it("a Re-check whose answer cannot be written says so, once the \"analyzing…\" it left has had its ten seconds too", async () => {
+    fake.state.tree.messages = { [KEY]: { m0: { id: "m0", ts: 1, direction: "in", text: "Mesa para 4" } } };
+    parseThread.mockResolvedValue({ intent: "question", language: "es" });
+    silence((op) => op === "update");
+    expect(answer(await at(20000, recheck()))).toEqual([500, { error: "the database did not answer" }]);
+  });
+
+  it("the role two endpoints ask for: a 503 that says to try again, not a refusal", async () => {
+    const TRY = [503, { error: "Could not check your role just now: try again in a moment." }];
+    silence((op, path) => path === "roles/u1");
+    expect(answer(await at(10000, call(usageHandler, { method: "GET", token: "staff" })))).toEqual(TRY);
+    expect(answer(await at(10000, call(onboardHandler, { method: "GET", token: "staff" })))).toEqual(TRY);
+    expect(answer(await at(10000, call(onboardHandler, { token: "staff", body: { code: "x" } })))).toEqual(TRY);
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  it("the connected number: Integrations answers without it, and the counter asks about the environment's account", async () => {
+    vi.stubEnv("META_PHONE_NUMBER_ID", "555");
+    silence((op, path) => path === "waLink");
+    const config = await at(10000, call(configHandler, { method: "GET", token: "staff" }));
+    expect([config.statusCode, config.body.phoneNumberIdMatches, config.body.set.META_PHONE_NUMBER_ID]).toEqual([200, null, true]);
+    goLive();
+    vi.stubEnv("META_WABA_ID", "1003233032795372");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ currency: "EUR" }) })));
+    const usage = await at(10000, call(usageHandler, { method: "GET", token: "staff" }));
+    expect([usage.statusCode, usage.body.source]).toEqual([200, "env"]);
+  });
+
+  // The whole database silent, whatever an endpoint asks of it first: the gate,
+  // a read or a write. A new staff endpoint joins this list.
+  it.each([
+    ["wa-send", text],
+    ["wa-media (send)", () => sendFile()],
+    ["wa-media", view],
+    ["wa-recheck", recheck],
+    ["wa-config", () => call(configHandler, { method: "GET", token: "staff" })],
+    ["wa-usage", () => call(usageHandler, { method: "GET", token: "staff" })],
+    ["wa-onboard", () => call(onboardHandler, { method: "GET", token: "staff" })],
+    ["wa-onboard (connect)", () => call(onboardHandler, { token: "staff", body: { code: "x" } })],
+  ])("%s never waits for ever", async (name, request) => {
+    vi.stubEnv("META_PHONE_NUMBER_ID", "555");
+    silence();
+    expect((await at(10000, request())).statusCode).toBeGreaterThanOrEqual(200);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // A write given up on may land late, and Meta sends again what was not answered:
+  // the conversation's write holds the claim on the automatic reply, and a message
+  // that is there is skipped, so the reply would never go and no draft be made.
+  it.each([
+    ["anything", undefined],
+    ["its conversation", (op, path) => op === "get" && path === "conversations/" + KEY],
+    ["whether it has the message", (op, path) => op === "get" && path.startsWith("messages/")],
+    ["the conversation's write", (op) => op === "update"],
+    ["the message's write", (op, path) => op === "set" && path.startsWith("messages/")],
+  ])("the webhook goes on waiting for %s, and does all of it when the database is back", async (name, match) => {
+    fake.state.tree = {};
+    vi.stubEnv("META_APP_SECRET", SECRET);
+    silence(match);
+    let res = null;
+    deliver({ messages: [inMsg({ type: "text", text: { body: "¿Tenéis terraza?" } })] }).then((r) => { res = r; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    expect(res).toBe(null);
+    wake();
+    await settle();
+    expect(res.statusCode).toBe(200);
+    expect(inbound().map((m) => m.text)).toEqual(["¿Tenéis terraza?"]);
+    expect(convAt(KEY)).toMatchObject({ lastMessageSnippet: "¿Tenéis terraza?", unread: true, autoAckSent: true });
+    expect(msgsAt(KEY).filter((m) => m.isAutoAck)).toHaveLength(1);
+  });
+});

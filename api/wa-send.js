@@ -21,8 +21,8 @@
 //         in _lib/rtdb.js, shared by the five token-gated endpoints.
 //   400 — missing phoneKey/text
 //   404 / 410 / 503 — no such conversation, its 24h window has shut (templates
-//         are opted out of, Q15), or the database could not be read: not sent
-//         (`openConversation`, _lib/outbound-core.js)
+//         are opted out of, Q15), or the database could not be read within ten
+//         seconds: not sent (`openConversation`, _lib/outbound-core.js)
 //   502 — WhatsApp refused it, or could not be reached: not sent
 //   504 — `unanswered: true`: no answer (ten seconds, _lib/meta.js), so it may
 //         have reached the customer (`sendFailed`, _lib/outbound-core.js)
@@ -36,8 +36,9 @@
 // reset — only inbound customer messages reset it.
 //   200 — { ok, stored, msgId, wamid, status }. **`stored: false` is a message
 //         the customer HAS and this thread does not** (v19.0.0): the database
-//         refused it after Meta took it. It was an uncaught throw, a 500, which
-//         the composer reads as "not sent" and offers again.
+//         refused it, or did not confirm it in time, after Meta took it. It was
+//         an uncaught throw, a 500, which the composer reads as "not sent" and
+//         offers again.
 //
 // v18.12.0: a conversation the sandbox simulator created (`sim: true`) is sent
 // as mock mode would, even on a live deployment (`simulated`, _lib/meta.js).

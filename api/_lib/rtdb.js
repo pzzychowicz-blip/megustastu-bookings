@@ -71,6 +71,39 @@ export function getDb() {
   return cachedDb;
 }
 
+// ── How long the database gets to answer a person (v19.0.0) ─────────────────
+// firebase-admin waits for a connection FOR EVER: while it has none, get(),
+// set() and update() neither answer nor fail (measured, 14.5, with a server that
+// was never there and with one that stopped: 25 seconds, and not a line in the
+// log). So no answer written for a database that cannot be reached was ever
+// given. Staff waited until Vercel ended the function, and its bare 504 reads as
+// "the message may have reached the customer" about one that had not left.
+//
+// inTime(asked) is for what STAFF wait on: it settles as `asked` does, or rejects
+// after ten seconds, the limit a message to Meta has (Patryk, _lib/meta.js). The
+// webhook, the nightly prune and an onboarding's own calls do not use it: a write
+// given up on is still queued in the SDK and may land later. A webhook that gave
+// one up would answer 500 and be sent again, but what had landed by then is its
+// claim on the automatic reply, or the message itself, which a resend skips as
+// stored: the reply would never go and no draft be made (inbound-core.js,
+// processInbound).
+const DB_MS = 10 * 1000;
+export function inTime(asked) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("the database did not answer")), DB_MS);
+  });
+  return Promise.race([asked, late]).finally(() => clearTimeout(timer));
+}
+
+// unreadable(tag, what, e, res) — the answer when a read failed, or was given up
+// on, before anything was done: 503 WITH a reason. A 5xx without one reads as "may
+// have been sent" where a send asked (`sendError`, src/lib/wa-send-outcome.js).
+export function unreadable(tag, what, e, res) {
+  console.error(tag + " could not read " + what + ":", e && e.message);
+  res.status(503).json({ error: "the database could not be read" });
+}
+
 // ── The staff access DECISION, as a pure function ────────────────────────────
 // Split out of verifyStaffToken so it can be tested at all. The token exchange
 // needs firebase-admin and a live project; the decision needs neither, and the
@@ -153,7 +186,7 @@ export async function assertWaAdmin(decoded) {
   let snap = null;
   if (uid) {
     try {
-      snap = await getDb().ref("roles/" + sanitizeKey(uid)).get();
+      snap = await inTime(getDb().ref("roles/" + sanitizeKey(uid)).get());
     } catch (e) {
       console.error("[wa] the account's role could not be read:", e && e.message);
       const err = new Error("Could not check your role just now: try again in a moment.");
@@ -182,10 +215,10 @@ export async function assertCapability(decoded, cap, refusal) {
   const uid = decoded && typeof decoded.uid === "string" ? decoded.uid : "";
   let snaps;
   try {
-    snaps = await Promise.all([
+    snaps = await inTime(Promise.all([
       uid ? getDb().ref("roles/" + sanitizeKey(uid)).get() : Promise.resolve(null),
       getDb().ref("settings/admin/enforceRoles").get(),
-    ]);
+    ]));
   } catch (e) {
     console.error("[wa] the account's role could not be read:", e && e.message);
     const err = new Error("Could not check your role just now: try again in a moment.");

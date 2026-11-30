@@ -13,7 +13,8 @@ since v18.9.0 `coexist-core` · `sim-events` · `request`, the body reader and b
 every staff endpoint shares: a handler that writes either out again fails the tests;
 since v19.0.0 `outbound-core`, a send by staff: `openConversation` (404, 410, and 503 when the
 database cannot be read, never a throw), `sendFailed`, and `storeSent`, the one way `wa-send`
-and `wa-media` store one, which answers `stored: false` and never throws either);
+and `wa-media` store one, which answers `stored: false` and never throws either; and `rtdb`'s
+`inTime` and `unreadable`, below);
 `rtdb.js` writes through **firebase-admin**, which bypasses the security rules entirely
 — see the CAS exemptions under the Rule of law below, which are about exactly that. The
 three `wa-sim-*.js` endpoints are the simulator's and must return 404 unless
@@ -74,6 +75,21 @@ a 5xx with no `error` sentence as "may have gone" too. A 200 whose body was lost
 sent again. **Never forward a `fetch` error's own message**: it quotes a header it refuses, and
 that header is the bearer token (measured, Node 24). A new call to Meta goes through `ask`, and
 `tests/wa-time-limits.test.js` fails until its limit is in the list there.
+
+**What staff wait on gives the database ten seconds (v19.0.0, `inTime`, `_lib/rtdb.js`).**
+firebase-admin waits for a connection for ever: without one, `get()`, `set()` and `update()`
+neither answer nor fail (measured, 14.5: 25 s, with a server never there and with one that
+stopped), so no answer written for a database that "fails" was ever given, and a send hung until
+Vercel cut it. `inTime` is on the read before a send (503, `unreadable`: nothing was sent), the two
+writes after it (`stored: false`; the list's line is only logged), a file's message, a Re-check's
+reads and writes, the two role gates and the connected number. **A write given up on is still
+queued and lands when the connection is back** (measured: 6 s), so `stored: false` means "not
+confirmed", and "Don't send it again" is right either way. **The webhook, the prune and an
+onboarding's own calls wait on purpose**: a conversation write that landed late would hold its
+claim on the automatic reply, a message that did would be skipped by Meta's resend, and the reply
+and the draft would never be made. A new call staff wait on goes through `inTime`;
+`tests/api-handlers.test.js` runs every staff endpoint on a silent database, and holds the
+webhook's waiting.
 
 **The `jose` override in `package.json` is load-bearing for every function here**
 (`"overrides": { "jose": "^5.9.6" }`, currently resolving to 5.10.0). firebase-admin

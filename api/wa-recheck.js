@@ -13,6 +13,7 @@
 //   → { intent, updated }   updated = a draft/intent was actually set
 //   → 503 / 504 / 502 { error } the model could not answer, so nobody read the
 //                                thread and the draft is left as it was (v18.14.1)
+//   → 503 { error }            the database could not be read (v19.0.0)
 //
 // Unlike api/wa-sim-*, this is NOT sandbox-only tooling — it is a real staff
 // feature that ships with the module. It writes through the SAME applyParse the
@@ -24,7 +25,7 @@
 // It never appends a message and never sends anything to the customer — the
 // thread is read-only input.
 
-import { verifyStaffToken, staffAuthError, getConversation, readMessages, readOperatingHours, readOccasionTags, readTimeZone } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError, getConversation, readMessages, readOperatingHours, readOccasionTags, readTimeZone, inTime, unreadable } from "./_lib/rtdb.js";
 import { readJsonBody, bearerToken } from "./_lib/request.js";
 import { parseThread } from "./_lib/gemini.js";
 import { applyParse } from "./_lib/inbound-core.js";
@@ -59,13 +60,23 @@ export default async function handler(req, res) {
   const phoneKey = normalizePhone(raw);
   if (!isPhoneKey(raw)) { res.status(400).json({ error: "valid phoneKey required" }); return; }
 
+  let read;
   try {
     // v19.0.0: asked for together, one wait on the database instead of three.
     // None of them needs another's answer, only the key, which is checked above.
-    const [conv, history, hours, occasions, timeZone] = await Promise.all([
+    read = await inTime(Promise.all([
       getConversation(phoneKey), readMessages(phoneKey, WA_RECHECK_HISTORY),
       readOperatingHours(), readOccasionTags(), readTimeZone(),
-    ]);
+    ]));
+  } catch (e) {
+    // Nothing is written on this path: the client takes its own "analyzing…" back
+    // when this answer arrives, and a database that cannot be read takes no write.
+    unreadable("[wa-recheck]", "the conversation", e, res);
+    return;
+  }
+
+  try {
+    const [conv, history, hours, occasions, timeZone] = read;
     if (!conv) { res.status(404).json({ error: "unknown conversation" }); return; }
     if (!history.length) { res.status(400).json({ error: "no messages to check" }); return; }
 
@@ -86,7 +97,7 @@ export default async function handler(req, res) {
     // draftUpdatedAt is the intent-banner re-show gate (intentBannerVisible).
     // Stamping it in the past would leave a genuine finding hidden behind an
     // older "Mark as handled".
-    await applyParse(phoneKey, parse, Date.now());
+    await inTime(applyParse(phoneKey, parse, Date.now()));
 
     const intent = parse ? parse.intent || null : null;
     const updated = intent === "new_booking" || intent === "cancel" || intent === "modify";
@@ -97,7 +108,7 @@ export default async function handler(req, res) {
     // lived through the wait (two attempts, about 16s), so it is cleared here as
     // well (/code-review): a failed parse used to reach applyParse as a null.
     // Best effort: a database failure is what may have brought us here.
-    try { await applyParse(phoneKey, null, Date.now()); } catch { /* the client's catch, or the staleness bound */ }
+    try { await inTime(applyParse(phoneKey, null, Date.now())); } catch { /* the client's catch, or the staleness bound */ }
     res.status(e.status || 500).json({ error: e.message });
   }
 }

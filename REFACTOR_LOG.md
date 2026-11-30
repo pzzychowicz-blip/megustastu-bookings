@@ -43768,6 +43768,22 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   once, since one chat on DEV has an open window; both are held by tests.
   `tests/wa-send-outcome.test.js` (45), `tests/wa-media.test.js`, `tests/wa-reply-drafts.test.js`; 68 mutations, the one missed (by the
   test's own helper) caught once the helper was fixed. The startup bundle is 0.5 kB gz larger.
+- **The database gets ten seconds where staff wait for it** (medium; found by the live check below). With the database out of reach a send
+  hung: firebase-admin waits for a connection for ever, and `get()`, `set()` and `update()` neither answer nor fail while there is none
+  (measured, 14.5: 25 seconds, with a server that was never there and with one that stopped). So the 503 above was never given where it
+  mattered, Vercel would end the function after a minute, and the box would say the message may have reached the customer about one that had
+  not left. `inTime` (`api/_lib/rtdb.js`) rejects after ten seconds, the limit Meta has, on the read before a send, the two writes after it, a
+  file's message, a Re-check, the two role gates and the connected number. A write given up on stays queued and lands when the connection is
+  back, so "Sent to the customer, but it could not be saved in this thread" may be followed by the message, and "Don't send it again" holds
+  either way. The webhook, the prune and an onboarding's own calls go on waiting, because one of theirs landing late would hold its claim on
+  the automatic reply or be skipped by Meta's resend: the reply and the draft would never be made. `tests/api-handlers.test.js` (+25),
+  `tests/wa-send-outcome.test.js`; 30 mutations, two missed by a webhook test that stopped at its first read and caught once it asked about
+  each wait.
 - **Checked live over the whole section**: the app's start, the lock by hand, the lock at the app's start and both PIN unlocks, over the
   sign-in that starts without the popup code (both sign-ins in the same IndexedDB store, nothing in the console, the test device taken off
-  again). Not seen before a deployment: the CSP, the region, the time limits and the headers as production serves them.
+  again). And a send from the app's own reply box through the real endpoints, with firebase-admin on the database emulator and a stand-in for
+  Meta on real sockets: sent and stored (0.4 s); Meta silent (504 at 10.0 s), broken off, a gateway's 502 and a refusal, each with its own
+  sentence; a 200 whose body was lost (stored); Meta out of reach, a chat whose window had shut and one that does not exist; the database out
+  of reach (503 at 10.0 s, Meta not called, the text back in the box), the same press again once it was back (0.1 s), and the database gone
+  after Meta had taken the message (`stored: false` at 14 s; the message in its thread 6 s after the database returned). Not seen before a
+  deployment: the CSP, the region, the time limits and the headers as production serves them.

@@ -16,7 +16,7 @@ import { SENT_NOT_STORED, SEND_UNANSWERED, SEND_DROPPED, sendError, sendFailText
 
 // The server's half below asks the database; nothing here reaches one.
 const db = vi.hoisted(() => ({ read: async () => null }));
-vi.mock("../api/_lib/rtdb.js", () => ({
+vi.mock("../api/_lib/rtdb.js", async (orig) => Object.assign({}, await orig(), {
   getConversation: (k) => db.read(k),
   appendMessage: async () => {},
   upsertConversation: async () => {},
@@ -293,10 +293,10 @@ describe("what the server answers is what the client says", () => {
   // `sendError` reads a bare 5xx as "may have gone", which is only right while
   // every 5xx these endpoints give carries its reason.
   it("every refusal the two endpoints make carries a reason", () => {
-    for (const f of ["api/wa-send.js", "api/wa-media.js", "api/_lib/outbound-core.js"]) {
+    for (const [f, min] of [["api/wa-send.js", 3], ["api/wa-media.js", 3], ["api/_lib/outbound-core.js", 3], ["api/_lib/rtdb.js", 1]]) {
       const code = read(f);
       const all = code.match(/res\.status\((?!200\b)[^)]*\)[^;]*;/g) || [];
-      expect(all.length, f).toBeGreaterThan(2);
+      expect(all.length, f).toBeGreaterThanOrEqual(min);
       expect(all.filter((s) => !/\.json\(\{ error: /.test(s)), f).toEqual([]);
     }
   });
