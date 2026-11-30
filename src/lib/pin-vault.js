@@ -251,7 +251,8 @@ async function signInApart(email, password, work) {
 // "Add someone": their sign-in straight into their own vault app, nobody's on
 // screen changed. `wanted()` is asked once they are signed in, which takes as
 // long as the network does: by then Cancel, Settings closing or PIN login going
-// off on this device may have called it off, and nothing is kept.
+// off on this device may have called it off, and nothing is kept. Called off while
+// the copy itself is being written, the caller drops it (`dropCopy`).
 // → {uid, email}, or null when it was called off.
 export async function enrolWithPassword(email, password, wanted) {
   return signInApart(email, password, async function (user) {
@@ -292,6 +293,15 @@ export function joinDevice(r) {
   }
   setPinVault(withPerson(st.vault, { uid: r.uid, email: r.email }, Date.now()));
   return { ok: true, before: st.vault.people[r.uid] || null };
+}
+
+// A copy that nobody wants after all (Cancel, pressed while it was being written):
+// forgotten, or it stays on the device for somebody no list on it names, and turning
+// PIN login off would leave it too. Unless they are on the device, where it is their
+// renewed sign-in. Never rejects.
+export function dropCopy(uid) {
+  if (pinState().vault.people[uid]) return Promise.resolve();
+  return forget(uid).catch(function () { /* nothing more can be done with it here */ });
 }
 
 // Make `uid` the signed-in person on this device.

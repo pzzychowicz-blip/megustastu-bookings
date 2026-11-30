@@ -43808,7 +43808,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   with `uidB` in `mgt-pin-vault` and their sign-in in IndexedDB. They join through one function now, `joinDevice`, which refuses and forgets
   the copy; turning off (`turnPinOff`) asks again until nobody is left, so one who joins while it runs goes too. Found with it: Add
   someone's Cancel, "Close without adding anybody", added them when the sign-in was already on its way, and so did closing Settings. Both
-  call it off before anything is kept. `tests/pin-vault.test.js` (+7), `tests/session-entries.test.js`; 7 mutations, each caught.
+  call it off before anything is kept; pressed in the moment their copy is being written, the copy goes again (`dropCopy`, found reading the
+  fix over: run, it stayed, of somebody no list on the device names). `tests/pin-vault.test.js` (+8), `tests/add-someone.test.js` (new, 5),
+  `tests/session-entries.test.js`; 12 mutations, each caught.
 - **Back did not call off an email sign-in on the lock screen.** The form signed in on the MAIN app, so an answer that came after Back (or
   Escape) switched the device's sign-in under the names: the app under the cover became that person's with nobody's PIN, and for somebody new
   the screen jumped to "Set a PIN for next time" (run through the screen's own functions). `LoginForm` takes how to sign in now, and the lock

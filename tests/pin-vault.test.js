@@ -100,7 +100,7 @@ import {
   sanitizePinDevice, sanitizePinPerson, sanitizePinVault, sanitizeLockState, peopleOf,
   withPerson, withoutPerson, withPin, withUnlock, withWrongPin, newDeviceId,
   pinState, setPinDevice, setPinVault, setLockState, clearPinStorage, subscribePin, resetPinStore,
-  enrolCurrent, enrolWithPassword, signInMain, joinDevice, switchTo, hasSession, forget, turnPinOff,
+  enrolCurrent, enrolWithPassword, signInMain, joinDevice, dropCopy, switchTo, hasSession, forget, turnPinOff,
   personStatus, confirmPassword, passwordError,
   withVerifier, markUnlocked, lockNow, lockAtAppStart, unlockAs,
   withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, mainIs, removePerson, signOutMain, signInError,
@@ -346,6 +346,32 @@ describe("the named apps", () => {
     expect(fb.state.calls.some((c) => c[0] === "updateCurrentUser")).toBe(false);
     expect(fb.state.apps.some((a) => a.name === VAULT_APP_PREFIX + "uidB"), "no app of theirs is made").toBe(false);
     expect(fb.state.apps.every((a) => a.deleted), "and the throwaway goes").toBe(true);
+  });
+  // Called off later still, while the copy was being written: the caller drops it
+  // (tests/add-someone.test.js), or it stays for somebody no list here names.
+  it("a copy nobody wants after all is forgotten, unless it is the renewed one of somebody here", async () => {
+    setPinDevice({ id: "dev123", name: "Bar", since: 1 });
+    setPinVault(EMPTY);
+    const r = await enrolWithPassword("b@x.es", "right", () => true);
+    expect(await hasSession(r.uid)).toBe(true);
+    await dropCopy(r.uid);
+    expect(fb.state.calls).toContainEqual(["signOut", "mgt-pin-uidB"]);
+    expect(fb.state.calls).toContainEqual(["deleteApp", "mgt-pin-uidB"]);
+    // Somebody on the device: their sign-in renewed, and theirs to keep.
+    const again = await enrolWithPassword("b@x.es", "right", () => true);
+    joinDevice(again);
+    fb.state.calls = [];
+    await dropCopy(again.uid);
+    expect(fb.state.calls).toEqual([]);
+    expect(await hasSession("uidB")).toBe(true);
+    // And one that cannot be forgotten is nobody's error: nothing waits for this.
+    setPinVault(EMPTY);
+    fb.state.signOutError = new Error("storage");
+    await expect(dropCopy("uidB")).resolves.toBeUndefined();
+    expect(fb.state.calls.map((c) => c[0])).toEqual(["signOut"]);
+    fb.state.signOutError = null;
+    await dropCopy("uidB");
+    expect(fb.state.calls).toContainEqual(["deleteApp", "mgt-pin-uidB"]);
   });
   // The lock screen's email sign-in: the main app's, unless Back called it off.
   it("an email sign-in on the lock screen switches the main app only if it is still wanted", async () => {
@@ -1050,7 +1076,8 @@ describe("the source", () => {
     const add = SET.slice(SET.indexOf("function AddSomeone("), SET.indexOf("function PinBoxes("));
     expect(add.slice(add.indexOf("function cancel()"), add.indexOf("function onKey")), "Cancel").toContain("asked.current += 1;");
     expect(add, "leaving the form").toContain("useEffect(function () { return function () { asked.current += 1; }; }, []);");
-    expect(add.match(/if \(!wanted\(\)\) return;/g), "its answer and its error alike").toHaveLength(2);
+    expect(add, "its answer").toContain("if (!wanted()) { if (r) dropCopy(r.uid); return; }");
+    expect(add.match(/if \(!wanted\(\)\) return;/g), "and its error").toHaveLength(1);
   });
   it("never loads a popup resolver (the auth iframe) and never stores a check value by hand", () => {
     expect(SRC).not.toMatch(/popupRedirectResolver|browserPopupRedirectResolver/);

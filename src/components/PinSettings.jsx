@@ -58,7 +58,7 @@ import { markArmed, armSettled } from "../lib/arm-guard";
 import {
   NAME_MAX, pinState, subscribePin, peopleOf, personStatus, stampText,
   setPinDevice, setPinVault, setLockState, keepStorage, newDeviceId,
-  withPin, withTriesReset, enrolCurrent, enrolWithPassword, joinDevice, removePerson, turnPinOff,
+  withPin, withTriesReset, enrolCurrent, enrolWithPassword, joinDevice, dropCopy, removePerson, turnPinOff,
   confirmPassword, passwordError, signInError,
 } from "../lib/pin-vault";
 
@@ -822,7 +822,8 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
     const mine = asked.current;
     function wanted() { return asked.current === mine; }
     enrolWithPassword(e, pw, wanted).then(function (r) {
-      if (!wanted()) return;
+      // Cancel can come while the copy of their sign-in is being written, too.
+      if (!wanted()) { if (r) dropCopy(r.uid); return; }
       setBusy(false);
       // Null: PIN login was turned off meanwhile, which is what is said above.
       if (!r) return;
