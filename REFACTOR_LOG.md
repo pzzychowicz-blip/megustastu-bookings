@@ -43869,3 +43869,5 @@ and the connector. Each finding below was measured or read in Vercel's own docum
 - **Settings asked to discard a change nobody had made.** People's Name box compared the cleaned draft with the stored name as it was, so a name
   with two spaces in it (a hand edit, a name from before the box) made every Close of Settings ask (run). `personNameChange` (`lib/roles.js`)
   cleans both, and the box starts from the name as the app shows it. `tests/roles.test.js` (+2); 5 mutations, each caught.
+- **A test's introduction stood above other tests.** "The hook cannot go round it" in `tests/write-gate.test.js` was left above the two approval
+  blocks when they were put in before its own. Moved back over it; no test changed.

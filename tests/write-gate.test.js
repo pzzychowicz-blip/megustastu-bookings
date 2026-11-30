@@ -865,10 +865,6 @@ describe("saveBlocks", () => {
   });
 });
 
-// ── The hook cannot go round it ──────────────────────────────────────────────
-// Everything above runs the code as it stands. This is what stops a later edit
-// adding a seventh `if` beside the gate, or a write that never asks: it reads the
-// stripped source, because the hook's comments describe every one of these in prose.
 // v19.0.0 phase 10 (lib/approval.js). A manager's approval covers ONE action, and
 // the write it lets through is that action: spent once, at the person's own attempt,
 // never by a write that did not go out, that an auto-effect made, or that is only a
@@ -1007,6 +1003,10 @@ describe("a write over an approver's connection", () => {
   });
 });
 
+// ── The hook cannot go round it ──────────────────────────────────────────────
+// Everything above runs the code as it stands. This is what stops a later edit
+// adding a seventh `if` beside the gate, or a write that never asks: it reads the
+// stripped source, because the hook's comments describe every one of these in prose.
 describe("the hook decides nothing the gate decides", () => {
   const SAVE = liftFunction(HOOK, "saveBookings");
   const BLOCKS = liftFunction(HOOK, "saveBlocks");
