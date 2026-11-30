@@ -2647,7 +2647,7 @@ describe("wa-media GET", () => {
     const res = await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P", mediaId: "999" } });
     expect(res.statusCode).toBe(200);
     expect(res.bytes.equals(PIC)).toBe(true);
-    expect(res.headers).toMatchObject({ "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-disposition": "inline" });
+    expect(res.headers).toMatchObject({ "content-type": "image/jpeg", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" });
     expect(f.mock.calls.map((c) => c[0])).toEqual([
       "https://graph.facebook.com/v26.0/1234567890",
       "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1",
@@ -2713,6 +2713,20 @@ describe("wa-media GET", () => {
     expect((await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } })).statusCode).toBe(410);
     expect(fetch).not.toHaveBeenCalled();
   });
+});
+
+// v19.0.0: what these endpoints answer is people, and a function's own header
+// wins over vercel.json's no-store for /api (tests/csp.test.js), so an endpoint
+// that sets one says the same or nothing.
+it("no endpoint lets a device or a proxy keep its answer", () => {
+  const files = ["api/", "api/_lib/"].flatMap((d) => readdirSync(new URL("../" + d, import.meta.url)).filter((f) => f.endsWith(".js")).map((f) => d + f));
+  const said = [];
+  for (const f of files) {
+    const src = stripComments(readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
+    for (const m of src.matchAll(/cache-control["'`]?\s*[,:]\s*["'`]([^"'`]*)["'`]/gi)) said.push([f, m[1]]);
+    expect([f, (src.match(/cache-control/gi) || []).length], "a Cache-Control this test could not read").toEqual([f, said.filter((x) => x[0] === f).length]);
+  }
+  expect(said).toEqual([["api/wa-media.js", "private, no-store"]]);
 });
 
 // ── api/wa-media.js — sending a photo or a PDF (v18.8.0, phase 5) ─────────────

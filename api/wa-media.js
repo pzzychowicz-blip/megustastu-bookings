@@ -139,7 +139,11 @@ function disposition(kind, filename) {
 function head(res, type, extra) {
   res.statusCode = 200;
   res.setHeader("Content-Type", type);
-  res.setHeader("Cache-Control", "private, max-age=86400");
+  // Never kept on the device (v19.0.0): a customer's photo, voice note or paper.
+  // It was a day in the browser's own cache, which the privacy notice ("does not
+  // store a copy") did not say. The page keeps it in memory for a minute
+  // (MEDIA_KEEP_MS, src/lib/wa-backend.js), so a thread reopened later asks again.
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   Object.keys(extra || {}).forEach((k) => res.setHeader(k, extra[k]));
 }

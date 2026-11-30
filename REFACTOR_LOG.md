@@ -43714,3 +43714,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   seconds, 120 for a file, instead of 300: the webhook, the nightly job and the onboarding keep 300. A `functions` key that names a file a
   project does not deploy fails its build, so none names a simulator handler. Not seen live: it takes a deployment.
   `tests/vercel-functions.test.js` (5); 7 mutations, each caught.
+- **A customer's file is not kept on the device** (medium, privacy; Patryk: stop caching). `wa-media` let a browser keep a customer's photo,
+  voice note or document for 24 hours, where the privacy notice (both languages) says the booking system shows it from Meta and keeps no copy
+  and SECURITY.md said it was never stored. It answers `private, no-store`; the page still keeps one in memory for a minute. And every other
+  answer from `/api` left with Vercel's default, `public, max-age=0, must-revalidate`: `vercel.json` says `no-store` for all of them. Checked
+  and left: a long-lived header on `/assets` (the worker already serves those cache-first, and a header rule lands on a 404 too, so a device
+  could keep the failure past a rollback). `tests/csp.test.js` (+2), `tests/api-handlers.test.js` (+1); 5 mutations, each caught.

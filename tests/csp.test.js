@@ -43,9 +43,9 @@ const sha256 = (s) => createHash("sha256").update(s, "utf8").digest("base64");
 const html = readFileSync(join(ROOT, "index.html"), "utf8");
 const vercel = JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8"));
 
-// v18.9.0: vercel.json carries TWO header rules, the app's and the /wa-connect
+// v18.9.0: vercel.json carries TWO policies, the app's and the /wa-connect
 // page's, so every check here names the rule it reads rather than taking the
-// first CSP it meets.
+// first CSP it meets. v19.0.0: and a rule for /api that sets none (below).
 const APP_SOURCE = "/((?!wa-connect).*)";
 const CONNECT_SOURCE = "/wa-connect(\\.html)?";
 function cspOf(source) {
@@ -194,6 +194,27 @@ describe("CSP ↔ Firebase sign-in", () => {
   });
 });
 
+// v19.0.0: what a server function answers is people: a conversation, a customer's
+// photo, the cost. Without this every JSON answer left with Vercel's own default
+// (`public, max-age=0, must-revalidate`), which lets a browser or a proxy keep it
+// as long as it asks before using it. A function's own Cache-Control wins over
+// this one, so it is the answer for every endpoint that says nothing, and
+// tests/api-handlers.test.js fails one that says anything else.
+describe("vercel.json ↔ what the server answers", () => {
+  it("no answer from /api is kept anywhere", () => {
+    const rules = vercel.headers.filter((e) => ![APP_SOURCE, CONNECT_SOURCE].includes(e.source));
+    expect(rules).toEqual([{ source: "/api/(.*)", headers: [{ key: "Cache-Control", value: "no-store" }] }]);
+  });
+  it("and nothing else here decides how long a file is kept: the worker and Vercel do", () => {
+    // A long-lived rule on /assets lands on a 404 as well, so a device that asked
+    // for a file of a rolled-back build would keep the failure.
+    for (const e of vercel.headers) {
+      if (e.source === "/api/(.*)") continue;
+      expect([e.source, e.headers.filter((h) => /cache-control/i.test(h.key))]).toEqual([e.source, []]);
+    }
+  });
+});
+
 // ── v18.9.0: the /wa-connect page, the one document Meta's SDK may run in ────
 // Embedded Signup needs connect.facebook.net's script, a facebook.com popup
 // that talks back, and calls to facebook.com. The app must never allow any of
@@ -211,7 +232,8 @@ describe("CSP ↔ the /wa-connect page", () => {
   const matches = (source, path) => new RegExp("^" + source + "$").test(path);
 
   it("the app's rule covers every path but the page's, and the page's covers only it", () => {
-    expect((vercel.headers || []).map((e) => e.source)).toEqual([APP_SOURCE, CONNECT_SOURCE]);
+    const withPolicy = (vercel.headers || []).filter((e) => e.headers.some((h) => /content-security-policy/i.test(h.key)));
+    expect(withPolicy.map((e) => e.source)).toEqual([APP_SOURCE, CONNECT_SOURCE]);
     for (const p of ["/", "/index.html", "/privacy", "/assets/index-x.css", "/api/wa-onboard", "/manifest.webmanifest"]) {
       expect([p, matches(APP_SOURCE, p), matches(CONNECT_SOURCE, p)]).toEqual([p, true, false]);
     }

@@ -145,6 +145,10 @@ Four rules, each the reason for a line of it:
   as the app there. `INLINE_TYPES` (pictures without SVG, audio, PDF, plain text) keep
   theirs; anything else is `application/octet-stream` with `attachment`, plus `nosniff`.
   The client asks the same question (`opensInline`, `src/lib/wa-backend.js`).
+- **Never kept on the device (v19.0.0): `private, no-store`.** The privacy notice says the
+  booking system shows a file from Meta and stores no copy; it was a day in the browser's
+  cache. The page keeps a blob in memory for a minute. Every other endpoint answers
+  `no-store` by `vercel.json`'s rule for `/api`, which a function's own header overrides.
 - **The message key is a STORED key, and a customer's carries `+` and `=` (v18.9.1).** It is
   the wamid through `sanitizeKey`, which replaces only `. # $ / [ ]`, so base64's `+` and `=`
   padding stay. v18.8.0's character list refused both and every received file answered 400,
