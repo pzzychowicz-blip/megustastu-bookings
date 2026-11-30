@@ -22,7 +22,7 @@ import { getDur } from "./booking-fields.js";
 import { KITCHEN_TABLE_LIMIT, hoursFor } from "./constants.js";
 import { todayStr } from "./day.js";
 import { matchCustomerByPhone, normalizePhone } from "./customers.js";
-import { isUsableSize, isUsableDate, isUsableTime, draftOccasions } from "./whatsapp.js";
+import { isUsableSize, isUsableDate, isUsableTime, draftOccasions, intentBannerVisible } from "./whatsapp.js";
 
 // How many other times the card offers. Four fit one row of the card on a
 // tablet and two on a phone, and a reply listing more reads as a timetable.
@@ -32,15 +32,20 @@ function prefOf(d) {
   return d && (d.preference === "indoor" || d.preference === "outdoor") ? d.preference : "auto";
 }
 
-// Can this conversation's draft be checked? A new booking still waiting for a
-// decision, with a size, a date and a time the app can read: the three things
-// a table is chosen for. Anything less is a question for the customer, which
-// the card's own "? time" already asks.
-export function draftCheckable(conv) {
+// Is this conversation's draft a new booking still waiting for a decision? What
+// the card offers Accept, Add to waitlist and Dismiss on.
+export function draftWaiting(conv) {
   if (!conv || !conv.draftData) return false;
   if (conv.draftStatus === "accepted" || conv.draftStatus === "dismissed") return false;
+  return (conv.draftData.intent || "new_booking") === "new_booking";
+}
+
+// Can it be checked? Only with a size, a date and a time the app can read: the
+// three things a table is chosen for. Anything less is a question for the
+// customer, which the card's own "? time" already asks.
+export function draftCheckable(conv) {
+  if (!draftWaiting(conv)) return false;
   const d = conv.draftData;
-  if ((d.intent || "new_booking") !== "new_booking") return false;
   // The parse's own predicates (`sanitizeParse`), so "usable" means one thing.
   return isUsableSize(d.size) && isUsableDate(d.date) && isUsableTime(d.time);
 }
@@ -175,4 +180,29 @@ export function onWaitlistFor(waitlist, conv) {
   const date = conv.draftData.date;
   if (!phone || !date) return false;
   return waitlist.some(function (w) { return w && w.date === date && normalizePhone(w.phone || "") === phone; });
+}
+
+// ── Still there to act on? (v19.0.0 /code-review) ────────────────────────────
+// A manager's approval carries on with what was tapped in the inbox some seconds
+// before, and by then the guest may have written again or somebody else answered.
+// `was` is the conversation as it was tapped, `now` as it is (null once deleted).
+// → "" to carry on, else the sentence to say instead.
+export const REQUEST_CLOSED = "This request is no longer open.";
+export const REQUEST_CHANGED = "The guest has changed this request. Please check it again.";
+export const LINK_CHANGED = "This chat's booking has changed. Please check it again.";
+
+export function sameRequest(was, now) {
+  return JSON.stringify(was.draftData) === JSON.stringify(now.draftData);
+}
+// Accept opens the form on whatever the request says by then, to be read before
+// it is saved. Add to waitlist (`exact`) writes at once, so only what was on the card.
+export function requestGone(was, now, exact) {
+  if (!draftWaiting(now)) return REQUEST_CLOSED;
+  return exact && !sameRequest(was, now) ? REQUEST_CHANGED : "";
+}
+// Open booking, and Apply changes (`change`), which also needs the guest's request
+// still waiting: on the booking the manager was asked about, and no other.
+export function linkGone(was, now, change) {
+  if (!now || now.acceptedBookingId !== was.acceptedBookingId) return LINK_CHANGED;
+  return change && !(intentBannerVisible(now) && now.draftData.intent === "modify") ? REQUEST_CLOSED : "";
 }

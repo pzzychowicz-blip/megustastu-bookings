@@ -47,7 +47,7 @@ import { finishSend, sayOrStrip } from "../lib/wa-send-outcome";
 import { attachRev, writeWithRev } from "../lib/revGuard";
 import { clearCollapseSection } from "./useCollapseState";
 import { WA_SANDBOX } from "../lib/waSandbox";
-import { draftPrefill } from "../lib/draft-check";
+import { draftPrefill, sameRequest, requestGone, linkGone } from "../lib/draft-check";
 import { keepReplyDraftsFor, draftTextOf, setReplyDraft } from "../lib/wa-reply-drafts";
 
 // A key `ref()` can take as ONE path segment. A conversation's key comes out of
@@ -503,6 +503,17 @@ export function useWhatsApp({
     return finishSend(sendMediaViaBackend(phoneKey, blob, meta), tellSend(phoneKey, say));
   }
 
+  // A manager's approval runs a door again seconds after the tap, so the four below
+  // take the conversation as it is THEN (v19.0.0 /code-review: they went on with the
+  // tapped one, and Accept opened the form on a draft the guest had since changed).
+  // What they hand `refused` as `gone` says first whether there is still something to
+  // do. The mirror, not the state: a closure made at the tap reads it too.
+  function asItIs(conv) {
+    return (conv && conversationsRef.current.find(function (c) { return c.phoneKey === conv.phoneKey; })) || null;
+  }
+  // App's Add to waitlist, which writes at once.
+  function draftGone(conv) { return requestGone(conv, asItIs(conv), true); }
+
   // handleAcceptDraft: close inbox, pre-fill the booking form from the draft,
   // flag draftSourceRef so doSave flips the conversation on success, and set
   // returnToInboxKey so closing the form returns to the WA module.
@@ -511,8 +522,11 @@ export function useWhatsApp({
   // (lib/draft-check.js), the rule the card's Add to waitlist reads too: the
   // name is the draft's, the customer's or the WhatsApp profile's, the phone the conversation's with
   // its "+", the seating indoor/outdoor or "auto".
-  function handleAcceptDraft(conv, over) {
+  function handleAcceptDraft(tapped, over) {
+    const conv = asItIs(tapped);
     if (!conv || !conv.draftData) return;
+    // A time chip is an offer on the request it was drawn for.
+    if (over && !sameRequest(tapped, conv)) over = null;
     const p = draftPrefill(conv, bookings, contactsRef.current, tagList);
     const date = p.date;
     const time = (over && over.time) || p.time;
@@ -522,7 +536,7 @@ export function useWhatsApp({
     // below runs, and the inbox stays open under the refusal (v19.0.0 phase 10:
     // or under the question to a manager, whose yes runs this whole function
     // again, as the two edit doors below do).
-    if (!openNew(Object.assign({}, EMPTY_FORM, { name: p.name, phone: p.phone, date, time, size: p.size, preference: p.preference, notes: p.notes, tags: p.tags, status: "confirmed", customDur: null, manualTables: [], preferredTables: [], returnOf: null }), later("waAccept", conv, over))) return;
+    if (!openNew(Object.assign({}, EMPTY_FORM, { name: p.name, phone: p.phone, date, time, size: p.size, preference: p.preference, notes: p.notes, tags: p.tags, status: "confirmed", customDur: null, manualTables: [], preferredTables: [], returnOf: null }), { again: later("waAccept", conv, over), gone: function () { return requestGone(conv, asItIs(conv)); } })) return;
     draftSourceRef.current = conv.phoneKey;
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(date);
@@ -794,13 +808,14 @@ export function useWhatsApp({
     setConfirmCancel(conv.acceptedBookingId);
   }
   // handleOpenLinkedBooking: open the linked booking in the form for editing.
-  function handleOpenLinkedBooking(conv) {
+  function handleOpenLinkedBooking(tapped) {
+    const conv = asItIs(tapped);
     if (!conv || !conv.acceptedBookingId) return;
     const booking = bookings.find((b) => b.id === conv.acceptedBookingId);
     if (!booking) return;
     // v18.3.5: App's `openEdit` (it asks `bookingEdit`, and opens the table's
     // draft, as this did by hand).
-    if (!openEdit(booking, undefined, later("waOpenLinked", conv))) return;
+    if (!openEdit(booking, undefined, { again: later("waOpenLinked", conv), gone: function () { return linkGone(conv, asItIs(conv)); } })) return;
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(booking.date || todayStr());
   }
@@ -811,14 +826,15 @@ export function useWhatsApp({
   // handleOpenLinkedBooking but overlays the parse, so the staff reviews + taps
   // Save (the optimizer/conflict checks then run with a confirmation step). The
   // intent banner stays until "Mark as handled" — applying isn't auto-handling.
-  function handleApplyModify(conv) {
+  function handleApplyModify(tapped) {
+    const conv = asItIs(tapped);
     if (!conv || !conv.acceptedBookingId) return;
     const booking = bookings.find((b) => b.id === conv.acceptedBookingId);
     if (!booking) return;
     // The booking's own draft with the requested changes on top (`openEdit`),
     // so a field the request does not mention keeps its value.
     const changes = modifyChanges(conv.draftData, booking, tagList);
-    if (!openEdit(booking, changes, later("waApplyModify", conv))) return;
+    if (!openEdit(booking, changes, { again: later("waApplyModify", conv), gone: function () { return linkGone(conv, asItIs(conv), true); } })) return;
     modifyApplyRef.current = { phoneKey: conv.phoneKey, bookingId: booking.id };
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(changes.date);
@@ -979,7 +995,7 @@ export function useWhatsApp({
     // null where a send does not go through the server (the sandbox's client
     // mock), which is what hides the paperclip there.
     sendMedia: sendsViaServer() ? handleSendMedia : null,
-    handleAcceptDraft, handleDismissDraft, handleMarkRead,
+    handleAcceptDraft, handleDismissDraft, handleMarkRead, draftGone,
     handleDismissAcceptedBadge, handleMarkIntentHandled, autoHandleCancelIntent,
     // v18.16.0: a moved booking's new time, drafted in its guest's chat
     draftMovedReply, undoMovedReply,

@@ -43834,3 +43834,11 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   the PIN and the sign-in of somebody still in People. `useRoles` holds whoever its write removes until the server answers (`holdLeavers`),
   and nobody held has left; a refused removal's row is back before the answer is heard (read in the SDK, `repoUpdate`). `tests/pin-roster.test.js`
   (+7, useRoles' own write lifted and run); 7 mutations, each caught.
+- **An approval acted on what had gone, or moved, while the PIN was typed.** Accept, Apply changes, Open booking and Add to waitlist in the
+  inbox carried on with the conversation as it was tapped, so a message that came meanwhile opened the form on the old date and size; and the
+  table picker's Save threw on a booking another device had deleted (run), leaving the approval in force. `approved` asks first, about the
+  booking and whatever else the action names (`gone`), and then nothing is granted, nothing goes in the sign-in log, and the reason is said.
+  The doors take the chat as it is then; a time chip is dropped with the request it was drawn for. The table picker's is older than this
+  version: with its booking deleted under it nothing was drawn and the page stayed inert (measured on DEV: no dialog, 5 inert regions, + New
+  among them), so its entry leaves the stack now, as does a question to a manager about that booking (on DEV: none inert, and "This booking
+  was deleted on another device."). `tests/approval-doors.test.js` (new, 12), `tests/approval.test.js` (+3); 15 mutations, each caught.

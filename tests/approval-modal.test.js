@@ -103,13 +103,17 @@ describe("the dialog's keys, digits and answers", () => {
     h.type("1");
     expect(h.asked).toEqual(["ben 4821 true"]);
   });
-  it("a right PIN: the approver's line in the log, then the answer, whose write is theirs", async () => {
+  it("a right PIN: the answer, whose line in the log and whose write are the approver's", async () => {
     const h = dialog({ answers: [{ ok: true }] });
     h.type("4821");
     await flush();
-    expect(h.log).toEqual(["log ben approved for Ana: delete bookings · {b:b1} · 2026-11-28 20:00 · Bar tablet", "approved by Ben"]);
+    expect(h.log, "App says whether there is anything to log").toEqual(["approved by Ben"]);
+    h.by.log();
     await h.by.via("bookings", { b1: null });
-    expect(h.log[2]).toBe('write ben bookings {"b1":null}');
+    expect(h.log.slice(1)).toEqual([
+      "log ben approved for Ana: delete bookings · {b:b1} · 2026-11-28 20:00 · Bar tablet",
+      'write ben bookings {"b1":null}',
+    ]);
   });
   it("after it nothing acts: the dialog is only leaving", async () => {
     const h = dialog({ answers: [{ ok: true }, { ok: true }] });
@@ -119,7 +123,7 @@ describe("the dialog's keys, digits and answers", () => {
     h.key("Escape");
     await flush();
     expect(h.asked).toHaveLength(1);
-    expect(h.log).toHaveLength(2);
+    expect(h.log).toEqual(["approved by Ben"]);
   });
   it("a wrong PIN says so, shakes the dots as they are, and the pad takes four more", async () => {
     const h = dialog({ answers: [{ error: "wrong", result: { fails: 1 } }, { ok: true }] });
@@ -274,11 +278,12 @@ describe("how the dialog is put together", () => {
     expect(SRC).toContain("<PinStatus line={status}");
     expect(SRC).toContain("<AutoHeight watch={kind}>");
   });
-  it("signs the line as the approver, and before it hands the answer over", () => {
+  it("signs the line as the approver, and App writes it before the approval is in force", () => {
     expect(SRC).not.toContain("logSession");
-    const at = SRC.indexOf("logAs(v.uid, [sessionLine(");
-    expect(at).toBeGreaterThan(-1);
-    expect(at).toBeLessThan(SRC.indexOf("onApproved({"));
+    expect(SRC).toContain('log: function () { logAs(v.uid, [sessionLine("approve"');
+    const fn = liftFunction(APP, "approved");
+    expect(fn.indexOf("by.log();")).toBeGreaterThan(fn.indexOf("if(gone)"));
+    expect(fn.indexOf("by.log();")).toBeLessThan(fn.indexOf("grantApproval("));
   });
   it("the pad's Back is for several approvers alone", () => {
     expect(SRC).toContain("const several = uids.length > 1;");

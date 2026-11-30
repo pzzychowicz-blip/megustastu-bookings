@@ -20,7 +20,7 @@ import { BTN, R, T, FW, IC, H, M, SP } from "../../lib/constants";
 import { keyHint } from "../../lib/shortcuts";
 import { formatDay, todayStr } from "../../lib/day";
 import { guestsLabel } from "../../lib/booking-logic";
-import { onWaitlistFor } from "../../lib/draft-check";
+import { draftWaiting, onWaitlistFor } from "../../lib/draft-check";
 import { addSheet } from "../../lib/sheet-room";
 import { useDraftCheck } from "../../hooks/useDraftCheck";
 
@@ -382,13 +382,12 @@ export function ConversationView({
   // fold put away. Tapping it puts the keyboard away, which unfolds everything.
   // The linked booking, the request banner, the draft and the parsing card
   // fold with the header; the thread and the reply box are all that is left.
-  const draftWaiting = !!(conv.draftData && (conv.draftData.intent || "new_booking") === "new_booking")
-    && conv.draftStatus !== "accepted" && conv.draftStatus !== "dismissed";
-  const rereading = draftWaiting && isParsing(conv);
+  const waiting = draftWaiting(conv);
+  const rereading = waiting && isParsing(conv);
   const foldedSays = showIntentBanner
     ? (intent === "cancel" ? "Cancellation request" : intent === "modify" ? "Change request" : "Request")
     : isParsing(conv) ? "Reading the message…"
-      : draftWaiting ? "Booking draft"
+      : waiting ? "Booking draft"
         : linkedBooking ? "Linked booking"
           : "Details";
 

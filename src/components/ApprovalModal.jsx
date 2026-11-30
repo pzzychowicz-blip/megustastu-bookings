@@ -55,7 +55,7 @@ const OFF = { filter: "opacity(0.5)", cursor: "default" };
 // acts after it (ModalPresence keeps the dialog mounted through its exit).
 const CLOSED = { kind: "closed" };
 
-// `ask` is App's payload: {cap, need, lacks, again, detail, booking, about}.
+// `ask` is App's payload: {cap, need, lacks, again, gone, detail, booking, about}.
 export default function ApprovalModal({ ask, me, uid, roles, online, onApproved, onClose }) {
   const winW = useWinW();
   const winH = useWinH();
@@ -147,10 +147,14 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
       if (viewRef.current !== v) return;
       if (r.ok) {
         viewRef.current = CLOSED;
-        // Under the approver's own sign-in, and before the action's own write
-        // over the same connection (`updateAs`).
-        logAs(v.uid, [sessionLine("approve", { name: me, label: what, detail: ask.detail, booking: ask.booking })]);
-        onApproved({ name: who, via: function (node, patch) { return updateAs(v.uid, node, patch); } });
+        // The line is under the approver's own sign-in. App writes it, before the
+        // action's own write over the same connection (`updateAs`), and only when
+        // there is still something to approve.
+        onApproved({
+          name: who,
+          log: function () { logAs(v.uid, [sessionLine("approve", { name: me, label: what, detail: ask.detail, booking: ask.booking })]); },
+          via: function (node, patch) { return updateAs(v.uid, node, patch); },
+        });
         return;
       }
       if (r.error === "gone") { go({ kind: "names" }, approvalErrorText(r, who)); return; }

@@ -18,6 +18,7 @@ import * as roles from "../src/lib/roles.js";
 import * as day from "../src/lib/day.js";
 import * as activity from "../src/lib/activity.js";
 import * as bookingLogic from "../src/lib/booking-logic.js";
+import * as bookingSave from "../src/lib/booking-save.js";
 import * as deleteUndo from "../src/lib/delete-undo.js";
 import * as pinStore from "../src/lib/pin-store.js";
 import * as recurringLib from "../src/lib/recurring.js";
@@ -413,7 +414,7 @@ describe("App's gate", () => {
   const LIFTED = ["refused", "askAbout", "later", "laterOn", "approved", "flashRefusal", "deleteRefused", "weekReturns", "requestDelete", "delBooking"]
     .map((n) => liftFunction(APP, n));
   const compile = compiler({
-    approval, roles, day, activity, "booking-logic": bookingLogic, "delete-undo": deleteUndo, "pin-store": pinStore, recurring: recurringLib,
+    approval, roles, day, activity, "booking-logic": bookingLogic, "booking-save": bookingSave, "delete-undo": deleteUndo, "pin-store": pinStore, recurring: recurringLib,
   });
   const TODAY = day.todayStr();
   const bk = (id, o) => ({
@@ -424,7 +425,7 @@ describe("App's gate", () => {
   // One device: Ana signed in, Ben and Cas here too, roles enforced.
   function gate(o) {
     const opts = { uid: "ana", pinOn: true, online: true, bookings: [bk("b1")], surfaces: [], ...o };
-    const h = { said: [], asked: null, calls: [], via: [], sent: [], landings: [] };
+    const h = { said: [], asked: null, calls: [], via: [], sent: [], landings: [], logged: [] };
     const env = {
       can: opts.can || canOf(opts.uid), uid: opts.uid, roles: ROLES, pinOn: opts.pinOn, pinOnline: opts.online,
       bookings: opts.bookings,
@@ -458,14 +459,21 @@ describe("App's gate", () => {
     Object.defineProperty(env, "approveAsk", { get: () => h.asked, enumerable: true });
     h.build = () => {
       const fn = compile(APP, LIFTED, { ...env, approveAsk: h.asked });
-      env.actionsRef.current = { ...fn, bookings: opts.bookings };
+      env.actionsRef.current = { ...fn, bookings: env.bookings };
       return fn;
     };
     h.fn = h.build();
     // The rows as they are once the dialog has been answered.
-    h.bookingsNow = (list) => { env.actionsRef.current = { ...env.actionsRef.current, bookings: list }; };
-    // Ben types their PIN: the dialog's `onApproved`, in a render of its own.
-    h.approve = (name) => { h.build().approved({ name: name || "Ben", via: (node, patch) => { h.via.push([node, patch]); } }); };
+    h.bookingsNow = (list) => { env.bookings = list; env.actionsRef.current = { ...env.actionsRef.current, bookings: list }; };
+    // Ben types their PIN: the dialog's `onApproved`, in a render of its own. `logged`
+    // is how much the action had done when the approver's line was written.
+    h.approve = (name) => {
+      h.build().approved({
+        name: name || "Ben",
+        log: () => h.logged.push(h.calls.length + h.said.length),
+        via: (node, patch) => { h.via.push([node, patch]); },
+      });
+    };
     return h;
   }
   const turn = () => new Promise((r) => queueMicrotask(r));
@@ -680,6 +688,39 @@ describe("App's gate", () => {
     again();
     expect(seen).toEqual(["López"]);
   });
+  // v19.0.0 /code-review: the PIN takes seconds, and the booking or the guest's
+  // request can go in them.
+  it("with nothing left to approve: nothing granted, nothing logged, and it says why", () => {
+    const h = gate();
+    h.fn.requestDelete("b1");
+    h.bookingsNow([]);
+    h.approve();
+    expect(h.said).toEqual([{ text: "This booking was deleted on another device." }]);
+    expect([h.asked, h.calls, h.logged]).toEqual([null, [], []]);
+    expect(approvalState()).toBe(null);
+    expect(approvalCovers("bookingDelete")).toBe(false);
+  });
+  it("what else an action may be about is asked then too, whatever it was at the tap", () => {
+    for (const [why, said] of [["This request is no longer open.", ["This request is no longer open."]], ["", ["Approved by Ben: take bookings"]]]) {
+      const h = gate({ can: (cap) => cap !== "bookingCreate" });
+      let now = "never asked";
+      const ran = [];
+      h.fn.refused("bookingCreate", { again: () => ran.push("ran"), gone: () => now });
+      expect(h.asked, "not at the tap").not.toBe(null);
+      now = why;
+      h.approve();
+      expect(h.said.map((m) => m.text)).toEqual(said);
+      expect([ran.length, h.logged.length]).toEqual(why ? [0, 0] : [1, 1]);
+      endApproval();
+    }
+  });
+  it("the approver's line is written before anything the action does", () => {
+    const h = gate();
+    h.fn.requestDelete("b1");
+    h.approve();
+    expect(h.calls).toEqual(["confirmDel b1"]);
+    expect(h.logged, "before the pill and the action").toEqual([0]);
+  });
   it("what the action itself says replaces the pill, so the pill is raised first", () => {
     const h = gate();
     h.fn.refused("bookingDelete", { again: () => h.build().flashRefusal("Table 3 is blocked then.") });
@@ -756,14 +797,16 @@ describe("every approvable refusal in App says what an approval carries on with"
       waitAvail: {}, openForm: () => {}, setEditId: () => {}, setError: () => {}, setSwapAffected: () => {}, setShowForm: () => {}, setShowWaitlist: () => {},
       pendingWaitlistRef: { current: null }, EMPTY_FORM: {}, cleanTagIds: (x) => x, knownTagIds: () => [], tagList: {},
     };
-    const fn = compiler({})(APP, [liftFunction(APP, "bookFromWaitlist")], env);
+    const fn = compiler({ "booking-save": bookingSave })(APP, ["bookFromWaitlist", "waitingGone"].map((n) => liftFunction(APP, n)), env);
     fn.bookFromWaitlist({ id: "w1", name: "then" });
+    expect(seen.map((s) => s[2].gone()), "still waiting").toEqual(["", ""]);
     expect(seen.map((s) => s.slice(0, 2))).toEqual([["waitlistManage", ["bookingCreate"]], ["bookingCreate", undefined]]);
     seen[0][2].again();
     expect(seen[2]).toEqual(["booked", "now"]);
     env.actionsRef.current.waitlist = [];
     seen[0][2].again();
     expect(seen, "and nothing for a party that has gone").toHaveLength(3);
+    expect(seen.slice(0, 2).map((s) => s[2].gone())).toEqual(Array(2).fill("This party is no longer on the waitlist."));
   });
   it("finds them", () => {
     expect(all.length).toBeGreaterThan(30);

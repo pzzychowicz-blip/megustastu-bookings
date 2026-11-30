@@ -205,6 +205,9 @@ function withoutNoShowLine(notes){
 }
 
 export const DELETED_REFUSAL="This booking was deleted on another device, so it can't be saved. Make a new booking if it is still needed.";
+// …and with nothing being saved (v19.0.0 /code-review): under the table picker, or
+// while a manager was asked to approve something about it.
+export const DELETED_NOW="This booking was deleted on another device.";
 
 // v18.4.6: the same fact, found LATER. A change to one booking that the
 // freshness gate held, or the server refused, is replayed on fresh data, and
@@ -956,6 +959,9 @@ export function kitchenAsk(f,orig,bookings,editId){
   const load=getKitchenLoad(bookings,f.date,f.time,f.customDur||getDur(size),editId);
   return kitchenRelevant(orig,f,size)&&load.starts+1>=KITCHEN_TABLE_LIMIT;
 }
+
+// Said when a party has left the waitlist while a manager was asked about it.
+export const WAITING_GONE="This party is no longer on the waitlist.";
 
 // ── v18.11.0 (#17): the entry an "Add to waitlist" door writes ──────────────
 // Three doors add a party to the waitlist: the booking form's no-tables banner,

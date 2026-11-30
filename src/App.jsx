@@ -82,7 +82,7 @@ import { undismissedClashes, clashByBooking, clashSpansByTable } from "./lib/cla
 import { draftFromBooking } from "./lib/booking-fields";
 // v18.3.4: the booking form's two saves as pure plans, the memo every save
 // transform shares.
-import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry } from "./lib/booking-save";
+import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE } from "./lib/booking-save";
 import { normalizePhone, guestTagMap, customerTagTap, GUEST_TAGS_UPDATED } from "./lib/customers";
 import { joinPhone } from "./lib/phone-countries";
 import { sameDraft } from "./lib/drafts";
@@ -1924,8 +1924,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // (`doSaveNew` has the measurement).
   function bookFromWaitlist(w){
     const again=function(){const A=actionsRef.current;const e=(A.waitlist||[]).find(function(x){return x&&x.id===w.id;});if(e) A.bookFromWaitlist(e);};
-    if(refused("waitlistManage",{also:["bookingCreate"],again:again}))return;
-    if(refused("bookingCreate",{again:again}))return;
+    const gone=waitingGone(w.id);
+    if(refused("waitlistManage",{also:["bookingCreate"],again:again,gone:gone}))return;
+    if(refused("bookingCreate",{again:again,gone:gone}))return;
     const avail=waitAvail[w.id];
     openForm(Object.assign({},EMPTY_FORM,{
       name:w.name||"",
@@ -1945,7 +1946,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     setShowForm(true);
   }
   // The waitlist panel's Remove, by the entry's id.
-  function removeWaiting(id){if(refused("waitlistManage",{again:later("removeWaiting",id)}))return;removeFromWaitlist(id);}
+  function removeWaiting(id){if(refused("waitlistManage",{again:later("removeWaiting",id),gone:waitingGone(id)}))return;removeFromWaitlist(id);}
+  // Whether a party has left the waitlist by the time a manager's PIN is typed (`approved`).
+  function waitingGone(id){return function(){return (actionsRef.current.waitlist||[]).some(function(x){return x&&x.id===id;})?"":WAITING_GONE;};}
   // v18.8.0 phase 8: "Add to waitlist" on a WhatsApp draft that does not fit.
   // The party is the draft's (`draftPrefill`, the fields Accept opens the form
   // with), and the phone goes through `phoneForSave` as the form's button does.
@@ -1955,7 +1958,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function addDraftToWaitlist(conv){
     // v19.0.0 phase 10: approved, the press is over, so a refused phone is said
     // where every other refusal is.
-    if(refused("waitlistManage",{again:function(){const no=actionsRef.current.addDraftToWaitlist(conv);if(no) flashRefusal(no);}}))return null;
+    if(refused("waitlistManage",{again:function(){const no=actionsRef.current.addDraftToWaitlist(conv);if(no) flashRefusal(no);},gone:function(){return wa.draftGone(conv);}}))return null;
     const w=waitlistEntry(draftPrefill(conv,bookings,wa.contacts,tagList),{checkPhone:true,pinned:generalSettings.pinnedCountries,prefix:generalSettings.phonePrefix});
     if(w.refusal)return w.refusal;
     addToWaitlist(w.entry);
@@ -2260,9 +2263,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // start from one begun with + New, and nothing would fail. `over` is what a
   // door knows better.
   function newDraft(over){const seedDate=stepDate(viewDate,0)===viewDate?viewDate:todayStr();return Object.assign({},EMPTY_FORM,{date:seedDate,phone:"",time:newBookingTime(seedDate,today,nowMins),size:generalSettings.defaultBookingSize},over);}
-  // v19.0.0 phase 10: `again` is what an approval carries on with, for a caller
-  // that does more once the form is open (the WhatsApp inbox's Accept).
-  function openNewWith(draft,again){if(refused("bookingCreate",{again:again||later("openNewWith",draft)}))return false;pendingWaitlistRef.current=null;openForm(draft||newDraft());setEditId(null);setError("");setSwapAffected(null);setShowForm(true);return true;}
+  // v19.0.0 phase 10: `how` is `refused`'s, for a caller that does more once the form
+  // is open and so carries ITSELF on when approved (the WhatsApp inbox's Accept).
+  function openNewWith(draft,how){if(refused("bookingCreate",Object.assign({again:later("openNewWith",draft)},how)))return false;pendingWaitlistRef.current=null;openForm(draft||newDraft());setEditId(null);setError("");setSwapAffected(null);setShowForm(true);return true;}
   function openNew(){openNewWith(null);}
   // v18.16.0: the Timeline's empty cell (and, with a block focused, `N`). The time
   // is the cell's and the table goes in as the PREFERRED one, the form's star, not
@@ -2280,13 +2283,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.3.4: the draft is the field table's (`draftFromBooking`), so a field the
   // form edits cannot be left out of what it opens with — the silent wipe
   // ROADMAP #13 named, where Save writes the gap.
-  function openEdit(b,changes,again){if(refused("bookingEdit",Object.assign({again:again||laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id))))return false;pendingWaitlistRef.current=null;openForm(changes?Object.assign(draftFromBooking(b),changes):draftFromBooking(b));setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
+  function openEdit(b,changes,how){if(refused("bookingEdit",Object.assign({again:laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id),how)))return false;pendingWaitlistRef.current=null;openForm(changes?Object.assign(draftFromBooking(b),changes):draftFromBooking(b));setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
   // v18.5.1 (#17): WHAT the form opens with is `againDraft` (lib/booking-save.js),
   // which holds the reasoning: the planned time and length, the voucher that
   // follows a completed visit, the guest it joins. App keeps the door.
   function bookAgain(sourceBooking){
     if(!sourceBooking) return;
-    if(refused("bookingCreate",{again:laterOn(sourceBooking.id,function(A,now){A.bookAgain(now);})})) return;   // v18.5.1: `doSaveNew` has the measurement
+    if(refused("bookingCreate",{again:laterOn(sourceBooking.id,function(A,now){A.bookAgain(now);}),gone:function(){return actionsRef.current.bookings.some(function(b){return b.id===sourceBooking.id;})?"":DELETED_NOW;}})) return;   // v18.5.1: `doSaveNew` has the measurement
     pendingWaitlistRef.current=null;
     openForm(againDraft(sourceBooking,{vouchersOn:vouchersOn,vouchersByCode:vouchersByCode,bookings:bookings}));
     setEditId(null);
@@ -2753,9 +2756,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // their PIN, and `again` runs (lib/approval.js says what it covers and when it
   // ends). `how`, all optional: {again, also, must} as `askOf` reads them
   // (without `again` a refusal is only said), and what it is about, for the
-  // dialog (`about`) and the approver's log entry (`detail`, `booking`). `own`:
-  // rights the PERSON needs as well as `cap` (the approver's are `must`), with
-  // `why`, said before the refusal when one of those is all they lack.
+  // dialog (`about`) and the approver's log entry (`detail`, `booking`). `gone`: asked
+  // when the PIN has been typed, "" or why there is nothing left to do (`approved`,
+  // which asks it of `booking` by itself). `own`: rights the PERSON needs as well as
+  // `cap` (the approver's are `must`), with `why`, said before the refusal when one of
+  // those is all they lack.
   // → false · true (refused and said) · "asked" (nothing to say: the dialog is
   // open and nothing has been refused yet, or this is the second tap of the press
   // an approval has just let through).
@@ -2785,13 +2790,20 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // booking: the row as it is then, and nothing when it has gone.
   function later(name,...args){return function(){return actionsRef.current[name](...args);};}
   function laterOn(id,act){return function(){const A=actionsRef.current;const now=A.bookings.find(function(b){return b.id===id;});if(now) act(A,now);};}
-  // The dialog's answer, a right PIN typed by `by` ({name, via}): the approval is
+  // The dialog's answer, a right PIN typed by `by` ({name, log, via}): the approval is
   // in force and the refused action carries on. The pill is raised BEFORE it, so
   // anything the action itself says replaces it (a table that is blocked); it
   // shows only while the approval holds under something open (RefusalToast).
+  // v19.0.0 /code-review: the PIN takes seconds, and what it was asked about can have
+  // gone by the end of them. Then there is no action left to approve: nothing is
+  // granted or logged, and that is said. (The table picker's Save threw, and any other
+  // left an approval in force that nothing had used.)
   function approved(by){
     const ask=approveAsk;
     if(!ask) return;
+    const gone=(ask.booking&&!bookings.some(function(b){return b.id===ask.booking;})?DELETED_NOW:"")||(ask.gone?ask.gone():"");
+    if(gone){setApproveAsk(null);flashRefusal(gone);return;}
+    by.log();
     grantApproval(ask,by,modalStack.map(function(e){return e.id;}).filter(function(id){return id!=="approve";}));
     setApproveAsk(null);
     flashPerm({text:approvalText(by.name,ask.lacks),good:true});
@@ -3452,6 +3464,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // picker wrote the stored booking at once while showing the draft's day.
   // v19.0.0 phase 10: named, so an approval can run it again.
   function assignFromPicker(tables,locked,affected){
+    if(!manualBooking) return;   // its booking has gone, and it is on its way out
     const toDraft=manualTarget==="__new__"||(showForm&&manualTarget===editId);
     if(manualTarget!=="__new__"&&refused("bookingAssign",Object.assign({again:later("assignFromPicker",tables,locked,affected)},askAbout(manualTarget)))) return;
     if(toDraft){setForm(function(f){return Object.assign({},f,{manualTables:tables,_clearManual:false});});setSwapAffected(affected||null);setSwapPickedFor(swapSlot(form));setManualTarget(null);}
@@ -3503,6 +3516,19 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     if(found&&manualTarget===editId){found=Object.assign({},found,{size:Number(form.size)||2,time:form.time||found.time,duration:form.customDur||getDur(Number(form.size)||2),date:form.date||found.date,preference:form.preference||found.preference},Array.isArray(form.manualTables)&&form.manualTables.length>0?{tables:form.manualTables}:null);}
     return found;
   })();
+  // v19.0.0 /code-review: a booking deleted on another device can go under the picker,
+  // which then draws nothing, but its entry in the modal stack kept the page inert
+  // under that nothing, and a tablet has no Escape to press. So the entry goes too. So
+  // does a question to a manager about it, before anybody types a PIN.
+  const pickGone=!!manualTarget&&!manualBooking;
+  const askGone=!!approveAsk&&!!approveAsk.booking&&!bookings.some(function(b){return b.id===approveAsk.booking;});
+  useEffect(function(){
+    if(!pickGone&&!askGone) return;
+    if(pickGone) setManualTarget(null);
+    if(askGone) setApproveAsk(null);
+    flashRefusal(DELETED_NOW);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- flashRefusal is new each render and reads refs and setters only
+  },[pickGone,askGone,setManualTarget,setApproveAsk]);
 
   // v15.8.0: every modal is wrapped in <ModalPresence> so Overlay animates its
   // close (not just its open) — see atoms.jsx. The inner `cond?<X/>:null` guard

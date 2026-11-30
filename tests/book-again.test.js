@@ -110,7 +110,7 @@ describe("a new booking needs bookingCreate, whichever door it came through", ()
   const APP = appCode().replace(/\s+/g, "");
   // v19.0.0 phase 10: every one of them says what a manager's approval carries on
   // with, so a door with no `again` is a door the pad can never open.
-  const GATE = /if\(refused\("bookingCreate",\{again:[^]*?\}\)\)return/;
+  const GATE = /if\(refused\("bookingCreate",(?:Object\.assign\()?\{again:[^]*?\}(?:,how\))?\)\)return/;
   // The function a position in App sits in: the nearest `function name(` before it.
   const ownerOf = (at) => { const m = [...APP.slice(0, at).matchAll(/function([A-Za-z0-9_]+)\(/g)]; return m[m.length - 1][1]; };
 
@@ -129,7 +129,7 @@ describe("a new booking needs bookingCreate, whichever door it came through", ()
       expect(body, name).toMatch(GATE);
     }
     const e = APP.indexOf("functionopenEdit(");
-    expect(APP.slice(e, APP.indexOf("openForm(", e))).toContain('if(refused("bookingEdit",Object.assign({again:again||laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id))))returnfalse;');
+    expect(APP.slice(e, APP.indexOf("openForm(", e))).toContain('if(refused("bookingEdit",Object.assign({again:laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id),how)))returnfalse;');
     // Phase 10: and the edit's SAVE asks, as the new booking's does: the door may
     // have been opened by an approval that has ended since, with the form still up.
     const s = APP.indexOf("functiondoSaveEdit(f,bookings,liveBookings){");
