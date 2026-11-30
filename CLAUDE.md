@@ -289,7 +289,7 @@ Four rules stay here, because each one ships a bug from code that is not visual:
 - **Every coding session sets up BOTH a localhost dev server (`npm run dev`, DEV Firebase) AND the Preview bridge** (`preview_start` on the dev URL) at the start — not just for visual changes — so any change can always be verified live before declaring it done. The "skip the server" note below is subordinate to this: for pure-logic/doc/planning work the pair comes up the moment edits begin.
 - For any session that touches **visual code**, start `npm run dev` at the start and keep it running; tell Patryk the localhost URL. Vite HMR is <1s; suggest ⌘⇧R if an edit doesn't appear.
 - **Never run `npm run preview`.** `npm run dev` only — it hits the **DEV Firebase project** (the safe sandbox). Prod-build verification is **Patryk's** job; Claude never loads the production app.
-- DEV is the sandbox by design — never click Save against PROD data while inspecting. The split is enforced in `src/firebase.js` via `import.meta.env.DEV`; **never bypass it.**
+- DEV is the sandbox by design — never click Save against PROD data while inspecting. The split is enforced in `src/firebase.js` (`isDev`: the dev server, the sandbox's build and, since v19.0.0, a Vercel preview); **never bypass it.**
 - **Skip the server** for pure-logic/hook changes with no visual surface, doc-only commits, and planning/exploration (start it once edits begin).
 - DEV sign-in `auth/invalid-credential` on localhost is almost always environmental, not a code bug.
 
