@@ -43821,3 +43821,7 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   else signed in on this device meanwhile."; a copy that could not be kept still lets its owner in. Found with it: the copy was made before
   the question, so the other person's sign-in stayed on a device they need not be on. `tests/lock-screen-steps.test.js` (+4),
   `tests/pin-vault.test.js`; 5 mutations, each caught.
+- **Back while a new PIN was being saved lost its log lines.** After an email sign-in the person and the PIN were stored, and the sign-in log
+  never said that they joined or that a PIN was set, because those lines were written with the answer and the answer belongs to the view that
+  had gone (run). They go out with the save; the unlock's line stays the view's. `tests/lock-screen-steps.test.js` (+4); 2 mutations, each
+  caught.

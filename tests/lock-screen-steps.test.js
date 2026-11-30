@@ -156,3 +156,46 @@ describe("an email sign-in the main app no longer holds", () => {
     expect([h.log, h.msg]).toEqual([["keep ben"], "PIN login was turned off on this device."]);
   });
 });
+
+describe("a PIN chosen after an email sign-in", () => {
+  const AGAIN = (uid, first) => ({ kind: "pad", uid, mode: "new", step: "again", after: "signin", first, set: first, email: uid + "@x.es" });
+  function typed(h) {
+    h.env.fresh.current = "5937";
+    for (const d of "5937") h.fn.press(d);
+  }
+  it("is saved, logged and unlocks", async () => {
+    const h = screen({ view: AGAIN("new", true) });
+    typed(h);
+    await flush();
+    expect(h.log).toEqual([
+      "keep new with a PIN",
+      "log new: joined PIN login, set their PIN",
+      "unlock new",
+      "log new: signed in with email",
+    ]);
+    const ben = screen({ view: AGAIN("ben", false) });
+    typed(ben);
+    await flush();
+    expect(ben.log.slice(0, 2), "somebody on the device already, with a PIN").toEqual(["keep ben with a PIN", "log ben: changed their PIN"]);
+  });
+  it("Back while it saves: the save is logged all the same, and nobody is unlocked", async () => {
+    const h = screen({ view: AGAIN("new", true) });
+    typed(h);
+    h.fn.back();
+    await flush();
+    expect(h.log).toEqual(["keep new with a PIN", "view names", "log new: joined PIN login, set their PIN"]);
+  });
+  it("not saved is neither logged nor an unlock, and says why", async () => {
+    const h = screen({ view: AGAIN("ben", false), keep: { error: "gone" } });
+    typed(h);
+    await flush();
+    expect([h.log, h.msg]).toEqual([["keep ben with a PIN"], "Ben is no longer on this device."]);
+  });
+  it("saved for somebody the main app no longer holds: logged, and not unlocked", async () => {
+    const h = screen({ view: AGAIN("new", true), main: "ana" });
+    typed(h);
+    await flush();
+    expect(h.log).toEqual(["keep new with a PIN", "log new: joined PIN login, set their PIN"]);
+    expect(h.msg).toBe("Somebody else signed in on this device meanwhile. Please sign in again.");
+  });
+});

@@ -272,16 +272,20 @@ export default function LockScreen({ state, user, online, draft }) {
     const mine = pinState().vault.people[v.uid];
     const had = !!(mine && mine.verifier);
     const from = tookOverFrom(v.uid);
-    run(v, keepSignedIn(v.uid, n.save), function (r) {
+    // What the save itself did is logged with it, whether or not they are still on
+    // this view when it lands (v19.0.0 /code-review: Back while it ran, and the log
+    // never heard of somebody joining or a PIN being set). Only the unlock is the
+    // view's.
+    run(v, keepSignedIn(v.uid, n.save).then(function (r) {
       if (r.ok) {
-        markUnlocked(v.uid);
         logAs(v.uid, [
-          sessionLine("unlock", { how: "email", from: from }),
           v.first ? sessionLine("join") : null,
           sessionLine(had ? "pinChange" : "pinSet", { self: true }),
         ]);
-        return;
       }
+      return r;
+    }), function (r) {
+      if (r.ok) { unlockIfTheirs(v.uid, from, r); return; }
       fail(keepErrorText(r, name), false);
     });
   }

@@ -168,7 +168,9 @@ describe("who signs each entry", () => {
     // The unlock with a PIN is the vault's own, for every door that unlocks.
     expect(body(VAULT, "unlockChecked")).toContain('logAs(uid, [sessionLine("unlock", { how: "pin", from: sw.switched ? from : "" })]);');
   });
-  it("a PIN after an email sign-in: set or changed is read before the vault changes, then three entries", () => {
+  // Written with the save, so Back while it runs cannot lose them (v19.0.0
+  // /code-review); tests/lock-screen-steps.test.js runs it.
+  it("a PIN after an email sign-in: set or changed is read before the vault changes, and logged with the save", () => {
     const f = body(LOCK, "full");
     before(f, "const mine = pinState().vault.people[v.uid];", "const had = !!(mine && mine.verifier);");
     before(f, "const had = !!(mine && mine.verifier);", "run(v, keepSignedIn(v.uid, n.save)");
