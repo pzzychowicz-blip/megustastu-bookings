@@ -22,7 +22,7 @@ import {
   can, isAdminEntry, effectiveRole, sanitizeRole, sanitizeRoles,
   sanitizeInvite, sanitizeInvites, normalizeEmail, wouldRemoveOwnAdmin,
   matchInvite, applyInviteFields, userRows, displayName,
-  personName, cleanPersonName, emailFirstPart, PERSON_NAME_MAX,
+  personName, cleanPersonName, personNameChange, emailFirstPart, PERSON_NAME_MAX,
 } from "../src/lib/roles.js";
 import { sanitizeAdminSettings, DEFAULT_ADMIN_SETTINGS, inviteIdFor } from "../src/hooks/useRoles.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
@@ -415,6 +415,35 @@ describe("personName — the name People gives them, else their email's first pa
     expect(cleanPersonName("x".repeat(80)).length).toBe(PERSON_NAME_MAX);
     // Cut at the limit, then trimmed again: never a trailing space.
     expect(cleanPersonName("a".repeat(PERSON_NAME_MAX - 1) + " bcd")).toBe("a".repeat(PERSON_NAME_MAX - 1));
+  });
+  // v19.0.0 /code-review: the Name box compared what it would store with the stored
+  // name as it was, so a name with two spaces in it made every Close of Settings ask
+  // to discard a change nobody had made.
+  it("what the Name box would store: nothing until the name it says is another one", () => {
+    expect(personNameChange("Ana", "Ana")).toBeNull();
+    expect(personNameChange("Ana", " Ana ")).toBeNull();
+    expect(personNameChange("Ana", "Ana G")).toBe("Ana G");
+    expect(personNameChange("Ana", "  Ana   G "), "cleaned, as setRole has it").toBe("Ana G");
+    expect(personNameChange("Ana", ""), "cleared").toBe("");
+    expect(personNameChange(undefined, "")).toBeNull();
+    expect(personNameChange(undefined, "Ana")).toBe("Ana");
+    const long = "x".repeat(PERSON_NAME_MAX + 5);
+    for (const stored of ["Ana  María", " Ana", "Ana ", long, 42, null]) {
+      expect(personNameChange(stored, cleanPersonName(stored)), JSON.stringify(stored)).toBeNull();
+      expect(personNameChange(stored, stored), "as it is stored: " + JSON.stringify(stored)).toBeNull();
+    }
+    expect(personNameChange("Ana  María", "Ana M")).toBe("Ana M");
+  });
+  it("and the box asks that, starting from the name as the app shows it", () => {
+    const src = stripComments(readFileSync(fileURLToPath(new URL("../src/components/AdminSettings.jsx", import.meta.url)), "utf8")).join("\n");
+    const box = src.slice(src.indexOf("function PersonNameField("), src.indexOf("export function AdminTabContent("));
+    expect(box).toContain("const value = cleanPersonName(row.name);");
+    expect(box).toContain("const [draft, setDraft] = useState(value);");
+    expect(box).toContain("const change = personNameChange(value, draft);");
+    expect(box).toContain("const dirty = change !== null;");
+    expect(box).toContain("if (change === null) { if (draft !== value) setDraft(value); return; }");
+    expect(box).toContain("onSetName(change);");
+    expect(box.match(/row\.name/g), "the stored name is read once, cleaned").toHaveLength(1);
   });
 });
 

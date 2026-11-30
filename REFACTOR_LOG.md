@@ -43866,3 +43866,6 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   whether it was text, so a line whose author is stored as `true` or a number (a hand edit, an old import) threw as the popup opened, where
   v18.20.0 drew the line (run). Such a line is said as "staff", as one nobody signed is. `tests/history-popup.test.js` (new, 2, the popup drawn
   with no DOM); 2 mutations, each caught.
+- **Settings asked to discard a change nobody had made.** People's Name box compared the cleaned draft with the stored name as it was, so a name
+  with two spaces in it (a hand edit, a name from before the box) made every Close of Settings ask (run). `personNameChange` (`lib/roles.js`)
+  cleans both, and the box starts from the name as the app shows it. `tests/roles.test.js` (+2); 5 mutations, each caught.

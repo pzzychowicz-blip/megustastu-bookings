@@ -510,6 +510,14 @@ export const PERSON_NAME_MAX = 40;
 export function cleanPersonName(s) {
   return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, PERSON_NAME_MAX).trim() : "";
 }
+// What People's Name box would store for `draft`, or null when it says what
+// People already has. Both cleaned (v19.0.0 /code-review): a stored name with a
+// double space in it (a hand edit, a name from before the box) is the name the
+// app shows, not a change nobody made.
+export function personNameChange(stored, draft) {
+  const clean = cleanPersonName(draft);
+  return clean === cleanPersonName(stored) ? null : clean;
+}
 
 // What the app calls somebody People has given no name: the first part of their
 // email, "ana" for ana@example.com.

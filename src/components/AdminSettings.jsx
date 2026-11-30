@@ -25,7 +25,7 @@ import { BTN, R, T, FW, SP, H, IC } from "../lib/constants";
 import { FoldRows } from "./FoldRows";
 import { Section, Collapsible, Toggle, InlineAlert, ALERT_TONES, OutlineChip, Overlay, ModalTitle, Reveal, AutoHeight, mkInp, mkBtn, mkSolidBtn, mkSel, mkDangerBtn, CountBadge } from "./atoms";
 import { TrashIcon } from "./Icons";
-import { CAPABILITIES, CAP_GROUPS, ROLES, ROLE_GRANTS, RULE_ENFORCED, capState, isGranted, effectiveRole, displayName, cleanPersonName, emailFirstPart, PERSON_NAME_MAX } from "../lib/roles";
+import { CAPABILITIES, CAP_GROUPS, ROLES, ROLE_GRANTS, RULE_ENFORCED, capState, isGranted, effectiveRole, displayName, cleanPersonName, personNameChange, emailFirstPart, PERSON_NAME_MAX } from "../lib/roles";
 import { MODULES, moduleOn } from "../lib/modules";
 import { RETENTION_CHOICES } from "../lib/activity";
 import { markArmed, armSettled } from "../lib/arm-guard";
@@ -705,9 +705,10 @@ export function RolesModal({ rows, selectedUid, myUid, onSelect, onToggleCap, on
 // The parent keys it on the stored name, so a saved name (or another device's)
 // starts a fresh draft from it: no effect copying the prop into state.
 function PersonNameField({ row, onSetName, onDirty }) {
-  const value = row.name || "";
+  const value = cleanPersonName(row.name);
   const [draft, setDraft] = useState(value);
-  const dirty = cleanPersonName(draft) !== value;
+  const change = personNameChange(value, draft);
+  const dirty = change !== null;
   const dirtyId = "people-name-" + row.uid;
   useEffect(function () { if (onDirty) onDirty(dirtyId, dirty); }, [dirty, onDirty, dirtyId]);
   useEffect(function () { return function () { if (onDirty) onDirty(dirtyId, false); }; }, [onDirty, dirtyId]);
@@ -725,9 +726,8 @@ function PersonNameField({ row, onSetName, onDirty }) {
       title={"The name the app shows for " + row.email + ". Left empty, it shows “" + first + "”"}
       onChange={function (e) { setDraft(e.target.value); }}
       onBlur={function () {
-        const clean = cleanPersonName(draft);
-        if (clean === value) { if (draft !== value) setDraft(value); return; }
-        onSetName(clean);
+        if (change === null) { if (draft !== value) setDraft(value); return; }
+        onSetName(change);
       }}
       onKeyDown={function (e) { if (e.key === "Enter") e.currentTarget.blur(); }}
       style={{ ...mkInp(), width: "100%", maxWidth: 260, fontWeight: FW.semi }}
