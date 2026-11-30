@@ -43669,3 +43669,9 @@ Safari. What they found, with Patryk's answers; one commit each.
   the ruler lands 8px clear of it, as in a tab; a booking held with a real touch under it scrolled the page from 364 to 203 and went to the
   row under the finger, undone. Unchanged: a browser tab, Lock navigation on (Chromium, iPhone), a split. `tests/timeline-ruler.test.js`
   (+6); 17 mutations, each caught.
+- **The wake, measured on the tablet** (what phase 5 and the hold had not seen on a device; the screen filmed). Ten minutes asleep, the page
+  frozen by Chrome at 5 min 50: "Locked after 10 minutes without use" is in the page before its first frame, 207ms after it is shown, then
+  "Offline: only Patryk can unlock right now" for half a second while it reconnects. Both simulators the same, ten real minutes each. What is
+  on the screen BEFORE that frame is not the page's: a kept picture of the app from when the screen went off (Android's or Chrome's), 0.8s on
+  a page asleep for 20 seconds and 0.5s on a frozen one, then faded into the page. A mark put on the page as it was hidden was not in it, so
+  nothing here can change it; a device locked before its screen went off shows the lock there. SECURITY.md §5 says so.

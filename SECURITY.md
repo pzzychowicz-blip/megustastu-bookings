@@ -308,3 +308,8 @@ PIN or a leaver is `RUNBOOK.md` §6.
 - **Known and accepted:** offline nothing locks by itself (Patryk: service goes on); and what a
   device says about itself in `presence` is that account's own word, so the list of PIN
   devices is information and not a control.
+- **Not a page's to change: what a waking tablet shows first.** A kept picture of the screen
+  from when it went off (Android's or Chrome's) is up for about half a second to a second
+  (filmed: 0.5s and 0.8s) before the page may draw, and the page's first frame is the lock. A
+  change the page makes as it is hidden is not in that picture. A device locked BEFORE its
+  screen goes off shows the lock there too.
