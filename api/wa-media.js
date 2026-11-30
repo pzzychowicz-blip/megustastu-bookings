@@ -54,8 +54,9 @@
 // half-sent request behind it. Then ONE upload and ONE /messages call
 // (`sendMedia`: the caption is inside the message), and the outbound message is
 // stored with `media` and `authorEmail`, the snippet updated and the
-// conversation un-archived, as api/wa-send.js does for a text. Once Meta has
-// it, a failed store is still a 200, with `stored: false`: the file went.
+// conversation un-archived, by the function api/wa-send.js stores a text with
+// (`storeSent`, _lib/outbound-core.js). Once Meta has it, a failed store is
+// still a 200, with `stored: false`: the file went.
 //
 // ── Mock media ───────────────────────────────────────────────────────────────
 // The simulator's ids are `MOCK.<kind>.<id>`. While WA_SEND_MODE is mock, a
@@ -67,11 +68,12 @@ import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { sendMode } from "./_lib/env.js";
-import { verifyStaffToken, staffAuthError, getMessage, getConversation, appendMessage, upsertConversation, sanitizeKey } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError, getMessage, getConversation, sanitizeKey } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 import { mediaInfo, downloadMedia, uploadMedia, sendMedia } from "./_lib/meta.js";
+import { storeSent } from "./_lib/outbound-core.js";
 import {
-  isPhoneKey, sanitizeMedia, sendKindOf, mediaLabel, mediaSnippet, snippet, replyUnarchives,
+  isPhoneKey, sanitizeMedia, sendKindOf, mediaLabel, mediaSnippet,
   WA_SEND_MAX_BYTES, WA_CAPTION_MAX, isSimConversation,
 } from "../src/lib/whatsapp.js";
 
@@ -321,27 +323,7 @@ async function send(req, res) {
   // message is kept without `media` rather than not at all.
   if (media) msg.media = media;
   else console.error("[wa-media] Meta's media id did not pass the stored check; kept the message without it");
-  // The customer HAS it now, whatever the database says next (/code-review).
-  // A failed write was a 500, the composer then said "Couldn't send … still
-  // attached", and a second press sent the same file twice. So a store that
-  // fails is a 200 that says so (`stored: false`), and the composer tells
-  // staff it went and is not in the thread, instead of offering it again.
-  let stored = true;
-  try {
-    await appendMessage(phoneKey, msg);
-  } catch (e) {
-    stored = false;
-    console.error("[wa-media] sent, but not stored:", e && e.message);
-  }
-  if (stored) {
-    const patch = { lastMessageAt: ts, lastMessageSnippet: snippet(mediaSnippet(media || { kind }, text)) };
-    if (replyUnarchives(conv)) { patch.archived = false; patch.archivedAt = null; } // auto-unarchive on send
-    try {
-      await upsertConversation(phoneKey, patch);
-    } catch (e) {
-      console.error("[wa-media] stored, but the conversation line was not updated:", e && e.message);
-    }
-  }
+  const stored = await storeSent("[wa-media]", phoneKey, conv, msg, mediaSnippet(media || { kind }, text));
   res.status(200).json({ ok: true, stored, msgId, wamid: sent.wamid || null, status: sent.status, mediaId });
 }
 

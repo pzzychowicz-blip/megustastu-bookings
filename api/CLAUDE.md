@@ -10,7 +10,9 @@ checked as the handler's first statement. `wa-inbound.js` is a **public URL the 
 this merges** — the single riskiest fact in the release, and the reason phase 5b exists.
 `_lib/` holds the shared halves (`env` · `gemini` · `inbound-core` · `meta` · `rtdb`, and
 since v18.9.0 `coexist-core` · `sim-events` · `request`, the body reader and bearer parse
-every staff endpoint shares: a handler that writes either out again fails the tests);
+every staff endpoint shares: a handler that writes either out again fails the tests;
+since v19.0.0 `outbound-core`, what follows a send the customer has: `storeSent`, the one
+way `wa-send` and `wa-media` store one, which answers `stored: false` and never throws);
 `rtdb.js` writes through **firebase-admin**, which bypasses the security rules entirely
 — see the CAS exemptions under the Rule of law below, which are about exactly that. The
 three `wa-sim-*.js` endpoints are the simulator's and must return 404 unless
@@ -183,8 +185,9 @@ never leaves a request half-read. Then `uploadMedia` (`POST /{phone-number-id}/m
 and `sendMedia`: **ONE `/messages` call, the caption inside it** (checklist A4-5; `sendText` and
 `sendMedia` share `postMessage`, the one function that POSTs a message). The outbound message is
 stored with `media` (through `sanitizeMedia`, so a sent name is cleaned before it is SENT too) and
-`authorEmail`, the snippet updated and the conversation un-archived, as `wa-send` does. In mock mode
-the upload returns `MOCK.<kind>.<random>`, which the GET above answers with the sample.
+`authorEmail`, the snippet updated and the conversation un-archived, by `storeSent` as `wa-send` does:
+**once Meta has it the answer is a 200**, with `stored: false` when the database refused it, because a
+500 there reads as "not sent" and the customer gets it twice. In mock mode the upload returns `MOCK.<kind>.<random>`, which the GET above answers with the sample.
 
 **`wa-prune.js` — the nightly message prune (v18.8.0 phase 7).** Vercel Cron calls it at
 04:00 UTC (`vercel.json`'s `crons`, the first cron in the repo; `tests/sandbox-branch.test.js`

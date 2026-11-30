@@ -310,6 +310,41 @@ describe("wa-send", () => {
     expect(fake.state.writes).toEqual([]);
   });
 
+  // v19.0.0: the write after the send was unguarded, so a database error was a
+  // 500 for a message the customer already had: the composer put the text back
+  // and the second press sent it again. wa-media has answered this way since
+  // v18.8.0, and both now store through one function.
+  it("a text that reached the customer is a 200 even when storing it fails, and says it was not stored", async () => {
+    fake.state.tree = { conversations: { [KEY]: openConv({ archived: true, archivedAt: 5, lastMessageSnippet: "antes" }) } };
+    fake.state.failWrite = (op, path) => op === "set" && path.startsWith("messages/");
+    const res = await send({ phoneKey: KEY, text: "Mesa confirmada" });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, stored: false, status: "delivered" });
+    expect(msgsAt(KEY)).toEqual([]);
+    // No line for a message the thread does not have, and no un-archive either.
+    expect(fake.state.writes).toEqual([]);
+    expect(convAt(KEY)).toMatchObject({ archived: true, lastMessageSnippet: "antes" });
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[wa-send\] sent, but not stored/), "database unavailable");
+    fake.state.failWrite = null;
+    expect((await send({ phoneKey: KEY, text: "Mesa confirmada" })).body).toMatchObject({ ok: true, stored: true });
+  });
+
+  it("a conversation line that cannot be written leaves the message sent and stored", async () => {
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    fake.state.failWrite = (op, path) => op === "update" && path.startsWith("conversations/");
+    const res = await send({ phoneKey: KEY, text: "Mesa confirmada" });
+    expect([res.statusCode, res.body.stored]).toEqual([200, true]);
+    expect(msgsAt(KEY).map((m) => m.text)).toEqual(["Mesa confirmada"]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[wa-send\] stored, but the conversation line/), "database unavailable");
+  });
+
+  it("the line the list shows is the 200-character snippet, never the whole text", async () => {
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    await send({ phoneKey: KEY, text: "z".repeat(1000) });
+    expect(convAt(KEY).lastMessageSnippet.length).toBe(200);
+    expect(msgsAt(KEY)[0].text.length).toBe(1000);
+  });
+
   it("a phoneKey holding a path separator reads and writes ONE child, never a sub-path", async () => {
     fake.state.tree = { conversations: { [KEY]: openConv({ draftData: { windowExpiresAt: Date.now() + 60000 } }) } };
     const res = await send({ phoneKey: KEY + "/draftData", text: "hi" });
@@ -1890,12 +1925,18 @@ describe("echoConvPatch / editedText / editPatch / revokePatch", () => {
   });
   // The rule was written out at four sites and three had dropped the mute, so
   // every place a reply un-archives must ASK it rather than restate it.
+  // v19.0.0: the two endpoints that send a reply store it through one function
+  // (`storeSent`), which is where they ask.
   it("every place a reply is written asks replyUnarchives, and none restates the test", () => {
-    ["api/wa-send.js", "api/wa-media.js", "src/hooks/useWhatsApp.js", "src/lib/wa-coexist.js"].forEach((f) => {
-      const src = stripComments(readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
-      expect(src, f).toMatch(/replyUnarchives\(/);
-      expect(src, f).not.toMatch(/\.archived\)\s*\{\s*patch\.archived\s*=\s*false/);
+    const code = (f) => stripComments(readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
+    const asks = ["api/_lib/outbound-core.js", "src/hooks/useWhatsApp.js", "src/lib/wa-coexist.js"];
+    const endpoints = ["api/wa-send.js", "api/wa-media.js"];
+    asks.forEach((f) => expect(code(f), f).toMatch(/replyUnarchives\(/));
+    endpoints.forEach((f) => {
+      expect(code(f), f).toMatch(/await storeSent\(/);
+      expect(code(f), f).not.toMatch(/\b(appendMessage|upsertConversation)\b/);
     });
+    [...asks, ...endpoints].forEach((f) => expect(code(f), f).not.toMatch(/\.archived\)\s*\{\s*patch\.archived\s*=\s*false/));
   });
   it("an edit's text is a text's body or a caption, with or without a type on the edited message", () => {
     expect(editedText({ type: "edit", edit: { message: { type: "text", text: { body: "a" } } } })).toBe("a");
@@ -2893,6 +2934,15 @@ describe("wa-media POST — a photo or a PDF sent", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/sent, but not stored/), "database unavailable");
     fake.state.failWrite = null;
     expect((await sendFile()).body).toMatchObject({ ok: true, stored: true });
+  });
+
+  it("a conversation line that cannot be written leaves the file sent and stored", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    fake.state.failWrite = (op, path) => op === "update" && path.startsWith("conversations/");
+    const res = await sendFile({ caption: "La carta" });
+    expect([res.statusCode, res.body.stored]).toEqual([200, true]);
+    expect(msgsAt(KEY).map((m) => m.text)).toEqual(["La carta"]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[wa-media\] stored, but the conversation line/), "database unavailable");
   });
 
   it("the photo it stored opens: in mock mode the GET answers the bundled sample for the stored id", async () => {

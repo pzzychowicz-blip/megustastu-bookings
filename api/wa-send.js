@@ -31,16 +31,21 @@
 // the outbound message (authorEmail from the verified token — the audit
 // trail), updates the conversation snippet/lastMessageAt, and auto-unarchives
 // (Q2: replying to an archived conversation un-archives it, unless it is
-// "Not a customer": `replyUnarchives`). The window is NOT reset — only inbound
-// customer messages reset it.
+// "Not a customer"): `storeSent`, _lib/outbound-core.js. The window is NOT
+// reset — only inbound customer messages reset it.
+//   200 — { ok, stored, msgId, wamid, status }. **`stored: false` is a message
+//         the customer HAS and this thread does not** (v19.0.0): the database
+//         refused it after Meta took it. It was an uncaught throw, a 500, which
+//         the composer reads as "not sent" and offers again.
 //
 // v18.12.0: a conversation the sandbox simulator created (`sim: true`) is sent
 // as mock mode would, even on a live deployment (`simulated`, _lib/meta.js).
 
-import { verifyStaffToken, staffAuthError, getConversation, upsertConversation, appendMessage } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError, getConversation } from "./_lib/rtdb.js";
 import { readJsonBody, bearerToken } from "./_lib/request.js";
 import { sendText } from "./_lib/meta.js";
-import { capOutbound, snippet, replyUnarchives, isSimConversation } from "../src/lib/whatsapp.js";
+import { storeSent } from "./_lib/outbound-core.js";
+import { capOutbound, isSimConversation } from "../src/lib/whatsapp.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -87,7 +92,7 @@ export default async function handler(req, res) {
   }
   const ts = Date.now();
   const msgId = "m" + ts.toString(36) + Math.random().toString(36).slice(2, 6);
-  await appendMessage(phoneKey, {
+  const stored = await storeSent("[wa-send]", phoneKey, conv, {
     id: msgId,
     direction: "out",
     text,
@@ -97,10 +102,7 @@ export default async function handler(req, res) {
     channel: "whatsapp",
     providerMsgId: sent.wamid || null,
     authorEmail: staff.email || staff.uid,
-  });
-  const patch = { lastMessageAt: ts, lastMessageSnippet: snippet(text) };
-  if (replyUnarchives(conv)) { patch.archived = false; patch.archivedAt = null; } // auto-unarchive on send
-  await upsertConversation(phoneKey, patch);
+  }, text);
 
-  res.status(200).json({ ok: true, msgId, wamid: sent.wamid || null, status: sent.status });
+  res.status(200).json({ ok: true, stored, msgId, wamid: sent.wamid || null, status: sent.status });
 }

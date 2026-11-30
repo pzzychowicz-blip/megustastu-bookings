@@ -43720,3 +43720,8 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   answer from `/api` left with Vercel's default, `public, max-age=0, must-revalidate`: `vercel.json` says `no-store` for all of them. Checked
   and left: a long-lived header on `/assets` (the worker already serves those cache-first, and a header rule lands on a 404 too, so a device
   could keep the failure past a rollback). `tests/csp.test.js` (+2), `tests/api-handlers.test.js` (+1); 5 mutations, each caught.
+- **A text the customer got is never "not sent"** (medium; found while reading for the time limits). The database write after a text's send
+  was unguarded, so a database error answered 500 for a message Meta had taken: the composer put the text back and the next press sent it
+  again. `wa-media` has answered 200 with `stored: false` since v18.8.0, and both endpoints now store through one function (`storeSent`,
+  `api/_lib/outbound-core.js`). What the reply box says about it is the bullet on how a send ended, below. `tests/api-handlers.test.js` (+4);
+  12 mutations, each caught.
