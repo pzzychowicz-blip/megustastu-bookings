@@ -35,9 +35,10 @@ describe("the stored number", () => {
     expect(shouldAnnounce(null, 1, true)).toBe(false);
     expect(shouldAnnounce(0, 1, false)).toBe(false);
   });
-  // /code-review: a Vercel preview is a production build on the PROD database.
-  // Announcing from one would stop every device in the restaurant for a branch
-  // that is not merged.
+  // /code-review: a Vercel preview was a production build on the PROD database
+  // (until v19.0.0: firebase.js, held by tests/firebase-split.test.js). Announcing
+  // from one there would stop every device in the restaurant for a branch that is
+  // not merged.
   it("a Vercel preview never announces; production and any other build may", () => {
     expect(mayAnnounceFrom("preview")).toBe(false);
     expect(mayAnnounceFrom("production")).toBe(true);

@@ -267,9 +267,10 @@ Keep that in mind when writing either.
   all passed, a probe from the live origin was allowed and one from `example.com` was
   refused (403 `API_KEY_HTTP_REFERRER_BLOCKED`). An allowed probe answers
   `INVALID_LOGIN_CREDENTIALS` here, not `EMAIL_NOT_FOUND`: PROD has email-enumeration
-  protection and DEV does not. The list leaves out Vercel's preview addresses, which
-  build against PROD (the stray-preview incident behind the never-push rule), so a
-  preview can load and not sign in. The Vercel project had no custom domain on that
+  protection and DEV does not. The list leaves out Vercel's preview addresses, as DEV's does,
+  so a preview can load and not sign in. A preview is also on the DEV database since
+  v19.0.0 (`src/firebase.js`); until then it was on PROD (the stray-preview incident
+  behind the never-push rule). The Vercel project had no custom domain on that
   date: a new domain goes on this list before it goes live.
 - **Keep personal data out of it:** no backup files, exports or screenshots with real
   guests. That includes GitHub Actions artifacts and logs, which are public on a public

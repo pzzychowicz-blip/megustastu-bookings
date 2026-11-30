@@ -43688,3 +43688,9 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   phone's user agent. `firebase.js` calls `initializeAuth` with `getAuth`'s own three persistences in its own order, so a device keeps the
   sign-in it has. The vault's fallback to `getAuth` is gone too: the SDK answers the same call with the instance it has. Startup JavaScript
   349,110 → 345,034 bytes gzipped. `tests/csp.test.js` (+2), `tests/pin-vault.test.js` (+1); 2 mutations, each caught.
+- **A Vercel preview opens the DEV database** (medium; Patryk: use DEV, over skipping previews). Vercel builds a preview for every push to a
+  pull request, of a commit nobody has merged, and it was a production build on the restaurant's database (2026-07-16), with only the key's
+  referrer list and Vercel's own login in the way. `firebase.js` reads `VITE_DEPLOY_ENV`, which both builds inline from Vercel's `VERCEL_ENV`,
+  and can only ever send a build TO the sandbox, as the override beside it. The check Vercel gives a pull request stays, and it is the only
+  thing that tests `vercel.json` before a merge. Built both ways and read in the output: `preview` says DEV, `production` and a local build say
+  PROD, in the app's chunk and in /wa-connect's. `tests/firebase-split.test.js` (5); 5 mutations, each caught.

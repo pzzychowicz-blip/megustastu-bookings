@@ -4551,8 +4551,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               title={"Make a new booking"+keyHint("newBooking")}
               style={mkSolidBtn("var(--app-new)",{padding:"8px 14px",fontSize: T.body,minHeight:H.control})}>+ New</button></>}{/* v18.0.0 phase 5: the WA entry point is gated on the MODULE, not on
               WA_SANDBOX. Same guarantee — the module ships off, so a build on PROD
-              Firebase (including a main-project Vercel preview of this branch) reads
-              `settings/admin.modules`, finds WhatsApp disabled and shows no WA UI —
+              Firebase reads `settings/admin.modules`, finds WhatsApp disabled and
+              shows no WA UI —
               but now an admin can turn it on, which is the point of the release. */}
             {whatsappOn?<button
               onClick={function(){setShowInbox(true);}}
