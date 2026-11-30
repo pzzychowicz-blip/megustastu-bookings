@@ -113,6 +113,15 @@ describe("lastMoment — the latest moment inside a session", () => {
     expect(lastMoment(at(D, 14), at(D, 14), H, SHIFTS, P)).toBeNull();
     expect(lastMoment(at(D, 15), at(D, 14), H, SHIFTS, P)).toBeNull();
   });
+  // 0 is what `dueLock` makes of a session start it cannot read, and it is falsy:
+  // `todayStr(0)` is today, so the days before yesterday were never asked.
+  it("a session start nobody can read (0) looks back as far as any", () => {
+    expect(lastMoment(0, at(D, 14, 0), H, SHIFTS, P)).toMatchObject({ kind: "open", date: D });
+    const shut = { open: 13, close: 22, closed: true };
+    const closedFor3 = hoursOf({ [D]: shut, "2026-11-27": shut, "2026-11-26": shut });
+    const openOnly = { ...P, atSplit: false, atClose: false, atEndOfDay: false };
+    expect(lastMoment(0, at(D, 14, 0), closedFor3, SHIFTS, openOnly)).toMatchObject({ kind: "open", date: "2026-11-25" });
+  });
 });
 
 describe("dueLock", () => {
@@ -161,6 +170,35 @@ describe("dueLock", () => {
     for (const junk of [undefined, NaN, "13:00", null]) {
       expect(dueLock({ ...base, sessionStart: junk, lastInputAt: junk, now: at(D, 14, 0) }), String(junk)).not.toBeNull();
     }
+    // Text that happens to be a number is text: as a date it is nothing at all.
+    const asText = { ...base, policy: { ...P, idleOn: false }, sessionStart: String(at(D, 12, 0)), lastInputAt: 0, now: at(D, 14, 0) };
+    expect(dueLock(asText)).toMatchObject({ reason: "open" });
+  });
+  // v19.0.0 /code-review: the tablet's clock was six hours fast when somebody
+  // unlocked, and corrected itself. The idle time read as minus six hours, so for
+  // six hours nothing locked by itself.
+  it("a stamp ahead of the clock locks, as junk does: nobody can say how long ago it was", () => {
+    const c = { ...base, sessionStart: at(D, 20, 0), lastInputAt: at(D, 20, 0), now: at(D, 14, 0) };
+    expect(dueLock(c)).toMatchObject({ reason: "idle" });
+    const moments = { ...c, policy: { ...P, idleOn: false } };
+    expect(dueLock(moments), "with the idle lock off, the last moment").toMatchObject({ reason: "open", hour: 13 });
+    const off = { ...P, idleOn: false, atOpen: false, atSplit: false, atClose: false, atEndOfDay: false };
+    expect(dueLock({ ...c, policy: off }), "and with every lock off, nothing").toBeNull();
+  });
+  it("each stamp is judged on its own: one ahead of the clock does not spoil the other", () => {
+    const c = { ...base, policy: { ...P, atOpen: false, atSplit: false, atClose: false, atEndOfDay: false } };
+    // The session's start is good, the last use is not: quiet since the start.
+    expect(dueLock({ ...c, sessionStart: at(D, 14, 0), lastInputAt: at(D, 20, 0), now: at(D, 14, 9) })).toBeNull();
+    expect(dueLock({ ...c, sessionStart: at(D, 14, 0), lastInputAt: at(D, 20, 0), now: at(D, 14, 10) })).toMatchObject({ reason: "idle", dueAt: at(D, 14, 10) });
+    // The last use is good, the start is not: quiet since the last use.
+    expect(dueLock({ ...c, sessionStart: at(D, 20, 0), lastInputAt: at(D, 14, 0), now: at(D, 14, 9) })).toBeNull();
+    expect(dueLock({ ...c, sessionStart: at(D, 20, 0), lastInputAt: at(D, 14, 0), now: at(D, 14, 10) })).toMatchObject({ reason: "idle" });
+  });
+  it("a minute ahead is a clock that corrected itself, not one set back", () => {
+    const now = at(D, 14, 0);
+    const c = { ...base, sessionStart: now + 60000, lastInputAt: now + 60000, now: now };
+    expect(dueLock(c)).toBeNull();
+    expect(dueLock({ ...c, sessionStart: now + 60001, lastInputAt: now + 60001 })).not.toBeNull();
   });
   it("with every automatic lock off, nothing is ever due", () => {
     const off = { ...P, idleOn: false, atOpen: false, atSplit: false, atClose: false, atEndOfDay: false };

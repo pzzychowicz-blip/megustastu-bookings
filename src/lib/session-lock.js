@@ -150,7 +150,10 @@ const LOOKBACK_DAYS = 9;
 // day both fall on today's calendar date.
 export function lastMoment(from, to, hoursOf, shifts, policy) {
   if (!(to > from)) return null;
-  const first = addDays(todayStr(from), -1);
+  // A Date, not the number: a session start nobody can read is 0 (`stamp`,
+  // below), and `todayStr(0)` is today, which would leave only two days to look
+  // back over.
+  const first = addDays(todayStr(new Date(from)), -1);
   let date = todayStr(to);
   let best = null;
   for (let i = 0; i < LOOKBACK_DAYS && date >= first; i++) {
@@ -162,11 +165,18 @@ export function lastMoment(from, to, hoursOf, shifts, policy) {
   return best;
 }
 
-// A stamp read back from storage may be anything. Junk becomes 0 (1970), which
-// makes the lock DUE: when this cannot tell how long the tablet has been idle,
-// the safe answer for a lock is to lock.
-function stamp(v) {
-  return Number.isFinite(v) ? v : 0;
+// How far ahead of the clock a stamp may be and still be one: a clock that
+// corrects itself by seconds moves behind the last press it stamped.
+const AHEAD_MS = 60 * 1000;
+
+// A stamp read back from storage may be anything, and one further ahead of the
+// clock than that (the tablet's clock was set back since) says no more about
+// how long ago it was than junk does: the idle time it gives is negative, so no
+// lock would come until the clock caught up (v19.0.0 /code-review). Both become
+// 0 (1970), which makes the lock DUE: when this cannot tell how long the tablet
+// has been idle, the safe answer for a lock is to lock.
+function stamp(v, now) {
+  return Number.isFinite(v) && v - now <= AHEAD_MS ? v : 0;
 }
 
 // Is an automatic lock due, and why?
@@ -179,11 +189,11 @@ function stamp(v) {
 export function dueLock(ctx) {
   if (ctx.online === false) return null;
   const p = ctx.policy || PIN_LOCK_DEFAULTS;
-  const now = stamp(ctx.now);
-  const start = stamp(ctx.sessionStart);
+  const now = Number.isFinite(ctx.now) ? ctx.now : 0;
+  const start = stamp(ctx.sessionStart, now);
   // Unlocking is input (the pad's taps), so the quiet time never starts before
   // the session does, even if a stale `lastInputAt` is handed in.
-  const quietSince = Math.max(stamp(ctx.lastInputAt), start);
+  const quietSince = Math.max(stamp(ctx.lastInputAt, now), start);
   let best = null;
   if (p.idleOn) {
     const dueAt = quietSince + p.idleMins * 60000;

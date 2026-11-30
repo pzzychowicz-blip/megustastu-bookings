@@ -43842,3 +43842,8 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   version: with its booking deleted under it nothing was drawn and the page stayed inert (measured on DEV: no dialog, 5 inert regions, + New
   among them), so its entry leaves the stack now, as does a question to a manager about that booking (on DEV: none inert, and "This booking
   was deleted on another device."). `tests/approval-doors.test.js` (new, 12), `tests/approval.test.js` (+3); 15 mutations, each caught.
+- **A clock set back switched the automatic locks off.** `dueLock` took a session that starts, or a last use that happened, in the future as
+  it stood, so the idle time was negative: after a tablet's clock that was six hours fast corrected itself, nothing locked by itself for six
+  hours (run). A stamp more than a minute ahead says no more than junk does, so it locks, as junk always has; each stamp is judged on its own.
+  Found with it, by the new test: an unreadable session start is 0, and `todayStr(0)` is today, so `lastMoment` looked back two days for a
+  moment instead of nine. `tests/session-lock.test.js` (+4); 7 mutations, each caught.
