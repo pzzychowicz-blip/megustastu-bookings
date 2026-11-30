@@ -163,6 +163,12 @@ describe("CSP ↔ the hosts the app talks to", () => {
   it("frames nothing", () => {
     expect(directive("frame-src")).toEqual(["'none'"]);
   });
+  it("the page opens its sign-in connections early, to the hosts it may talk to", () => {
+    const tags = [...html.matchAll(/<link rel="preconnect"[^>]*>/g)].map((m) => m[0]);
+    expect(tags.map((t) => /href="([^"]+)"/.exec(t)[1])).toEqual(SIGN_IN);
+    // Without it the browser opens a connection a fetch cannot use.
+    expect(tags.filter((t) => !/ crossorigin\b/.test(t))).toEqual([]);
+  });
 });
 
 // v19.0.0: the app signs in with an email and a password, never a popup or a

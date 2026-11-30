@@ -29,6 +29,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="MGT Bookings" />
     <title>MGT Bookings</title>
+    <!-- v19.0.0: the two hosts sign-in is confirmed with, opened while the bundle
+         downloads. Nothing is drawn until Firebase has asked them (a token first,
+         if the old one has run out), and each costs a connection of its own.
+         `crossorigin`, or the connection opened is not the one a fetch uses. The
+         same two the CSP's connect-src names (tests/csp.test.js). -->
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
     <!-- v17.15.1: the stylesheet lives in src/index.css and is imported from
          src/main.jsx, so Vite emits it as a hashed /assets/index-*.css that the
          service worker caches CACHE-FIRST. It was 89 kB of this file, re-sent on

@@ -43703,3 +43703,8 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   elsewhere and the frames were refused, nothing was refused as the app started, and a phone's user agent no longer logs the apis.google.com
   error. A restaurant with its database in another region adds its domain, and the test fails until it does. `tests/csp.test.js` (+3);
   6 mutations, each caught.
+- **Sign-in's connections are opened early** (low; Patryk: yes). Nothing is drawn until Firebase has confirmed the stored sign-in with two
+  Google hosts, each a connection of its own (TLS set-up 180 to 255 ms). Two `preconnect` hints open them while the bundle downloads: the
+  first sign-in call 774 → 641 ms, the median of five cold starts each in real Chrome. Under automation neither Playwright nor Chrome acts on
+  a hint, so the first comparison read as no gain (`mgt-measurement-traps`). The inline script and its hash are untouched.
+  `tests/csp.test.js` (+1); 3 mutations, each caught.
