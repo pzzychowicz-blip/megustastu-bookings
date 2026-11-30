@@ -109,24 +109,44 @@ export function stepPress(apply) {
 // cancelled: it would count again, or land on what the last digit put in the
 // key's place.
 //
-// Only a finger still over its key, so sliding off cancels, as it did; and only a
-// cancelable `touchend`, because a swipe that scrolled ends in one that is not.
-// Everything else (a mouse, a key, assistive tech) comes as a click. React does
-// not listen to `touchend` passively, so it can be cancelled.
-const LIFT_SLACK = 8; // a pressed key is drawn smaller, and a finger rolls as it lifts
+// A finger that has moved more than PRESS_TRAVEL is not pressing any more: it slid
+// off the key, or it is scrolling or pinching. Judged by the finger itself, in
+// SCREEN px (a pinch takes the page along under it), and never by whether the
+// `touchend` can be cancelled. That is right for one finger, whose scroll ends in
+// one that cannot be; but on Android Chrome gives the first of two thumbs to lift
+// one that cannot be either, while the other is down, and its digit was lost
+// (measured with real touches on the restaurant tablet). Everything else (a mouse, a
+// key, assistive tech) comes as a click. React does not listen to `touchend`
+// passively, so it can be cancelled.
+const PRESS_TRAVEL = 16;     // about twice what a browser itself takes for a scroll
+const landed = new Map();    // a finger's identifier → the key it came down on, and where
+
+// How many fingers of this event are pressing this key. One that has moved too far is
+// forgotten for good, so a scroll that comes back to where it began is not a press.
+function pressing(e, over) {
+  let n = 0;
+  for (const t of Array.from(e.changedTouches)) {
+    const p = landed.get(t.identifier);
+    if (!p || p.el !== e.currentTarget) continue;
+    const near = Math.hypot(t.screenX - p.x, t.screenY - p.y) <= PRESS_TRAVEL;
+    if (near) n++;
+    if (over || !near) landed.delete(t.identifier);
+  }
+  return n;
+}
+
 export function liftPress(apply) {
   return {
+    onTouchStart: function (e) {
+      for (const t of Array.from(e.changedTouches)) {
+        if (e.currentTarget.contains(t.target)) landed.set(t.identifier, { el: e.currentTarget, x: t.screenX, y: t.screenY });
+      }
+    },
+    onTouchMove: function (e) { pressing(e, false); },
+    onTouchCancel: function (e) { pressing(e, true); },
     onTouchEnd: function (e) {
-      if (!e.cancelable) return;
-      const el = e.currentTarget;
-      const box = el.getBoundingClientRect();
-      const here = Array.from(e.changedTouches).some(function (t) {
-        return el.contains(t.target) &&
-          t.clientX >= box.left - LIFT_SLACK && t.clientX <= box.right + LIFT_SLACK &&
-          t.clientY >= box.top - LIFT_SLACK && t.clientY <= box.bottom + LIFT_SLACK;
-      });
-      if (!here) return;
-      e.preventDefault();
+      if (!pressing(e, true)) return;
+      if (e.cancelable) e.preventDefault();
       apply();
     },
     onClick: function () { apply(); },

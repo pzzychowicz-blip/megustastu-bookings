@@ -43650,3 +43650,13 @@ Safari. What they found, with Patryk's answers; one commit each.
   itself; in Chrome both as before. `tests/focus-return.test.js` (+5); 9 mutations, each caught.
 - **SECURITY.md §5, PIN login** (Patryk: add it): what the lock holds against and what it does not, where the PIN is kept, what an approval
   covers, and the two limits that are accepted.
+- **The first thumb to lift counts on the tablet too** (tablet, high; found checking the fix above there, with real touches: a virtual
+  touchscreen, `adb shell uinput`, Chrome 158 at 998 × 507). A lift counted only if its `touchend` could be cancelled, which is how a swipe
+  that scrolled was told apart; the first of two thumbs to lift, while the other was down, has one that cannot be, so its digit was lost: 1 of
+  2 at overlaps of 5, 20, 40 and 60ms, still or moving 1 to 3px (2 of 2 when the second lifted first, as Chromium on the Mac had it). And
+  both browsers take two fingers for a scroll when one moves a little, 8px there and 5px on the iPhone and iPad: 0 of 2. A press is now
+  judged by its own finger, which may move 16 screen px between landing and lifting. Measured: 2 of 2 in every one of those, and with moves
+  of up to 12px; a whole PIN typed by two overlapping thumbs (held 80 to 140ms, overlaps 5 to 100, moves up to 5px), unlocked six times of
+  six; on the iPhone and iPad two fingers that moved 5px, 2 of 2. Still nothing: a finger slid off its key, a swipe from a key that scrolled
+  the card (179px in Chromium at 400 × 420, 80 on the iPhone on its side), an 18px swipe. One finger that moved 8 to 12px, which Chrome had
+  called a scroll, types its digit, once. `tests/keyboard.test.js` (+6); 30 mutations, each caught.

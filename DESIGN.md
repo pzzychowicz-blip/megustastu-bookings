@@ -2282,7 +2282,8 @@ border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
   pinching are unchanged.
 - **A digit and Delete count when their own finger lifts** (`liftPress`, Patryk), so two
   thumbs can type a PIN: a browser makes no click of two touches that overlap, and both
-  digits were lost. Sliding off a key cancels it, and a swipe that scrolls types nothing.
+  digits were lost. A finger that moves more than 16px types nothing: it slid off its key,
+  or it is scrolling.
 - **The pad never greys for a check** (80 to 200ms: greying twelve keys and bringing them
   back was two flashes on every fourth digit). It greys for a PIN that cannot be typed, and
   through `filter: opacity(0.5)`, which `.mgt-hover-scale` eases and `opacity` is not in,
