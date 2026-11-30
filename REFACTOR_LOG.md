@@ -43796,3 +43796,10 @@ and the connector. Each finding below was measured or read in Vercel's own docum
   of reach (503 at 10.0 s, Meta not called, the text back in the box), the same press again once it was back (0.1 s), the database gone
   after Meta had taken the message (`stored: false` at 14 s; the message in its thread 6 s after the database returned), and Google's keys
   silent (503 at 10.0 s). Not seen before a deployment: the CSP, the region, the time limits and the headers as production serves them.
+
+#### /code-review fixes
+
+- **A second approval forgot what the first one had opened.** An edit approved, then a table pick approved inside its form: the second
+  took the form and the picker for what it was asked FROM, so the picker closing ended both, and Save asked for the edit's right again (run
+  through the real core: `bookingEdit` no longer covered). `grantApproval`, added to one in force, now keeps the first one's base less what
+  has closed, and counts what is open past it as opened. `tests/approval.test.js` (+2).

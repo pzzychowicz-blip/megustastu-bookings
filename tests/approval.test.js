@@ -356,6 +356,27 @@ describe("how long an approval lasts", () => {
     expect(approvalState()).toBe(null);
     expect(approvalCovers("bookingCreate")).toBe(false);
   });
+  // Measured: the second approval took the form for something it was asked FROM, so
+  // the picker closing ended both, and Save asked for the edit's right again.
+  it("a second approval inside what the first opened keeps it until that closes", () => {
+    grantApproval({ need: ["bookingEdit"], lacks: ["bookingEdit"] }, BEN(), []);
+    noteSurfaces(["form"]);
+    noteSurfaces(["form", "manual"]);
+    grantApproval({ need: ["bookingAssign"], lacks: ["bookingAssign"] }, BEN(), ["form", "manual"]);
+    noteSurfaces(["form"]);
+    expect(approvalCovers("bookingEdit"), "Save still has it").toBe(true);
+    noteSurfaces([]);
+    expect(approvalState()).toBe(null);
+  });
+  it("and where what the first opened had closed by the second ask, both wait for the action", () => {
+    grantApproval({ need: ["bookingStatus"], lacks: ["bookingStatus"] }, BEN(), ["quick"]);
+    noteSurfaces(["voucher"]);
+    grantApproval({ need: ["voucherRedeem"], lacks: ["voucherRedeem"] }, BEN(), []);
+    noteSurfaces([]);
+    expect(approvalCovers("bookingStatus")).toBe(true);
+    expect(approvalCovers("voucherRedeem")).toBe(true);
+    expect(approvalState().opened).toBe(false);
+  });
   it("surfaces with no approval in force are nothing", () => {
     noteSurfaces(["form"]);
     noteSurfaces([]);

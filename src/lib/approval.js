@@ -34,7 +34,9 @@
 // these, with its name on screen.
 //   Two approvals for ONE action add up: completing a booking that has a voucher
 // can need two rights, asked one after the other, and the second must not give
-// back the first, or the two would ask for each other for ever.
+// back the first, or the two would ask for each other for ever. Nor may it forget
+// what the first one OPENED: a table pick approved inside an approved edit ended
+// both as the picker closed, and Save asked for the edit's right again.
 
 import { can, capLabel } from "./roles";
 import { ARM_GUARD_MS } from "./arm-guard";
@@ -142,11 +144,16 @@ function publish() {
 // open now, the approval dialog left out.
 export function grantApproval(ask, by, base) {
   const until = Date.now() + APPROVAL_MS;
-  const grants = live && !live.spent ? Object.assign({}, live.grants) : {};
+  const ids = base || [];
+  const prior = live && !live.spent ? live : null;
+  const grants = prior ? Object.assign({}, prior.grants) : {};
+  // Added to one in force, the action began where the FIRST was asked, so its base
+  // stays (less what has closed since), and what is open past it is what it opened.
+  const from = prior ? prior.track.base.filter(function (id) { return ids.indexOf(id) >= 0; }) : ids.slice();
   ask.need.forEach(function (cap) { grants[cap] = { until: until, via: by.via || null }; });
   live = {
     grants: grants, name: by.name, lacks: ask.lacks.slice(), spent: false,
-    track: { base: (base || []).slice(), opened: false },
+    track: { base: from, opened: ids.some(function (id) { return from.indexOf(id) < 0; }) },
   };
   if (timer) clearTimeout(timer);
   timer = setTimeout(endApproval, APPROVAL_MS);
