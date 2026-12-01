@@ -24,8 +24,9 @@
 
 import { IC } from "../lib/constants";
 import { isLocked, countLabel, offZone, offZoneLabel } from "../lib/booking-logic";
+import { identityKey } from "../lib/customers";
 import { money } from "../lib/vouchers";
-import { StarIcon, LockIcon, NoShowIcon, DepositIcon, OverlapIcon, IndoorIcon, OutdoorIcon, AlertIcon } from "./Icons";
+import { StarIcon, LockIcon, NoShowIcon, DepositIcon, OverlapIcon, IndoorIcon, OutdoorIcon, AlertIcon, ClashIcon, NoteCornerIcon } from "./Icons";
 
 // v18.14.0 (correction 23): the slots a block keeps for them, so a flag eases in and
 // out rather than snapping. The same order as the list below, and
@@ -56,4 +57,37 @@ export function railFlagsOf(b, noShows, warn, currency) {
     warn && warn.overdue
       ? { k: "over", keep: 1, legend: "Overstaying", title: "Overstaying — " + warn.next + " needs this table at " + warn.nextTime, icon: <OverlapIcon size={IC.control} /> } : null
   ].filter(Boolean);
+}
+
+// Does the block fold its corner? The note corner says there is something to read
+// before the party sits: a note, or a tag, the guest's or the occasion's (v18.5.1).
+// `tags` is the booking's tag line (`tagLine(bookingTags(…))`, "" for none).
+export function hasNoteCorner(b, tags) {
+  return !!((b.notes && b.notes.trim()) || tags);
+}
+
+// v19.0.0 (Patryk): the flags a DAY's blocks carry, one entry per meaning, for the
+// legend under the Timeline's grid: {id, icon, legend}. What a booking CARRIES, not
+// what its block has room to draw, so the legend does not change with the zoom or as
+// a seated block grows. In the rail's order, and inside a slot by its words (the zone
+// slot has three meanings), so a booking arriving never reorders what is there. Two
+// marks are not rail flags (a block never drops them) and are asked for here: the
+// note corner, first, as it is at the block's left, and the double-booked marker,
+// last. `tagsOf(b)` is the booking's tag line.
+export function dayFlagsOf(day, nsMap, warnings, clashes, tagsOf) {
+  const found = {};
+  day.forEach(function (b) {
+    railFlagsOf(b, nsMap[identityKey(b)] || 0, warnings[b.id], "").forEach(function (f) {
+      if (!found[f.legend]) found[f.legend] = { id: f.legend, slot: RAIL_KEYS.indexOf(f.k), icon: f.icon, legend: f.legend };
+    });
+  });
+  const list = Object.keys(found).map(function (k) { return found[k]; }).sort(function (a, b) {
+    return a.slot - b.slot || (a.legend < b.legend ? -1 : 1);
+  });
+  if (day.some(function (b) { return hasNoteCorner(b, tagsOf(b)); })) {
+    list.unshift({ id: "note", slot: -1, icon: <NoteCornerIcon size={IC.control} />, legend: "Note or tag" });
+  }
+  return day.some(function (b) { return clashes[b.id]; })
+    ? list.concat({ id: "clash", slot: RAIL_KEYS.length, icon: <ClashIcon size={IC.control} />, legend: "Double-booked" })
+    : list;
 }

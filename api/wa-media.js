@@ -18,7 +18,9 @@
 //   410 — the file is gone: Meta answers 4xx (it keeps a received file 7 days,
 //         a sent one 30), or a simulator id on a deployment no longer in mock
 //   413 — larger than MEDIA_VIEW_MAX (the browser holds the whole file)
-//   502 — Meta failed otherwise
+//   503 — the database could not be read (`unreadable`, _lib/rtdb.js)
+//   502 — Meta failed otherwise, or did not answer (_lib/meta.js has the limits;
+//         none is on a file once it has begun to arrive)
 //
 // **The media id is read from the database, never from the request.** The
 // browser names a MESSAGE; the id goes into a Graph path with the
@@ -49,13 +51,17 @@
 //   that does not decode, a caption over WA_CAPTION_MAX) · 415 (not a JPEG, PNG
 //   or PDF) · 413 (over WA_SEND_MAX_BYTES) · 400 (empty, or the bytes are not
 //   what the Content-Type says) · 404 (no conversation) · 410 (the 24-hour
-//   window is shut) · 502 (Meta refused the upload or the send).
+//   window is shut) · 503 (the database could not be read) · 502 (Meta refused
+//   the upload or the send, or the upload got no answer: not sent) · 504
+//   (`unanswered`: the SEND got none, so the customer may have it, `sendFailed`
+//   in _lib/outbound-core.js).
 // The body is read before the conversation is, so a refusal never leaves a
 // half-sent request behind it. Then ONE upload and ONE /messages call
 // (`sendMedia`: the caption is inside the message), and the outbound message is
 // stored with `media` and `authorEmail`, the snippet updated and the
-// conversation un-archived, as api/wa-send.js does for a text. Once Meta has
-// it, a failed store is still a 200, with `stored: false`: the file went.
+// conversation un-archived, by the function api/wa-send.js stores a text with
+// (`storeSent`, _lib/outbound-core.js). Once Meta has it, a failed store is
+// still a 200, with `stored: false`: the file went.
 //
 // ── Mock media ───────────────────────────────────────────────────────────────
 // The simulator's ids are `MOCK.<kind>.<id>`. While WA_SEND_MODE is mock, a
@@ -67,11 +73,12 @@ import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { sendMode } from "./_lib/env.js";
-import { verifyStaffToken, staffAuthError, getMessage, getConversation, appendMessage, upsertConversation, sanitizeKey } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError, getMessage, getConversation, sanitizeKey, inTime, unreadable } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 import { mediaInfo, downloadMedia, uploadMedia, sendMedia } from "./_lib/meta.js";
+import { openConversation, storeSent, sendFailed } from "./_lib/outbound-core.js";
 import {
-  isPhoneKey, sanitizeMedia, sendKindOf, mediaLabel, mediaSnippet, snippet, replyUnarchives,
+  isPhoneKey, sanitizeMedia, sendKindOf, mediaLabel, mediaSnippet,
   WA_SEND_MAX_BYTES, WA_CAPTION_MAX, isSimConversation,
 } from "../src/lib/whatsapp.js";
 
@@ -139,7 +146,11 @@ function disposition(kind, filename) {
 function head(res, type, extra) {
   res.statusCode = 200;
   res.setHeader("Content-Type", type);
-  res.setHeader("Cache-Control", "private, max-age=86400");
+  // Never kept on the device (v19.0.0): a customer's photo, voice note or paper.
+  // It was a day in the browser's own cache, which the privacy notice ("does not
+  // store a copy") did not say. The page keeps it in memory for a minute
+  // (MEDIA_KEEP_MS, src/lib/wa-backend.js), so a thread reopened later asks again.
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   Object.keys(extra || {}).forEach((k) => res.setHeader(k, extra[k]));
 }
@@ -153,7 +164,13 @@ async function view(req, res) {
     res.status(400).json({ error: "phoneKey and msgId are required" });
     return;
   }
-  const msg = await getMessage(phoneKey, msgId);
+  let msg;
+  try {
+    msg = await inTime(getMessage(phoneKey, msgId));
+  } catch (e) {
+    unreadable("[wa-media]", "the message", e, res);
+    return;
+  }
   const media = msg ? sanitizeMedia(msg.media) : null;
   if (!media) { res.status(404).json({ error: msg ? "this message has no media" : "message not found" }); return; }
   const filename = media.filename || "";
@@ -164,9 +181,18 @@ async function view(req, res) {
     // so the sample is served for one of those whatever the send mode. The
     // conversation is read only on this path; a production deployment has no
     // simulator conversations, so it still answers 410 there.
-    if (sendMode() !== "mock" && !isSimConversation(await getConversation(phoneKey))) {
-      res.status(410).json({ error: "a simulator file — not available on this deployment" });
-      return;
+    if (sendMode() !== "mock") {
+      let conv;
+      try {
+        conv = await inTime(getConversation(phoneKey));
+      } catch (e) {
+        unreadable("[wa-media]", "the conversation", e, res);
+        return;
+      }
+      if (!isSimConversation(conv)) {
+        res.status(410).json({ error: "a simulator file — not available on this deployment" });
+        return;
+      }
     }
     const sample = SAMPLES[media.kind];
     const bytes = await readFile(sample.url);
@@ -273,12 +299,8 @@ async function send(req, res) {
   if (!bytes.length) { res.status(400).json({ error: "no file" }); return; }
   if (sniffType(bytes) !== mime) { res.status(400).json({ error: "the file is not a " + (kind === "image" ? "photo" : "PDF") }); return; }
 
-  const conv = await getConversation(phoneKey);
-  if (!conv) { res.status(404).json({ error: "conversation not found" }); return; }
-  if (!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()) {
-    res.status(410).json({ error: "24h window expired — wait for the customer to message again" });
-    return;
-  }
+  const conv = await openConversation("[wa-media]", phoneKey, res);
+  if (!conv) return;
 
   // The stored shape is decided by the same function an inbound one is read by,
   // so a name with a control character in it is cleaned before it is SENT too.
@@ -295,8 +317,7 @@ async function send(req, res) {
     mediaId = await uploadMedia(bytes, mime, filename, kind, { simulated });
     sent = await sendMedia(conv.phone || phoneKey, { kind, mediaId, caption: text, filename }, { simulated });
   } catch (e) {
-    console.error("[wa-media] provider send failed:", e.message);
-    res.status(502).json({ error: "send failed: " + e.message });
+    sendFailed("[wa-media]", e, res);
     return;
   }
   const media = sanitizeMedia(Object.assign({}, draft, { mediaId }));
@@ -317,27 +338,7 @@ async function send(req, res) {
   // message is kept without `media` rather than not at all.
   if (media) msg.media = media;
   else console.error("[wa-media] Meta's media id did not pass the stored check; kept the message without it");
-  // The customer HAS it now, whatever the database says next (/code-review).
-  // A failed write was a 500, the composer then said "Couldn't send … still
-  // attached", and a second press sent the same file twice. So a store that
-  // fails is a 200 that says so (`stored: false`), and the composer tells
-  // staff it went and is not in the thread, instead of offering it again.
-  let stored = true;
-  try {
-    await appendMessage(phoneKey, msg);
-  } catch (e) {
-    stored = false;
-    console.error("[wa-media] sent, but not stored:", e && e.message);
-  }
-  if (stored) {
-    const patch = { lastMessageAt: ts, lastMessageSnippet: snippet(mediaSnippet(media || { kind }, text)) };
-    if (replyUnarchives(conv)) { patch.archived = false; patch.archivedAt = null; } // auto-unarchive on send
-    try {
-      await upsertConversation(phoneKey, patch);
-    } catch (e) {
-      console.error("[wa-media] stored, but the conversation line was not updated:", e && e.message);
-    }
-  }
+  const stored = await storeSent("[wa-media]", phoneKey, conv, msg, mediaSnippet(media || { kind }, text));
   res.status(200).json({ ok: true, stored, msgId, wamid: sent.wamid || null, status: sent.status, mediaId });
 }
 

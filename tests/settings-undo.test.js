@@ -355,11 +355,31 @@ describe("describeStep: Settings → Admin", () => {
     expect(say("settings/admin", a, { ...a, activityRetentionDays: 90 })).toBe("Activity log retention changed");
     expect(say("settings/admin", a, { ...a, waRetentionDays: 30 })).toBe("WhatsApp retention changed");
   });
+  // v19.0.0 phase 5: a part of the PIN lock policy, by the name Settings shows.
+  it("the PIN lock policy: a switch says which way it went, a list says changed", () => {
+    const pl = { idleOn: true, idleMins: 10, atOpen: true, atSplit: true, atClose: true, atEndOfDay: true, endOfDayHour: 4, onAppStart: true };
+    const b = { ...a, pinLock: pl };
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, atClose: false } })).toBe("Lock at closing switched off");
+    expect(say("settings/admin", { ...b, pinLock: { ...pl, atSplit: false } }, b)).toBe("Lock at the shift change switched on");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, idleOn: false } })).toBe("Lock when not in use switched off");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, onAppStart: false } })).toBe("Lock when the app starts switched off");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, idleMins: 15 } })).toBe("Time without use changed");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, endOfDayHour: 5 } })).toBe("End of the day changed");
+    expect(say("settings/admin", b, { ...b, pinLock: { ...pl, atOpen: false, atClose: false } })).toBe("PIN lock settings changed");
+  });
   it("a person: the level, or the capability ticked, named by the person", () => {
     const r = { role: "staff", extras: {}, denies: {} };
     expect(say("role:u1", r, { ...r, role: "manager" }, { name: "Ana" })).toBe("Level changed for Ana");
     expect(say("role:u1", r, { ...r, extras: { voucherRedeem: true } }, { name: "Ana", cap: "voucherRedeem", on: true })).toBe("“Redeem vouchers” given to Ana");
     expect(say("role:u1", r, { ...r, denies: { bookingEdit: true } }, { name: "Ana", cap: "bookingEdit", on: false })).toBe("“Edit bookings” taken from Ana");
+  });
+  // v19.0.0 phase 7: People's Name box. The person is named as they were before.
+  it("a person's name, typed in People", () => {
+    const r = { role: "staff", extras: {}, denies: {}, name: "" };
+    expect(say("role:u1", r, { ...r, name: "Ana" }, { name: "ana@b.c" })).toBe("Name changed for ana@b.c");
+    expect(say("role:u1", { ...r, name: "Ana" }, r, { name: "Ana" })).toBe("Name changed for Ana");
+    expect(say("role:u1", { role: "staff", extras: {}, denies: {} }, r, { name: "Ana" }), "an absent name is an empty one").toBe("Access changed for Ana");
+    expect(say("role:u1", { ...r, name: "Ana" }, { ...r, name: "Ana", role: "manager" }, { name: "Ana" })).toBe("Level changed for Ana");
   });
 });
 

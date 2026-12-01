@@ -2,6 +2,7 @@
 // Environment-aware, tenant-selected Firebase initialisation.
 //   npm run dev    (import.meta.env.DEV === true)  → the shared DEV project
 //   npm run build  (import.meta.env.DEV === false) → the SELECTED TENANT's project
+//   a Vercel PREVIEW build (v19.0.0)               → the shared DEV project
 //
 // This split exists so local development and Claude Code sessions
 // never write to the production database. The Spark plan has no
@@ -33,7 +34,9 @@
 
 import { initializeApp } from "firebase/app";
 import { getDatabase, forceWebSockets } from "firebase/database";
-import { getAuth } from "firebase/auth";
+import {
+  initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
+} from "firebase/auth";
 import * as mgt from "./tenants/mgt";
 
 // Statically imported and statically keyed, deliberately: a build-time map is
@@ -108,7 +111,16 @@ const devConfig = {
 // production is the bypass. Anything other than "dev" now falls through to
 // `import.meta.env.DEV`.
 const __fbTarget = import.meta.env.VITE_FB_TARGET;
-const isDev = __fbTarget === "dev" ? true : import.meta.env.DEV;
+// v19.0.0: and a Vercel PREVIEW is never the restaurant's. Vercel builds one for
+// every push to a pull request, from a commit nobody has merged, and until this
+// it opened the real database (2026-07-16). The same one direction as the
+// override above, for the same reason: all this can do is send a build to the
+// shared sandbox. Both builds inline the name (vite.config.js and
+// vite.wa-connect.config.js, from Vercel's VERCEL_ENV); a build made anywhere
+// else has "". A preview cannot be signed in to either: neither project's key
+// allows its address (SECURITY.md §4).
+const __previewBuild = import.meta.env.VITE_DEPLOY_ENV === "preview";
+const isDev = __fbTarget === "dev" || __previewBuild ? true : import.meta.env.DEV;
 // v18.6.0: which database this build is on, for the one caller that must
 // behave differently there (the schema gate is advisory on DEV, hooks/
 // useSchemaGate.js). Read-only: it reports the split, it cannot change it.
@@ -177,4 +189,18 @@ const app = initializeApp(firebaseConfig);
 forceWebSockets();
 
 export const db = getDatabase(app);
-export const auth = getAuth(app);
+
+// ── v19.0.0: sign-in without the popup code ──────────────────────────────────
+// `getAuth()` is this call plus the popup and redirect resolver, which the app
+// has no use for: it signs in with an email and a password only. On a phone, a
+// tablet or Safari the SDK starts that resolver on EVERY app open, waits for it
+// before it reads the stored sign-in, and the resolver's first act is a
+// <script> from apis.google.com that the CSP refuses: a console error each time
+// (measured on the sandbox with a phone's user agent) and 11 kB of code for
+// nothing. Without it `frame-src` can be 'none' too (vercel.json).
+// The three persistences are `getAuth()`'s own list, in its own order, so a
+// device keeps the sign-in it has. `tests/csp.test.js` fails a file that brings
+// the resolver back, `getAuth` included.
+export const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+});

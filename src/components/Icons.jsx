@@ -189,6 +189,21 @@ export function EditIcon(props) {
   );
 }
 
+// v19.0.0: the note corner, for the legend under the Timeline's grid. A block with
+// its top-left corner folded, where the block draws it; on the block the corner is
+// white on a colour, which cannot show on the page. No pencil: rasterised at the
+// 14px it ships at, the block's 8px pencil is a smudge inside the triangle, and a
+// pencil alone is EditIcon, which means rename. Five others were tried (a break in
+// the outline around the corner, the bare triangle, an outlined one with a nib).
+export function NoteCornerIcon(props) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <path d="M3.6 13.5v-7a3 3 0 0 1 3-3h7z" fill="currentColor" />
+    </Svg>
+  );
+}
+
 // Manual table assignment (ex the ASCII `=`). A grid of tables with one picked,
 // which is literally what the modal it opens asks you to do. The `=` it replaces
 // was meant to evoke two pushed-together tables and read as an equals sign.

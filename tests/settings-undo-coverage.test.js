@@ -31,6 +31,7 @@ import { sanitizeTagList } from "../src/lib/tags.js";
 import { sanitizeRecurring } from "../src/lib/recurring.js";
 import { sanitizeWeek } from "../src/lib/operating-hours.js";
 import { sanitizeExceptions } from "../src/lib/special-days.js";
+import { PIN_LOCK_DEFAULTS, PIN_LOCK_NAMES } from "../src/lib/session-lock.js";
 
 // App's source with its comments stripped (tests/app-source.js): a comment
 // that quotes a prop would otherwise read as the prop.
@@ -46,6 +47,7 @@ const NOT_UNDOABLE = {
   onDeleteCustomer: "permanent by design, behind an armed confirm (Patryk)",
   onIssueVoucher: "issuing a voucher is kept out (Patryk); void and reinstate are tracked",
   onClearTagError: "clears a message",
+  onLockAllPin: "locks the PIN devices; an Undo cannot unlock them",
   onRemoveUser: "kept out (Patryk)",
   onInvite: "kept out (Patryk)",
   onWithdrawInvite: "kept out (Patryk)",
@@ -131,7 +133,10 @@ const NODES = {
   "settings/general": [sanitizeGeneral, [{ phoneCountry: "ES", undoSecs: 20 }]],
   "settings/bookingDefaults": [sanitizeBookingDefaults, [{ tiers: [{ maxSize: 4, dur: 90 }] }, { tiers: [] }]],
   "settings/whatsapp": [sanitizeWa, [{ autoArchiveOnComplete: false, autoArchiveSince: 1700000000000, autoReply: false }]],
-  "settings/admin": [sanitizeAdminSettings, [{ enforceRoles: true, activityRetentionDays: 90 }]],
+  "settings/admin": [sanitizeAdminSettings, [{ enforceRoles: true, activityRetentionDays: 90 },
+    // v19.0.0 phase 5: the lock policy with a switch OFF, the value RTDB keeps
+    // (it drops null and empties, never false), and two numbers moved.
+    { pinLock: { idleOn: false, idleMins: 30, atSplit: false, endOfDayHour: 6 } }]],
   "settings/voucherDefaults": [sanitizeVoucherDefaults, [{ expiryMonths: 6 }]],
   "settings/tags": [sanitizeTagList, [{ guest: [{ id: "g-vip", label: "VIP" }], occasion: [] }]],
   "recurring": [sanitizeRecurring, [{ enabled: true, horizonWeeks: 6, rules: [] }]],
@@ -155,7 +160,7 @@ describe("2. what a save writes reads back as the same value", () => {
   });
   // The writer sanitizes what the editor hands it, which is never `undefined`
   // (an absent node reads as the raw default, `defaultLayout()`), so the sample
-  // is the default as stored. Its emptied lists are a ROADMAP entry of their own.
+  // is the default as stored; its emptied lists are tests/layout-emptied.test.js.
   it("settings/layout", () => {
     const wrote = sanitizeLayout(asRtdb(sanitizeLayout(undefined)));
     expect(stableKey(sanitizeLayout(asRtdb(wrote)))).toBe(stableKey(wrote));
@@ -185,7 +190,11 @@ describe("3. every recorded change is named", () => {
     "settings/general": [sanitizeGeneral(undefined), ["v", "phoneCountry", "phonePrefix", "pinnedCountries"]],
     "settings/bookingDefaults": [sanitizeBookingDefaults(undefined), ["v", "tiers"]],
     "settings/whatsapp": [sanitizeWa(undefined), ["v", "autoArchiveSince"]],
-    "settings/admin": [sanitizeAdminSettings(undefined), ["v", "modules"]],
+    // modules and pinLock are maps; each has its own test (modules in
+    // tests/settings-undo.test.js, pinLock below).
+    // lockAll is Lock all PIN devices' count: no setting, and never in the value
+    // Settings' Undo holds (useRoles' withoutLockAll).
+    "settings/admin": [sanitizeAdminSettings(undefined), ["v", "modules", "pinLock", "lockAll"]],
     "settings/optimizer": [sanitizeOptimizer(undefined), []],
     "settings/dayShifts": [sanitizeShifts(undefined), []],
   };
@@ -206,6 +215,23 @@ describe("3. every recorded change is named", () => {
         expect(said, k).not.toBe(FALLBACK_LABEL);
         if (keys.length > 1) expect(said, k).not.toBe(whole);
       });
+    });
+  });
+  // v19.0.0 phase 5: each part of the PIN lock policy is named, by the name
+  // Settings shows beside it, and two at once take the policy's catch-all.
+  it("settings/admin.pinLock: each part of the policy has its own sentence", () => {
+    const base = sanitizeAdminSettings(undefined);
+    const parts = Object.keys(PIN_LOCK_DEFAULTS);
+    expect(Object.keys(PIN_LOCK_NAMES).sort()).toEqual(parts.slice().sort());
+    const two = { ...base, pinLock: { ...base.pinLock, [parts[0]]: flip(base.pinLock[parts[0]]), [parts[1]]: flip(base.pinLock[parts[1]]) } };
+    const whole = describeStep("settings/admin", base, two, changedPaths(base, two));
+    expect(whole).toBe("PIN lock settings changed");
+    parts.forEach(function (k) {
+      const after = { ...base, pinLock: { ...base.pinLock, [k]: flip(base.pinLock[k]) } };
+      const said = describeStep("settings/admin", base, after, changedPaths(base, after));
+      expect(said, k).not.toBe(FALLBACK_LABEL);
+      expect(said, k).not.toBe(whole);
+      expect(said.indexOf(PIN_LOCK_NAMES[k]), k).toBe(0);
     });
   });
 });

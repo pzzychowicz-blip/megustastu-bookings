@@ -35,9 +35,10 @@ describe("the stored number", () => {
     expect(shouldAnnounce(null, 1, true)).toBe(false);
     expect(shouldAnnounce(0, 1, false)).toBe(false);
   });
-  // /code-review: a Vercel preview is a production build on the PROD database.
-  // Announcing from one would stop every device in the restaurant for a branch
-  // that is not merged.
+  // /code-review: a Vercel preview was a production build on the PROD database
+  // (until v19.0.0: firebase.js, held by tests/firebase-split.test.js). Announcing
+  // from one there would stop every device in the restaurant for a branch that is
+  // not merged.
   it("a Vercel preview never announces; production and any other build may", () => {
     expect(mayAnnounceFrom("preview")).toBe(false);
     expect(mayAnnounceFrom("production")).toBe(true);
@@ -111,7 +112,8 @@ describe("the writers ask it", () => {
     // first and the number arrives before the bookings any write needs.
     expect(A.indexOf("useSchemaGate();")).toBeGreaterThan(-1);
     expect(A.indexOf("useSchemaGate();")).toBeLessThan(A.indexOf("} = usePersistence({"));
-    expect(A).toContain("const anyModal=modalStack.length>0||schemaBlocked;");
+    // v19.0.0 phase 4: the lock cover (`locked`) joins it, after the card.
+    expect(A).toContain("const anyModal=modalStack.length>0||schemaBlocked||!!locked;");
     expect(A).toContain("{schemaBlocked?<div style={{position:\"relative\",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}");
   });
 });
@@ -165,16 +167,22 @@ const PINNED = {
   //    /code-review: a zone-SHAPED value is kept as stored even when this engine
   //    cannot format in it (storedZone), where the first cut replaced it with the
   //    seed. Same key, same meaning, still unreleased, so no second raise.
-  schema: 6,
+  // 7: v19.0.0, `settings/admin.pinLock` (sanitizeAdminSettings), whose shape
+  //    is sanitizePinLock: when PIN devices lock by themselves.
+  // 8: v19.0.0, `settings/layout.v` (sanitizeLayout): an absent list in a marked
+  //    layout is an emptied one.
+  // 9: v19.0.0, `settings/admin.lockAll` (sanitizeAdminSettings), Lock all PIN
+  //    devices' count.
+  schema: 9,
   prints: {
       "hooks/useBookingDefaults.js:sanitizeTiers": "8d1b9808c9",
       "hooks/useBookingDefaults.js:sanitizeBookingDefaults": "7a6d45c5c4",
       "hooks/useDayShifts.js:sanitizeShifts": "42278cbe80",
       "hooks/useGeneralSettings.js:sanitizeGeneral": "b223f7387d",
       "hooks/useLayout.js:sanitizeFloorPlan": "1c43f674f3",
-      "hooks/useLayout.js:sanitizeLayout": "317b68da39",
+      "hooks/useLayout.js:sanitizeLayout": "e68cad2a10",
       "hooks/useOptimizerSettings.js:sanitizeOptimizer": "74794693a2",
-      "hooks/useRoles.js:sanitizeAdminSettings": "42a2f8f352",
+      "hooks/useRoles.js:sanitizeAdminSettings": "4784cb5c50",
       "hooks/useUserPrefs.js:sanitizeUserPrefs": "2fa28e308a",
       "hooks/useVoucherDefaults.js:sanitizeVoucherDefaults": "7abe4b008f",
       "hooks/useWaSettings.js:sanitizeWa": "1964c16116",
@@ -188,8 +196,23 @@ const PINNED = {
       // prints did not change and SCHEMA was not raised. Only their keys moved.
       "lib/operating-hours.js:sanitizeDay": "a3106dec44",
       "lib/operating-hours.js:sanitizeWeek": "626f2ee9fb",
+      // v19.0.0 phase 2: added WITHOUT a SCHEMA raise, for sanitizeDrafts'
+      // reason. They read the PIN device's own localStorage (the session vault:
+      // the device record, the people and their PIN check values, the lock),
+      // never the database, so no other build reads or writes what they keep.
+      // Phase 4 moved them, unchanged (the same prints), to pin-store.js, the
+      // boot half of the vault. Phase 6 re-pinned sanitizePinPerson, again with
+      // no raise: a person gained `listedAt` (when this device first read them
+      // in People, for the leavers), and it is still only this device's.
+      "lib/lock-all.js:sanitizeLockAll": "72ee5526b3",
+      "lib/pin-store.js:sanitizeLockState": "9327231740",
+      "lib/pin-store.js:sanitizePinDevice": "a60d66b717",
+      "lib/pin-store.js:sanitizePinPerson": "dec5dac247",
+      "lib/pin-store.js:sanitizePinVault": "f1358e5148",
+      "lib/pin-store.js:sanitizeReason": "a59e0c8702",
       "lib/recurring.js:sanitizeRule": "b047ce1ebe",
       "lib/recurring.js:sanitizeRecurring": "9f3c9986fd",
+      "lib/session-lock.js:sanitizePinLock": "74c4828192",
       "lib/special-days.js:sanitizeException": "d8b74f8542",
       "lib/special-days.js:sanitizeExceptions": "87e01f6ccd",
       "lib/roles.js:sanitizeRole": "fda2bcc13d",

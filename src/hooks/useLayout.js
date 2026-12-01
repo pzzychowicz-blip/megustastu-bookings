@@ -35,6 +35,9 @@ import { emitActivity } from "../lib/activitySink";
 // v15.0.0 Phase 4: also carries the combo config — joinGroups / comboCaps /
 // megaCombos. When a field is absent (e.g. a Phase-3 node that predates combos),
 // it seeds from DEFAULT_LAYOUT so the node migrates to MGT's combos on first save.
+// v19.0.0: unless the node carries `v`, the marker every save now writes. RTDB
+// stores no empty array or object, so a list emptied on purpose is absent too, and
+// without the marker the default's 4 groups or 30 combos came back on the echo.
 // Every combo reference is filtered to the CURRENT table ids, so stored config
 // never points at a removed table (buildLayout also self-heals at derive time).
 // ── v17.0.0: floor plan (the Plan view's geometry) ───────────────────────────
@@ -130,7 +133,7 @@ export function sanitizeFloorPlan(raw, tables){
 // v18.6.1: the default WITH its floor plan run through the sanitizer, so the
 // three places that fall back to it hand out the same shape a stored layout has.
 function defaultLayout(){
-  return { ...DEFAULT_LAYOUT, floorPlan: sanitizeFloorPlan(DEFAULT_LAYOUT.floorPlan, DEFAULT_LAYOUT.tables) };
+  return { v: 1, ...DEFAULT_LAYOUT, floorPlan: sanitizeFloorPlan(DEFAULT_LAYOUT.floorPlan, DEFAULT_LAYOUT.tables) };
 }
 
 export function sanitizeLayout(val){
@@ -158,7 +161,9 @@ export function sanitizeLayout(val){
   // joinGroups: arrays of existing ids; empty groups dropped. A table may belong
   // to only ONE group (CLUSTERS uses .find = first match), so an id already claimed
   // by an earlier group — or repeated within a group — is filtered out (first-wins).
-  const rawGroups = Array.isArray(val.joinGroups) ? val.joinGroups : DEFAULT_LAYOUT.joinGroups;
+  // v19.0.0: in a marked node an absent list is an EMPTY one (above).
+  const marked = typeof val.v === "number";
+  const rawGroups = Array.isArray(val.joinGroups) ? val.joinGroups : marked ? [] : DEFAULT_LAYOUT.joinGroups;
   const usedInGroup = {};
   const joinGroups = (rawGroups || [])
     .map(function(g){
@@ -171,7 +176,7 @@ export function sanitizeLayout(val){
     .filter(function(g){ return g.length > 0; });
 
   // comboCaps: numeric overrides (1–60); keys whose ids all still exist are kept.
-  const rawCaps = (val.comboCaps && typeof val.comboCaps === "object") ? val.comboCaps : DEFAULT_LAYOUT.comboCaps;
+  const rawCaps = (val.comboCaps && typeof val.comboCaps === "object") ? val.comboCaps : marked ? {} : DEFAULT_LAYOUT.comboCaps;
   const comboCaps = {};
   Object.keys(rawCaps || {}).forEach(function(k){
     if(String(k).split("|").every(function(id){ return idSet[id]; })){
@@ -181,7 +186,7 @@ export function sanitizeLayout(val){
   });
 
   // megaCombos: {ids,cap}; need ≥2 existing ids, cap clamped 1–60.
-  const rawMega = Array.isArray(val.megaCombos) ? val.megaCombos : DEFAULT_LAYOUT.megaCombos;
+  const rawMega = Array.isArray(val.megaCombos) ? val.megaCombos : marked ? [] : DEFAULT_LAYOUT.megaCombos;
   const megaCombos = [];
   (rawMega || []).forEach(function(mc){
     if(!mc || !Array.isArray(mc.ids)) return;
@@ -245,7 +250,7 @@ export function sanitizeLayout(val){
   const pickRules = { v: 1, rules: normalizePickRules(val.pickRules, idSet) };
 
   // v17.0.0: floor plan rides along on the same node (same layoutRev CAS).
-  return { tables: tables, joinGroups: joinGroups, comboCaps: comboCaps, megaCombos: megaCombos, kitchenLimit: kitchenLimit, priorities: priorities, pickRules: pickRules, floorPlan: sanitizeFloorPlan(val.floorPlan, tables) };
+  return { v: 1, tables: tables, joinGroups: joinGroups, comboCaps: comboCaps, megaCombos: megaCombos, kitchenLimit: kitchenLimit, priorities: priorities, pickRules: pickRules, floorPlan: sanitizeFloorPlan(val.floorPlan, tables) };
 }
 
 export function useLayout(){

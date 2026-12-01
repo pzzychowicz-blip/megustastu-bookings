@@ -259,10 +259,11 @@ export default defineConfig(function ({ command }) {
   plugins: [react(), stripSimulator(isSandbox), tenantManifest(), tenantPrivacy(), waConnectPage()],
 
   // v18.6.0: which Vercel environment built this ("production", "preview", or
-  // "" anywhere else). One reader, the schema gate: a PREVIEW build talks to the
-  // restaurant's PROD database (src/firebase.js), and must never announce a
-  // schema number there (src/lib/schema.js, `mayAnnounceFrom`). Not a VITE_
-  // variable of Vercel's own, so it does not depend on the project's preset.
+  // "" anywhere else). Two readers: src/firebase.js, which sends a PREVIEW to
+  // the DEV database (v19.0.0; it was on the restaurant's until then), and the
+  // schema gate, where a preview never announces (src/lib/schema.js,
+  // `mayAnnounceFrom`). Not a VITE_ variable of Vercel's own, so it does not
+  // depend on the project's preset. vite.wa-connect.config.js has the same line.
   define: { "import.meta.env.VITE_DEPLOY_ENV": JSON.stringify(process.env.VERCEL_ENV || "") },
 
   // ── The rules suite runs somewhere else, on purpose ──────────────────────

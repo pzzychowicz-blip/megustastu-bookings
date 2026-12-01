@@ -111,6 +111,27 @@ describe("no clock read outside lib/day.js", () => {
     expect(found).toEqual([]);
   });
 
+  // v19.0.0: `useState(f())` keeps the first answer and asks again on EVERY
+  // render. App's viewed date read the clock and the zone each time that way. A
+  // function is asked once. (`useRef` has no such form, and a cast costs nothing.)
+  it("no state under src/ is seeded by a call made on every render", () => {
+    const seeds = (src) => [...src.matchAll(/\buseState\(\s*(?:new\s+)?([A-Za-z_$][\w$.]*)\(/g)].map((m) => m[1]).filter((f) => f !== "function" && f !== "String");
+    expect(seeds("useState(todayStr()); useState(new Set()); useState( f.g(1))")).toEqual(["todayStr", "Set", "f.g"]);
+    expect(seeds("useState(function(){return todayStr();}); useState(() => f()); useState(f); useState(String(n)); useRef(new Set())")).toEqual([]);
+    const found = {};
+    (function walk(dir) {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(js|jsx)$/.test(e.name)) {
+          const hit = seeds(stripComments(readFileSync(p, "utf8")).join("\n"));
+          if (hit.length) found[p.slice(ROOT.length + 1)] = hit;
+        }
+      }
+    })(join(ROOT, "src"));
+    expect(found).toEqual({});
+  });
+
   it("every allowed file still exists, so the list cannot outlive its reason", () => {
     for (const rel of Object.keys(ALLOWED)) {
       expect(() => readFileSync(join(ROOT, rel), "utf8"), rel).not.toThrow();

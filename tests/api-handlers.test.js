@@ -34,7 +34,8 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 const fake = vi.hoisted(() => {
   // `failWrite(op, path)` → true makes that write throw (a database error the
   // code under test has to survive), before anything is changed.
-  const state = { tree: {}, writes: [], queries: [], failWrite: null, noIndex: false };
+  // `verify(token)`, when set, is Google's answer to a sign-in check.
+  const state = { tree: {}, writes: [], queries: [], failWrite: null, noIndex: false, verify: null };
   const parts = (p) => p.split("/").filter(Boolean);
   const read = (p) => parts(p).reduce((n, k) => (n != null && typeof n === "object" ? n[k] : undefined), state.tree);
   const write = (p, v) => {
@@ -122,7 +123,11 @@ vi.mock("firebase-admin/app", () => ({ initializeApp: () => ({}), getApps: () =>
 vi.mock("firebase-admin/database", () => ({ getDatabase: () => fake.db }));
 vi.mock("firebase-admin/auth", () => ({
   getAuth: () => ({
-    verifyIdToken: async (t) => { if (fake.TOKENS[t]) return fake.TOKENS[t]; throw new Error("bad token"); },
+    verifyIdToken: async (t) => {
+      if (fake.state.verify) return fake.state.verify(t);
+      if (fake.TOKENS[t]) return fake.TOKENS[t];
+      throw new Error("bad token");
+    },
   }),
 }));
 vi.mock("../api/_lib/gemini.js", async (orig) => Object.assign({}, await orig(), { parseThread: vi.fn() }));
@@ -161,6 +166,17 @@ const convAt = (key) => fake.read("conversations/" + key);
 const msgsAt = (key) => Object.values(fake.read("messages/" + key) || {}).sort((a, b) => a.ts - b.ts);
 const KEY = "+34600111222";
 const openConv = (extra) => Object.assign({ phoneKey: KEY, phone: KEY, windowExpiresAt: Date.now() + 60000 }, extra || {});
+// Runs `fn` while one path cannot be read.
+const whileUnreadable = async (path, fn) => {
+  const ref = fake.db.ref;
+  fake.db.ref = (p) => { const r = ref(p); if (p === path) r.get = async () => { throw new Error("database unavailable"); }; return r; };
+  try { return await fn(); } finally { fake.db.ref = ref; }
+};
+// What Node's fetch rejects with (v19.0.0). Measured shapes: which of them mean
+// "nothing left this server" is tests/wa-time-limits.test.js's, over real sockets.
+const netFail = (cause) => vi.fn(async () => { throw Object.assign(new TypeError("fetch failed"), { cause }); });
+const REFUSED = { code: "ECONNREFUSED", syscall: "connect" };
+const BROKEN = { code: "UND_ERR_SOCKET" };
 
 beforeEach(() => {
   fake.state.tree = {};
@@ -168,6 +184,7 @@ beforeEach(() => {
   fake.state.queries = [];
   fake.state.failWrite = null;
   fake.state.noIndex = false;
+  fake.state.verify = null;
   vi.stubEnv("FIREBASE_SERVICE_ACCOUNT", '{"project_id":"test"}');
   ["WA_STAFF_EMAILS", "WA_SEND_MODE", "WA_LLM_MODE", "WA_DB_URL", "WA_ALLOW_UNSIGNED", "WA_SIM_ENABLED",
     "META_APP_SECRET", "META_WA_TOKEN", "META_PHONE_NUMBER_ID", "META_VERIFY_TOKEN", "GEMINI_API_KEY", "GEMINI_MODEL", "TENANT_WA_CONTEXT", "TENANT_TIME_ZONE",
@@ -248,6 +265,20 @@ describe("wa-send", () => {
     expect(fake.state.writes).toEqual([]);
   });
 
+  // v19.0.0: an uncaught read left as a bare 500, which says nothing about
+  // whether the message went. Nothing was sent, and the answer says so.
+  it("503 with a reason when the conversation cannot be read, and nobody is called", async () => {
+    goLive();
+    const f = graphFetch();
+    vi.stubGlobal("fetch", f);
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    const res = await whileUnreadable("conversations/" + KEY, () => send({ phoneKey: KEY, text: "hi" }));
+    expect([res.statusCode, res.body]).toEqual([503, { error: "the database could not be read" }]);
+    expect(f).not.toHaveBeenCalled();
+    expect(fake.state.writes).toEqual([]);
+    expect(console.error).toHaveBeenCalledWith("[wa-send] could not read the conversation:", "database unavailable");
+  });
+
   it("200: stores the message with its author and updates the conversation, without moving the window", async () => {
     const conv = openConv();
     fake.state.tree = { conversations: { [KEY]: conv } };
@@ -310,6 +341,66 @@ describe("wa-send", () => {
     expect(fake.state.writes).toEqual([]);
   });
 
+  // v19.0.0 (Patryk): a send nobody answered may be a message the customer has,
+  // so it is its own answer and never the plain failure staff send again after.
+  it("504 and unanswered when WhatsApp breaks off; 502 when it was never reached; nothing is stored either way", async () => {
+    goLive();
+    fake.state.tree = { conversations: { [KEY]: openConv({ archived: true, archivedAt: 5 }) } };
+    const end = async (f) => { vi.stubGlobal("fetch", f); const r = await send({ phoneKey: KEY, text: "hi" }); return [r.statusCode, r.body]; };
+    expect(await end(netFail(BROKEN))).toEqual([504, { error: "WhatsApp did not answer", unanswered: true }]);
+    // Something in front of Meta gave up: it does not know either.
+    expect(await end(vi.fn(async () => new Response("<html>", { status: 502 })))).toEqual([504, { error: "Graph API error 502", unanswered: true }]);
+    expect(await end(netFail(REFUSED))).toEqual([502, { error: "send failed: could not reach WhatsApp" }]);
+    expect(await end(vi.fn(async () => new Response(JSON.stringify({ error: { message: "Something went wrong" } }), { status: 500 })))).toEqual([502, { error: "send failed: Something went wrong" }]);
+    expect(fake.state.writes).toEqual([]);
+    expect(convAt(KEY)).toMatchObject({ archived: true });
+  });
+
+  it("a 200 whose body cannot be read is a message that went: stored, with no id of Meta's", async () => {
+    goLive();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>")));
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    const res = await send({ phoneKey: KEY, text: "hi" });
+    expect([res.statusCode, res.body.stored, res.body.wamid, res.body.status]).toEqual([200, true, null, "sent"]);
+    expect(msgsAt(KEY)).toHaveLength(1);
+    expect(msgsAt(KEY)[0].providerMsgId || null).toBe(null);
+  });
+
+  // v19.0.0: the write after the send was unguarded, so a database error was a
+  // 500 for a message the customer already had: the composer put the text back
+  // and the second press sent it again. wa-media has answered this way since
+  // v18.8.0, and both now store through one function.
+  it("a text that reached the customer is a 200 even when storing it fails, and says it was not stored", async () => {
+    fake.state.tree = { conversations: { [KEY]: openConv({ archived: true, archivedAt: 5, lastMessageSnippet: "antes" }) } };
+    fake.state.failWrite = (op, path) => op === "set" && path.startsWith("messages/");
+    const res = await send({ phoneKey: KEY, text: "Mesa confirmada" });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, stored: false, status: "delivered" });
+    expect(msgsAt(KEY)).toEqual([]);
+    // No line for a message the thread does not have, and no un-archive either.
+    expect(fake.state.writes).toEqual([]);
+    expect(convAt(KEY)).toMatchObject({ archived: true, lastMessageSnippet: "antes" });
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[wa-send\] sent, but not stored/), "database unavailable");
+    fake.state.failWrite = null;
+    expect((await send({ phoneKey: KEY, text: "Mesa confirmada" })).body).toMatchObject({ ok: true, stored: true });
+  });
+
+  it("a conversation line that cannot be written leaves the message sent and stored", async () => {
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    fake.state.failWrite = (op, path) => op === "update" && path.startsWith("conversations/");
+    const res = await send({ phoneKey: KEY, text: "Mesa confirmada" });
+    expect([res.statusCode, res.body.stored]).toEqual([200, true]);
+    expect(msgsAt(KEY).map((m) => m.text)).toEqual(["Mesa confirmada"]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[wa-send\] stored, but the conversation line/), "database unavailable");
+  });
+
+  it("the line the list shows is the 200-character snippet, never the whole text", async () => {
+    fake.state.tree = { conversations: { [KEY]: openConv() } };
+    await send({ phoneKey: KEY, text: "z".repeat(1000) });
+    expect(convAt(KEY).lastMessageSnippet.length).toBe(200);
+    expect(msgsAt(KEY)[0].text.length).toBe(1000);
+  });
+
   it("a phoneKey holding a path separator reads and writes ONE child, never a sub-path", async () => {
     fake.state.tree = { conversations: { [KEY]: openConv({ draftData: { windowExpiresAt: Date.now() + 60000 } }) } };
     const res = await send({ phoneKey: KEY + "/draftData", text: "hi" });
@@ -337,6 +428,38 @@ describe("wa-recheck", () => {
     const res = await recheck({ phoneKey: KEY });
     expect([res.statusCode, res.body.error]).toEqual([400, "no messages to check"]);
     expect(parseThread).not.toHaveBeenCalled();
+  });
+
+  // v19.0.0: the conversation, the messages and the three settings, each read
+  // once and none waiting for another: every read is held until all have begun.
+  it("asks for everything it reads at once, and refuses as it did once it has it", async () => {
+    const reads = [];
+    let release;
+    const held = new Promise((r) => { release = r; });
+    const realRef = fake.db.ref;
+    fake.db.ref = (path) => {
+      const r = realRef(path);
+      const get = r.get;
+      r.get = async () => { reads.push(path); await held; return get(); };
+      return r;
+    };
+    try {
+      fake.state.tree = { conversations: { [KEY]: openConv() } };
+      const done = recheck({ phoneKey: KEY });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(reads.slice().sort()).toEqual(["conversations/" + KEY, "messages/" + KEY, "settings/general/timeZone", "settings/operatingHours", "settings/tags"]);
+      release();
+      const res = await done;
+      expect([res.statusCode, res.body.error]).toEqual([400, "no messages to check"]);
+      expect(fake.state.writes).toEqual([]);
+    } finally {
+      fake.db.ref = realRef;
+    }
+    // Messages with no conversation (an erased guest's): still a 404, unread by the model.
+    fake.state.tree = { messages: { [KEY]: thread([{ direction: "in", text: "hola" }]) } };
+    expect((await recheck({ phoneKey: KEY })).statusCode).toBe(404);
+    expect(parseThread).not.toHaveBeenCalled();
+    expect(fake.state.writes).toEqual([]);
   });
 
   it("hands the model the thread without the auto-ack, the pending draft, the hours, the occasion tags and the time zone", async () => {
@@ -597,6 +720,15 @@ describe("wa-usage", () => {
     expect(res.statusCode).toBe(502);
     expect(res.body.error).toMatch(/Unsupported get request/);
   });
+  // v19.0.0: an empty answer is not "0 messages this month", and silence has no
+  // reason to give.
+  it("Meta's silence is a 502 that says so, a 200 whose body was lost included", async () => {
+    for (const f of [netFail(BROKEN), netFail(REFUSED), vi.fn(async () => new Response("<html>"))]) {
+      vi.stubGlobal("fetch", f);
+      const res = await get();
+      expect([res.statusCode, res.body]).toEqual([502, { error: "Meta did not answer." }]);
+    }
+  });
 
   describe("the capability", () => {
     const REFUSED = [403, "Not authorised: you do not have permission to see WhatsApp costs."];
@@ -810,6 +942,25 @@ describe("wa-onboard", () => {
       expect(res.body.steps.find((s) => s.id === "history")).toEqual({ id: "history", ok: true });
     });
 
+    // v19.0.0: Meta runs a sync once, and its status says whether it ran.
+    it("a sync whose body was lost after its 200 is done; a step with no answer says so and is never a token", async () => {
+      const f = meta();
+      vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+        const r = await f(url, init);
+        const step = f.calls[f.calls.length - 1].step;
+        if (step === "contacts" || step === "history") return new Response("<html>");
+        if (step === "phone") throw Object.assign(new TypeError("fetch failed"), { cause: BROKEN });
+        return r;
+      }));
+      const res = await connect(ids());
+      expect(res.statusCode).toBe(502);
+      expect(res.body.steps.map((s) => [s.id, s.ok, s.error])).toEqual([
+        ["exchange", true, undefined], ["link", true, undefined], ["subscribe", true, undefined],
+        ["contacts", true, undefined], ["history", true, undefined], ["phone", false, "WhatsApp did not answer"]]);
+      expect(fake.read("waLink/history/requestedAt")).toEqual(expect.any(Number));
+      expect(JSON.stringify(res.body)).not.toContain(BIZ);
+    });
+
     it("a failed link stops before the syncs: 500, and Meta's one sync is not spent", async () => {
       fake.state.failWrite = (op, path) => path === "waLink";
       const f = meta(); vi.stubGlobal("fetch", f);
@@ -993,6 +1144,31 @@ describe("processInbound", () => {
     expect(convAt(KEY).autoAckSent).toBe(true);
     await processInbound({ phone: KEY, text: "gracias", ts: TS + 120000, wamid: "wamid.H3" });
     expect(msgsAt(KEY).filter((m) => m.isAutoAck).length).toBe(1);
+  });
+
+  // v19.0.0 (Patryk): it may have arrived, and an automatic reply is not sent
+  // a second time. Staff see no bubble for it, because nobody knows.
+  it("an auto-ack nobody answered keeps its claim, and the next inbound sends no second one", async () => {
+    goLive();
+    vi.stubGlobal("fetch", netFail(BROKEN));
+    await processInbound({ phone: KEY, text: "Hola", ts: TS, wamid: "wamid.N1" });
+    expect(msgsAt(KEY).map((m) => m.direction)).toEqual(["in"]);
+    expect(convAt(KEY).autoAckSent).toBe(true);
+    const f = graphFetch();
+    vi.stubGlobal("fetch", f);
+    await processInbound({ phone: KEY, text: "¿Hola?", ts: TS + 60000, wamid: "wamid.N2" });
+    expect(f).not.toHaveBeenCalled();
+    expect(msgsAt(KEY).map((m) => m.direction)).toEqual(["in", "in"]);
+  });
+
+  it("an auto-ack that never left hands its claim back, and the next inbound sends it", async () => {
+    goLive();
+    vi.stubGlobal("fetch", netFail(REFUSED));
+    await processInbound({ phone: KEY, text: "Hola", ts: TS, wamid: "wamid.R1" });
+    expect(convAt(KEY).autoAckSent).toBe(false);
+    vi.stubGlobal("fetch", graphFetch());
+    await processInbound({ phone: KEY, text: "¿Hola?", ts: TS + 60000, wamid: "wamid.R2" });
+    expect(msgsAt(KEY).filter((m) => m.isAutoAck)).toHaveLength(1);
   });
 
   it("an auto-ack that was sent keeps its claim even if its bubble cannot be stored", async () => {
@@ -1890,12 +2066,18 @@ describe("echoConvPatch / editedText / editPatch / revokePatch", () => {
   });
   // The rule was written out at four sites and three had dropped the mute, so
   // every place a reply un-archives must ASK it rather than restate it.
+  // v19.0.0: the two endpoints that send a reply store it through one function
+  // (`storeSent`), which is where they ask.
   it("every place a reply is written asks replyUnarchives, and none restates the test", () => {
-    ["api/wa-send.js", "api/wa-media.js", "src/hooks/useWhatsApp.js", "src/lib/wa-coexist.js"].forEach((f) => {
-      const src = stripComments(readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
-      expect(src, f).toMatch(/replyUnarchives\(/);
-      expect(src, f).not.toMatch(/\.archived\)\s*\{\s*patch\.archived\s*=\s*false/);
+    const code = (f) => stripComments(readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
+    const asks = ["api/_lib/outbound-core.js", "src/hooks/useWhatsApp.js", "src/lib/wa-coexist.js"];
+    const endpoints = ["api/wa-send.js", "api/wa-media.js"];
+    asks.forEach((f) => expect(code(f), f).toMatch(/replyUnarchives\(/));
+    endpoints.forEach((f) => {
+      expect(code(f), f).toMatch(/await storeSent\(/);
+      expect(code(f), f).not.toMatch(/\b(appendMessage|upsertConversation)\b/);
     });
+    [...asks, ...endpoints].forEach((f) => expect(code(f), f).not.toMatch(/\.archived\)\s*\{\s*patch\.archived\s*=\s*false/));
   });
   it("an edit's text is a text's body or a caption, with or without a type on the edited message", () => {
     expect(editedText({ type: "edit", edit: { message: { type: "text", text: { body: "a" } } } })).toBe("a");
@@ -2647,7 +2829,7 @@ describe("wa-media GET", () => {
     const res = await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P", mediaId: "999" } });
     expect(res.statusCode).toBe(200);
     expect(res.bytes.equals(PIC)).toBe(true);
-    expect(res.headers).toMatchObject({ "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-disposition": "inline" });
+    expect(res.headers).toMatchObject({ "content-type": "image/jpeg", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" });
     expect(f.mock.calls.map((c) => c[0])).toEqual([
       "https://graph.facebook.com/v26.0/1234567890",
       "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1",
@@ -2662,6 +2844,20 @@ describe("wa-media GET", () => {
     expect((await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } })).statusCode).toBe(410);
     vi.stubGlobal("fetch", metaFetch({ infoStatus: 500 }));
     expect((await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } })).statusCode).toBe(502);
+  });
+  it("502 when Meta does not answer at either call, an address whose body was lost included; nothing is served", async () => {
+    seedMedia(MEDIA_MSG({ kind: "image", mediaId: "1234567890" }));
+    const broken = Object.assign(new TypeError("fetch failed"), { cause: BROKEN });
+    const good = metaFetch();
+    for (const f of [
+      vi.fn(async () => { throw broken; }),
+      vi.fn(async () => new Response("<html>")),
+      vi.fn(async (url) => { if (url.startsWith("https://graph.facebook.com/")) return good(url); throw broken; }),
+    ]) {
+      vi.stubGlobal("fetch", f);
+      const res = await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } });
+      expect([res.statusCode, res.body, res.bytes.length]).toEqual([502, { error: "could not reach WhatsApp" }, 0]);
+    }
   });
   it("413 for a file larger than the browser is handed, before the download starts", async () => {
     seedMedia(MEDIA_MSG({ kind: "document", mediaId: "555", filename: "big.pdf" }));
@@ -2713,6 +2909,20 @@ describe("wa-media GET", () => {
     expect((await mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } })).statusCode).toBe(410);
     expect(fetch).not.toHaveBeenCalled();
   });
+});
+
+// v19.0.0: what these endpoints answer is people, and a function's own header
+// wins over vercel.json's no-store for /api (tests/csp.test.js), so an endpoint
+// that sets one says the same or nothing.
+it("no endpoint lets a device or a proxy keep its answer", () => {
+  const files = ["api/", "api/_lib/"].flatMap((d) => readdirSync(new URL("../" + d, import.meta.url)).filter((f) => f.endsWith(".js")).map((f) => d + f));
+  const said = [];
+  for (const f of files) {
+    const src = stripComments(readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
+    for (const m of src.matchAll(/cache-control["'`]?\s*[,:]\s*["'`]([^"'`]*)["'`]/gi)) said.push([f, m[1]]);
+    expect([f, (src.match(/cache-control/gi) || []).length], "a Cache-Control this test could not read").toEqual([f, said.filter((x) => x[0] === f).length]);
+  }
+  expect(said).toEqual([["api/wa-media.js", "private, no-store"]]);
 });
 
 // ── api/wa-media.js — sending a photo or a PDF (v18.8.0, phase 5) ─────────────
@@ -2795,6 +3005,13 @@ describe("wa-media POST — what is refused, before anything is sent or stored",
     expect((await sendFile({ phoneKey: "+34600999888" })).statusCode).toBe(404);
     fake.state.tree = { conversations: { [KEY]: openConv({ windowExpiresAt: Date.now() - 1 }) } };
     expect((await sendFile()).statusCode).toBe(410);
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  it("503 with a reason when the conversation cannot be read, and nothing is uploaded", async () => {
+    const res = await whileUnreadable("conversations/" + KEY, () => sendFile());
+    expect([res.statusCode, res.body]).toEqual([503, { error: "the database could not be read" }]);
+    expect(fetch).not.toHaveBeenCalled();
     expect(fake.state.writes).toEqual([]);
   });
 
@@ -2881,6 +3098,15 @@ describe("wa-media POST — a photo or a PDF sent", () => {
     expect((await sendFile()).body).toMatchObject({ ok: true, stored: true });
   });
 
+  it("a conversation line that cannot be written leaves the file sent and stored", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    fake.state.failWrite = (op, path) => op === "update" && path.startsWith("conversations/");
+    const res = await sendFile({ caption: "La carta" });
+    expect([res.statusCode, res.body.stored]).toEqual([200, true]);
+    expect(msgsAt(KEY).map((m) => m.text)).toEqual(["La carta"]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[wa-media\] stored, but the conversation line/), "database unavailable");
+  });
+
   it("the photo it stored opens: in mock mode the GET answers the bundled sample for the stored id", async () => {
     vi.stubGlobal("fetch", vi.fn());
     const sent = await sendFile();
@@ -2948,6 +3174,24 @@ describe("A4-5 — one message per send, the caption inside it", () => {
     vi.stubGlobal("fetch", graphFetch({ sendStatus: 400 }));
     const sent = await sendFile();
     expect([sent.statusCode, sent.body.error]).toEqual([502, "send failed: Recipient not allowed"]);
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  // v19.0.0: an upload puts nothing in front of anybody, so it is a plain
+  // failure however it ended; only the message can be one the customer has.
+  it("an upload nobody answered is a 502 and no message follows; a message nobody answered is a 504, sent once", async () => {
+    const good = graphFetch();
+    const breakAt = (end) => vi.fn(async (url, init) => { if (url.endsWith(end)) throw Object.assign(new TypeError("fetch failed"), { cause: BROKEN }); return good(url, init); });
+    const noUpload = breakAt("/media");
+    vi.stubGlobal("fetch", noUpload);
+    const up = await sendFile({ caption: "La carta" });
+    expect([up.statusCode, up.body]).toEqual([502, { error: "send failed: WhatsApp did not answer" }]);
+    expect(messageCalls(noUpload)).toHaveLength(0);
+    const noAnswer = breakAt("/messages");
+    vi.stubGlobal("fetch", noAnswer);
+    const sent = await sendFile({ caption: "La carta" });
+    expect([sent.statusCode, sent.body]).toEqual([504, { error: "WhatsApp did not answer", unanswered: true }]);
+    expect(messageCalls(noAnswer)).toHaveLength(1);
     expect(fake.state.writes).toEqual([]);
   });
 });
@@ -3325,5 +3569,283 @@ describe("v18.12.0 — a simulator conversation never reaches Meta, whatever WA_
     await processInbound({ phone: KEY, text: "Hola", ts: Date.now(), wamid: "wamid.REAL2" });
     await ev("echo", { phone: KEY, text: "Hola" });
     expect("sim" in convAt(KEY)).toBe(false);
+  });
+});
+
+// ── A database that does not answer (v19.0.0) ───────────────────────────────
+// firebase-admin's get(), set() and update() wait for a connection for ever:
+// while there is none they neither answer nor fail (measured, `inTime` in
+// api/_lib/rtdb.js), so every answer written for a database that "fails" was
+// never given. Nor has the sign-in check a limit. What STAFF wait on is given up
+// after ten seconds, with an answer that says what happened. The webhook is not:
+// the last test here holds that.
+describe("a database that does not answer — staff are told after ten seconds", () => {
+  const realRef = fake.db.ref;
+  let wake;
+  // Every database call `match(op, path)` names is held until `wake()`.
+  const silence = (match = () => true) => {
+    const held = new Promise((r) => { wake = r; });
+    fake.db.ref = (path) => {
+      const r = realRef(path);
+      ["get", "set", "update", "transaction"].forEach((op) => {
+        const real = r[op];
+        r[op] = async (...a) => { if (match(op, path || "")) await held; return real(...a); };
+      });
+      return r;
+    };
+  };
+  // Lets what can go on without the clock go on.
+  const settle = async () => { for (let i = 0; i < 8; i++) await vi.advanceTimersByTimeAsync(0); };
+  // A request that ends at `ms` and not a millisecond sooner.
+  const at = async (ms, request) => {
+    let res = null;
+    request.then((r) => { res = r; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(ms - 1);
+    expect(res).toBe(null);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(res).not.toBe(null);
+    return res;
+  };
+  const text = () => call(sendHandler, { token: "staff", body: { phoneKey: KEY, text: "Mesa confirmada" } });
+  const recheck = () => call(recheckHandler, { token: "staff", body: { phoneKey: KEY } });
+  const view = () => mediaCall({ query: { phoneKey: KEY, msgId: "wamid_P" } });
+  const config = () => call(configHandler, { method: "GET", token: "staff" });
+  const usage = () => call(usageHandler, { method: "GET", token: "staff" });
+  const UNREAD = [503, { error: "the database could not be read" }];
+  const answer = (res) => [res.statusCode, res.body];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    fake.state.tree = { conversations: { [KEY]: openConv({ archived: true, archivedAt: 5, lastMessageSnippet: "antes" }) } };
+  });
+  afterEach(() => { fake.db.ref = realRef; vi.useRealTimers(); });
+
+  it.each([["a text", "[wa-send]", text], ["a file", "[wa-media]", () => sendFile()]])(
+    "%s whose chat is not read in time was not sent: a 503, and the read that answers late sends nothing", async (name, tag, send) => {
+      goLive();
+      const f = graphFetch();
+      vi.stubGlobal("fetch", f);
+      silence((op, path) => op === "get" && path === "conversations/" + KEY);
+      expect(answer(await at(10000, send()))).toEqual(UNREAD);
+      expect(console.error).toHaveBeenCalledWith(tag + " could not read the conversation:", "the database did not answer");
+      wake();
+      await settle();
+      expect(f).not.toHaveBeenCalled();
+      expect(fake.state.writes).toEqual([]);
+    });
+
+  it.each([["a text", "[wa-send]", text], ["a file", "[wa-media]", () => sendFile()]])(
+    "%s that is not stored in time went all the same: a 200 with stored: false, and no line for it", async (name, tag, send) => {
+      silence((op, path) => op === "set" && path.startsWith("messages/"));
+      const res = await at(10000, send());
+      expect([res.statusCode, res.body.ok, res.body.stored]).toEqual([200, true, false]);
+      expect(fake.state.writes).toEqual([]);
+      expect(convAt(KEY)).toMatchObject({ archived: true, lastMessageSnippet: "antes" });
+      expect(console.error).toHaveBeenCalledWith(tag + " sent, but not stored:", "the database did not answer");
+      // The write given up on is still queued. Landing late, it is the message in
+      // its thread and nothing else.
+      wake();
+      await settle();
+      expect(msgsAt(KEY)).toHaveLength(1);
+      expect(convAt(KEY)).toMatchObject({ archived: true, lastMessageSnippet: "antes" });
+    });
+
+  it.each([["a text", "[wa-send]", text], ["a file", "[wa-media]", () => sendFile()]])(
+    "%s whose line in the list is not written in time is sent and stored", async (name, tag, send) => {
+      silence((op, path) => op === "update" && path.startsWith("conversations/"));
+      const res = await at(10000, send());
+      expect([res.statusCode, res.body.stored, msgsAt(KEY).length]).toEqual([200, true, 1]);
+      expect(console.error).toHaveBeenCalledWith(tag + " stored, but the conversation line was not updated:", "the database did not answer");
+    });
+
+  it("an answer just inside the ten seconds is an answer, and a request that had them leaves no timer behind", async () => {
+    silence((op) => op === "get");
+    let res = null;
+    text().then((r) => { res = r; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(res).toBe(null);
+    wake();
+    await settle();
+    expect([res.statusCode, res.body.stored]).toEqual([200, true]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a customer's file: its message, and the conversation a simulator's file is asked about", async () => {
+    silence();
+    expect(answer(await at(10000, view()))).toEqual(UNREAD);
+    expect(console.error).toHaveBeenCalledWith("[wa-media] could not read the message:", "the database did not answer");
+    fake.db.ref = realRef;
+    goLive();
+    vi.stubGlobal("fetch", vi.fn());
+    seedMedia(MEDIA_MSG({ kind: "image", mediaId: "MOCK.image.1", mime: "image/jpeg" }));
+    silence((op, path) => path === "conversations/" + KEY);
+    expect(answer(await at(10000, view()))).toEqual(UNREAD);
+    expect(console.error).toHaveBeenCalledWith("[wa-media] could not read the conversation:", "the database did not answer");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a Re-check: nothing is read, so the model is not asked and nothing is written", async () => {
+    silence((op, path) => path === "settings/tags");
+    expect(answer(await at(10000, recheck()))).toEqual(UNREAD);
+    expect(console.error).toHaveBeenCalledWith("[wa-recheck] could not read the conversation:", "the database did not answer");
+    wake();
+    await settle();
+    expect(parseThread).not.toHaveBeenCalled();
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  it("a Re-check whose answer cannot be written says so, once the \"analyzing…\" it left has had its ten seconds too", async () => {
+    fake.state.tree.messages = { [KEY]: { m0: { id: "m0", ts: 1, direction: "in", text: "Mesa para 4" } } };
+    parseThread.mockResolvedValue({ intent: "question", language: "es" });
+    silence((op) => op === "update");
+    expect(answer(await at(20000, recheck()))).toEqual([500, { error: "the database did not answer" }]);
+  });
+
+  it("the role two endpoints ask for: a 503 that says to try again, not a refusal", async () => {
+    const TRY = [503, { error: "Could not check your role just now: try again in a moment." }];
+    silence((op, path) => path === "roles/u1");
+    expect(answer(await at(10000, call(usageHandler, { method: "GET", token: "staff" })))).toEqual(TRY);
+    expect(answer(await at(10000, call(onboardHandler, { method: "GET", token: "staff" })))).toEqual(TRY);
+    expect(answer(await at(10000, call(onboardHandler, { token: "staff", body: { code: "x" } })))).toEqual(TRY);
+    expect(fake.state.writes).toEqual([]);
+  });
+
+  it("the connected number: Integrations answers without it, and the counter asks about the environment's account", async () => {
+    vi.stubEnv("META_PHONE_NUMBER_ID", "555");
+    silence((op, path) => path === "waLink");
+    const keys = await at(10000, config());
+    expect([keys.statusCode, keys.body.phoneNumberIdMatches, keys.body.set.META_PHONE_NUMBER_ID]).toEqual([200, null, true]);
+    goLive();
+    vi.stubEnv("META_WABA_ID", "1003233032795372");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ currency: "EUR" }) })));
+    const counted = await at(10000, usage());
+    expect([counted.statusCode, counted.body.source]).toEqual([200, "env"]);
+  });
+
+  // A new staff endpoint joins this list.
+  const STAFF = [
+    ["wa-send", text],
+    ["wa-media (send)", () => sendFile()],
+    ["wa-media", view],
+    ["wa-recheck", recheck],
+    ["wa-config", config],
+    ["wa-usage", usage],
+    ["wa-onboard", () => call(onboardHandler, { method: "GET", token: "staff" })],
+    ["wa-onboard (connect)", () => call(onboardHandler, { token: "staff", body: { code: "x" } })],
+  ];
+  it("the list is every endpoint staff call, and no other", () => {
+    const names = readdirSync(new URL("../api/", import.meta.url)).filter((f) => f.endsWith(".js")).map((f) => f.slice(0, -3));
+    const staff = names.filter((f) => !/^wa-sim-/.test(f) && !["wa-inbound", "wa-prune"].includes(f));
+    expect([...new Set(STAFF.map(([n]) => n.split(" ")[0]))].sort()).toEqual(staff.sort());
+  });
+
+  // The whole database silent, whatever an endpoint asks of it first: the gate,
+  // a read or a write.
+  it.each(STAFF)("%s never waits for ever", async (name, request) => {
+    vi.stubEnv("META_PHONE_NUMBER_ID", "555");
+    silence();
+    expect((await at(10000, request())).statusCode).toBeGreaterThanOrEqual(200);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const UNCHECKED = [503, { error: "your sign-in could not be checked, try again in a moment" }];
+  it.each(STAFF)("%s: a sign-in Google does not answer about is not a refused one, and nothing is done", async (name, request) => {
+    goLive();
+    vi.stubGlobal("fetch", vi.fn());
+    const reads = vi.fn();
+    fake.db.ref = (path) => { reads(path); return realRef(path); };
+    fake.state.verify = () => new Promise(() => {});
+    expect(answer(await at(10000, request()))).toEqual(UNCHECKED);
+    expect(vi.getTimerCount()).toBe(0);
+    // Nor one whose keys could not be fetched, in the SDK's own words (measured):
+    // it gives them the code of a bad token.
+    for (const words of ["Error fetching public keys for Google certs: oops", "Error while making request: getaddrinfo ENOTFOUND www.googleapis.com. Error code: ENOTFOUND"]) {
+      fake.state.verify = async () => { throw Object.assign(new Error(words), { code: "auth/argument-error" }); };
+      expect(answer(await request())).toEqual(UNCHECKED);
+    }
+    expect(console.error.mock.calls.filter((c) => c[0] === "[wa] a sign-in could not be checked:").map((c) => c[1])).toEqual([
+      "Google did not answer", expect.stringMatching(/^Error fetching/), expect.stringMatching(/^Error while making/),
+    ]);
+    // And a token that is bad still is.
+    fake.state.verify = async () => { throw Object.assign(new Error("Firebase ID token has expired. Error while making request"), { code: "auth/id-token-expired" }); };
+    expect(answer(await request())).toEqual([401, { error: "invalid token" }]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  // Past its `maxDuration` Vercel answers for an endpoint, with no reason in it,
+  // and a send that is cut reads as one the customer may have. So the waits of
+  // one request, each a millisecond inside its own limit, fit in it.
+  const VERCEL = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")).functions;
+  const slowly = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms));
+  it.each([
+    ["wa-send", 50, 200, text],
+    ["wa-media", 110, 200, () => sendFile()],
+    ["wa-media", 45, 200, view],
+    ["wa-recheck", 46, 200, recheck],
+    ["wa-recheck", 56, 500, recheck, "its answer cannot be written"],
+    ["wa-config", 20, 200, config],
+    ["wa-usage", 45, 200, usage],
+  ])("%s answers before Vercel would, however slow everything is: %i seconds", async (name, seconds, status, request, unwritten) => {
+    goLive();
+    vi.stubEnv("META_WABA_ID", "1003233032795372");
+    fake.state.tree = {
+      conversations: { [KEY]: openConv({ windowExpiresAt: Date.now() + 3600000 }) },
+      messages: { [KEY]: { wamid_P: MEDIA_MSG({ kind: "image", mediaId: "77", mime: "image/jpeg" }) } },
+    };
+    fake.state.verify = () => slowly(9999, fake.TOKENS.staff);
+    fake.db.ref = (path) => {
+      const r = realRef(path);
+      ["get", "set", "update"].forEach((op) => {
+        const real = r[op];
+        r[op] = async (...a) => { await (unwritten && op === "update" ? new Promise(() => {}) : slowly(9999)); return real(...a); };
+      });
+      return r;
+    };
+    parseThread.mockImplementation(() => slowly(15999, { intent: "question", language: "es" }));
+    vi.stubGlobal("fetch", vi.fn((url) => {
+      const json = (v) => ({ ok: true, status: 200, headers: new Headers(), body: null, json: async () => v });
+      if (url.endsWith("/media")) return slowly(59999, json({ id: "1122334455" }));
+      if (url.endsWith("/messages")) return slowly(9999, json({ messages: [{ id: "wamid.OUT" }] }));
+      if (url.includes("pricing_analytics")) return slowly(14999, json({ currency: "EUR" }));
+      if (url.startsWith("https://graph.facebook.com/")) return slowly(9999, json({ url: "https://lookaside.fbsbx.com/x", mime_type: "image/jpeg", file_size: 3 }));
+      return slowly(14999, json(null));
+    }));
+    const from = Date.now();
+    let res = null, took = null;
+    request().then((r) => { res = r; took = Date.now() - from; });
+    const limit = VERCEL["api/" + name + ".js"].maxDuration * 1000;
+    for (let t = 0; t < limit && !res; t += 1000) await vi.advanceTimersByTimeAsync(1000);
+    expect([res && res.statusCode, Math.ceil(took / 1000)]).toEqual([status, seconds]);
+    expect(took).toBeLessThan(limit - 3000);
+  });
+
+  // A write given up on may land late, and Meta sends again what was not answered:
+  // the conversation's write holds the claim on the automatic reply, and a message
+  // that is there is skipped, so the reply would never go and no draft be made.
+  it.each([
+    ["anything", undefined],
+    ["its conversation", (op, path) => op === "get" && path === "conversations/" + KEY],
+    ["whether it has the message", (op, path) => op === "get" && path.startsWith("messages/")],
+    ["the conversation's write", (op) => op === "update"],
+    ["the message's write", (op, path) => op === "set" && path.startsWith("messages/")],
+  ])("the webhook goes on waiting for %s, and does all of it when the database is back", async (name, match) => {
+    fake.state.tree = {};
+    vi.stubEnv("META_APP_SECRET", SECRET);
+    silence(match);
+    let res = null;
+    deliver({ messages: [inMsg({ type: "text", text: { body: "¿Tenéis terraza?" } })] }).then((r) => { res = r; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    expect(res).toBe(null);
+    wake();
+    await settle();
+    expect(res.statusCode).toBe(200);
+    expect(inbound().map((m) => m.text)).toEqual(["¿Tenéis terraza?"]);
+    expect(convAt(KEY)).toMatchObject({ lastMessageSnippet: "¿Tenéis terraza?", unread: true, autoAckSent: true });
+    expect(msgsAt(KEY).filter((m) => m.isAutoAck)).toHaveLength(1);
   });
 });

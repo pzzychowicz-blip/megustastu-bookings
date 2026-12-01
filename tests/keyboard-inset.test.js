@@ -182,6 +182,24 @@ describe("N1: every Overlay branch takes the inset as padding", () => {
   });
 });
 
+// v19.0.0: the lock's email form. The card was centred in the whole cover, so the
+// iPhone's keyboard covered Log in and Back.
+describe("v19.0.0: the lock's cover pads by the keyboard", () => {
+  const Cover = stripComments(read("src", "components", "LockCover.jsx")).join("\n");
+  it("keeps its edges and pads by what is covered, below and above", () => {
+    expect(Cover).toContain("const kb = useKeyboardInset();");
+    expect(Cover).toContain('position: "fixed", inset: 0, zIndex: 600');
+    expect(Cover).toContain("padding: SP.pane, paddingTop: SP.pane + kb.top, paddingBottom: SP.pane + kb.bottom");
+  });
+  it("scrolls inside itself, for a card taller than what is left", () => {
+    expect(Cover).toContain('overflowY: "auto", overscrollBehavior: "contain"');
+    // margin auto, not justifyContent: a centred flex item taller than its box is
+    // cut off at the top, where no scroll reaches it.
+    expect(Cover).not.toMatch(/justifyContent|alignItems/);
+    expect(stripComments(read("src", "components", "LockScreen.jsx")).join("\n")).toContain('margin: "auto"');
+  });
+});
+
 describe("N1: Android resizes the layout viewport", () => {
   it("the runtime viewport asks for resizes-content", () => {
     expect(App).toContain('meta.content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content";');

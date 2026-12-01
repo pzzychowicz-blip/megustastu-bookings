@@ -60,8 +60,8 @@ function envNumberState(phoneNumberId) {
 }
 
 // One step: run it, and report it as `{ id, ok }` or `{ id, ok: false, error }`.
-// The message is Meta's (graphError) or the database's, never a token: none of
-// these errors is built from one.
+// The message is Meta's (graphError), the database's, or _lib/meta.js's own for a
+// call with no answer, never a token: none of these errors is built from one.
 async function step(id, fn) {
   try { await fn(); return { id, ok: true }; }
   catch (e) { return { id, ok: false, error: (e && e.message) || "failed" }; }

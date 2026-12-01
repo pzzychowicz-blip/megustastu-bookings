@@ -15,11 +15,17 @@
 // Props:
 //   connected  (bool)    — isOnline from usePersistence()
 //   userEmail  (string)  — currently signed-in user's email
+//   userName   (string)  — v19.0.0: their name as the app says it (`personName`),
+//                          on a PIN device; "" elsewhere. Above the email.
 //   devices    (array)   — v17.3.0: live presence list from usePresence()
 //                          [{key,email,ua,since}] — all connected tabs/devices
 //   myKey      (string)  — v17.3.0: this connection's presence key ("This device")
 //   onReconnect (fn)    — v17.10.1: usePersistence's forceReconnect. Renders a
 //                          "Reconnect now" button, but only while disconnected.
+//   onLock    (fn)      — v19.0.0 phase 8: on a PIN device, Log out becomes
+//                          Lock. Logging out there would leave every PIN sign-in
+//                          on the device and show the lock screen anyway, only
+//                          with nobody's session kept for an offline unlock.
 //
 // v16.2.0 review fix: the anchor side is MEASURED at open time, not guessed
 // from isMobile. The dot's x position depends on header flex-wrap, not on
@@ -54,7 +60,7 @@ function sinceText(ts, offset) {
   return Math.floor(hrs / 24) + "d ago";
 }
 
-export function ConnectionStatus({ connected, hasConnected, userEmail, devices, myKey, onLogout, onReconnect, offset = 0 }) {
+export function ConnectionStatus({ connected, hasConnected, userEmail, userName, devices, myKey, onLogout, onLock, onReconnect, offset = 0 }) {
   const [open, setOpen] = useState(false);
   const [alignRight, setAlignRight] = useState(true);
   const wrapRef = useRef(null);
@@ -119,7 +125,7 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, devices, 
            connection state and still does; this adds the disclosure half. */
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={(connecting ? "Connecting to the server…" : connected ? "Connected to the server" : "Lost connection to the server") + " · open for the devices signed in and Log out"}
+        title={(connecting ? "Connecting to the server…" : connected ? "Connected to the server" : "Lost connection to the server") + " · open for the devices signed in and " + (onLock ? "Lock" : "Log out")}
         aria-label={connecting ? "Connecting to the server" : connected ? "Connected to the server" : "Lost connection to the server"}
         style={{
           appearance: "none",
@@ -232,7 +238,17 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, devices, 
                 {statusText}
               </span>
             </div>
-            {onLogout ? (
+            {onLock ? (
+              <button
+                type="button"
+                className="mgt-hover-scale"
+                onClick={function () { setOpen(false); onLock(); }}
+                title="Lock the app now, so the next person unlocks it with their PIN"
+                style={mkBtn({ fontSize: T.body, minHeight: 32, padding: "6px 12px", background: BTN.quiet })}
+              >
+                Lock
+              </button>
+            ) : onLogout ? (
               <button
                 type="button"
                 className="mgt-hover-scale"
@@ -278,7 +294,12 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, devices, 
           ) : null}
           <div style={{ borderTop: "1px solid var(--border-soft)", paddingTop: 8 }}>
             <div style={{ fontSize: T.small, marginBottom: 2, color: S.muted }}>Signed in as</div>
-            <div style={{ fontSize: T.body, color: S.text, wordBreak: "break-all" }}>
+            {userName ? (
+              <div style={{ fontSize: T.body, fontWeight: FW.semi, color: S.text, wordBreak: "break-word" }}>
+                {userName}
+              </div>
+            ) : null}
+            <div style={{ fontSize: userName ? T.small : T.body, color: userName ? S.muted : S.text, wordBreak: "break-all" }}>
               {userEmail || "—"}
             </div>
           </div>

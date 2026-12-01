@@ -10,7 +10,11 @@ checked as the handler's first statement. `wa-inbound.js` is a **public URL the 
 this merges** — the single riskiest fact in the release, and the reason phase 5b exists.
 `_lib/` holds the shared halves (`env` · `gemini` · `inbound-core` · `meta` · `rtdb`, and
 since v18.9.0 `coexist-core` · `sim-events` · `request`, the body reader and bearer parse
-every staff endpoint shares: a handler that writes either out again fails the tests);
+every staff endpoint shares: a handler that writes either out again fails the tests;
+since v19.0.0 `outbound-core`, a send by staff: `openConversation` (404, 410, and 503 when the
+database cannot be read, never a throw), `sendFailed`, and `storeSent`, the one way `wa-send`
+and `wa-media` store one, which answers `stored: false` and never throws either; and `rtdb`'s
+`inTime` and `unreadable`, below);
 `rtdb.js` writes through **firebase-admin**, which bypasses the security rules entirely
 — see the CAS exemptions under the Rule of law below, which are about exactly that. The
 three `wa-sim-*.js` endpoints are the simulator's and must return 404 unless
@@ -46,6 +50,50 @@ the raw variable (CT-WA-07): the two modes (`llmMode()`, `sendMode()`), and sinc
 the Gemini model (`llmModel`, `geminiModel()` in `_lib/env.js`, which every Gemini call
 uses: the default when `GEMINI_MODEL` is unset; in env.js and not gemini.js so this endpoint
 never loads the booking-logic chain)
+
+**Where they run, and for how long (v19.0.0, `vercel.json`).** One region, `cdg1` (Paris),
+because both databases are in Belgium (europe-west1) and one inbound message makes five to
+seven calls to it, each waiting for the last; they ran in Washington until then. The free
+plan allows one region. `maxDuration` is 60 s for the endpoints staff wait on and 120 for
+`wa-media`; `wa-inbound`, `wa-prune` and `wa-onboard` keep Vercel's 300 (a history delivery,
+a batch, and an onboarding that has spent Meta's one sync when it is cut). **A `functions`
+key must name a file PRODUCTION deploys, or its build fails**: never `wa-sim-*` and never a
+wildcard. `tests/vercel-functions.test.js` holds it, and a new endpoint is decided there.
+
+**What a call to Meta that got no answer means (v19.0.0, `_lib/meta.js`).** Every call goes
+through `ask` or `reach`, the ONE `fetch` in the file, and has a limit: 10 s for a message and a
+file's address, 15 for a file's FIRST byte (never the rest of it) and for the counts, 30 for
+each onboarding call, 60 for an upload. `noAnswer` sorts a `fetch` that failed into two kinds
+that are opposites to a customer: `neverSent` (no connection, or a header or an address `fetch`
+refused) and no answer. Only `postMessage` turns the second into `unanswered`, with a 5xx that
+carries no Graph error (something in front of Meta gave up). `sendFailed`
+(`_lib/outbound-core.js`) answers it **504 `{ error, unanswered: true }`**, any other failure
+502, and neither stores anything; the client's half is `src/lib/wa-send-outcome.js`, which reads
+a 5xx with no `error` sentence as "may have gone" too. A 200 whose body was lost IS sent
+(`wamid: null`); a write's 200 is done (Meta runs a sync once), and a read's is no answer
+(`bodyLost`, never "0 messages"). An auto-reply nobody answered keeps its claim, so it is not
+sent again. **Never forward a `fetch` error's own message**: it quotes a header it refuses, and
+that header is the bearer token (measured, Node 24). A new call to Meta goes through `ask`, and
+`tests/wa-time-limits.test.js` fails until its limit is in the list there.
+
+**What staff wait on gives Google ten seconds (v19.0.0, `inTime`, `_lib/rtdb.js`).**
+firebase-admin waits for a database connection for ever: without one, `get()`, `set()` and
+`update()` neither answer nor fail (measured, 14.5: 25 s, with a server never there and with one
+that stopped), so no answer written for a database that "fails" was ever given, and a send hung
+until Vercel cut it. Nor has `verifyIdToken` a limit on fetching Google's keys (45 s). `inTime` is
+on the sign-in check, the read before a send (503, `unreadable`: nothing was sent), the two
+writes after it (`stored: false`; the list's line is only logged), a file's message, a Re-check's
+reads and writes, the two role gates and the connected number. **A write given up on is still
+queued and lands when the connection is back** (measured: 6 s), so `stored: false` means "not
+confirmed", and "Don't send it again" is right either way. **The webhook, the prune and an
+onboarding's own calls wait on purpose**: a conversation write that landed late would hold its
+claim on the automatic reply, a message that did would be skipped by Meta's resend, and the reply
+and the draft would never be made. A new call staff wait on goes through `inTime`;
+`tests/api-handlers.test.js` runs every staff endpoint on a silent database, holds the webhook's
+waiting, and adds up each endpoint's waits: the total must stay under its `maxDuration`, or Vercel
+answers for it. **A sign-in that could not be checked is `SIGNIN_UNCHECKED`, a 503**, never
+"invalid token": the SDK gives a failed key fetch a bad token's code, so `KEYS_UNREAD` reads its
+words (measured; changed words fall back to the 401).
 
 **The `jose` override in `package.json` is load-bearing for every function here**
 (`"overrides": { "jose": "^5.9.6" }`, currently resolving to 5.10.0). firebase-admin
@@ -136,6 +184,10 @@ Four rules, each the reason for a line of it:
   as the app there. `INLINE_TYPES` (pictures without SVG, audio, PDF, plain text) keep
   theirs; anything else is `application/octet-stream` with `attachment`, plus `nosniff`.
   The client asks the same question (`opensInline`, `src/lib/wa-backend.js`).
+- **Never kept on the device (v19.0.0): `private, no-store`.** The privacy notice says the
+  booking system shows a file from Meta and stores no copy; it was a day in the browser's
+  cache. The page keeps a blob in memory for a minute. Every other endpoint answers
+  `no-store` by `vercel.json`'s rule for `/api`, which a function's own header overrides.
 - **The message key is a STORED key, and a customer's carries `+` and `=` (v18.9.1).** It is
   the wamid through `sanitizeKey`, which replaces only `. # $ / [ ]`, so base64's `+` and `=`
   padding stay. v18.8.0's character list refused both and every received file answered 400,
@@ -165,13 +217,16 @@ lands in a URL or a request log (the harness's CORS allows both headers). Guards
 staff gate → 400 (phoneKey, a header that does not decode, a caption over `WA_CAPTION_MAX`) → 415
 (only `WA_SEND_TYPES`: JPEG, PNG, PDF) → 413 (over `WA_SEND_MAX_BYTES`, 4.2 MiB, by Content-Length
 and again while reading) → 400 (empty, or the first bytes are not what the Content-Type says:
-`sniffType`) → 404 → 410 (the window) → 502. The body is read BEFORE the conversation, so a refusal
-never leaves a request half-read. Then `uploadMedia` (`POST /{phone-number-id}/media`, multipart)
-and `sendMedia`: **ONE `/messages` call, the caption inside it** (checklist A4-5; `sendText` and
-`sendMedia` share `postMessage`, the one function that POSTs a message). The outbound message is
+`sniffType`) → 404 → 410 (the window) or 503 (`openConversation`) → 502, or 504 (`unanswered`).
+The body is read BEFORE the conversation, so a refusal never leaves a request half-read.
+Then `uploadMedia` (`POST /{phone-number-id}/media`, multipart) and `sendMedia`: **ONE `/messages`
+call, the caption inside it** (checklist A4-5; `sendText` and `sendMedia` share `postMessage`, the
+one function that POSTs a message). The outbound message is
 stored with `media` (through `sanitizeMedia`, so a sent name is cleaned before it is SENT too) and
-`authorEmail`, the snippet updated and the conversation un-archived, as `wa-send` does. In mock mode
-the upload returns `MOCK.<kind>.<random>`, which the GET above answers with the sample.
+`authorEmail`, the snippet updated and the conversation un-archived, by `storeSent` as `wa-send` does:
+**once Meta has it the answer is a 200**, with `stored: false` when the database refused it, because a
+500 there reads as "not sent" and the customer gets it twice. In mock mode the upload returns
+`MOCK.<kind>.<random>`, which the GET above answers with the sample.
 
 **`wa-prune.js` — the nightly message prune (v18.8.0 phase 7).** Vercel Cron calls it at
 04:00 UTC (`vercel.json`'s `crons`, the first cron in the repo; `tests/sandbox-branch.test.js`
@@ -304,7 +359,8 @@ a reason for a line of `wa-inbound.js` or `_lib/coexist-core.js`:
   (`settings/whatsapp.autoReply`, default on). `processInbound` asks `readWaAutoReply`
   (`_lib/rtdb.js`, through the client's own `waAutoReplyOn`) only for a first message.
   Off keeps the `autoAckSent` claim and sends nothing, so that number never gets one; a
-  read that fails sends nothing and hands the claim back, like a failed send.
+  read that fails sends nothing and hands the claim back, like a failed send (one nobody
+  answered keeps it, v19.0.0).
 
 **Tests (v18.4.5).** `tests/api-handlers.test.js` RUNS `wa-send`, `wa-recheck`, `wa-config`,
 `_lib/inbound-core.js` and `_lib/meta.js`: it replaces the three `firebase-admin` modules

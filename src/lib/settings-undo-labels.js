@@ -14,6 +14,7 @@ import { stableKey } from "./settings-undo";
 import { formatCode } from "./vouchers";
 import { moduleMeta } from "./modules";
 import { CAPABILITIES } from "./roles";
+import { PIN_LOCK_NAMES, PIN_LOCK_SWITCHES } from "./session-lock";
 
 function sameItems(a, b) {
   if (a.length !== b.length) return false;
@@ -238,8 +239,10 @@ export function describeWhatsAppStep(before, after, paths) {
 }
 
 // ── Settings → Admin ─────────────────────────────────────────────────────────
-// `settings/admin`: the enforcement switch, the module registry and the two
-// retention windows. A module is named by its own label ("WhatsApp inbox").
+// `settings/admin`: the enforcement switch, the module registry, the two
+// retention windows and (v19.0.0) when PIN devices lock. A module is named by
+// its own label ("WhatsApp inbox"); a part of the lock policy by the name
+// Settings shows beside it (`PIN_LOCK_NAMES`: "Lock at closing switched off").
 export function describeAdminStep(before, after, paths) {
   const keys = topKeys(paths).filter(function (k) { return k !== "v"; });
   if (keys.length !== 1) return "Admin settings changed";
@@ -254,13 +257,20 @@ export function describeAdminStep(before, after, paths) {
   }
   if (k === "activityRetentionDays") return "Activity log retention changed";
   if (k === "waRetentionDays") return "WhatsApp retention changed";
+  if (k === "pinLock") {
+    const sub = paths.map(function (p) { return p.slice("pinLock.".length); }).filter(Boolean);
+    return keyedLabel(PIN_LOCK_NAMES, PIN_LOCK_SWITCHES, "PIN lock settings changed",
+      (before || {}).pinLock || {}, (after || {}).pinLock || {}, sub);
+  }
   return "Admin settings changed";
 }
-// `role:<uid>`, `{role, extras, denies}`. The person is named by `ctx.name`
-// (their name, else their email), the capability by its grid label.
+// `role:<uid>`, `{role, extras, denies, name}`. The person is named by `ctx.name`
+// (their name, else their email, as it was before the change), the capability by
+// its grid label. v19.0.0 phase 7: People's Name box writes the name.
 export function describeRoleStep(before, after, paths, node, ctx) {
   const who = ctx.name || "this person";
   if ((before || {}).role !== (after || {}).role) return "Level changed for " + who;
+  if (((before || {}).name || "") !== ((after || {}).name || "")) return "Name changed for " + who;
   const cap = ctx.cap ? CAPABILITIES.find(function (c) { return c.id === ctx.cap; }) : null;
   if (cap) return "“" + cap.label + "” " + (ctx.on ? "given to " : "taken from ") + who;
   return "Access changed for " + who;

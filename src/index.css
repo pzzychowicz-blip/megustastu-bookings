@@ -63,6 +63,11 @@
   /* Text */
   --text-primary: #1a1d24;
   --text-muted: #5a6474;
+  /* v19.0.0: a <select>'s chevron (mkSel, atoms.jsx), the app's own
+     ChevronDownIcon in --text-muted. An image cannot read a custom property, so
+     the ink is written out here and once more under dark;
+     tests/select-chevron.test.js holds both to the token. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235a6474' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   /* Accent */
   /* v18.14.0 (M1): was #007aff, 4.02:1 under white, on the primary button of every
      form. The same blue, a step down, at 5.42:1. Dark keeps #0a84ff at 3.65:1, a
@@ -770,6 +775,7 @@
      customer history — at 3.92:1. Now 4.52:1. See tests/contrast.test.js's
      BASE note for how the surface was measured. */
   --text-muted: #a6a6ac;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6a6ac' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");   /* v19.0.0: see :root */
   /* v17.14.0: see --btn-disabled-ink in :root. Lighter than --text-muted
      because the disabled fill composites DARK here, and dimmer than white
      so the pill still reads as inactive.
@@ -996,6 +1002,13 @@ html, body { overscroll-behavior: none; }
 /* v18.3.0 (N8): iPhone Safari may inflate text when the phone turns to
    landscape; 100% keeps the type scale as written. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* v19.0.0: a tap does not wait to see whether a second one makes it a double tap.
+   Chrome on the restaurant tablet kept its double-tap zoom on when a tab opened
+   straight onto the lock screen (5 of 5), so each PIN digit landed about 200ms
+   late and quick ones were lost; with this, 3 to 10ms and none. Panning and
+   pinching are as they were, and an element's own `touch-action` only narrows it
+   (the Timeline's `pan-x`, the Plan's `none`). */
+html { touch-action: manipulation; }
 /* v18.4.2: the page behind a phone's full-screen sheet does not scroll
    (lib/scroll-lock.js counts the open sheets and stamps the class). The app
    sets <body>'s overflow INLINE, so `!important` is what wins. Screen only:
@@ -1009,8 +1022,9 @@ body {
      On body, and only here does it work. App's mount effect hides html's overflow,
      so with Lock navigation off body is the scrollport, not the viewport. A plain
      test page says the opposite, because it has no such effect: measured in the
-     app, a focused block lands at 32 with this, and under the ruler on html. */
-  scroll-padding-top: 32px;
+     app, a focused block lands at 32 with this, and under the ruler on html.
+     v19.0.0: and the ruler stands under an installed app's strip. */
+  scroll-padding-top: calc(32px + var(--edge-h));
   background: var(--bg-app);
   min-height: 100dvh;
   color: var(--text-primary);
@@ -1294,6 +1308,19 @@ html[data-holding] * {
 .mgt-scrim-out { animation: mgt-scrim-out var(--t-move) var(--ease-in) both; }
 .mgt-card-in   { animation: mgt-card-in var(--t-move) var(--ease-out) both; }
 .mgt-card-out  { animation: mgt-card-out var(--t-move) var(--ease-in) both; }
+/* v19.0.0 phase 4: a wrong PIN shakes the lock screen's four dots, the
+   pad's one way of saying "no" that needs no reading. Sideways only, and
+   over in --t-shift; both reduced-motion rules below take it away (it is a
+   keyframe), and the status line still says why. The dots stay filled for it:
+   PinPad empties them at its `animationend`. */
+@keyframes mgt-shake {
+  0%, 100% { transform: none; }
+  15% { transform: translateX(-8px); }
+  35% { transform: translateX(7px); }
+  55% { transform: translateX(-5px); }
+  75% { transform: translateX(3px); }
+}
+.mgt-shake { animation: mgt-shake var(--t-shift) var(--ease-out) both; }
 /* v18.3.0 (M9): a popover ANCHORED to a trigger grows from the trigger's edge;
    only a centred modal rises from below. The card pair above started the
    connection popover 8px lower than its rest, so it rose toward the dot and
@@ -1937,14 +1964,20 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
      modal layer (the Overlay scrim is 200, the skip link 200): with a scrim
      up, the scrim is what the probe finds, which is also a plain colour. */
 .mgt-edge { display: none; }
+/* v19.0.0: how much of the top of the PAGE the strip covers, for what sticks there
+   while the page itself is what scrolls: with Lock navigation off, half of the
+   Timeline's hour labels were under it. A shell that scrolls inside `main` starts
+   below the header, so App sets this back to 0 there. */
+:root { --edge-h: 0px; }
 @media (display-mode: standalone) {
+  :root { --edge-h: 12px; }
   .mgt-edge {
     display: block;
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: 12px;
+    height: var(--edge-h);
     background: var(--bg-app);
     z-index: 150;
   }

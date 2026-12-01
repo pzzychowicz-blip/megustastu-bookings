@@ -24,31 +24,59 @@
 //  • NO `backdrop-filter` — the pill is the opaque `ToastPill`, so this layer
 //    adds nothing to the four-blur budget.
 //
-// `msg` is `{text, show, top, left, width} | null`. App keeps the box and the
-// text in the message when it turns `show` off, so the pill fades out where it
-// was, still saying what it said.
+// `msg` is `{text, show, good, low, top, left, width} | null`. App keeps the box
+// and the text in the message when it turns `show` off, so the pill fades out
+// where it was, still saying what it said.
+//
+// v19.0.0 follow-up: `low` is "raised over a phone's sheet", and then the pill is
+// at the bottom of the screen, above the sheet's buttons (Patryk), not at the box:
+// the box is the view's, under the sheet, and the pill lay over the form's fields.
+// It follows the sheet while it shows (`roomNow`, lib/sheet-room.js) and keeps its
+// place while it fades, when the dialog it stood on has usually gone.
+//
+// v19.0.0 phase 10: a manager's approval is said here too (`good`, in the success
+// tone) when it opened a form or a dialog, which is where a refusal shows
+// (Patryk). It shows only while the approval holds under something (`approved`),
+// so the save that spends it takes the pill away with it: at this z it would be
+// drawn over the Undo that save brings. With nothing open, StatusToasts says it.
+import { useState, useSyncExternalStore } from "react";
 import { Toast, ToastPill } from "./atoms";
+import { roomNow, subscribeRoom } from "../lib/sheet-room";
+import { toastPlace } from "../lib/toast-box";
 
 // Above PopupShell's scrim (300) and the popup cards (301).
 const REFUSAL_Z = 400;
 
-export function RefusalToast({ msg }) {
-  const box = msg || { top: 0, left: 0, width: 0 };
+const NO_BOX = { top: 0, left: 0, width: 0 };
+
+function Layer({ box, show, children }) {
+  const room = useSyncExternalStore(subscribeRoom, roomNow, roomNow);
+  const [kept, setKept] = useState(room);
+  if (show && kept !== room) setKept(room);
   return (
     <div
       role="status"
       aria-live="polite"
-      style={{
-        position: "fixed", top: box.top, left: box.left, width: box.width || "100%",
+      style={Object.assign({
+        position: "fixed",
         zIndex: REFUSAL_Z, boxSizing: "border-box",
-        display: "flex", justifyContent: "center", alignItems: "flex-start",
-        padding: "6px 12px 0", pointerEvents: "none",
-      }}>
+        display: "flex", justifyContent: "center",
+        pointerEvents: "none",
+      }, toastPlace(box, kept))}>
+      {children}
+    </div>
+  );
+}
+
+export function RefusalToast({ msg, approved }) {
+  const show = !!msg && msg.show && (!msg.good || approved);
+  return (
+    <Layer box={msg || NO_BOX} show={show}>
       <div style={{ width: "100%", maxWidth: 360, display: "grid", justifyItems: "center", textAlign: "center" }}>
-        <Toast show={!!msg && msg.show} style={{ width: "fit-content", justifySelf: "center" }}>
-          {msg ? <ToastPill tone="var(--warn-text)">{msg.text}</ToastPill> : null}
+        <Toast show={show} style={{ width: "fit-content", justifySelf: "center" }}>
+          {msg ? <ToastPill tone={msg.good ? "var(--success-text)" : "var(--warn-text)"}>{msg.text}</ToastPill> : null}
         </Toast>
       </div>
-    </div>
+    </Layer>
   );
 }

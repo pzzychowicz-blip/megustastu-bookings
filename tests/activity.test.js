@@ -13,7 +13,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ACTIVITY_KINDS, PRUNE_AFTER_MS, bookingToken, tokenizeNames, renderText, rowText,
+  ACTIVITY_KINDS, PRUNE_AFTER_MS, bookingToken, tokenizeNames, renderText, rowText, goneNames,
   bookingWriteEntries, voucherWriteEntries, settingsWriteEntry, changedKeys,
   isPrunable, activityWindow, activityCsv, activityCsvName, clearedEntry,
   retentionMs, retentionLabel, RETENTION_CHOICES, DEFAULT_RETENTION_DAYS,
@@ -1045,5 +1045,44 @@ describe("clearOutcome — one sentence per outcome (v18.11.0)", () => {
   });
   it("a clear that threw has its own sentence", () => {
     expect(CLEAR_FAILED).toBe("Couldn't clear that range.");
+  });
+});
+
+// v19.0.0 phase 10: an approval of a delete is about a booking that is gone by the
+// time anybody reads it, and it carries no name (Patryk): the name is read from the
+// row that deleted it, which is the one entry erasure rewrites.
+describe("goneNames — a row about a deleted booking, named by the row that deleted it", () => {
+  const deleted = { kind: "booking", text: "deleted {b:b1} · 2026-11-28 20:00", bookings: { b1: true }, subject: { name: "López" } };
+  const approved = { kind: "session", text: "approved for Ana: delete bookings · {b:b1} · 2026-11-28 20:00 · Bar tablet", bookings: { b1: true } };
+
+  it("maps the one booking a subject names, and nothing else", () => {
+    expect(goneNames([deleted, approved])).toEqual({ b1: "López" });
+    expect(goneNames([{ subject: { name: "X" } }, { subject: { name: "X" }, bookings: { a: true, b: true } }, { bookings: { c: true } }, null, undefined])).toEqual({});
+    expect(goneNames(undefined)).toEqual({});
+  });
+  it("names the approval, live, deleted and erased", () => {
+    const gone = goneNames([deleted]);
+    expect(rowText(approved, { b1: bk({ name: "Pau" }) }, gone)).toBe("approved for Ana: delete bookings · Pau · 2026-11-28 20:00 · Bar tablet");
+    expect(rowText(approved, {}, gone)).toBe("approved for Ana: delete bookings · López · 2026-11-28 20:00 · Bar tablet");
+    expect(rowText(approved, {}, goneNames([{ ...deleted, subject: { name: "Data removed" } }]))).toContain("· Data removed ·");
+    // The delete not loaded (another day's row): the honest words, never an id.
+    expect(rowText(approved, {}, {})).toContain("· a deleted booking ·");
+    expect(rowText(approved, {})).toContain("· a deleted booking ·");
+  });
+  it("a row's own name comes before another row's", () => {
+    expect(rowText({ ...deleted, subject: { name: "Her own" } }, {}, { b1: "Somebody else's" })).toBe("deleted Her own · 2026-11-28 20:00");
+  });
+  it("is not led by the booking a second time: an approval is not a booking row", () => {
+    expect(rowText(approved, { b1: bk({ name: "Pau" }) }, {}).match(/Pau/g)).toHaveLength(1);
+  });
+  it("the file says what the screen says", () => {
+    expect(activityCsv([{ ...approved, at: 0, email: "ben@x.es" }], {}, goneNames([deleted]))).toContain("delete bookings · López · 2026-11-28");
+  });
+  it("and the log's screen hands it to all three: the rows, the search and the file", () => {
+    const LOG = stripComments(readFileSync(new URL("../src/components/ActivityLogModal.jsx", import.meta.url), "utf8")).join("\n");
+    expect(LOG).toContain("const gone = useMemo(function () { return goneNames(rows); }, [rows]);");
+    expect(LOG.match(/rowText\(r, byId, gone\)/g)).toHaveLength(2);
+    expect(LOG).toContain("activityCsv(shown, byId, gone)");
+    expect(LOG).toContain("q, byId, gone, roles]");
   });
 });

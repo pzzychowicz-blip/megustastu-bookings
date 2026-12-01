@@ -195,6 +195,16 @@ function tlPaneOk(appW,dir,ratio,tlPane){
   const share=tlPane==="a"?ratio:1-ratio;
   return (appW-SPLIT_DIVIDER_PX)*share>=MIN_TL_PANE;
 }
+// v19.0.0: may this split be drawn side by side, at its OWN ratio? One question, asked
+// by the repair effect, fitTimeline and the header's direction button, so they cannot
+// disagree: the button used to write `v` and the repair `h` straight back. A split
+// with no Timeline always may.
+export function sideBySideFits(appW,s){
+  const tlPane=s.a==="timeline"?"a":s.b==="timeline"?"b":null;
+  return !tlPane||tlPaneOk(appW,"v",s.ratio,tlPane);
+}
+// Why the button is refused: its hover text, and what a tap on it says.
+export const SPLIT_NARROW_TEXT="Too narrow to put the timeline side by side.";
 
 // v17.2.0: per-device Timeline zoom/follow settings (theme pattern — key absent
 // = default). Four localStorage keys: mgt-tl-followzoom (zoom the Follow button
@@ -572,7 +582,6 @@ export function useShellPrefs({
   // the per-device App-width setting, so the WINDOW is not what a pane gets.
   // v18.18.0: unless Fit to screen is on, when it is.
   const shellW=appWidthFit?winW:Math.min(winW,appWidth);
-  const tlSide=split?(split.a==="timeline"?"a":split.b==="timeline"?"b":null):null;
   const splitSideBySideOk=tlPaneOk(shellW,"v",0.5,"a");
   // …and the repair: an existing side-by-side split whose Timeline pane has
   // become too narrow — the window was resized, the divider dragged, or the App
@@ -581,10 +590,9 @@ export function useShellPrefs({
   // here the split is still perfectly viable, it is only this orientation that
   // is not, so preserving the user's intent is the better repair.
   useEffect(function(){
-    if(!split||!tlSide) return;
-    if(tlPaneOk(shellW,split.dir,split.ratio,tlSide)) return;
+    if(!split||split.dir!=="v"||sideBySideFits(shellW,split)) return;
     applySplit(Object.assign({},split,{dir:"h"}));
-  },[shellW,split,tlSide]);
+  },[shellW,split]);
   // ── v17.5.0: the fixed shell ────────────────────────────────────────────────
   // Normally <body> is the scrollport (see the mount effect near the top of
   // BookingApp) and the app is a plain `minHeight:100dvh` block that grows.
@@ -702,9 +710,7 @@ export function useShellPrefs({
   // flipping after a plain view tap. Asks where the timeline actually ENDS UP,
   // rather than assuming it is the view that was tapped: a swap moves both.
   function fitTimeline(next){
-    const tlPane=next.a==="timeline"?"a":next.b==="timeline"?"b":null;
-    if(!tlPane) return next;
-    if(tlPaneOk(shellW,next.dir,next.ratio,tlPane)) return next;
+    if(next.dir!=="v"||sideBySideFits(shellW,next)) return next;
     return Object.assign({},next,{dir:"h"});
   }
   function confirmSplit(next){
@@ -720,7 +726,14 @@ export function useShellPrefs({
     applySplit(Object.assign({},split,{a:split.b,b:split.a,ratio:1-split.ratio}));
     setFocusedPane(focusedPane==="a"?"b":"a");
   }
-  function toggleSplitDir(){ if(split) applySplit(Object.assign({},split,{dir:split.dir==="v"?"h":"v"})); }
+  // v19.0.0: a turn that would be undone at once is refused and said (the button is
+  // dimmed, and stays pressable so a tap can be answered).
+  const canTurnSplit=!split||split.dir==="v"||sideBySideFits(shellW,split);
+  function toggleSplitDir(){
+    if(!split) return;
+    if(!canTurnSplit){flashRefusal(SPLIT_NARROW_TEXT);return;}
+    applySplit(Object.assign({},split,{dir:split.dir==="v"?"h":"v"}));
+  }
   function exitSplit(){ if(split){ setView(split[focusedPane]); applySplit(null); } }
   function setSplitRatio(r){ if(split) applySplit(Object.assign({},split,{ratio:r})); }
 
@@ -745,6 +758,6 @@ export function useShellPrefs({
     shellPrefOf, setShellPref,
     split, focusedPane, setFocusedPane, applySplit, fitTimeline,
     confirmSplit, swapSides, toggleSplitDir, exitSplit, setSplitRatio,
-    splitSideBySideOk, shellFixed,
+    splitSideBySideOk, canTurnSplit, shellFixed,
   };
 }

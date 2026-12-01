@@ -158,19 +158,27 @@ describe("the reply composer keeps its text and its file with their thread", () 
     expect(Composer).toMatch(/const txt = useReplyDraft\(draftOwner, threadKey\);/);
     expect(Composer).not.toMatch(/const \[txt, setTxt\] = useState/);
   });
-  it("the file, its sentence, a send in flight and a photo being prepared each name their thread", () => {
+  it("the file, its sentence, a send in flight and a photo being prepared are each a map of threads", () => {
     // /code-review: kept per thread, as the text is; one slot meant a file
-    // picked for a second customer silently dropped the first one's.
-    expect(Composer).toMatch(/const \[atts, setAtts\] = useState\(\{\}\);/);
+    // picked for a second customer silently dropped the first one's. v19.0.0: the
+    // other three too. One slot for "a send is in flight" was taken by a second
+    // customer's file, and the first one's, still uploading, could be sent again.
+    for (const [name, set] of [["atts", "setAtts"], ["notes", "setNotes"], ["sendingIn", "setSendingIn"], ["preparingIn", "setPreparingIn"]]) {
+      expect(Composer).toContain("const [" + name + ", " + set + "] = useState({});");
+      // …written through the one helper, always for a thread it names.
+      const writes = Composer.match(new RegExp("\\b" + set + "\\b.", "g")).filter((w) => w !== set + "]");
+      expect(writes.length, name).toBeGreaterThan(1);
+      expect(writes.every((w) => w === set + ","), name).toBe(true);
+      expect(Composer.match(new RegExp("putFor\\(" + set + ", (key|threadKey), ", "g")).length, name).toBe(writes.length);
+    }
     expect(Composer).toMatch(/const att = atts\[threadKey\] \|\| null;/);
-    expect(Composer).not.toMatch(/attState/);
+    expect(Composer).toMatch(/const note = notes\[threadKey\] \|\| "";/);
+    expect(Composer).toMatch(/const busy = !!sendingIn\[threadKey\];/);
+    expect(Composer).toMatch(/const preparing = !!preparingIn\[threadKey\];/);
     // …and another conversation's chip or sentence is replaced, not folded
     // away over the box that is open now.
     expect(Composer).toMatch(/<Reveal key=\{threadKey\} show=\{!!att\}>/);
     expect(Composer).toMatch(/<Reveal key=\{threadKey\} show=\{!!alertText\}>/);
-    expect(Composer).toMatch(/const note = noteState && noteState\.key === threadKey \? noteState\.text : "";/);
-    expect(Composer).toMatch(/const busy = busyKey !== null && busyKey === threadKey;/);
-    expect(Composer).toMatch(/const preparing = readyKey !== null && readyKey === threadKey;/);
   });
   it("a sent caption is cleared in the thread it was sent from, wherever staff are now", () => {
     expect(Composer).toMatch(/setTxt\(\(cur\) => \(cur\.startsWith\(sent\) \? cur\.slice\(sent\.length\)\.replace\(\/\^\\s\+\/, ""\) : cur\), key\);/);
@@ -182,10 +190,10 @@ describe("the reply composer keeps its text and its file with their thread", () 
     expect(Composer).not.toMatch(/setTxt\("", key\)/);
   });
   // /code-review: the server answers `stored: false` when the customer got the
-  // file and the database did not take it; a failure there invited a resend.
-  it("a file the customer got but the thread could not keep is said, and not kept to send again", () => {
-    expect(Composer).toMatch(/const r = await onSendMedia\(/);
-    expect(Composer).toMatch(/if \(r && r\.stored === false\) setNoteState\(\{ key, text: "Sent to the customer, but it could not be saved in this thread\. Don’t send it again\." \}\);/);
+  // file and the database did not take it; a failure there invited a resend. Its
+  // sentence, and that it counts as gone, are tests/wa-send-outcome.test.js's.
+  it("a file leaves the box only once it has gone, and only a failure says it is still attached", () => {
+    expect(Composer).toMatch(/const went = await onSendMedia\([\s\S]{0,160}?\(text, failed\) => say\(key, failed \? text \+ " The file is still attached\." : text\)\);\s*if \(went\) \{\s*putFor\(setAtts, key, null\);/);
   });
 });
 

@@ -201,7 +201,9 @@ describe("the picker opened from the booking form fills the draft (v18.4.9)", ()
   });
 
   it("an assignment still needs the capability from the edit form", () => {
-    expect(APP).toContain('if(manualTarget!=="__new__"&&refused("bookingAssign"))return;');
+    expect(APP).toContain('if(manualTarget!=="__new__"&&refused("bookingAssign",Object.assign({again:later("assignFromPicker",tables,locked,affected)},askAbout(manualTarget))))return;');
+    // v19.0.0 phase 10: named, so a manager's approval can run the same press.
+    expect(APP).toContain("onSave={assignFromPicker}");
   });
 });
 
@@ -347,7 +349,7 @@ describe("planReshuffle: a seated party running over", () => {
   });
 
   it("App's Reshuffle is this plan, through saveMove", () => {
-    expect(appCode()).toMatch(/function forceReshuffle\(unlock\)\{const plan=planReshuffle\(/);
+    expect(appCode()).toMatch(/function forceReshuffle\(unlock\)\{if\(refused\("bookingAssign",\{again:later\("forceReshuffle",unlock===true\)\}\)\)return;\s*const plan=planReshuffle\(/);
   });
 });
 
@@ -489,11 +491,11 @@ describe("Unlock: the doors", () => {
   // /code-review: Reassign moves a booking's tables and asked nothing; since (C)
   // it moves a locked one, which Unlock and a drag refuse without the capability.
   it("App's reassignBooking asks bookingAssign before the plan", () => {
-    expect(appCode()).toMatch(/function reassignBooking\(id\)\{if\(refused\("bookingAssign"\)\)return;\s+const plan=planReassign\(/);
+    expect(appCode()).toMatch(/function reassignBooking\(id\)\{if\(refused\("bookingAssign",Object\.assign\(\{again:later\("reassignBooking",id\)\},askAbout\(id\)\)\)\)return;\s+const plan=planReassign\(/);
   });
   it("App's unlockBooking is the gate, the plan and saveMove", () => {
     const app = appCode();
-    expect(app).toMatch(/function unlockBooking\(id\)\{if\(refused\("bookingAssign"\)\)return;/);
+    expect(app).toMatch(/function unlockBooking\(id\)\{if\(refused\("bookingAssign",Object\.assign\(\{again:later\("unlockBooking",id\)\},askAbout\(id\)\)\)\)return;/);
     expect(app).toContain('saveMove(plan.transform,id,"move",plan.done,');
     expect(app).toContain("onUnlock:function(id){R.current.unlockBooking(id);}");
   });
@@ -598,7 +600,7 @@ describe("planReshuffle: Reshuffle and unlock N", () => {
 describe("Reshuffle asks for Move tables", () => {
   it("one door opens the confirm, and it asks first", () => {
     const app = appCode();
-    expect(app).toContain('function openReshuffle(){if(refused("bookingAssign"))return;setConfirmReshuffle(true);}');
+    expect(app).toContain('function openReshuffle(){if(refused("bookingAssign",{again:later("openReshuffle")}))return;setConfirmReshuffle(true);}');
     // Nothing else opens it, so no way in can skip the question.
     expect(app.match(/setConfirmReshuffle\(true\)/g)).toHaveLength(1);
   });
@@ -692,6 +694,6 @@ describe("App: Reshuffle on every day ahead", () => {
   });
 
   it("the pass reads no switch, so today ON and OFF and every later day get the same fresh pass", () => {
-    expect(appCode()).toContain("function forceReshuffle(unlock){const plan=planReshuffle({viewDate:viewDate,tableBlocks:tableBlocks,today:today,nowMins:nowMins,unlock:unlock===true,bookings:bookings,user:getUser()});");
+    expect(appCode()).toContain("const plan=planReshuffle({viewDate:viewDate,tableBlocks:tableBlocks,today:today,nowMins:nowMins,unlock:unlock===true,bookings:bookings,user:getUser()});");
   });
 });

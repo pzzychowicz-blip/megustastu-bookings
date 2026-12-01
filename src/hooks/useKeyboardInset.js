@@ -1,8 +1,9 @@
 // src/hooks/useKeyboardInset.js
 // v18.3.0 (N1) — `useKeyboardInset()` → `{ bottom, top }` in px: how much of a
 // full-screen fixed box the on-screen keyboard is covering (`bottom`), and since
-// v18.4.0 how much of it iOS has moved above the visible area (`top`, below). `Overlay` is the
-// one caller, so every modal keeps its Save above the keyboard.
+// v18.4.0 how much of it iOS has moved above the visible area (`top`, below). `Overlay` calls
+// it, so every modal keeps its Save above the keyboard, and since v19.0.0 the lock's cover
+// (`LockCover`), which pads by both so its card stays centred in what can be seen.
 //
 // Why it is needed: a `position: fixed` box and every `dvh` follow the layout
 // viewport, and on iOS the keyboard does not shrink that — only

@@ -98,6 +98,61 @@ export function stepPress(apply) {
   };
 }
 
+// ── liftPress ────────────────────────────────────────────────────────────────
+// v19.0.0: the press handlers for a key somebody types with (the PIN pad's).
+//
+// A browser makes a `click` of a touch only when that finger was alone on the
+// screen. Typed with two thumbs, the next finger lands before the last one lifts
+// and NEITHER gets a click, so both digits were lost, with an overlap of 2ms as
+// with one of 80 (measured, Chromium and iOS 27.2). `touchend` comes for every
+// finger, on the key it came down on, so a touch counts there. Its click is
+// cancelled: it would count again, or land on what the last digit put in the
+// key's place.
+//
+// A finger that has moved more than PRESS_TRAVEL is not pressing any more: it slid
+// off the key, or it is scrolling or pinching. Judged by the finger itself, in
+// SCREEN px (a pinch takes the page along under it), and never by whether the
+// `touchend` can be cancelled. That is right for one finger, whose scroll ends in
+// one that cannot be; but on Android Chrome gives the first of two thumbs to lift
+// one that cannot be either, while the other is down, and its digit was lost
+// (measured with real touches on the restaurant tablet). Everything else (a mouse, a
+// key, assistive tech) comes as a click. React does not listen to `touchend`
+// passively, so it can be cancelled.
+const PRESS_TRAVEL = 16;     // about twice what a browser itself takes for a scroll
+const landed = new Map();    // a finger's identifier → the key it came down on, and where
+
+// How many fingers of this event are pressing this key. One that has moved too far is
+// forgotten for good, so a scroll that comes back to where it began is not a press.
+function pressing(e, over) {
+  let n = 0;
+  for (const t of Array.from(e.changedTouches)) {
+    const p = landed.get(t.identifier);
+    if (!p || p.el !== e.currentTarget) continue;
+    const near = Math.hypot(t.screenX - p.x, t.screenY - p.y) <= PRESS_TRAVEL;
+    if (near) n++;
+    if (over || !near) landed.delete(t.identifier);
+  }
+  return n;
+}
+
+export function liftPress(apply) {
+  return {
+    onTouchStart: function (e) {
+      for (const t of Array.from(e.changedTouches)) {
+        if (e.currentTarget.contains(t.target)) landed.set(t.identifier, { el: e.currentTarget, x: t.screenX, y: t.screenY });
+      }
+    },
+    onTouchMove: function (e) { pressing(e, false); },
+    onTouchCancel: function (e) { pressing(e, true); },
+    onTouchEnd: function (e) {
+      if (!pressing(e, true)) return;
+      if (e.cancelable) e.preventDefault();
+      apply();
+    },
+    onClick: function () { apply(); },
+  };
+}
+
 // v18.16.0: the Timeline block that has the keyboard's focus, for `N` ("a new
 // booking after this one"). → null | { id, tableId }. The block's outer element
 // carries `data-bk` (its booking) and `data-tbl` (its row); focus sits on the

@@ -42,6 +42,8 @@ import { dbError } from "../lib/dbError";
 // v18.0.0 session 8: the activity log.
 import { settingsWriteEntry } from "../lib/activity";
 import { emitActivity } from "../lib/activitySink";
+// v19.0.0 phase 10: a manager's approval is spent by the first write it lets through.
+import { spendApproval } from "../lib/approval";
 import { todayStr } from "../lib/day";
 import { withoutHeld } from "../lib/waitlist-match";
 import { cleanTagIds } from "../lib/tags";
@@ -66,6 +68,7 @@ export function useWaitlist({ setWriteWarning }){
     const computed=typeof next==="function"?next(prev):next;
     waitlistRef.current=computed;
     setWaitlist(computed);
+    if(!isSilent) spendApproval();
     // v16.0.0: revision-CAS write — a stale device's overwrite is rejected
     // server-side; the rollback echo restores waitlistRef/state via onValue.
     writeWithRev("waitlist",computed,waitlistRevRef,function(){

@@ -144,6 +144,32 @@ and the auth shell are in `src/CLAUDE.md`.
 script**: it holds the four, why each is load-bearing, and what cannot be tested
 locally. A shipped worker cannot be withdrawn by deleting it (Gotchas).
 
+### PIN login (v19.0.0) — each person's sign-in kept on the device
+
+History lines and activity entries are stamped with the signed-in Firebase account, so a
+PIN unlock must really switch the sign-in. A PIN device keeps each enrolled person's in a
+named Firebase app (`mgt-pin-<uid>`) and switches the main app to it with
+`updateCurrentUser`: the session vault, `src/lib/pin-vault.js`. Three rules hold it.
+**A vault app is built from `auth.app.options`, never a config of its own**, or it could
+bypass the DEV/PROD split. **The PIN is kept only as a salted PBKDF2 value in
+localStorage**: never the PIN, and never in the database, where `.read` is
+`auth != null` and 10,000 PINs fall to anyone holding the value. **Signing a vault app out
+revokes nothing**, so a lost tablet means a password change for everyone on it. **It needs a secure
+page** (Web Crypto): the dev server by LAN address is http, so test it on localhost (`adb
+reverse` on the tablet) or the sandbox. **The lock is App's opaque cover over a still-mounted app**, and
+while it is up ONE keydown listener, installed on `window` before the first render
+(`src/lib/lock-keys.js`), holds every key, so nothing inside the lock may rely on a React
+`onKeyDown`. **When it locks by itself is one synced policy**, `settings/admin.pinLock`
+(SCHEMA 7), asked by `useLockTriggers` only while unlocked; offline nothing locks by itself.
+The app-start lock is decided before anybody signs in, so it reads the device's copy
+(`mgt-pin-policy`, written from every read of the node). **A second database connection
+opens only in the vault's `withConnection`**, briefly: a person's own sign-in entry, and
+(manager PIN, `lib/approval.js`, App's `refused`) the approver's line and the one write
+the rules ask of them, Delete booking. An approval covers ONE action and switches nobody. **Somebody removed from People
+is taken off the device by itself** (`src/lib/pin-roster.js`): only a person the device
+has seen in People (`listedAt`) and then reads without has left, so an empty People
+forgets nobody.
+
 ---
 
 ## Critical patterns
@@ -263,7 +289,7 @@ Four rules stay here, because each one ships a bug from code that is not visual:
 - **Every coding session sets up BOTH a localhost dev server (`npm run dev`, DEV Firebase) AND the Preview bridge** (`preview_start` on the dev URL) at the start — not just for visual changes — so any change can always be verified live before declaring it done. The "skip the server" note below is subordinate to this: for pure-logic/doc/planning work the pair comes up the moment edits begin.
 - For any session that touches **visual code**, start `npm run dev` at the start and keep it running; tell Patryk the localhost URL. Vite HMR is <1s; suggest ⌘⇧R if an edit doesn't appear.
 - **Never run `npm run preview`.** `npm run dev` only — it hits the **DEV Firebase project** (the safe sandbox). Prod-build verification is **Patryk's** job; Claude never loads the production app.
-- DEV is the sandbox by design — never click Save against PROD data while inspecting. The split is enforced in `src/firebase.js` via `import.meta.env.DEV`; **never bypass it.**
+- DEV is the sandbox by design — never click Save against PROD data while inspecting. The split is enforced in `src/firebase.js` (`isDev`: the dev server, the sandbox's build and, since v19.0.0, a Vercel preview); **never bypass it.**
 - **Skip the server** for pure-logic/hook changes with no visual surface, doc-only commits, and planning/exploration (start it once edits begin).
 - DEV sign-in `auth/invalid-credential` on localhost is almost always environmental, not a code bug.
 

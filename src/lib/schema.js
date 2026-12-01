@@ -32,13 +32,13 @@
 // Firebase console (the rule refuses a lower number from any client).
 //
 // A VERCEL PREVIEW NEVER ANNOUNCES (v18.6.0 /code-review). A preview of a pull
-// request is a production build on the restaurant's PROD database. Announcing
-// from one would raise the number for a build that is not merged: every device
-// in the restaurant would stop writing the moment somebody signed in to the
-// preview, and stay stopped until the merge and a refresh (or a console edit,
-// if the branch were dropped). A preview still READS the number and is blocked
-// by a higher one like any build. `mayAnnounceFrom` below; the environment's
-// name comes from vite.config.js.
+// request was a production build on the restaurant's PROD database until
+// v19.0.0, when firebase.js sent every preview to DEV. The rule stays, as the
+// second thing standing there: announcing from a preview on PROD would raise
+// the number for a build that is not merged, and every device in the restaurant
+// would stop writing until the merge and a refresh (or a console edit, if the
+// branch were dropped). `mayAnnounceFrom` below; the environment's name comes
+// from vite.config.js.
 //
 // ON DEV FIREBASE THE GATE IS ADVISORY (Patryk, 2026-10-09). The DEV project
 // is shared by every worktree and by the sandbox deployment, so a feature
@@ -57,7 +57,15 @@
 // 6: v18.15.0, `settings/general.timeZone` (a build without it saves the
 // general settings with the zone gone, and every device reads the tenant's
 // seed again, which is wrong for a restaurant that changed it).
-export const SCHEMA = 6;
+// 7: v19.0.0, `settings/admin.pinLock`, when PIN devices lock by themselves (a
+// build without it saves the admin settings with the policy gone, and every
+// lock an admin switched off reads as on again).
+// 8: v19.0.0 too, `settings/layout.v`, the marker that makes an absent list an
+// emptied one (a build without it saves the layout with the marker gone, and an
+// emptied list reads as the default's again).
+// 9: v19.0.0 too, `settings/admin.lockAll`, the count of Lock all PIN devices (a
+// build without it saves the node with the count gone).
+export const SCHEMA = 9;
 
 export const SCHEMA_ENFORCE_KEY = "mgt.schemaEnforce";
 

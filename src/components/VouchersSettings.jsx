@@ -24,7 +24,9 @@
 //   bookings          — to show which booking each redemption belongs to
 //   currency          — settings/general.currency; vouchers add no second source
 //   voucherDefaults   — settings/voucherDefaults (the expiry period)
-//   onIssue(fields)   — returns { ok, code, error }
+//   onIssue(fields, again) — returns { ok, code, error }, or { asked: true } when
+//                       a manager is being asked to approve it: `again` is what
+//                       their yes runs (v19.0.0 phase 10)
 //   onVoid(code, on)
 //   onSaveDefaults(partial)
 
@@ -39,6 +41,7 @@ import { Section, OutlineChip, Reveal, TurnChevron, InlineAlert, Fld, SearchFiel
 import { CopyIcon, CheckIcon } from "./Icons";
 import { formatDay, localDay } from "../lib/day";
 import { countLabel } from "../lib/booking-logic";
+import { personName } from "../lib/roles";
 
 // The four states, and the chip tone each reads as. `open` is the only one that
 // can still be spent, so it is the only one in success green.
@@ -142,8 +145,15 @@ function CopyBtn({ code }) {
   );
 }
 
+// ── Who did it ───────────────────────────────────────────────────────────────
+// v19.0.0: named as History names them (`personName`), with the email the record
+// holds as hover text.
+function By({ who, roles }) {
+  return <span title={who.indexOf("@") > 0 ? who : undefined}>{"by " + personName(who, roles)}</span>;
+}
+
 // ── One voucher row ──────────────────────────────────────────────────────────
-function VoucherRow({ v, bookings, currency, now, open, onToggle, onVoid }) {
+function VoucherRow({ v, bookings, roles, currency, now, open, onToggle, onVoid }) {
   const state = voucherState(v, now);
   const spent = redeemedTotal(v);
   const led = Object.keys(v.redemptions || {});
@@ -235,7 +245,9 @@ function VoucherRow({ v, bookings, currency, now, open, onToggle, onVoid }) {
       <Reveal show={open}>
         <div style={{ padding: "0 12px 12px" }}>
           <div style={{ fontSize: T.body, color: S.muted, marginBottom: 6 }}>
-            {"Issued " + dateLabel(v.issuedAt) + (v.issuedBy ? " by " + v.issuedBy : "") + "  ·  " + money(spent, currency) + " redeemed"}
+            {"Issued " + dateLabel(v.issuedAt)}
+            {v.issuedBy ? <>{" "}<By who={v.issuedBy} roles={roles} /></> : null}
+            {"  ·  " + money(spent, currency) + " redeemed"}
           </div>
           {v.notes ? <div style={{ fontSize: T.body, color: S.text, marginBottom: 6 }}>{v.notes}</div> : null}
 
@@ -270,9 +282,9 @@ function VoucherRow({ v, bookings, currency, now, open, onToggle, onVoid }) {
                   <div key={rid} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: R.inset, border: "1px dashed var(--border-soft)", marginBottom: 4 }}>
                     <span style={{ fontSize: T.body, fontWeight: FW.semi, color: S.muted, minWidth: 84 }}>{"Reversed " + money(e.amount, currency)}</span>
                     <span style={{ fontSize: T.body, color: S.muted }}>
-                      {(b ? (formatDay(b.date) + " · " + (b.scheduledTime || b.time) + " · " + (b.name || "(no name)")) : "booking " + e.bookingId)
-                        + (e.reversedBy ? "  ·  by " + e.reversedBy : "")
-                        + (e.reversedAt ? "  ·  " + dateLabel(e.reversedAt) : "")}
+                      {b ? (formatDay(b.date) + " · " + (b.scheduledTime || b.time) + " · " + (b.name || "(no name)")) : "booking " + e.bookingId}
+                      {e.reversedBy ? <>{"  ·  "}<By who={e.reversedBy} roles={roles} /></> : null}
+                      {e.reversedAt ? "  ·  " + dateLabel(e.reversedAt) : ""}
                     </span>
                   </div>
                 );
@@ -321,7 +333,7 @@ function FilterBtn({ id, label, active, onPick }) {
 
 // ── The tab ──────────────────────────────────────────────────────────────────
 export function VouchersTabContent({
-  vouchers, bookings, currency = "€", voucherDefaults,
+  vouchers, bookings, roles, currency = "€", voucherDefaults,
   onIssue, onVoid, onSaveDefaults,
 }) {
   const [query, setQuery] = useState("");
@@ -395,7 +407,9 @@ export function VouchersTabContent({
       value: amount,
       notes: notes,
       expiresAt: expiryFrom(Date.now(), months),
-    });
+    }, doIssue);
+    // v19.0.0 phase 10: a manager is being asked; their yes runs this again.
+    if (r && r.asked) return;
     if (!r || !r.ok) { setIssueErr((r && r.error) || "Couldn't issue the voucher."); setIssueErrField((r && r.field) || ""); return; }
     setIssued(r.code);
     setAmount("");
@@ -442,10 +456,13 @@ export function VouchersTabContent({
            " letters or digits; spaces and dashes are ignored). Generated numbers avoid 0/O and 1/I/L so they survive being read out over the phone."}
         </div>
 
-        <button type="button" onClick={doIssue}
-          title="Issue the voucher with this value and number"
-          className="mgt-hover-scale"
-          style={mkBtn({ fontSize: T.body, minHeight: 40, background: "var(--accent)" })}>Issue voucher</button>
+        {/* v19.0.0 (Patryk): at the right, where a form's action is everywhere else. */}
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <button type="button" onClick={doIssue}
+            title="Issue the voucher with this value and number"
+            className="mgt-hover-scale"
+            style={mkBtn({ fontSize: T.body, minHeight: 40, background: "var(--accent)" })}>Issue voucher</button>
+        </div>
 
         {/* The `role="alert"` wrapper is permanently mounted and only its CHILD
             is conditional — the booking form's shape, for the booking form's
@@ -536,7 +553,7 @@ export function VouchersTabContent({
           </div>
         ) : rows.map(function (v) {
           return (
-            <VoucherRow key={v.code} v={v} bookings={bookings} currency={currency} now={now}
+            <VoucherRow key={v.code} v={v} bookings={bookings} roles={roles} currency={currency} now={now}
               open={openCode === v.code}
               onToggle={function () { setOpenCode(openCode === v.code ? null : v.code); }}
               onVoid={onVoid} />

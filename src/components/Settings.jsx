@@ -1066,7 +1066,8 @@ export function GeneralTabContent({ can = function () { return true; }, appVersi
               disableDec={bd.restDur <= 15} disableInc={bd.restDur >= 360}
               onDec={() => onSaveBookingDefaults({ restDur: bd.restDur - 15 })} onInc={() => onSaveBookingDefaults({ restDur: bd.restDur + 15 })} />
           </div>
-          <div>
+          {/* v19.0.0 (Patryk): at the right, where Layout's "+ Add …" buttons are. */}
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <button
               onClick={addTier}
               disabled={!canAddTier}
@@ -1527,13 +1528,14 @@ function WaCostSection() {
         ) : null}
         </div></AutoHeight>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base, paddingTop: SP.tight }}>
+          {updated ? <span style={faint}>Updated at {updated}</span> : null}
           <button type="button" className="mgt-hover-scale mgt-press" disabled={loading} aria-busy={loading}
             onClick={function () { usage.load(); }}
             title="Ask Meta again for this month's WhatsApp figures"
-            style={mkBtn({ minHeight: H.control })}>
+            /* v19.0.0 (Patryk): at the right, after the time it last asked. */
+            style={mkBtn({ minHeight: H.control, marginLeft: "auto" })}>
             {loading ? "Asking…" : "Refresh"}
           </button>
-          {updated ? <span style={faint}>Updated at {updated}</span> : null}
         </div>
       </div>
     </Collapsible>
@@ -1621,7 +1623,7 @@ export function SettingsContent({
   tab, setTab,
   // v18.0.0 phase 3 — the Admin tab. `can` is what filters the tab list, and
   // it is the SAME function useKeyboardShortcuts filters the ←/→ cycle with.
-  can, isAdmin, myUid, roleRows, enforceRoles, onSetEnforceRoles,
+  can, isAdmin, myUid, roleRows, roles, enforceRoles, onSetEnforceRoles,
   // v18.0.0 phase 4 — the module registry. `moduleWarning(id)` is App's, not
   // the registry's: only App can count what a module holds.
   modules, hasModule, onSetModule, moduleWarning,
@@ -1637,6 +1639,14 @@ export function SettingsContent({
   onSetActivityRetention,
   waRetentionDays,
   onSetWaRetention,
+  // v19.0.0 phase 5: when PIN devices lock (settings/admin.pinLock).
+  pinLock,
+  onSetPinLock,
+  // Phase 11: the PIN devices connected now, and Lock all PIN devices.
+  presence,
+  presenceKey,
+  online,
+  onLockAllPin,
   appVersion,
   isDark,
   onToggleDark,
@@ -1751,6 +1761,11 @@ export function SettingsContent({
     return function () { set.clear(); if (onDirty) onDirty(false); };
   }, [onDirty]);
 
+  // v19.0.0 phase 3: the admin's password opens PIN login's device half once per
+  // visit. Kept here, above the tab bodies, which unmount on a tab switch, so
+  // switching tabs does not ask again and closing Settings forgets it.
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+
   // v17.9.1: the modal's scroll port is reset in `selectTab` below, BEFORE the
   // tab state changes. See that handler for why the ordering is load-bearing.
   const overlayScroll = useOverlayScroll();
@@ -1803,7 +1818,10 @@ export function SettingsContent({
       onSetRole={onSetRole} onRemoveUser={onRemoveUser} onInvite={onInvite}
       onWithdrawInvite={onWithdrawInvite} onApplyInvite={onApplyInvite}
       onOpenCapabilities={onOpenCapabilities} onOpenActivity={onOpenActivity} newCrashes={newCrashes} moreCrashes={moreCrashes} retentionDays={activityRetentionDays} onSetRetention={onSetActivityRetention}
-      waRetentionDays={waRetentionDays} onSetWaRetention={onSetWaRetention} />;
+      waRetentionDays={waRetentionDays} onSetWaRetention={onSetWaRetention}
+      pinLock={pinLock} onSetPinLock={onSetPinLock}
+      roles={roles} presence={presence} presenceKey={presenceKey} online={online} onLockAllPin={onLockAllPin}
+      pinUnlocked={pinUnlocked} onPinUnlock={function () { setPinUnlocked(true); }} onDirty={reportDirty} />;
   } else if (cur === "app") {
     content = <AppTabContent isDark={isDark} onToggleDark={onToggleDark} autoTheme={autoTheme} onToggleAutoTheme={onToggleAutoTheme} appWidth={appWidth} onSetAppWidth={onSetAppWidth} appWidthFit={appWidthFit} onToggleAppWidthFit={onToggleAppWidthFit} reduceMotion={reduceMotion} onToggleReduceMotion={onToggleReduceMotion} swEnabled={swEnabled} onToggleSw={onToggleSw} planGestures={planGestures} onTogglePlanGestures={onTogglePlanGestures} planAvail={planAvail} onTogglePlanAvail={onTogglePlanAvail} navLocked={navLocked} onToggleNavLock={onToggleNavLock} splitEnabled={splitEnabled} onToggleSplitEnabled={onToggleSplitEnabled} tlSettings={tlSettings} onSetTlSetting={onSetTlSetting} largeText={largeText} onToggleLargeText={onToggleLargeText} indoorTint={indoorTint} onToggleIndoorTint={onToggleIndoorTint} cellBook={cellBook} onToggleCellBook={onToggleCellBook} vibrateOnDrag={vibrateOnDrag} onToggleVibrate={onToggleVibrate} dragHold={dragHold} onSetDragHold={onSetDragHold} />;
   } else if (cur === "general") {
@@ -1821,7 +1839,7 @@ export function SettingsContent({
   } else if (cur === "vouchers") {
     // v18.0.0: gift vouchers — the records AND their configuration, because a
     // voucher setting is edited where vouchers are.
-    content = <VouchersTabContent vouchers={vouchers} bookings={bookings} currency={generalSettings ? generalSettings.currency : "€"} voucherDefaults={voucherDefaults} onIssue={onIssueVoucher} onVoid={onVoidVoucher} onSaveDefaults={onSaveVoucherDefaults} />;
+    content = <VouchersTabContent vouchers={vouchers} bookings={bookings} roles={roles} currency={generalSettings ? generalSettings.currency : "€"} voucherDefaults={voucherDefaults} onIssue={onIssueVoucher} onVoid={onVoidVoucher} onSaveDefaults={onSaveVoucherDefaults} />;
   } else if (cur === "whatsapp") {
     // v18.0.0 phase 5: `cur`, not `tab`. The sandbox tested the RAW requested
     // tab, which was safe there only because SETTINGS_TABS spliced this id out

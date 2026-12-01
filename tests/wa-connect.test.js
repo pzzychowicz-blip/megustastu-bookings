@@ -127,6 +127,20 @@ describe("the page wires those decisions in", () => {
     expect(page).toContain('onboard(user, "GET")');
     expect(page).not.toMatch(/isAdminEntry|roles\//);
   });
+  // v19.0.0 (/security-review): on a locked PIN device the sign-in left on it is
+  // nobody's to use here. Measured on the tablet before this: locked, the page
+  // signed itself in and asked the server in the last person's name.
+  it("on a locked PIN device it asks what the lock's cover asks, and nothing of the server", () => {
+    expect(page).toContain("const pin = useSyncExternalStore(subscribePin, pinState, pinState);");
+    expect(page).toContain("const locked = !!account && coverOf(pin, account, false).covered;");
+    expect(page).toContain("const user = locked ? null : account;");
+    // The GET asks `user`, which a lock empties; its answer is for that person only.
+    expect(page).toMatch(/if \(!user\) return undefined;[\s\S]{0,260}onboard\(user, "GET"\)[\s\S]{0,400}\}, \[user\]\);/);
+    expect(page).toContain("const cfg = user && answer && answer.uid === user.uid ? answer : null;");
+    // And nothing to press: the page's own content is drawn only for `user`.
+    expect(page).toMatch(/else if \(!user\) \{[\s\S]*?This device is locked\. Unlock it in \{APP_NAME\} first/);
+    expect(page.indexOf("else if (!user) {")).toBeLessThan(page.indexOf("onClick={start}"));
+  });
   it("announces the answer in a hidden status region, and draws its heading by the same rule", () => {
     expect(page).toContain('<div className="mgt-sr-only" role="status">{announce}</div>');
     expect(page).toContain("setAnnounce(resultHeadline(r.data.steps))");
@@ -179,9 +193,16 @@ describe("the page wires those decisions in", () => {
     expect(read("src/wa-connect/main.jsx")).toContain(listener);
     expect(read("index.html")).toContain(listener);
   });
-  it("imports nothing of the app beyond what it draws with (src/firebase.js keeps the DEV/PROD split)", () => {
+  // pin-store and lock-screen (v19.0.0): the lock's question, above. The store
+  // reads localStorage only, and the app's lock itself is not drawn here.
+  it("imports nothing of the app beyond what it draws with and the lock's question (src/firebase.js keeps the DEV/PROD split)", () => {
     const imports = [...page.matchAll(/^import [^;]*from "([^"]+)"/gm)].map((m) => m[1]);
-    expect(imports).toEqual(["react", "firebase/auth", "../firebase", "../lib/constants", "../components/atoms", "../components/Icons", "../lib/wa-backend", "../lib/wa-connect"]);
+    expect(imports).toEqual(["react", "firebase/auth", "../firebase", "../lib/pin-store", "../lib/lock-screen", "../lib/constants", "../components/atoms", "../components/Icons", "../lib/wa-backend", "../lib/wa-connect"]);
+  });
+  // The app-start lock is the app's: asked on this page it would lock the
+  // device every time an admin opened it, so nobody could ever use it.
+  it("never locks the device itself", () => {
+    expect(page + read("src/wa-connect/main.jsx")).not.toMatch(/lockAtAppStart|lockNow|lockIfOpen|setLockState|markUnlocked|installLockKeys/);
   });
 });
 

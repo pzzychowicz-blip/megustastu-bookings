@@ -21,7 +21,7 @@
 // BookingApp (idempotent, cross-device-safe via the per-$id updatedAt CAS).
 
 import { useState, useRef, useEffect } from "react";
-import { ref, onValue } from "firebase/database";
+import { ref, onValue, get } from "firebase/database";
 import { db } from "../firebase";
 import { genId } from "../lib/booking-logic";
 import { attachRev, writeWithRev } from "../lib/revGuard";
@@ -60,7 +60,10 @@ export function useRecurring({ setWriteWarning }) {
   // v18.6.0: `onRefused`, when given, hears a server refusal INSTEAD of the
   // banner (`removeRules` retries with it and lets the last attempt fall
   // through to the banner).
-  function saveRecurring(next, isSilent, onRefused) {
+  // v19.0.0 phase 10: `via` writes it over an approver's own connection
+  // (`writeWithRev`), where a refusal rolls nothing back here, so the node is
+  // read again and put back.
+  function saveRecurring(next, isSilent, onRefused, via) {
     if (!loaded.current) {
       console.warn("[SAFE] Refused to write recurring — initial read has not completed yet.");
       if (!isSilent) setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
@@ -73,16 +76,27 @@ export function useRecurring({ setWriteWarning }) {
     recurringRef.current = computed;
     setRecurring(computed);
     writeWithRev("recurring", computed, revRef, function () {
+      if (via) readAgain();
       if (onRefused) { onRefused(); return; }
       if (!isSilent) setWriteWarning("Couldn't save — this device's data was out of date and has been refreshed. Please redo the change.");
     }, function () {
       const entry = settingsWriteEntry("recurring", prev, computed, { auto: isSilent === true });
       if (entry) emitActivity([entry]);
-    });
+    }, via);
     // v18.20.0: what was stored, sanitized, for Settings' Undo (null above).
     // `removeRules`, `setRulesActive` and `addSkipDate` callers ask only
     // whether it went out, and read it as truthy.
     return computed;
+  }
+
+  // The stored node, after a write that was not this connection's was refused.
+  function readAgain() {
+    get(ref(db, "recurring")).then(function (snap) {
+      if (!alive.current) return;
+      const next = sanitizeRecurring(snap.val());
+      recurringRef.current = next;
+      setRecurring(next);
+    }).catch(function () { /* offline: the listener speaks on reconnect */ });
   }
 
   useEffect(function () {
@@ -143,14 +157,14 @@ export function useRecurring({ setWriteWarning }) {
       return Object.assign({}, prev, { rules: prev.rules.map(function (r) { return ids.indexOf(r.id) === -1 ? r : Object.assign({}, r, { active: !!active }); }) });
     });
   }
-  function addSkipDate(id, date, isSilent) {
+  function addSkipDate(id, date, isSilent, via) {
     return saveRecurring(function (prev) {
       return Object.assign({}, prev, { rules: prev.rules.map(function (r) {
         if (r.id !== id) return r;
         if ((r.skipDates || []).indexOf(date) !== -1) return r;
         return Object.assign({}, r, { skipDates: (r.skipDates || []).concat([date]) });
       }) });
-    }, isSilent);
+    }, isSilent, null, via);
   }
   function setEnabled(on) { return saveRecurring(function (prev) { return Object.assign({}, prev, { enabled: !!on }); }); }
   function setHorizon(weeks) { return saveRecurring(function (prev) { return Object.assign({}, prev, { horizonWeeks: clampInt(weeks, 4, 1, 12) }); }); }

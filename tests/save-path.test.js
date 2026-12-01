@@ -314,6 +314,9 @@ function appEnv(opts) {
     setVoucherBack: rec("setVoucherBack"),
     setSeatClash: rec("setSeatClash"),
     refused: () => false,
+    // v19.0.0 phase 10: what a refusal hands a manager's approval. These runs
+    // refuse nothing, so it is built and thrown away.
+    askAbout: () => ({}), later: () => () => {}, laterOn: () => () => {},
     standingOn: () => true,
     openForm: rec("openForm"),
     setEditId: rec("setEditId"),
@@ -2768,7 +2771,7 @@ describe("Add to waitlist is one party for one open of the form", () => {
       saveGuardRef: guard, phoneDoorRef: { current: null },
       formRef: { current: Object.assign({ name: "Ana", size: 2, date: TODAY, time: "19:30", notes: "", phone: "+34 612345678" }, opts && opts.form) },
       generalSettings: { pinnedCountries: ["ES"], phonePrefix: "+34" }, viewDate: TODAY,
-      refused: () => false, addToWaitlist: (e) => added.push(e.name),
+      refused: () => false, later: () => () => {}, addToWaitlist: (e) => added.push(e.name),
       setShowForm: (v) => calls.push("setShowForm(" + v + ")"),
       setWaitAddedShown: (v) => { if (v) calls.push("toast"); },
       setErrorField: (v) => calls.push("setErrorField(" + v + ")"), setError: () => calls.push("setError"),
@@ -2797,7 +2800,7 @@ describe("Add to waitlist is one party for one open of the form", () => {
     const { onceWalkin } = compile(WALKIN, [liftFunction(WALKIN, "onceWalkin")], { walkinGuardRef: ref });
     const { addWalkinToWaitlist } = compile(APP, [liftFunction(APP, "addWalkinToWaitlist")], {
       onceWalkin, walkinForm: { size: 2, notes: "", tables: [], time: "19:30" },
-      generalSettings: { phonePrefix: "+34" }, refused: () => false,
+      generalSettings: { phonePrefix: "+34" }, refused: () => false, later: () => () => {},
       addToWaitlist: (e) => added.push(e.size),
       setShowWalkin: (v) => calls.push("setShowWalkin(" + v + ")"),
       setWaitAddedShown: (v) => { if (v) calls.push("toast"); },

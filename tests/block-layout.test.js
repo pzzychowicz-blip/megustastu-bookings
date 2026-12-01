@@ -149,7 +149,7 @@ describe("the fixture matches the component (v18.2.0 phase 22)", () => {
 
   it("there is ONE list, in its own module, and the grid imports it", () => {
     expect(tv).not.toMatch(/function railFlagsOf\(/);
-    expect(tv).toMatch(/import \{ railFlagsOf, RAIL_KEYS \} from "\.\/blockFlags";/);
+    expect(tv).toMatch(/import \{ railFlagsOf, dayFlagsOf, hasNoteCorner, RAIL_KEYS \} from "\.\/blockFlags";/);
   });
 
   // v18.14.0 (correction 23, Patryk): a key missing from the slots is a flag that is

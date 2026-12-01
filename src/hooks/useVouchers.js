@@ -48,6 +48,8 @@ import { writesBlocked } from "../lib/schema";
 // searches by. Both are pure.
 import { voucherWriteEntries } from "../lib/activity";
 import { emitActivity } from "../lib/activitySink";
+// v19.0.0 phase 10: a manager's approval is spent by the first write it lets through.
+import { spendApproval } from "../lib/approval";
 import {
   normalizeCode, codeSet, validateIssue, applyRedemption,
   sanitizeVoucher, sanitizeVouchers, voucherIndex, removeRedemption,
@@ -125,6 +127,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     const nowMs = Date.now();
     if (isDuplicatePatch(sig, lastPatchSigRef.current, nowMs)) return true;
     lastPatchSigRef.current = { sig: sig, at: nowMs };
+    if (!isSilent) spendApproval();
 
     // v18.0.0 session 8: the activity log, on the SUCCESS path only — a refused
     // write must log nothing, or the log becomes a record of what people tried

@@ -643,7 +643,10 @@ describe("App is wired to it", () => {
     expect((app.match(DROP) || []).length).toBe(0);
     expect((del.match(DROP) || []).length).toBe(1);
     expect(del).toContain("rehomeGuestTags(b,b.filter(function(x){return x.id!==id;}),id)");
-    expect(app).toContain("const ok=saveBookings(plan.transform);setConfirmDel(null);");
+    // v19.0.0 phase 10: the same transform, over the approver's connection or this
+    // one (`withUndoDelta` only reads what it returns).
+    expect(app).toContain("const move=via?withUndoDelta(plan.transform,undoDelta):null;");
+    expect(app).toContain("}}):saveBookings(plan.transform);setConfirmDel(null);");
   });
   it("a customer's tap asks for the capability a booking edit asks for, and goes through customerTagTap", () => {
     const fn = app.slice(app.indexOf("function saveCustomerTag("));
@@ -852,7 +855,8 @@ describe("a generated run of saves, deletes and erasures, on clocks that disagre
 describe("the timeline block's note corner", () => {
   const TL = stripComments(readFileSync(new URL("../src/components/TimelineView.jsx", import.meta.url), "utf8")).join("\n");
   it("is drawn for a note OR a tag", () => {
-    expect(TL).toContain("const hasNote = !!((b.notes && b.notes.trim()) || tags);");
+    // v19.0.0: one predicate, shared with the legend (tests/day-flags.test.js runs it).
+    expect(TL).toContain("const hasNote = hasNoteCorner(b, tags);");
     expect(TL).toMatch(/\(hasNote \? fold : 0\) \+ "px solid/);
   });
   it("is handed the same tag line the block's title shows", () => {

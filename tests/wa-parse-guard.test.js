@@ -302,7 +302,9 @@ describe("CT-WA-06 — an outbound message is capped, both ways out", () => {
     const send = src.indexOf("await sendText(");
     expect(cap).toBeGreaterThan(-1);
     expect(cap).toBeLessThan(send);
-    expect(src).toMatch(/lastMessageSnippet: snippet\(/);
+    // The list's line is the snippet, written where both endpoints store a send
+    // (v19.0.0); tests/api-handlers.test.js runs it.
+    expect(read("api/_lib/outbound-core.js")).toMatch(/lastMessageSnippet: snippet\(/);
   });
   it("the client caps once, above the branch, so both send paths get it", () => {
     const src = read("src/hooks/useWhatsApp.js");

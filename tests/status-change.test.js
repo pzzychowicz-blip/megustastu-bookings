@@ -325,7 +325,7 @@ describe("BookingApp's three functions are the gate, the plan and the side effec
 
   it("updateStatus", () => {
     const body = slice("functionupdateStatus(", "functionsettleVoucher(");
-    expect(body.startsWith('functionupdateStatus(id,status){if(refused("bookingStatus"))return;\nconstplan=planStatus({')).toBe(true);
+    expect(body.startsWith('functionupdateStatus(id,status){if(refused("bookingStatus",Object.assign({again:later("updateStatus",id,status)},askAbout(id))))return;\nconstplan=planStatus({')).toBe(true);
     expect(body).toContain("redeemAsked:redeemAskedRef.current,seatAsked:seatAskedRef.current,");
     expect(body).toContain([
       "if(plan.confirmCancel){setConfirmCancel(id);return;}",

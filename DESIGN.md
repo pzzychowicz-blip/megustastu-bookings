@@ -45,7 +45,7 @@ explaining why is usually the one to read.
 ## Style tokens
 - All colours, spacing, button styles, badge styles, **corner radii**, **motion** and **type** flow through `src/lib/constants.js` exports (`S`, `BTN`, `BLOCK_BG`, `BLOCK_INK`, `STATUS_BTN_BG`, `STATUS_COLORS`, `TBL`, `R`, `M`, `T`, `FW`).
 - **`R` = the v17.7.0 pill-radius scale** (`R.pill`/`auth`/`sheet`/`card`/`inset` → the `--r-*` tokens in `src/index.css`'s `:root`; radii are theme-agnostic, so they are NOT duplicated into the dark block). Assign **by role, never by the old number** — the same `12` meant "control" in one file and "card" in another. `--r-pill` is `999px` because CSS clamps an oversized radius to half the box, so one token is a true pill at every control height. **No new `borderRadius: <number>` literal.** **v17.8.0: ENFORCED, not described** — `npm run check:style` (`scripts/check-style-invariants.mjs`, a CI gate after lint) fails on any bare numeric radius unless its line carries an inline `/* @canvas */`. **The 26 genuine exceptions are marked at their sites**, so an exemption is visible where you are reading rather than in a paragraph three files away — timeline blocks + their manual-assign handle, folded corner and hour strip (7) · TimeAxis ticks, heat bar and now-marker (4) · WeekView's calendar cells and covers bars (5) · the Toggle track, `Kbd` and the safe-area `calc()` (3) · Summary's progress track+fill pair (2) · the two table-picker cells (2) · the split divider (1) · LayoutSettings' alignment indents (2). **v17.10.2 refreshed this count, which had drifted from a documented 17 while the code reached 26** — an exemption list that drifts is how a rule quietly stops meaning anything, which is the whole reason the markers are at their sites. Note the grep says 27: one hit is `constants.js`'s own PROSE about the marker, not an exemption. **Grep for the marker on a line that also carries an exempted property**, or the doc drifts again in the other direction.
-  **Hard rule for any box holding WRAPPING or SCROLLING text (v17.7.1): its radius must be ≤ its horizontal padding.** A rounded box is narrowest at its top and bottom edges, so a radius past the padding clips the first/last visible line — and no vertical-centring trick saves it, because centring stops applying the moment the content overflows (that is exactly how the v17.7.0 `mkArea` fix passed QA and still shipped a bug: it was only ever tested with short content). Pills are for SINGLE-LINE controls, where the text is centred by line-height and never reaches the curve. Multi-line ⇒ `R.inset` (10px, inside mkInp's 12px padding) — see `mkArea`, and the chat bubble / reply composer in the WA sandbox. **A `<select>` needs the same clearance on its RIGHT** (v17.8.0 `mkSel`): its arrow is painted inside the padding box against `padding-right`, so mkInp's 12px lands it inside the pill's 21.5px cap. Text is immune — it spans enough height that the curve has receded behind it, which is exactly why the LEFT 12px looks right and the right 12px doesn't.
+  **Hard rule for any box holding WRAPPING or SCROLLING text (v17.7.1): its radius must be ≤ its horizontal padding.** A rounded box is narrowest at its top and bottom edges, so a radius past the padding clips the first/last visible line — and no vertical-centring trick saves it, because centring stops applying the moment the content overflows (that is exactly how the v17.7.0 `mkArea` fix passed QA and still shipped a bug: it was only ever tested with short content). Pills are for SINGLE-LINE controls, where the text is centred by line-height and never reaches the curve. Multi-line ⇒ `R.inset` (10px, inside mkInp's 12px padding) — see `mkArea`, and the chat bubble / reply composer in the WA sandbox. **A `<select>` draws its own chevron** (v19.0.0, Patryk): `mkSel` and Layout's `SEL_INP` take the browser's arrow away (`appearance: none`) and draw the app's ChevronDownIcon as `--select-chevron`, in `--text-muted`. v17.8.0 had padded the browser's arrow left of the pill's curve instead, which Chrome on the Mac ignores: measured, its arrow stayed 5px from the edge at any `padding-right`, on the border of a wide pill and inside the curve of a narrow one. **Every droplist's chevron ends 17px from the pill's edge** (inset 14 + the icon's own margin), the two pickers that draw the icon included (`SEL_CHEVRON_INSET`); the 28px `SEL_INP` uses 8, which ends it at 11. The select's text starts at `mkInp`'s 12 like any field's, where the browser's own padding had put it at 16.
 - **`T` = the v17.8.0 type scale, `FW` the weight scale.** Six role-named steps
   (`micro`/`small`/`body`/`lead`/`title`/`display`) and four named weights.
   Assign by role, never by the old number. **No new `fontSize:`/`fontWeight:`
@@ -82,7 +82,9 @@ explaining why is usually the one to read.
   calls, each invisible until someone opened that one screen. **Count the
   DISTINCT VALUES, not the distinct strings, before deciding a scale is missing.**
   Snap DOWNWARD, as `T` does. `H` is mostly v17.8.0's sizing rule written down
-  (44 is a floor, not a target); `/* @canvas */` exempts genuine layout
+  (44 is a floor, not a target), plus one step above the linted range, `H.pad`
+  (64, v19.0.0): the lock screen's PIN keys and name buttons, a phone's own pad
+  size, because they are pressed in fours, standing, often with wet hands; `/* @canvas */` exempts genuine layout
   dimensions — the Toggle track, table-picker cells, the timeline hour strip,
   WeekView's calendar cell, alignment indents, safe-area `calc()`.
   **v18.0.0 makes ONE of those a target rather than a floor: `mkInp` pins
@@ -991,6 +993,9 @@ explaining why is usually the one to read.
   boxes. Connection-shaped toasts use the header dot's own `--status-*` tokens
   so the same event is the same colour everywhere. No ⚠/⏰/⟳ glyphs — a glyph
   plus a coloured dot plus coloured text is three signals for one message.
+  **A toast stays on screen while the view under it scrolls (v19.0.0)**: its layer
+  is sticky, with no height, so at rest it stands over the view's top as it always
+  did. It was absolute and scrolled away, and the Undo pill with it.
   **All of them now live in ONE `NotificationStrip` pane** whose collapsed height
   is one row however many fire; adding a new in-flow notification means adding a
   section to App's `notifSections` in severity order, never a new pane.
@@ -1477,7 +1482,11 @@ so a refusal raised from inside a modal was drawn under the modal. It takes no
 taps and has no `backdrop-filter`. `tests/refusal-toast.test.js` reads every
 z-index under `src/` and fails if one reaches it, so **a layer added above 400
 has to decide what happens to the refusal**. It is the only toast up there: the
-other toasts are about the page, and a modal is allowed to cover them.
+other toasts are about the page, and a modal is allowed to cover them. **Over a
+phone's sheet it stands at the bottom, above the sheet's buttons** (v19.0.0,
+Patryk): where the view's toasts float, it lay over the form's own fields. It
+follows what is pinned there (an availability line, the keyboard, the inbox's
+draft card; `lib/sheet-room.js`), and keeps its place while it fades.
 
 **`role="button"` makes its children PRESENTATIONAL — never put it on a container
 of controls.** The List card holds Assign, four status changers and Delete (since v18.2.0:
@@ -1808,6 +1817,9 @@ the keyboard goes.
   list opening under the field (names, phones, vouchers) room. The title pill is
   not hidden: that scroll already moves it out of view. The scroll runs only where
   the keyboard resized the layout (Android); iOS places the field itself.
+- **What opens under a row and is typed into brings itself into view** (`useIntoView`,
+  v19.0.0): Settings' PIN boxes and Add someone, which on a phone opened under the fold.
+  Nothing on the tablet, where the rule above places the field.
 - **The WhatsApp inbox** folds its title bar, the list's toolbar, the conversation
   list (two panes), the conversation's chips and actions, the linked booking, the
   request banner and the draft. The thread and the reply box stay.
@@ -1827,6 +1839,10 @@ mechanism in all three. The now-pill rides it; the now-line stays with the rows.
   sticky from inside that padding, which showed a sliver of rows above the ruler.
 - **A dragged block paints above it** (z 30 against 20), and a drop never lands on a
   row hidden under it.
+- **In an installed app it stands under the strip** (`.mgt-edge`, 12px) when the page
+  itself is what scrolls (v19.0.0): at the very top, half of the hour labels were under
+  it. `--edge-h` says how much the strip covers, 0 in a browser tab and inside `main`,
+  which starts below the header; anything new that sticks to the page's top reads it.
 - The notification strip still scrolls away, Patryk's v17.5.0 decision. A swipe that
   starts on the ruler does not pan the grid.
 
@@ -2031,6 +2047,12 @@ not inherit it from the tablet, and no field joins the stored prefs.
 - **The change eases both ways**, on the rows' `height`. The Settings sheet is over it,
   so what is seen is the page settling behind the blur. The type steps, because text
   cannot ease without reflowing every name for 385ms.
+- **The legend under the grid names the day's flags too (v19.0.0, Patryk):** icon and
+  words in the muted ink, after the pills and in their row, only the flags a booking of
+  the day carries. Not pills: a pill there stands for a block's colour, and a flag has
+  none. One that comes or goes on the day on screen opens sideways (`FoldRows`); a day
+  change replaces the list. The note corner leads it (`NoteCornerIcon`: the corner is
+  white on the block, so the legend draws it in ink).
 
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)
@@ -2091,9 +2113,19 @@ screen reaches to the right on the next. **It is a preference, not a rule**, so
   line at the left; at 320 a new booking's Back and Save did too. After, each ends at
   its row's right edge. At 998 and 1440 nothing moved, because none of them wrapped.
 - **Not a flip:** controls that sit at the left on every screen stay there when they
-  wrap, which is their side. Admin's people rows are one (the level menu takes the
-  whole line on any screen, so Capabilities and Remove start the next), and so are
-  the two late-booking steppers in Settings → General.
+  wrap, which is their side: the two late-booking steppers in Settings → General.
+- **In Settings, what a person acts with is at the right of its row (v19.0.0, Patryk).**
+  Admin's people are one line: name and email, then the level menu, Capabilities and
+  Remove as one group at the right (the menu took `mkInp`'s whole width before, so a
+  person was three lines, 176px against 76 now). The group reserves its armed width
+  (`PERSON_ARMED_W`), so the first tap of Remove moves nothing, on the phone either, where
+  the group wraps under the name. PIN login's row does the same (`ROW_ARMED_W`), and where
+  that is more than the row (a phone, with Release there too) Remove reserves its own armed
+  width, so the group is wrapped before the tap and not by it. Invite, the menus named beside them, PIN login's and a
+  module question's buttons, + Add tier, Issue voucher, WhatsApp's Refresh and a
+  reminder's Edit and Delete follow it, and so do the PIN devices' state ("Unlocked by
+  Ana", "Locked") and Lock all PIN devices under them. **Of two answers the one that acts is last**, as in
+  the dialogs (Cancel, Save PIN).
 - **Two places that give it up:** the phone's bottom bar, which holds Walk-in and
   + New where a thumb reaches them (v18.2.0, Patryk's choice), and the switcher's left
   edge on the compact header, which Follow and zoom take (The compact layout, above).
@@ -2219,6 +2251,118 @@ log, Remove person and the invitations, WhatsApp's Disconnect and Check usage.
 - **On a phone the footer is always 46px**, the two-line pill's height, so a step
   arriving never grows the dialog (v18.20.0, Patryk; measured: Close 40, the pill 46).
 - Ctrl+Z / ⌘Z does the same while Settings is open, never inside a text box.
+
+### The lock screen (v19.0.0)
+PIN login's lock (`LockCover`, `LockScreen`, `PinPad`). **A SCREEN, not a modal**: it
+covers the whole app on `--bg-app`, opaque, so nothing of anybody's day shows through,
+and it does not use `Overlay`, whose blurred scrim would blur nothing here and spend one
+of the four blurs. Its card is the login screen's (`--bg-sheet`, `R.auth`, the sheet's
+border and shadow) WITHOUT the login card's backdrop blur, for the same reason.
+- **The cover is App's and synchronous; the screen is lazy inside it.** A lock shows the
+  opaque cover in the frame it starts, so the chunk loading never lets the app show.
+- **It fades in over an app that was on screen and is simply there at boot**
+  (`mgt-scrim-in` / `-out`, `--t-move`): a fade-in over an app that was never shown would
+  show it. Leaving, it takes no taps (PopupShell's rule) and the key guard is off.
+- **A device that wakes with a lock due is covered while it reconnects** (the hold,
+  `lib/lock-hold.js`): at once, with no fade, and blank but for "Reconnecting…". Then the
+  lock screen; or, after five seconds with no network, the app as it was, because offline
+  nothing locks by itself.
+- **z 600, the one layer above the refusal toast (400)**: a refusal is about the app,
+  and nothing of the app shows over the lock.
+- **What is under it is closed, not only hidden**: opaque answers the eye alone, so
+  everything the app draws is `inert` while the lock is up (`UnderLock`), and neither
+  print sheet is in the page. A screen reader, Find in page and Cmd+P get nothing.
+- **Keys and buttons are `H.pad` (64)**: twelve round keys in a 3-column grid, `T.display`
+  digits in the quiet button's registered look, Back bottom-left, Delete bottom-right.
+  The four dots are 14px rings in `--text-secondary`, filled as digits arrive, and they
+  SHAKE after a wrong PIN (`mgt-shake`, sideways only, `--t-shift`; both reduced-motion
+  rules remove it, and the status line still says why). They shake FILLED and empty when
+  it ends, or when the next digit is typed.
+- **The email form keeps clear of the keyboard**: the cover pads by what the keyboard covers
+  (`useKeyboardInset`, both ends), so the card is centred in what can be seen and scrolls
+  inside the cover where it is taller (an iPad in landscape: 428 in 402).
+- **Every tap is at once** (`html { touch-action: manipulation }`, the whole app): the tablet
+  held a tap back about 200ms for a possible second one, and lost quick digits. Scrolling and
+  pinching are unchanged.
+- **A digit and Delete count when their own finger lifts** (`liftPress`, Patryk), so two
+  thumbs can type a PIN: a browser makes no click of two touches that overlap, and both
+  digits were lost. A finger that moves more than 16px types nothing: it slid off its key,
+  or it is scrolling.
+- **The pad never greys for a check** (80 to 200ms: greying twelve keys and bringing them
+  back was two flashes on every fourth digit). It greys for a PIN that cannot be typed, and
+  through `filter: opacity(0.5)`, which `.mgt-hover-scale` eases and `opacity` is not in,
+  so the end of a pause is not one frame. The name buttons and the pad's own three do too.
+- **On the tablet in landscape (998 × 507) the pad sits beside the words** (width 600 or
+  more and height under 640): stacked, the pad view is about 500px tall and runs out of
+  screen. A phone stacks them in one column.
+- **The card keeps one size on the tablet** (Patryk): the names are 660 wide like the pad,
+  and at least its height (`PIN_PAD_HEIGHT`), their words and buttons in the middle of it.
+  At 560 × 281 the card jumped to 660 × 374 in the frame a name was tapped, and back.
+- **The names are buttons of the same height**, one column on a phone and a grid of
+  150px-minimum cells on the tablet that fill the row (`auto-fit`); one that cannot unlock now is greyed and says why
+  under the name ("Paused for 2 minutes", "Offline"), and one with no PIN opens the email
+  sign-in instead.
+- **What it says**: the restaurant's name at the top, then why it is locked
+  (`lockReasonText`): the names' title, and on the pad a quiet line (`T.body`, muted)
+  above the person's name, because a device with one person opens straight on its pad
+  and must still say which lock it was. Then the **status line** (below), and the draft
+  another person's unlock would discard as an `InlineAlert` (warn).
+- **One status line, and nothing under it ever moves** (`PinStatus`, Patryk; the approval
+  dialog has it too). What to do, "Checking…", a wrong PIN, a pause counting down and
+  offline all take ONE place, under the title or the person's name, at least two lines tall
+  whatever it says (`T.lead`, 1.4), so a sentence that arrives pushes nothing: the pad is
+  being typed on and the names tapped. Before it, a wrong PIN moved the pad 23px on the lock
+  screen and 47 in the approval on a phone, where a PIN typed at once lost its order. A
+  refusal is `--danger-text` with the alert mark and no pane; offline `--app-offline-text`
+  with the cloud; a pause is the danger tone too, and outranks an older refusal. What is
+  said to somebody typing is written to fit two lines at 375px. The refusal is an
+  always-mounted `role="alert"`; the line a `role="status"`, off while it counts, and the
+  wrong try that started a pause is heard once instead.
+- **A person's own place on the device (phase 6).** Under the unlock pad, three quiet
+  buttons at `H.control`: **Forgot PIN**, **Change my PIN**, **Remove me**, the last two
+  greyed while the PIN cannot be typed. On the tablet they sit under the words on ONE line,
+  which is why the pad's card is 660 there: they measure 330.4px, and at 620 the column was
+  330. On a phone they come under the pad. The names gain **Add me** beside Sign in with
+  email (two columns on the tablet), both `H.touch`.
+- **The pad's other modes say what they are for** in the quiet line above the name
+  ("Change your PIN", "Choose a new PIN", "Set a PIN for next time") and what to type under
+  it. After an email sign-in its bottom-left key reads **Not now**, which unlocks without a
+  PIN: the person has signed in, so what is left to choose is a PIN or none (Escape still
+  goes back to the names).
+- **Remove me ends on a question**, as the card's title ("Remove Ana from this device?"):
+  the solid red `mkDangerBtn` with the trash mark, **Confirm — remove me**, full width at
+  `H.touch`, and **Keep me** under it in the quiet look. It takes the arm guard's wait like
+  every two-tap button, since it replaces the pad under the finger that typed the PIN.
+- **A neutral word about what just happened** ("Ana is no longer on this device.") is a
+  muted `T.body` line at the card's foot, in its own always-mounted `role="status"`.
+
+### The approval dialog (v19.0.0 phase 10)
+"Approval needed" (`ApprovalModal`): a manager's PIN, typed over somebody's shoulder, for
+one action the person signed in may not do. An ordinary `Overlay` modal, in a z 270 wrapper
+above the discard confirm's 260 because any modal can be where the refusal came from; the
+refusal toast (400) and the lock (600) stay above it.
+- **It is built from the lock screen's parts and reads as its sibling**: the same pad, the
+  same name buttons (`H.pad`), the same sentences for a pause and a wrong PIN, the same
+  shake. Beside the words on the tablet in landscape (width 600 or more, height under 640),
+  under them on a phone's sheet; the card is 660 wide there and 460 otherwise. Measured at
+  998 × 507: the pad view 660 × 451 at top 28, inside `Overlay`'s 90dvh (456) with no
+  scroller; the names 660 × 293.
+- **The words, in order**: the title; what it is about, in semibold, when it is one booking
+  ("Ana Ruiz · Sat 05.12 16:00"), because the approver agrees to that and not to a right in
+  general; who can't do what, and on a pad what the PIN does ("Patryk can't delete bookings.
+  Ana's PIN approves it this once."); then the lock screen's status line, in the primary ink
+  at medium weight ("Type Ana's PIN", "Checking…", a wrong PIN, a pause counting down, "No
+  connection. Approvals need one."; on the names, what to tap).
+- **Cancel is the footer's one quiet button**, and the pad's bottom-left key is Back only
+  where there are names to go back to; with one approver its cell is empty.
+- **The answer is a pill in the success tone**, "Approved by Ana: delete bookings": over
+  what the approval opened, in the refusal toast's layer (so above a phone's buttons), for
+  its time and no longer than the approval holds (Patryk: briefly over the dialog); with
+  nothing open, in the toast slot, where it says what the next tap may do. The save that
+  spends it takes it away, so it never covers the Undo that save brings. An action that
+  saves in the tap itself shows none: the Undo pill is the answer.
+- **A refusal offline keeps its words and adds why**: "You don't have permission to delete
+  bookings. Approvals need a connection."
 
 ### Motion — two curves, three durations (v17.8.0)
 

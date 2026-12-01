@@ -103,6 +103,9 @@ export const MODAL_Z=[
   "reminderdel", // renders above Settings in DOM order…
   "reminder",    // …and the editor is checked before it (v14 p7 order, kept)
   "discard",     // z=260 — raised by the surface below it, so it must be near the top
+  // v19.0.0 phase 10: a manager's approval (ApprovalModal), z=270. It can be asked
+  // from any surface a refusal comes from, the Settings and Voucher ones included.
+  "approve",
   "splitmenu",   // z=300 — above even the discard confirm
 ];
 const RANK={};

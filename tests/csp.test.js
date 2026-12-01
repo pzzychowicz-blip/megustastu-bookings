@@ -25,10 +25,11 @@
 // than assuming it: when dist/ exists, source and built must agree.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { stripComments } from "../scripts/strip-comments.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,9 +43,9 @@ const sha256 = (s) => createHash("sha256").update(s, "utf8").digest("base64");
 const html = readFileSync(join(ROOT, "index.html"), "utf8");
 const vercel = JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8"));
 
-// v18.9.0: vercel.json carries TWO header rules, the app's and the /wa-connect
+// v18.9.0: vercel.json carries TWO policies, the app's and the /wa-connect
 // page's, so every check here names the rule it reads rather than taking the
-// first CSP it meets.
+// first CSP it meets. v19.0.0: and a rule for /api that sets none (below).
 const APP_SOURCE = "/((?!wa-connect).*)";
 const CONNECT_SOURCE = "/wa-connect(\\.html)?";
 function cspOf(source) {
@@ -133,6 +134,87 @@ describe("CSP ↔ WhatsApp media", () => {
   });
 });
 
+// v19.0.0: what the page may talk to, host by host. It was any googleapis.com
+// host (Google's storage and spreadsheets among them), any Firebase database in
+// the world and any firebaseapp.com frame, so a script smuggled into the page had
+// somewhere of its own to send the bookings. Two hosts sign in, one domain holds
+// the databases (the SDK is sent on from a database's address to a server beside
+// it, `s-…` in the SAME domain, so the domain is as narrow as this can be), and
+// nothing is framed. Measured with the policy enforced: headless Chromium on the
+// dev server, since the Browser pane ignores a policy (mgt-measurement-traps).
+describe("CSP ↔ the hosts the app talks to", () => {
+  const SIGN_IN = ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"];
+  // Every database a build can open: DEV's, and each restaurant's.
+  const databases = () => [join("src", "firebase.js"), ...readdirSync(join(ROOT, "src/tenants")).map((f) => join("src/tenants", f))]
+    .flatMap((f) => [...stripComments(readFileSync(join(ROOT, f), "utf8")).join("\n").matchAll(/databaseURL:\s*"https:\/\/([^"/]+)"/g)].map((m) => m[1]));
+  const domainOf = (host) => host.slice(host.indexOf(".") + 1);
+
+  it("signs in, refreshes its token, reaches its databases, and nothing else", () => {
+    const wss = [...new Set(databases().map((h) => "wss://*." + domainOf(h)))];
+    expect(directive("connect-src")).toEqual(["'self'", ...SIGN_IN, ...wss]);
+  });
+  it("can reach every restaurant's database, and the server it is sent on to", () => {
+    // A restaurant whose database is in another region fails HERE rather than
+    // showing "Loading bookings…" for ever on the day it opens.
+    const found = databases();
+    expect(found.length, "DEV and at least one restaurant").toBeGreaterThanOrEqual(2);
+    for (const h of found) expect([h, directive("connect-src").includes("wss://*." + domainOf(h))]).toEqual([h, true]);
+  });
+  it("frames nothing", () => {
+    expect(directive("frame-src")).toEqual(["'none'"]);
+  });
+  it("the page opens its sign-in connections early, to the hosts it may talk to", () => {
+    const tags = [...html.matchAll(/<link rel="preconnect"[^>]*>/g)].map((m) => m[0]);
+    expect(tags.map((t) => /href="([^"]+)"/.exec(t)[1])).toEqual(SIGN_IN);
+    // Without it the browser opens a connection a fetch cannot use.
+    expect(tags.filter((t) => !/ crossorigin\b/.test(t))).toEqual([]);
+  });
+});
+
+// v19.0.0: the app signs in with an email and a password, never a popup or a
+// redirect. `getAuth()` brings the SDK's popup code anyway, and on a phone, a
+// tablet or Safari that code starts on every app open with a <script> from
+// apis.google.com this policy refuses. `firebase.js` starts the sign-in without
+// it (`initializeAuth`), and one `getAuth` anywhere in the browser's code puts
+// it all back in the bundle.
+describe("CSP ↔ Firebase sign-in", () => {
+  const sources = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? sources(join(dir, e.name)) : /\.jsx?$/.test(e.name) ? [join(dir, e.name)] : []);
+  const code = (f) => stripComments(readFileSync(join(ROOT, f), "utf8")).join("\n");
+  const POPUP = /\b(getAuth|browserPopupRedirectResolver|signInWith(Popup|Redirect)|linkWith(Popup|Redirect)|reauthenticateWith(Popup|Redirect)|getRedirectResult|RecaptchaVerifier)\b/;
+
+  it("no browser file brings the popup code in", () => {
+    const files = sources("src");
+    expect(files).toContain(join("src", "firebase.js"));
+    expect(files.filter((f) => POPUP.test(code(f)))).toEqual([]);
+  });
+  it("the sign-in is kept where getAuth() keeps it, in its order, or every device is signed out", () => {
+    expect(code(join("src", "firebase.js")).replace(/\s+/g, " ")).toContain(
+      "initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence], })");
+  });
+});
+
+// v19.0.0: what a server function answers is people: a conversation, a customer's
+// photo, the cost. Without this every JSON answer left with Vercel's own default
+// (`public, max-age=0, must-revalidate`), which lets a browser or a proxy keep it
+// as long as it asks before using it. A function's own Cache-Control wins over
+// this one, so it is the answer for every endpoint that says nothing, and
+// tests/api-handlers.test.js fails one that says anything else.
+describe("vercel.json ↔ what the server answers", () => {
+  it("no answer from /api is kept anywhere", () => {
+    const rules = vercel.headers.filter((e) => ![APP_SOURCE, CONNECT_SOURCE].includes(e.source));
+    expect(rules).toEqual([{ source: "/api/(.*)", headers: [{ key: "Cache-Control", value: "no-store" }] }]);
+  });
+  it("and nothing else here decides how long a file is kept: the worker and Vercel do", () => {
+    // A long-lived rule on /assets lands on a 404 as well, so a device that asked
+    // for a file of a rolled-back build would keep the failure.
+    for (const e of vercel.headers) {
+      if (e.source === "/api/(.*)") continue;
+      expect([e.source, e.headers.filter((h) => /cache-control/i.test(h.key))]).toEqual([e.source, []]);
+    }
+  });
+});
+
 // ── v18.9.0: the /wa-connect page, the one document Meta's SDK may run in ────
 // Embedded Signup needs connect.facebook.net's script, a facebook.com popup
 // that talks back, and calls to facebook.com. The app must never allow any of
@@ -141,14 +223,17 @@ describe("CSP ↔ WhatsApp media", () => {
 // one path twice (two CSPs on one response are BOTH enforced, which would
 // block the SDK), the page's policy is the app's plus exactly the three
 // additions and minus the boot script's hash (the page has no inline script
-// for it to match), and every other security header is the same on both.
+// for it to match), and every other security header is the same on both. Where
+// the app frames nothing, the page frames Meta's alone ('none' beside a host is
+// not 'none').
 describe("CSP ↔ the /wa-connect page", () => {
   // Vercel matches `source` with path-to-regexp; these two patterns use only
   // a lookahead and an optional group, which mean the same in a JS RegExp.
   const matches = (source, path) => new RegExp("^" + source + "$").test(path);
 
   it("the app's rule covers every path but the page's, and the page's covers only it", () => {
-    expect((vercel.headers || []).map((e) => e.source)).toEqual([APP_SOURCE, CONNECT_SOURCE]);
+    const withPolicy = (vercel.headers || []).filter((e) => e.headers.some((h) => /content-security-policy/i.test(h.key)));
+    expect(withPolicy.map((e) => e.source)).toEqual([APP_SOURCE, CONNECT_SOURCE]);
     for (const p of ["/", "/index.html", "/privacy", "/assets/index-x.css", "/api/wa-onboard", "/manifest.webmanifest"]) {
       expect([p, matches(APP_SOURCE, p), matches(CONNECT_SOURCE, p)]).toEqual([p, true, false]);
     }
@@ -165,7 +250,7 @@ describe("CSP ↔ the /wa-connect page", () => {
     const expected = Object.assign({}, app, {
       "script-src": app["script-src"].filter((v) => !v.startsWith("'sha256-")).concat("https://connect.facebook.net"),
       "connect-src": app["connect-src"].concat("https://*.facebook.com"),
-      "frame-src": app["frame-src"].concat("https://*.facebook.com"),
+      "frame-src": ["https://*.facebook.com"],
     });
     expect(page).toEqual(expected);
   });

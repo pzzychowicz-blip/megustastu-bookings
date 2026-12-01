@@ -152,9 +152,11 @@ describe("a conversation that goes takes its drafts", () => {
   // /code-review: a reply the server refused stores nothing (no failed bubble,
   // no Retry), so the box gets its text back rather than losing the draft.
   it("a refused send puts the text back in its thread's box", () => {
-    expect(body("handleSendReply")).toMatch(/return sendViaBackend\(phoneKey, text\)\.then\(function \(\) \{ return true; \}, function \(e\) \{[\s\S]*?return false;/);
+    // v19.0.0: what `false` covers is lib/wa-send-outcome.js's (finishSend, run in
+    // tests/wa-send-outcome.test.js), a send that MAY have gone included.
+    expect(body("handleSendReply")).toContain("if (sendsViaServer()) return finishSend(sendViaBackend(phoneKey, text), tellSend(phoneKey, say));");
     const composer = read("src/components/whatsapp/ReplyComposer.jsx");
-    expect(composer).toMatch(/const went = onSend\(t\);\s*setTxt\(""\);/);
+    expect(composer).toMatch(/const went = onSend\(t, \(text\) => say\(key, text\)\);\s*setTxt\(""\);/);
     expect(composer).toMatch(/went\.then\(\(ok\) => \{ if \(ok === false\) setTxt\(\(cur\) => cur \|\| typed, key\); \}\)/);
   });
   it("the reply box and each row read the same store, for the signed-in account", () => {

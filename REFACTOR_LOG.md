@@ -42766,3 +42766,1127 @@ all five were fixed here, one commit each (Patryk, during the run: nothing goes 
   writer's refusal).
 - **Gate at the ship run's head:** entry 152.65 kB gz (152.30 before the fixes) · 4922 tests · lint 0 errors, 63 warnings ·
   style OK. No rules change, so no `test:rules`.
+
+## v19.0.0 — PIN login on the restaurant tablet
+
+**Date:** 2026-11-28 · **Branch:** `feat/v19.0.0-pin-login`
+
+**Why:** staff sign in with email and password, so the shared tablet stays signed in as one person for days and every change
+is credited to them. Patryk wants a SumUp-style PIN login on the main tablet: quick to use, with every change credited to the
+person who really made it. Every booking-history line (`getUser()`) and every activity entry (the rule
+`uid === auth.uid && email === auth.token.email`) is stamped with the signed-in Firebase account, so "who did it" is only true
+if each PIN unlock really switches the Firebase sign-in to that person. **The PIN is checked on the tablet** (a session vault:
+one named Firebase app per enrolled person, switched into the main app with `updateCurrentUser`), not on a server; the server
+version is a ROADMAP idea. The approved plan, with every decision from five rounds of questions, is
+`/Users/patrykzychowicz/.claude/plans/1-log-in-options-happy-allen-of-c3355372-9177-43bb-b809-c60f9e145fc2.md`.
+**His decisions** (2026-11-28): everyone has their own login; Enforce roles stays on in production; lock moments are idle,
+opening, the Afternoon/Evening split, closing, the end of the day and app start, each behind a switch, admins only; 4-digit
+PINs, easy ones refused; 5 wrong tries pause, doubling, capped at 15 minutes, 15 in a row clear the PIN; the admin replaces a
+PIN and never sees one; each person keeps their own display preferences; a different person unlocking over an unsaved draft is
+warned, then the draft is discarded; offline, automatic locks pause and only the last person can unlock; leavers leave the
+tablet once People loads without them; a manager PIN covers service and money rights plus Delete booking. **`SCHEMA` 6 → 9**
+(`settings/admin.pinLock`, phase 5; `settings/layout.v` and `settings/admin.lockAll`, the last additions). No rules change, no service-worker
+change; the Vercel review (below) narrowed the CSP and gave the endpoints their time limits.
+
+### Step 0 — the spike (DEV, nothing committed)
+
+Run in the page from the console, through the app's own module instances (`getApp() === auth.app` confirmed), at 998×507 with
+the Browser pane drawing (32 frames in 500 ms):
+- **The copy:** `initializeApp(auth.app.options, "mgt-pin-spike")` + `initializeAuth(app, {persistence:
+  indexedDBLocalPersistence})`, then `updateCurrentUser(vaultAuth, auth.currentUser)`: a separate object with the same refresh
+  token, in 108 ms. No iframe loaded (no popup resolver). Its forced token refresh worked on its own (512 ms) and its own
+  database connection read `settings/general`.
+- **The switch:** `signOut(auth)` (the login screen at 63 ms), two seconds there, then `updateCurrentUser(auth,
+  vaultAuth.currentUser)`: resolved in **53 ms**, BookingApp's header back at **149 ms**, the day's bookings drawn at **314
+  ms** (cold: every listener had detached). Under the plan's 1-second line, so **no warm App-level `bookings` listener**.
+- **Writes under the switched sign-in:** an activity entry (`kind: "session"`) was accepted by the rule (uid, email,
+  `at === now`) and read back with this account's uid and email; a booking edit through the form (WA-SIM Klaus Bauer +
+  Birthday) landed in 167 ms with the history line "edited: occasion tags: Birthday" by `patrykmgtbooking@test.com`. Both stay
+  on DEV.
+- **Signing a named app out revokes nothing**: after `signOut(vaultAuth)` + `deleteApp`, the main sign-in's forced refresh
+  still worked (427 ms), and IndexedDB held only the main key. So removing a person from the tablet forgets the local copy and
+  leaves their sign-in valid elsewhere, which is why a lost tablet is a password change (RUNBOOK, phase 6).
+- **Not measurable here:** DEV holds 226 bookings (122 kB of JSON; a fresh download of the node took 106–173 ms against 55 ms
+  for a tiny node). PROD's bookings node is larger, and a person switch re-reads it. **Device check after merge:** time a
+  person switch on the tablet with PROD data; over about a second, the warm listener is the remedy.
+
+### Phase 1 — PIN rules and the lock schedule
+
+- **`src/lib/pin.js`:** `pinRefusal` (4 digits; the 24 easy PINs refused: one digit four times and straight runs up or down,
+  not wrapping, so 7890 is allowed) · the wrong-try schedule, `pauseMs` / `afterWrongPin` / `pauseLeft` (Patryk's reading,
+  asked: the 5th wrong try pauses 30 s and EVERY try after it doubles the pause, capped at 15 min, so the 10th–14th wait 15
+  min each, and the 15th clears the PIN; 90.5 minutes of pauses in all) · the pad's sentences, `wrongPinText` / `waitText`
+  (counts through `countLabel`) · the check value, `makeVerifier` / `checkPin` / `isVerifier` / `needsRehash`: PBKDF2-SHA256,
+  a 16-byte random salt per value, **100,000 rounds** (Patryk's pick over OWASP's 600,000: measured in Node on a Mac at 7.7 ms
+  against 45.4 ms; with 10,000 possible PINs anyone holding the value can try them all whatever the rounds, so the rounds are
+  set for unlock speed, and they are stored with the value so a later raise re-hashes at the next good unlock).
+  `makeVerifier` refuses an easy PIN itself, and `checkPin` reads any junk as a wrong PIN, never a throw.
+- **`src/lib/session-lock.js`:** `PIN_LOCK_DEFAULTS` (Patryk, asked: every switch on, idle after 10 minutes, the end of the
+  day at 04:00, which is after the latest close the hours allow), `momentAt` (the restaurant's wall clock through `day.js`,
+  past 24 onto the next date), `dayMoments` (opening, the split only inside the day's hours as the Summary tests it, closing,
+  the end of the day; a closed day keeps only the end of the day), `lastMoment` (yesterday's late close and end of the day
+  fall on today's date), `dueLock` (a moment locks a session that started before it after a minute without input; idle after
+  `idleMins`; offline pauses both; the reason that came due first wins; junk stamps lock) and `lockReasonText`. Pure: `now`,
+  the last input, the session start, `hoursOf` and the shifts are passed in.
+- **Tests:** `tests/pin.test.js` (the 24 easy PINs out of all 10,000, the schedule and its 90.5-minute total, the sentences,
+  a round trip, a known-answer check against Node's `pbkdf2Sync`, fresh salts, junk) and `tests/session-lock.test.js` (in
+  Atlantic/Canary: the spring-forward day is 23 hours, a special day, a close at 25, each switch, the grace, "once", offline,
+  which reason wins, the session-start floor, junk). 38 tests.
+- **Docs:** `src/lib/CLAUDE.md` (both modules); ROADMAP → Ideas gains the four ideas the plan deferred.
+- **Gate:** entry 152.65 kB gz (unchanged: nothing imports the new modules yet) · 4960 tests · lint 0 errors, 63 warnings ·
+  style OK.
+
+### Phase 2 — the session vault
+
+- **`src/lib/pin-vault.js`**, one file as planned, in three parts. **The storage shape:** `mgt-pin-device` (this device's
+  PIN-login record: an id, a name, when it was turned on; present means on), `mgt-pin-vault` (the people, keyed by uid: email,
+  name, the PIN's check value, when it was set, wrong tries, pause, last unlock, when added) and `mgt-pin-lock` (locked, the
+  reason, whose session and since when), each with a sanitiser. A person must be stored under their own uid, and **anything but
+  an explicit `locked: false` reads as locked**. Pure transforms (`withPerson`, `withoutPerson`, `withPin`, `withUnlock`,
+  `withWrongPin`) return the same vault when the person is not there. **The store:** `pinState()` / `subscribePin` for
+  `useSyncExternalStore` over the three keys (`wa-reply-drafts.js`'s shape; storage that throws keeps the state in memory;
+  another tab follows through the `storage` event). **The named apps:** `enrolCurrent` (Add me: `updateCurrentUser` into
+  `mgt-pin-<uid>`), `enrolWithPassword` (someone else: signed in inside a throwaway `inMemoryPersistence` app, copied into
+  theirs, the throwaway deleted even when the password is wrong), `switchTo` (`{same}` with no auth change; the vault user's
+  token proven with `getIdToken` BEFORE `updateCurrentUser(auth, …)`, so a dead sign-in answers `signedOut` or `offline` and
+  never replaces the one on screen), `hasSession`, `forget` (signs the vault app out and deletes it) and `forgetAll`.
+- **Every app is built from `auth.app.options`** (the main app's own object) with IndexedDB persistence and no popup
+  resolver, so no auth iframe loads and the DEV/PROD split cannot be bypassed from here.
+- **Tests:** `tests/pin-vault.test.js` (26): the sanitisers and transforms; the store over a Map, corrupt JSON in all three keys
+  reading as nothing stored; the named-app operations with Firebase mocked at its edges (`../src/firebase.js`, `firebase/app`,
+  `firebase/auth`), reading back each call; and the comment-stripped source, which may name no config, no tenant and no popup
+  resolver. **Two mutations, both caught:** a copied options object failed two tests, and a switch without the token check
+  failed one. `tests/schema.test.js` pins the five new sanitisers WITHOUT a `SCHEMA` raise, for `sanitizeDrafts`' reason
+  (localStorage only).
+- **Docs:** root CLAUDE.md gains the architecture decision (37,125 → 37,945 characters); `src/lib/CLAUDE.md` the module.
+- **Gate:** entry 152.65 kB gz (unchanged: nothing imports the vault yet) · 4986 tests · lint 0 errors, 63 warnings · style OK.
+
+### Phase 3 — PIN login on this device
+
+- **`src/components/PinSettings.jsx`**, Settings → Admin → **PIN login**, after Invite someone (how people sign in on a shared
+  device sits between who may use the app and what they did). This phase is its **This device** half; phase 5 adds the synced
+  half. **Behind the admin's own password, once per visit**: `confirmPassword` re-authenticates the person signed in now and
+  changes nobody's sign-in; the yes is `SettingsContent`'s `pinUnlocked`, above the tab bodies, so a tab switch keeps it and
+  closing Settings forgets it. Without it, anyone at a tablet an admin left signed in could Add me (a copy of the ADMIN's
+  sign-in) with a PIN of their own. Behind it: **Use PIN login on this device** with a **Device name**, required before it
+  turns on; **People on this device**, each with a line from `personStatus` (no PIN yet, paused, cleared, else when it was set
+  and last used, on the restaurant's clock); **Add me** (`enrolCurrent`), which opens the new person's PIN boxes; **Set PIN /
+  Change PIN**: two masked, digits-only boxes, `pinRefusal`, the two must match, `makeVerifier`, `withPin` on the vault read
+  afresh. **Turning it off** asks first when anyone is on it (ModuleRow's question and latch), then `forgetAll` and
+  `clearPinStorage`; a sign-in that could not be removed keeps its person and PIN login stays on, so the screen never reads
+  "off" over sign-ins the device still holds.
+- **It writes no database node**, so nothing here is in Settings' Undo and App's `<SettingsContent` gains no prop. The name box
+  and a half-typed PIN report to `reportDirty`. **`pinSupported()`** (`lib/pin.js`): Web Crypto's `subtle` exists only on a
+  secure page, and the dev server by the Mac's LAN address is plain http, so there the section says why instead of offering
+  the switch.
+- **Four calls made here, open to Patryk:** the device must be named before it turns on (the activity log will name it, phase
+  9), turning it on adds nobody (Add me is its own button, so an admin who does not work the floor is never on the lock
+  screen), a PIN is typed in Settings in two masked boxes (the pad belongs to the lock screen), and the section's place.
+- **Measured on DEV at 998 × 507**, behind a local `useState(true)` for the password, reverted before this commit: the empty
+  password and the empty name refused; on, the device record and the lock state (unlocked, this session's uid, from now);
+  Add me put the account in the vault, its copy at `firebase:authUser:<key>:mgt-pin-<uid>` beside `[DEFAULT]` in IndexedDB, and
+  focused the first PIN box; `1234` and a mismatch refused, letters dropped; the save stored a 100,000-round value with no PIN
+  in it, in 52 ms on the Mac; a half-typed PIN raised "Unsaved changes" on Close; off asked, then left none of the three keys
+  and no vault copy in IndexedDB, with the main sign-in kept; a rename was trimmed and an emptied name refused and put back;
+  off with nobody on it did not ask. **Not measured:** the password check itself (Patryk's step: Claude never types a
+  password) and the PBKDF2 time on the tablet.
+- **A measurement trap, recorded in `mgt-measurement-traps`:** in the Browser pane `focus()` and `blur()` from a script do
+  nothing (`document.hasFocus()` is false), so the name box's commit looked broken until `focusout` was dispatched.
+- **Tests:** `tests/pin-vault.test.js` 26 → 35 (`confirmPassword` for the person signed in now and for nobody, `passwordError`'s
+  sentences, `personStatus` in each state and on the restaurant's day rather than the device's), `tests/pin.test.js` 15 → 16
+  (`pinSupported` with `subtle` taken away). **Two mutations, both caught:** dropping the cleared branch, and checking the
+  password against another email.
+- **Docs:** root CLAUDE.md (the secure page; 37,945 → 38,095 characters), `src/lib/CLAUDE.md`, `src/components/CLAUDE.md`,
+  GLOSSARY.md (PIN login, PIN device, session vault).
+- **Gate:** entry 152.65 kB gz (unchanged: the section rides in the lazy Admin chunk) · 4996 tests · lint 0 errors, 63 warnings · style OK.
+
+### Phase 4 — the lock screen
+
+- **The lock is App's** (`src/hooks/usePinLock.js`, `src/components/LockCover.jsx`): on a PIN device (a record and at least
+  one person) the app is covered unless it is unlocked AND the person signed in is the one who unlocked it
+  (`coverOf`, `src/lib/lock-screen.js`). "At least one PERSON", not "one person with a PIN": a device whose only PIN was
+  cleared after 15 wrong tries stays locked, or fifteen guesses would open it. App owns the cover so it outlives the remount a
+  person switch causes (`key={uid}`); BookingApp stays mounted under it, its page `inert` and its shortcuts silent through
+  `locked` in `anyModal`; with nobody signed in, the lock screen stands where the login screen would. While Firebase reads
+  the sign-in at boot it covers too, blank when the device was left unlocked, so a boot that opens straight in never flashes
+  the names. Every other device takes the branches it always took.
+- **The cover is synchronous and opaque, the screen lazy inside it** (`LockScreen`, preloaded on a PIN device): a lock shows
+  the cover in the frame it starts. It fades in only over an app that was on screen; up from the first frame it is simply
+  there. z 600, the one layer above the refusal toast (`tests/refusal-toast.test.js` now pins both facts).
+- **The keys** (`src/lib/lock-keys.js`): ONE keydown listener on `window` in the capture phase, installed by `main.jsx`
+  before the first render, so it runs before all fifteen of the app's (several capture-phase, InboxPanel's re-added each
+  render; Escape would have closed the modal under the lock, Ctrl+Z undone a Settings change). While the cover is up it
+  stops every key but Tab (the dialog's focus trap) and hands it to the lock screen; a key aimed outside the lock also loses
+  its default, so a field behind cannot take a digit, and stray focus is pulled back in. Stopping propagation cancels no
+  default action, so the lock's own fields type, Enter submits a `<form>` and a focused button clicks: **`LoginForm.jsx`**
+  is the login screen's fields moved into a component of their own, as a form, so the lock screen offers the same sign-in.
+- **The screen**: one button per person (greyed with the reason when they cannot unlock now: paused, offline; no PIN opens
+  the email sign-in), their pad (`PinPad.jsx`: `H.pad` 64 keys, four dots that shake after a wrong PIN, the count said in a
+  `role="status"`), and **Sign in with email**, which unlocks for whoever signs in and is the way in when no PIN can open
+  the device. One person on the device opens straight on their pad. On the tablet in landscape the pad sits beside the words.
+- **The unlock** (`unlockAs`, `lib/pin-vault.js`): gone, no PIN, a pause and offline are refused before the PIN is checked,
+  so they never count as a wrong try; a wrong PIN is stored through `withWrongPin`; a right one switches (`switchTo`, which
+  now waits for `authStateReady`), records the unlock and starts a new session (`markUnlocked`). A value from fewer rounds is
+  made again after the unlock, never before it. The app-start lock (`lockAtAppStart`, `main.jsx`, once per page load) uses
+  the default policy until phase 5 brings the synced one.
+- **Offline, only the last person can unlock** (`.info/connected`, with `navigator.onLine` until the first connection);
+  the others' buttons are greyed and the screen says who can. **The draft warning**: BookingApp reports what is unsaved
+  (`draftNoteOf`, the seven surfaces of the unsaved-changes guard, a booking named by its time, never the guest) and the pad
+  of a DIFFERENT person says "Ana has an unsaved booking for 20:00. Unlocking as Ben discards it." The same person gets it
+  back.
+- **Startup cost, measured: +4.5 kB gz** for everything that must decide the lock at boot (the entry and its preloaded
+  chunks, gzip -9: 334,874 → 339,403 bytes). The entry alone reads 152.69 → 160.36 kB gz, more than that, because Rolldown
+  moved `shortcuts.js` (10.2 kB minified) from the preloaded `atoms` chunk into it: re-chunking, not weight. The first
+  version cost +5.3 kB; **`src/lib/pin-store.js`** is the boot half of the vault (the record, the people, the lock, the
+  store, the three lock writes, nothing from Firebase, which a test holds), and `pin-vault.js` keeps the Firebase half, the
+  people's transforms and Settings' wording, re-exporting the store so no caller changed.
+- **Measured on DEV at 998 × 507** (a test PIN device set up from the console by copying the session already signed in, a
+  test PIN made in the session; no password typed): PIN login off opens as before; turned on and unlocked, no cover; locked,
+  the cover fades in, takes focus, the page goes inert and stops scrolling, and with one person it opens on their pad; a
+  reload opens locked with no fade and the reason kept; app shortcuts (`n`, `w`, `/`) opened nothing; a wrong PIN typed on the
+  keyboard with a Backspace in it counted once, shook and said "2 tries left before a pause"; the right one on the pad
+  unlocked in 376 ms to the cover gone, with the app's `<main>` the same element (no remount) and guard, scroll lock and
+  `inert` released. With a stand-in second person (a PIN, no sign-in on the device) and a booking form open: their pad
+  warned "…has an unsaved booking for 13:15. Unlocking as Ana discards it."; their right PIN said the device no longer
+  holds their sign-in and counted nothing; my own pad warned nothing and the draft was still in the form after unlocking.
+  Offline (`goOffline` on the app's database): "Offline: only … can unlock right now." and the other button greyed; back
+  online, a pause counted down by the second; the email view focused the email field. A phone width stacks it in one
+  column. Cleaned up afterwards: PIN login off, the vault copy gone, the draft discarded.
+- **A fault found and fixed while measuring**: the lock screen's keys read the view from the last render, so Escape and
+  then four digits arriving before React drew the names typed a PIN into the pad that had just closed and counted a wrong try
+  nobody saw. What a key acts on is now a ref set in the same function as the view (`src/CLAUDE.md`, Gotchas). Real typing
+  gives React a render between keys, but the pad no longer depends on it.
+- **Not measured**: the tablet itself (PBKDF2 time, the person-switch time with PROD data, the pad under a finger), a
+  switch to a second REAL account (enrolling one needs its password, Patryk's step), and Sign in with email (a password).
+- **Tests:** `tests/lock-screen.test.js` (15) and `tests/lock-keys.test.js` (8) are new; `tests/pin-vault.test.js` 35 → 45
+  (`unlockAs` in each answer, the re-hash keeping the PIN's date, `lockNow`, `markUnlocked`, the app-start lock, and the store
+  half importing nothing from Firebase). Four guards amended with their reasons: the refusal toast's top layer (the lock
+  above it), Settings' preload (the lock screen preloads too), the schema gate's `anyModal` line, and the sanitiser pins,
+  re-pointed at `pin-store.js` with the same prints (moved, not changed; localStorage only, so no `SCHEMA` raise). `first-render` mocks
+  the eight SDK exports the vault names. **Three mutations, each caught by one test:** "on" decided by PINs instead of
+  people, a key aimed outside the lock keeping its default, and the unlock without its offline rule.
+- **Docs:** root CLAUDE.md (the lock and its key guard; 38,095 → 38,346 characters), `src/CLAUDE.md` (the auth shell, and a
+  Gotchas row: a key handler that reads the screen from the last render), `src/lib/CLAUDE.md` (`pin-store`, `lock-screen`,
+  `lock-keys`, the vault's unlock), `src/hooks/CLAUDE.md` (`usePinLock`), `src/components/CLAUDE.md` (`LockCover`,
+  `LockScreen`, `PinPad`, `LoginForm`), DESIGN.md (the lock screen; `H.pad`), GLOSSARY.md (lock screen, PIN pad).
+- **Gate:** entry 160.37 kB gz (the startup cost is the +4.5 kB measured above) · 5030 tests · lint 0 errors, 63 warnings · style OK.
+
+### Phase 5 — automatic locks
+
+- **The policy** (`settings/admin.pinLock`; its shape is `sanitizePinLock` in `src/lib/session-lock.js`, read by
+  `sanitizeAdminSettings`): `{idleOn, idleMins, atOpen, atSplit, atClose, atEndOfDay, endOfDayHour, onAppStart}`, every switch
+  on, 10 minutes and 04:00 by default (Patryk). A switch is off only at `false`; a number is rounded and held to its range
+  (idle 1–60 minutes, the end of the day 0–6), and a non-number is its default, never its floor (`clampStep` turns null into
+  the minimum: a tablet that locks every minute). **`SCHEMA` 6 → 7**: a build without the key rewrites `settings/admin` whole,
+  and every lock an admin switched off reads as on again. A new field on an existing node, so no rules change.
+- **The triggers** (`src/hooks/useLockTriggers.js`, in BookingApp, which holds the policy and the shifts) run only while the
+  device is unlocked (`on` = a PIN device that is not covered). Use is a pointerdown, key, wheel or touch on `window`, in the
+  capture phase and passive, plus the mount and the unlock. It asks `dueLock` at once, every 15 s and when the page is shown
+  again, reading the session's start from the store as it asks, and it never replaces the reason of a device the store already
+  holds locked. Offline pauses it inside `dueLock`; the re-run when `online` turns true catches up.
+- **The app-start lock reads the device's copy of the policy** (`mgt-pin-policy`, `readPinPolicy` in `pin-store.js`), because
+  `main.jsx` decides it before anybody is signed in to read the node. `useRoles` writes the copy from every READ of
+  `settings/admin`, never from the default its state starts at, and on every device, so one that turns PIN login on later
+  already holds it. Absent, it is the defaults, which lock.
+- **Settings → Admin → PIN login → All PIN devices**: six switches, each with what it does under its name; the minutes and the
+  end-of-day hour are `<select>`s under their switch, shown while it is on (the Shifts' split hour's pattern). No password: the
+  rules let only an admin write the node. One part per save (`setPinLock(patch)`, merged onto the `adminRef` mirror like
+  `setModuleEnabled`), so Settings' Undo names it, in the names Settings shows (`PIN_LOCK_NAMES`, one map): "Lock at closing
+  switched off", "Time without use changed".
+- **The pad says why it is locked**: a device with one person opens straight on their pad, which showed their name and "Type
+  your PIN" and never the reason, so an automatic lock did not say which one it was (measured below). The reason is now a quiet
+  line above the name.
+- **A fault found and fixed while measuring**: a key dispatched at `window` itself made the guard's `contains` throw (the DOM
+  throws on a target that is not a node), so the key reached nobody and the crash report filed a TypeError (one entry in DEV's
+  activity log, from this measurement). The keyboard never aims at `window`, but a script or a browser extension can.
+  Anything `contains` cannot read is now outside (`lock-keys.js`).
+- **Startup cost: +1.1 kB gz** (the entry and its preloaded chunks, gzip -9: 339,403 → 340,477 bytes). The Settings section
+  rides the lazy Settings chunk.
+- **Measured on DEV at 998 × 507** (phase 4's rig: a test PIN device set up from the console, a test PIN; no password typed):
+  - the section drew six switches and two lists. "Lock at closing" off wrote the node and came back through the listener (the
+    device copy read `atClose: false`); the pill said "Lock at closing switched off", and Undo put it back;
+  - **idle**, at 1 minute, one press and then nothing: locked between 60.0 and 64.7 s after the press (polled every 4 s), with
+    reason idle, 1 minute, and whose session it was kept. Changing the setting did not lock at once, which also shows the press
+    counted: the session was 2.5 minutes old;
+  - **a moment**: idle off, the session's start moved to 12:59 on a day that opens at 13:00. Locked about a minute after the
+    last press with "Locked for opening, 13:00", through the real `hoursFor`;
+  - **offline**: the connection held down for 90 s with no reconnect (`.info/connected` logged with timestamps), and nothing
+    locked although the opening was due at 60 s. Back online, it connected in 179 ms and locked 72 ms later. A first run
+    without that rig was undone by the app's own reconnect watchdog (a new row in the `mgt-measurement-traps` skill);
+  - **app start**: a reload with "Lock when the app starts" on opened locked, "Locked when the app started" (a Vite full
+    reload, by chance); with it off, a reload opened unlocked;
+  - cleaned up: the policy back to the defaults through the panel, PIN login off, the vault copy gone.
+- **Not measured**: the tablet itself (waking from sleep, where the page is shown before the first touch; the order of that
+  event and the touch is the device's), a moment at its real hour (moved by the session's start instead), and the split and
+  closing during service.
+- **Tests:** `tests/lock-triggers.test.js` is new (14: what counts as use, when it asks, `lockIfDue` locking, measuring from
+  the store, keeping a reason, the device copy, and the wiring from App down to the hook). `tests/session-lock.test.js` 23 → 29
+  (`sanitizePinLock` and the names), `tests/settings-undo.test.js` 43 → 44 (the sentences),
+  `tests/settings-undo-coverage.test.js` 24 → 25 (each part named; a round trip with a switch off), `tests/lock-keys.test.js`
+  8 → 9 (a target that is not a node), and `tests/schema.test.js` re-pinned (`sanitizeAdminSettings`, the new
+  `sanitizePinLock`, `SCHEMA` 7). **Six mutations, each caught by one test:** the locked-store guard removed, the session's
+  start taken from the caller, a hidden page asked, the use listener not passive, no check at once, and the guard's `try`
+  removed.
+- **Docs:** root CLAUDE.md (the policy and the device copy; 38,346 → 38,656 characters), `src/hooks/CLAUDE.md`
+  (`useLockTriggers`, `pinLock` in `settings/admin`), `src/lib/CLAUDE.md` (`sanitizePinLock` and its names, the device copy,
+  the guard's fix), `src/components/CLAUDE.md` (PinSettings' synced half, the reason on the pad), DESIGN.md (the reason line),
+  GLOSSARY.md (lock policy; PIN login's database sentence), the `mgt-measurement-traps` skill (an outage simulated with
+  `goOffline`).
+- **Gate:** entry 161.64 kB gz (the startup cost is the +1.1 kB measured above) · 5053 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before; the two new files clean) · style OK.
+
+### Phase 6 — PIN management and self-service
+
+- **On the lock screen, a person's own place on the device** (`LockScreen.jsx`; its sentences and decisions are
+  `src/lib/pin-self.js`): **Add me** beside Sign in with email on the names (their email and password, then a PIN typed
+  twice); under a person's pad **Forgot PIN** (the email view with their email filled in and the cursor in the password,
+  then a new PIN), **Change my PIN** (their PIN, then the new one twice, then the unlock it earned) and **Remove me** (their
+  PIN, then "Remove Ana from this device?" with **Confirm — remove me**, which takes the arm guard's wait like every two-tap
+  button, and **Keep me**). After **Sign in with email** by anybody who is not on the device with a PIN, the pad asks for one
+  ("Set a PIN for next time", or "Choose a new PIN" for a PIN forgotten or cleared), and its bottom-left key becomes **Not
+  now** (`PinPad`'s `backLabel`), which unlocks without one. Back and Escape go one step back: a mode of somebody's pad,
+  Remove me's last step and Forgot PIN's email view to that person's pad; everything else to the names, still locked.
+- **The vault's half** (`src/lib/pin-vault.js`): `unlockAs` is now `checkAs` + `unlockChecked`, the halves Change my PIN and
+  Remove me use apart, so their PIN is checked with the unlock's refusals in the unlock's order and a wrong one is counted
+  exactly as there: neither is a way round the pause. A right PIN resets the count (`withTriesReset`), as an unlock does.
+  `setNewPin`, `keepSignedIn` (after an email sign-in: a copy of the sign-in now on screen, the person added when new, and
+  their PIN, refused as `changed` if somebody else holds the main app by then; it also repairs a copy that stopped working),
+  `removePerson` (the copy forgotten, then the person; a copy that cannot be forgotten keeps the person, turning PIN login
+  off's rule), `signOutMain`, and `signInError` (Add someone's sentences, the login screen's words).
+- **Settings → Admin → PIN login, on each person's row**: **Release** while they are paused (the line now counts down by the
+  second, since the lock screen can pause somebody while the panel stays open under it), and **Remove**, two taps, its
+  sentence under the row. Under the list, **Add someone** beside Add me: their email and password, typed by them and used
+  once by a throwaway sign-in (`enrolWithPassword`, phase 2), then their PIN boxes open. Somebody already listed keeps their
+  PIN and gets a fresh copy of their sign-in. A half-filled form is a draft, so closing Settings over it asks first.
+- **Leavers** (`src/lib/pin-roster.js`, `src/hooks/usePinRoster.js`, in BookingApp): a PIN device stamps each person
+  `listedAt` the first time it reads them in People, and a person stamped and then absent has LEFT. They are taken off the
+  device on that read, locked or not; when they are the person signed in, or nobody would be left on a locked device, the main
+  sign-in goes FIRST (`mainSignInGoes`), because the other order empties the vault while the app still holds a sign-in and
+  shows it unlocked under a cover that is fading away. **An empty People is nobody leaving** (a `/roles` never set up, or
+  wiped in the console, is not a reason to forget everybody's sign-in). `useRoles` does not register a leaver again from a
+  device that lists them as gone (`isListedLeaver`), or one who unlocked it before it read People would put themselves back
+  in People from that very device. People's Remove warning says what a PIN device does.
+- **Decisions taken here, each Patryk's to overrule:** the `listedAt` stamp (Add someone puts a person on the device before
+  People has ever listed them, so "not in People" alone would remove them at once); an empty People removes nobody; the main
+  sign-in signed out first in the two cases above; a plain email sign-in by somebody on the device with a PIN goes straight
+  in, everybody else is offered a PIN with Not now, and Not now leaves somebody new off the device; Change my PIN and Remove
+  me ask the current PIN first; Remove me asks once more after it; Release shows only while paused; Add someone opens the
+  person's PIN boxes at once; an admin may Remove themselves in Settings (they stay signed in, and leave the lock screen);
+  the button reads **Change my PIN** (the plan's words). `personStatus` keeps its words.
+- **`sanitizePinPerson` re-pinned without a `SCHEMA` raise**: `listedAt` is this device's localStorage, read by no other
+  build (phase 2's reason).
+- **Startup cost: +1.1 kB gz** (the entry and its preloaded chunks, gzip -9: 340,477 → 341,532 bytes). The roster is 837 of
+  it (a build without its two call sites: 340,695), because BookingApp runs it on every device; it imports the vault's
+  Firebase half only when there is a leaver. The first build cost +1,657: the lock screen's new sentences had gone into
+  `lock-screen.js`, which App imports at boot for `coverOf`, so they shipped in the entry. **`src/lib/pin-self.js`** holds
+  them now, read only by the lazy lock screen and Settings, and `tests/pin-self.test.js` reads the built startup files for
+  three of them (and the source for any boot module importing it).
+- **Measured on DEV at 998 × 507** (phase 4's rig: my session copied from the console, a test PIN, stand-ins with a PIN and
+  no sign-in; no password typed):
+  - the roster stamped me at its first read, about 50 ms after the vault changed, and left a stand-in People does not list
+    unstamped;
+  - **the pad's three buttons wrapped**: they measure 330.4px and the column under the words was 330 in the 620px card.
+    The pad's card is 660 on the tablet now, with 39.6px to spare (the tablet's Roboto can be wider than San Francisco);
+  - **Change my PIN** on a stand-in: a wrong current PIN counted (1, "4 tries left before a pause."), the right one set the
+    count back to 0, 1234 was refused with its sentence, two different PINs started again, and 1357 typed twice saved it (the
+    new PIN checks, the old one does not). The stand-in has no sign-in, so the pad said "PIN changed. This device no longer
+    holds Stand-in's sign-in…" and stayed locked: the saved-and-refused path. One reading showed the old refusal still under
+    "Type the same PIN again"; it was the Reveal's leaving copy in the hidden pane, gone once a frame was drawn;
+  - **Remove me**: Keep me went back to the pad; a tap 8 ms after "Confirm — remove me" appeared was held back (the stand-in
+    still there 1.2 s later), the next one removed them, the names said "Stand-in is no longer on this device.", and the main
+    sign-in stayed;
+  - **a leaver**: a stand-in stamped as listed and missing from People left within 200 ms, while a never-listed one stayed,
+    I stayed, the main sign-in stayed and the device stayed locked;
+  - **the email views**: Forgot PIN filled in the email and put the cursor in the password, Back went to the pad, Back again
+    to the names, Add me started empty with the cursor in the email, and Escape went to the names. 399px tall of the 507;
+  - **an empty alert line took 12px** (its margin was on the always-mounted wrapper), doubling the gap above the email
+    view's Back: the margin is the sentence's own now;
+  - **Settings** (the panel is behind the admin's password; opened through a local `useState(true)`, reverted before this
+    commit): Release appeared for a paused stand-in, the line counted 29 s then 27 s, and Release cleared the pause and
+    folded away with "Newbie can try a PIN again."; Remove's first tap kept the right edge (859) and grew to 160.1px, a fast
+    second tap was held back and the next removed. **Arming had cleared the note above the list, which moved the row up
+    19px between the two taps** (the first tap's centre stayed inside the armed button by 1px): arming leaves the note now,
+    and the row stayed at 252 → 252. Another button of the row disarms it. Add someone put the cursor in the email, said
+    "Enter their email and password." for an empty form, and Close over a typed email asked "Unsaved changes". Removing
+    myself said "You are no longer on this device.", Add me slid back in, and Add me plus a PIN typed twice said "Your PIN is
+    saved." with the main sign-in kept throughout.
+- **Not measured**: everything behind a password, which is Patryk's to type — Add me, Forgot PIN and Sign in with email
+  through to the new PIN and Not now; Add someone with a real account — and a leaver who is the person signed in (it signs
+  the main DEV session out, which cannot be signed back in without a password; held by `mainSignInGoes`' tests and the
+  order test on `usePinRoster`). And the tablet itself.
+- **Tests:** `tests/pin-roster.test.js` (14) and `tests/pin-self.test.js` (8, one on the build) are new;
+  `tests/pin-vault.test.js` 45 → 58 (Release, the PIN checked on its own, the unlock after it, a new PIN, keeping a sign-in,
+  Remove and a copy that cannot be forgotten, the main sign-out, Add someone's sentences, `listedAt`). `tests/arm-guard.test.js`
+  lists the two new two-tap buttons; `tests/schema.test.js` re-pins `sanitizePinPerson`. **Four mutations, each caught by one
+  test:** an empty People removing everybody, a right PIN at the check leaving the count, the leavers taken off before the
+  main sign-out, and the leaver guard dropped from `useRoles`.
+- **Docs:** root CLAUDE.md (leavers, in PIN login's paragraph; 38,656 → 38,875 characters), `src/lib/CLAUDE.md`
+  (`pin-vault` phase 6, `pin-roster`, `pin-self`), `src/hooks/CLAUDE.md` (`usePinRoster`), `src/components/CLAUDE.md`
+  (`LockScreen`, `PinPad`, `LoginForm`, `PinSettings`), DESIGN.md (the lock screen's new views and the 660 card), GLOSSARY.md
+  (self-service, the PIN after an email sign-in, Add someone · Release · Remove, leaver), RUNBOOK.md (§6, new: a lost tablet,
+  a forgotten PIN, somebody leaving, turning PIN login off).
+- **Gate:** entry 162.13 kB gz (the startup cost is the +1.1 kB measured above) · 5088 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before; the five new files clean) · style OK.
+
+### Phase 7 — names
+
+- **People's Name box** (`AdminSettings.jsx`, `PersonNameField`): each person's row leads with a box holding the name an
+  admin gives them, its placeholder what the app calls them meanwhile, the first part of their email; "(you)" moved to the
+  email line under it. An invitation keeps its address, having no row to write. The name is a draft until the box loses
+  focus or Enter (the Restaurant name's way: one write per name, not one per letter), then goes through People's
+  `onSetRole`, so it has Settings' Undo ("Name changed for Patryk", the person as they were named before) and is cleaned at
+  `setRole` (`cleanPersonName`: one space, trimmed, at most 40). A typed, unsaved name is a draft, so closing Settings over
+  it asks first. A sentence under People's heading says what the name is for. `roles/{uid}/name` was already in the rules
+  and already written (as `""`), so no rules change and no `SCHEMA` raise.
+- **One way to name a person** (`src/lib/roles.js`): `personName(who, roles)`, the name People gives them, else the first
+  part of their email; `who` is an email (compared as `normalizeEmail` has it) or a uid, and a history line nobody signed
+  ("auto", "staff") is said as it is. **History** (`HistoryPopup`) and **the activity log** (its rows, the person filter,
+  and the search, which matches the name and the email's first part) name authors through it, the full address as the
+  `title`; History showed the whole address before. **The lock screen's tiles** read the name stored with each person on
+  the device, which `rosterPlan` now copies from People on every read of it (the lock screen is drawn while nothing can
+  read People); `shortName` falls back through the same `emailFirstPart`. The who's-on chip (phase 8) will use
+  `personName`.
+- **People is sorted by level and then by EMAIL** (`userRows`), where it was by the name shown: a name sort would move the
+  row being named when its box lost focus, under the tap that took the focus (on the next person's box, naming everybody
+  in one go). With no names set the two orders are the same.
+- **The device's copy cannot loop**: `cleanPersonName`'s output is trimmed and no longer than a PIN device keeps
+  (`PERSON_NAME_MAX` = `pin-store.js`' `NAME_MAX`, held equal by a test), so the vault's own sanitising leaves it as written,
+  and a plan run on its own sanitised result hands back the same vault.
+- **Decisions taken here, each Patryk's to overrule:** the email order; the box in place of the bold name; saved on blur
+  with Undo rather than by a Save button; names cleaned and capped at 40; History by name with the address on hover; the
+  search matching the email's first part as well; the Undo pill naming the person as they were. **Not changed**: Settings →
+  Vouchers still says "Issued … by <email>", which the plan did not list (a question for Patryk, not a ROADMAP entry); the
+  activity entry for a rename is the roles write's own "changed people and roles", as for a level.
+- **Startup cost: +0.5 kB gz** (341,532 → 342,032 bytes, the entry and its preloaded chunks): the three helpers in
+  `roles.js`, the roster's names and History's change, all in the entry already.
+- **Measured on DEV at 998 × 507** (no password typed; the Admin tab with my own admin row):
+  - People shows a box per person, 260px wide and 44px tall like the level menu beside it: Patryk, an empty one with
+    "patryko9996" as its placeholder, Marta and Rubén, in email order within each level;
+  - typing "  Patryk   Z  " and leaving the box stored "Patryk Z", the box started again from it, the row stayed at 195 →
+    195, the device's copy of my name became "Patryk Z" and the pill said "Name changed for Patryk". Undo put "Patryk" back
+    in the database, on the device and in the box, and left my level as it was. The box was left with a dispatched
+    `focusout` (React's `onBlur`): in the hidden pane `blur()` fires nothing, the `mgt-measurement-traps` row on `focus()`;
+  - a typed, unsaved name: Close asked "Unsaved changes", and Discard closed with nothing written;
+  - History of today's booking says "Patryk", with patrykmgtbooking@test.com as its `title`;
+  - the activity log says "Patryk" and "patryko9996" (no name) on its rows and in the person filter; "patrykmgt" found my
+    246 rows by the email's first part, and "zzzz" none.
+- **Not measured**: the tablet; a rename reaching another PIN device; the lock screen's tile drawing a new name (the copy
+  on the device was read; the tile is `shortName` of it, phase 4's).
+- **Tests:** `tests/roles.test.js` +6 (`personName` by email and by uid, `emailFirstPart`, `cleanPersonName`, the email
+  order, `setRole` cleaning a name), `tests/pin-roster.test.js` +4 (names copied, stamped and named in one pass, the copy
+  reading back unchanged, the two limits equal), `tests/settings-undo.test.js` +1 (the rename's sentence). **Five mutations,
+  each caught:** the roster not copying names, no trim after the cut, the name order back, the Undo sentence's name branch
+  gone, and an email compared raw.
+- **Docs:** `src/lib/CLAUDE.md` (`roles.js`' names, `pin-roster` and `lock-screen`), `src/hooks/CLAUDE.md` (`roles.name`,
+  `usePinRoster`), `src/components/CLAUDE.md` (People's Name box, `HistoryPopup`, `ActivityLogModal`), GLOSSARY.md (a
+  person's name).
+- **Gate:** entry 162.63 kB gz (the startup cost is the +0.5 kB measured above) · 5099 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before) · style OK.
+
+### Phase 8 — the who's-on chip
+
+- **"Ana · Lock" beside the connection dot** (`src/components/WhoChip.jsx`), on a PIN device only (App's `whoChip`, null
+  elsewhere), just before the dot in both of the dot's places: the end of the controls on a tablet, the title row on a
+  phone. One tap locks, `lockNow({reason: "manual", by: name})`: the lock screen says "Locked by Ana", and the session stays
+  hers, so offline only she unlocks and she gets back what she left (a draft included; anybody else is told about it before
+  their unlock discards it, phase 4). Nothing is asked first, since a lock loses nothing. The name is `personName` (phase 7).
+- **The dot's popover: Log out becomes Lock on a PIN device** (`ConnectionStatus`' `onLock`, which wins over `onLogout`).
+  It closes the popover and locks. Logging out there would leave every PIN sign-in on the device and show the lock screen
+  anyway, with nobody's session kept for an offline unlock. The dot's hover description says Lock too.
+- **The chip is the quiet button at `H.chrome`**, the height of the search button and the dot beside it, text only: the
+  padlock (`LockIcon`) is a booking's "locked to its tables" mark. Its `aria-label` is the visible words exactly ("Patryk ·
+  Lock"): the name and "Lock" are separate flex items, and how a browser joins them into one name is its own business.
+- **A long name is cut at 72px** (`CHIP_NAME_MAX`), measured: at 998 × 507 with WhatsApp on and today's zoom controls in the
+  row, the chip with "Patryk" (37.9px) left the header on its line, and growing the name a pixel at a time the line held
+  up to 77px and at 78 the actions took a line of their own (header 84 → 130px). An unnamed "patrykmgtbooking" is 106px.
+  72 leaves 5px for a wider zoom label or the tablet's own font.
+- **Decisions taken here, each Patryk's to overrule:** text only, no padlock; no confirm before the lock; the 72px cut; on
+  a phone the chip in the title row with the dot (the restaurant's line under its name wraps there: header 84 → 96px); the
+  popover's Lock with the chip's words ("Lock the app now, so the next person unlocks it with their PIN").
+- **Startup cost: +0.3 kB gz** (342,032 → 342,312 bytes): the chip and the popover's Lock, both in the header.
+- **Measured on DEV at 998 × 507** (after the app-start lock and my PIN):
+  - the chip is 109 × 36 at the end of the controls line, before the dot (832 → 946), on the same line as Follow; the header
+    stayed 84px;
+  - a tap on the chip locked the device with `{reason: "manual", by: "Patryk"}`, my uid and my session start kept, and the
+    lock screen's title said "Locked by Patryk"; the PIN unlocked it again;
+  - the dot's popover showed one button, **Lock**, where Log out was, and the dot's description ended "… and Lock"; Lock
+    closed the popover and locked the same way;
+  - at 375 × 812 the chip (97px) sits before the dot in the title row, and the header is 96px against 84 without it.
+- **Not measured**: the tablet and its font; a phone as a PIN device in service; a chip on a device that is not a PIN
+  device (held by the source test: App draws it only when `pinOn`).
+- **Tests:** `tests/who-chip.test.js` (new, 9: only on a PIN device, the name and the reason, both places, the lock state
+  kept, the label, the cut, no padlock, Lock in Log out's place, close then lock); `tests/mobile-bar.test.js` follows the
+  dot's two places. **Three mutations, each caught:** the chip on every device, Lock beside Log out, a lock without a name.
+- **Docs:** `src/components/CLAUDE.md` (`WhoChip`, `ConnectionStatus`' Lock), DESIGN.md (the chip, in the lock screen's
+  section), GLOSSARY.md (the who's-on chip; the dot's Lock).
+- **Gate:** entry 162.93 kB gz (the startup cost is the +0.3 kB measured above) · 5108 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before; the new files clean) · style OK.
+
+### Phase 9 — sign-in entries in the log
+
+- **What the log's Sign-in chip lists now** (`kind: "session"`, already in the rules and the log; nothing wrote it until
+  now): an unlock, with a PIN or by email, with "took over from Ana" when it switched the device to somebody else; a lock
+  by hand; a lock by itself, with its reason (`auto`); joined, added, left and removed; a PIN set or changed, and whose;
+  a pause lifted; a PIN paused after wrong tries and a PIN cleared (`auto`); PIN login turned on or off; a leaver taken off
+  (`auto`). Every entry names the device, because "which tablet" is what a sign-in entry is read for. The words are
+  `sessionEntry` (`src/lib/session-log.js`): "unlocked with their PIN · Bar tablet · took over from Ana", "locked · Bar
+  tablet · after 10 minutes without use", "Ben's PIN paused for 30 seconds after 5 wrong tries · Bar tablet". A lock's
+  reason is the lock screen's own words: `lockReasonDetail`, split out of `lockReasonText` (`session-lock.js`).
+- **Who signs each entry is one rule**: an entry a person causes is written under their own sign-in, one the device causes
+  (`auto`) under the account it holds.
+  - **On the lock screen, the person**, through `logAs(uid, entries)` (`pin-vault.js`), over their vault app's own database
+    connection. Right after an unlock switches the main app to them, the main connection may still be signed in as the
+    person before (the database hears of the new token after `updateCurrentUser` resolves), and the activity rule
+    (`uid === auth.uid`) would refuse the entry while the sink swallowed the refusal. The vault app has held their sign-in
+    all along. Its connection is opened for the write and closed once no write waits on it (a count per person), so a
+    device keeps one connection at rest. With no working copy on the device (somebody new who said Not now to a PIN),
+    `logAs` writes through the main app when it is theirs.
+  - **The device's doings and a lock by hand** go through `logSession`, the activity sink, so under the main app's
+    sign-in: the automatic locks (`lockIfDue`), a pause or a cleared PIN (`checkAs`: whoever typed is not signed in), a
+    leaver (`usePinRoster`) and App's Lock.
+  - **Settings → PIN login** uses `logSession` too, since the admin is the main app there.
+- **Where the author's sign-in goes away, the entry comes first.** Remove me writes "left PIN login" and waits for it (at
+  most `LOG_WAIT_MS`, 4 s; offline the entry is given up rather than the person kept waiting), because the removal
+  forgets the sign-in it is written with. A leaver who is the main sign-in is logged before the main app signs out; any
+  other leaver once the removal went through. Turning PIN login off reads the device's name before its record goes.
+- **Not logged**: the app-start lock at boot (nobody is signed in yet, so there is no honest author); a wrong PIN that
+  neither pauses nor clears; a sign-in renewed through Add someone (it changes nobody on the device).
+- **The builder lives in `session-log.js`, not `activity.js`** (where the plan put it, beside every other entry's words).
+  Built in `activity.js`, the lazy lock screen and Settings importing it made the bundler split two chunks out of the
+  entry (`roles.js`, `pin.js` and `session-lock.js` in one, `special-days.js` in the other), and the startup set grew by
+  1,667 bytes gz. In a file that imports only what the entry and those chunks already share, the phase costs 658. Measured
+  with gzip -9 over the entry and the chunks it preloads, against a build of phase 8's commit in a temporary worktree.
+- **Decisions taken here, each Patryk's to overrule:** every unlock is an entry, the same person's too; "took over from"
+  names whose session the lock held; the device's name in every entry; only the wrong tries that pause or clear a PIN are
+  logged; a renewal is not; the entries' words.
+- **Startup cost: +0.7 kB gz** (342,312 → 342,970 bytes).
+- **Measured on DEV at 998 × 507** (device "Claude test", after the app-start lock):
+  - five wrong PINs for the stand-in "Newbie" paused it and wrote "Newbie's PIN paused for 30 seconds after 5 wrong tries ·
+    Claude test" (Automatic) under my account; the four before it wrote nothing;
+  - my PIN unlocked and wrote "unlocked with their PIN · Claude test" under my sign-in over my vault app's connection:
+    `mgt-pin-<uid>`'s database was opened, nothing was refused, and afterwards that connection was closed
+    (`repo_interrupt`, not connected) while the main one stayed up;
+  - the chip's Lock wrote "locked · Claude test", and an idle lock run through the live `lockIfDue` wrote "locked · Claude
+    test · after 1 minute without use" (Automatic);
+  - read back from `activity` by `at`, all five were accepted by the rules, and the log's Sign-in chip lists them with
+    "Patryk" as the author.
+- **Not measured**, each needing a password Claude does not type or a second real account: the email sign-in paths,
+  Change my PIN and Remove me, Settings' PIN login handlers (behind the password), a leaver, and "took over from" between
+  two real accounts (unit tested with Firebase mocked). They are Patryk's, on the tablet.
+- **Tests:** `tests/session-entries.test.js` (new, 19: the words, the device's half, and who signs each entry, read from
+  the source); `tests/pin-vault.test.js` (+8, with `firebase/database` mocked: an unlock over the person's own connection,
+  closed after; the main app for the same person with no copy; a pause and a clear under the account the device holds;
+  `tookOverFrom`; nobody on the device; a refusal; `LOG_WAIT_MS`; two writes closing the connection once. Its source test
+  now holds that the only database the vault opens is a vault app's); `tests/lock-triggers.test.js` (+1: a lock by itself
+  is one entry); `tests/who-chip.test.js` (the Lock logs). **Mutations: 11 run, 10 caught.** The survivor, reading the
+  lock's person after the switch rather than before, changes nothing: only the unlock record moves it.
+- **Docs:** `src/lib/CLAUDE.md` (`session-log.js`), `src/hooks/CLAUDE.md` (`useLockTriggers`, `usePinRoster`,
+  `useActivityLog`'s three fields), `src/components/CLAUDE.md` (the lock screen,
+  PIN login), `useActivityLog.js`' header (its three fields are no longer added only there), GLOSSARY.md (the sign-in
+  entries).
+- **Gate:** entry 163.58 kB gz (the startup cost is the +0.7 kB measured above) · 5137 tests · lint 0 errors, 63 warnings
+  (each changed file's warnings the same as before, by rule) · style OK.
+
+### Phase 10 — manager PIN
+
+- **What it does.** On a PIN device a refusal can become a question. Somebody signed in who may not delete a booking taps
+  Delete, and instead of "You don't have permission" a dialog says "Patryk can't delete bookings. Ana's PIN approves it
+  this once.", with the booking it is about (guest, day, time). Whoever on the device holds the right taps their name (with
+  one such person the dialog opens on their pad) and types their PIN; the dialog closes and the refused action carries on
+  by itself, as the person who started it. They stay signed in, and the booking's history says it was them. The log says
+  who approved it.
+- **What can be approved** (`APPROVABLE`, `src/lib/approval.js`): take, edit, status, assign, table blocks, the waitlist;
+  redeem, issue and void a voucher; Delete booking. Not the settings rights (somebody without them never sees those
+  screens), not Delete customer data, not Export the data, not Administer the app, and not See WhatsApp costs (the server
+  refuses that one, with the person's own token).
+- **Who can approve**: anybody else on the device who holds the right, read with roles enforced from `/roles`. With nobody
+  who can type a PIN now, the plain refusal is said, unchanged.
+- **One action** (`approval.js`). An approval ends at the first of: the person's first non-silent write; the surface it
+  opened closing (or one it was asked from closing with nothing opened); a lock or a change of person; five minutes. The
+  write that spends it marks it at once and drops it in a microtask, because one action can ask its right twice in one
+  handler (completing the party at a table and seating the next). Two approvals for ONE action add up: completing a booking
+  with a voucher can need two rights, and a second approval that replaced the first had the two asking for each other for
+  ever. It is module state, as `activitySink.js` is: what spends it is the write path in three hooks, and React state would
+  be read one render late by the action that runs in the handler that gave it.
+- **The gate is `refused(cap, how)`**, which was every refusal already. `how.again` is what an approval carries on with;
+  without one a refusal is only said. It answers `false`, `true` (refused and said) or `"asked"` (nothing to say). `again`
+  is always `later(name, …args)` or `laterOn(id, fn)`, which read the app's actions as they are THEN (`actionsRef`), never
+  the tap's closures: the PIN takes seconds, and a booking can have changed or gone.
+- **Whose connection writes.** The person's own, as always, with one exception: the rules ask Delete booking of `auth.uid`,
+  so an approved delete's `update()` goes over the approver's own vault-app connection (`report.via`, `updateAs`), and so
+  does the skip date of a standing booking's week, first. Every replay of that write goes the same way. This connection
+  then has no local copy of it, so nothing rolls back by itself when it is refused: `writeWithRev` reads its rev again and
+  `useRecurring` the node (`usePersistence` already resyncs). And **an approved delete's Undo arms when the write lands**,
+  as a move's does: armed at the dispatch, a tap in between put a booking back that the delete then removed.
+- **Its PIN is the lock screen's** (`approveAs` is `checkAs` plus a working copy of the sign-in): a wrong PIN counts and
+  pauses the same person the same way, and a right one resets the count. A second place to type a PIN must never be a way
+  round the pause. No working copy, or no network, is said and approves nothing.
+- **The log line** is written over the approver's own connection, before the action's write: "approved for Patryk: delete
+  bookings · {b:…} · 2026-12-05 16:00 · Bar tablet". It stores no guest's name; a deleted booking's name is read off the
+  row that deleted it (`goneNames`), so erasing a customer still has ONE entry to rewrite.
+- **Saves that ask again.** An approval opens a form, and the form can outlive it (a lock, five minutes). `doSaveNew`
+  asked its right at Save already; `doSaveEdit`, the walk-in's Seat (both functions, since the kitchen confirm re-enters
+  the second) and `forceReshuffle` ask now too. Asking again costs nothing while the approval holds.
+- **Patryk's answers** (2026-11-29, four questions): a standing booking's week deleted under an approval is written by the
+  approver, both writes, so they must hold Manage standing bookings as well; offline nobody can approve; the pill
+  "Approved by Ana: delete bookings" shows briefly over what the approval opened; the log names the right in its own words.
+- **Decisions taken here, each Patryk's to overrule:** the list above; Settings' guest-tag chips stay disabled without Edit
+  bookings rather than asking; the dialog's Cancel is in its footer and the pad's Back appears only with several approvers;
+  an approved delete's Undo waits for the landing; a second tap within half a second of a spent approval does nothing at
+  all; the inbox's keys stand down under any other surface; the wording.
+
+**Found and fixed while building it**
+- **A double tap on the button that spends an approval put the question back.** The tap closes what it was pressed on, but
+  an `Overlay` takes taps until its exit is over, so the second tap reached the same Delete and asked again for what had
+  just been done (measured: 150 ms apart, the dialog came back; with `justSpent` it does not). The half second is the arm
+  guard's, on the monotonic clock.
+- **The inbox's keys acted under a confirm.** With "Delete conversation?" open, S toggled select mode and ↓ moved the open
+  conversation (measured on the code before: yes). `InboxPanel` takes `onTop` (App's `topModalId === "inbox"`) and stands
+  down; the approval dialog, whose PIN is typed on the same keyboard, is why it was found.
+- **Enter can never reach the surface the question was asked from** (Delete, in the delete confirm): the dialog takes its own
+  keys, and `enterAction` swallows Enter for `approve`, which `MODAL_ENTER_ORDER` lists first, for a press it did not hear.
+
+**Two facts about the React Compiler, both measured with `eslint --stdin`**
+- A ref declared BELOW the handlers that read it makes the compiler give up on the whole of BookingApp (35 findings and
+  more appeared, 63 being the cap). Moving `viewActionsRef` up instead reported the strip's own closures over it (+1
+  `refs`). So `actionsRef` is a second ref, declared up with `formRef`, copied from `viewActionsRef` in a layout effect.
+- `Date.now()` called in `delBooking` was flagged (`purity`), so the landing's age is asked of `withUndoDelta` (`age()`).
+
+**Measured on DEV** (998 × 507, device "Claude test". Rights were taken away by a temporary local override, and the same override
+let the person signed in approve their own action, because DEV has one account Claude can be signed in as; both reverted
+before the commit, with the diff against the saved clean files empty but for those lines):
+- the dialog: 660 × 451 at top 28, no scroller, named "Approval needed", `aria-modal`, focus on the dialog; the names view
+  660 × 293; on a phone (375 × 740) a sheet, names then pad; light and dark;
+- a wrong PIN counted, shook and said "Wrong PIN. 4 tries left before a pause."; a paused person is greyed with the time
+  left; Escape and Cancel approve nothing; `N` typed in the dialog opened no form under it; a lock closes it and unlocking
+  does not bring it back;
+- a right PIN: the delete confirm opened by itself with "Approved by Patryk: delete bookings" over it for about 3.5 s; the
+  delete landed in about 500 ms **with the main connection offline** (`goOffline(db)`), which is what proves it went over
+  the approver's; Undo appeared on the landing and restored the booking; the next delete asked again;
+- a standing booking's week, main connection offline: the skip date (`recurringRev` 92 → 93, `skipDates` holding the
+  date) and the delete both landed over the approver's, and the generator did not make it again;
+- an approved edit: the pill over the form, Save spends it, the next edit asks; Completed, which saves in the tap, shows
+  no pill; the walk-in's Seat and the Reshuffle ask again after a lock and an unlock, and Cancel keeps the form; with
+  nothing open the pill sits in the toast slot, and it goes when Settings opens;
+- offline: "You don't have permission to delete bookings. Approvals need a connection.", and an open dialog says "No
+  connection. Approvals need one.";
+- the activity log's rows, in order: "approved for Patryk: delete bookings · ZZ Approval A · Sat 05.12 16:00 · Claude
+  test", then the delete, the deleted booking still named.
+- **Not measured, Patryk's:** a real staff and manager pair with Enforce roles on, so the database refusing the staff
+  member's own delete and accepting the manager's, which the offline runs above stand in for; and a finger. An approver who
+  is somebody else was exercised in the unit tests only.
+
+- **Tests (+145):** `tests/approval.test.js` (new, 75: what can be approved and by whom, the approval's life, every one of
+  the 33 approvable refusals in the source by function with its `again`, the order of the questions, that the dialog's
+  sentences are in no startup chunk), `tests/approval-modal.test.js` (new, 29), `tests/write-gate.test.js` (+13: a write
+  spends it at its dispatch, a held one at its queueing, a replay and an auto-effect never; `via` carries a write and its
+  replay, landing and refusal), `tests/pin-vault.test.js` (+8), `tests/activity.test.js` (+6), `tests/recurring.test.js`
+  and `tests/rev-guard.test.js` (+5 each: the write over an approver's connection and what is read again after a refusal),
+  `tests/delete-undo.test.js` (+2), `tests/modal-keys.test.js` and `tests/session-entries.test.js` (+1 each).
+  **Mutations: 149 run in two batches** (104 on the core and the vault, 45 on App's wiring): every one caught but one, which
+  changes nothing (`approveAs` is never called with `online: false`, the dialog having refused the digit first). The first
+  pass left survivors that were missing tests, all written: a queued replay spending an approval, the pill's order, the
+  inventory of the gates, Book from the waitlist's `also`, a row gone by the time of the PIN.
+- **Startup cost: +2.7 kB gz** (342,970 → 345,701 bytes, gzip -9 over the entry and the chunks it preloads; both trees built
+  and measured with one script). It is the approval's state and App's 33 questions; the dialog (2,879), the lock screen and
+  the vault are lazy, and the dialog is preloaded with the lock screen on a PIN device.
+- **Docs:** `src/CLAUDE.md` (`refused`'s answers, `actionsRef`, a save asks again, two compiler facts), `src/lib/CLAUDE.md`
+  (`approval.js`, `approval-copy.js`, the vault, `session-log.js`, `revGuard.js`, `activity.js`), `src/hooks/CLAUDE.md`,
+  `src/components/CLAUDE.md`, root CLAUDE.md, DESIGN.md (the dialog), GLOSSARY.md, RUNBOOK.md (an approval that says the
+  device no longer holds somebody's sign-in).
+- **Gate:** entry 166.29 kB gz (553.53 kB) · 5282 tests · lint 0 errors, 63 warnings (each changed file's warnings the same
+  as phase 9's, by rule) · style OK.
+
+### Adjustments after phase 10 (Patryk, 2026-11-29)
+
+One commit each. His answers are in each item.
+
+- **One Lock.** The "Ana · Lock" chip of phase 8 is gone (`WhoChip.jsx` deleted): it took room in a header that has none, and
+  Lock is already where Log out is, in the dot's popover. The popover now says who is signed in by NAME on a PIN device, with
+  the email under it, since the chip was the only place that did. The phone's header is main's again. `tests/who-chip.test.js`
+  is `tests/dot-lock.test.js`, which also holds that there is one Lock.
+- **One chevron in every droplist** (Patryk: "as if they were too much aligned to the right … all places across the app"). The
+  browser's arrow ignores `paddingRight` in Chrome on the Mac, so v17.8.0's 18px had never moved it: measured, 5px from the
+  edge, on the pill's border where a level menu is 696px wide. `mkSel` and Layout's `SEL_INP` take it away and draw the app's
+  ChevronDownIcon (`--select-chevron`, one SVG per theme because an image cannot read a token; the test holds its ink to
+  `--text-muted` and its path to the icon's). The country and time-zone pickers, which draw the icon themselves, move from
+  12 to the same inset (`SEL_CHEVRON_INSET`, 14). Every `<select>` in the app takes one of the two styles, which
+  `tests/select-chevron.test.js` (8) sweeps. Seen on DEV: both select sizes and both pickers in light, the pickers in dark.
+  Not seen on the Android tablet or iOS: `appearance: none` is why it should not differ there.
+- **Settings' buttons at the right** (Patryk: Invite, Remove and Capabilities, and "check what else"). His answers: People on
+  one line with the controls in one group at the right; also the four menus named beside them (Time without use, End of the
+  day, Keep entries for, Keep messages for), PIN login's buttons and the module question's; and outside Admin, General's
+  + Add tier, Vouchers' Issue voucher, WhatsApp's Refresh and a reminder's Edit / Delete. Of two answers the one that acts is
+  at the far right, so Save PIN, Add, "Turn PIN login off" and "Turn … off anyway" now follow Cancel and Keep it on.
+  Measured on DEV: a person's row 176 → 76px in the 800px card; arming Remove keeps its right edge and its line (748 and
+  429.25 at 800; 342 and 350.5 at 375, where the group wraps under the name); every moved button ends at its card's 859 at
+  998. The PIN panel was seen with its password gate opened by a local edit, reverted before the commit. Left where they are:
+  filter and tag chips, steppers beside their label, and "+ Add country", which is the last chip of its list.
+  `tests/settings-right.test.js` (7).
+- **The Timeline's legend explains the day's flags** (Patryk; his answers: icon and words in the pills' row, and a flag counts
+  when a booking of the day CARRIES it, drawn or not, so a zoom changes nothing). `dayFlagsOf` (`blockFlags.jsx`) reads
+  `railFlagsOf`, so a flag added to the block cannot go unexplained, and uses the print's `legend` words; the double-booked
+  marker, which is not a rail flag, is named last. Seen on DEV, 09.12.2026: "Deposit taken · Prefers outdoor · Locked to its
+  tables · 2 or more past no-shows"; a booking changed elsewhere to prefer indoor and table 3 added "Not seated in the zone
+  asked for" and "Asked for particular tables", and changed back both left after their ease; today "Locked to its tables"
+  alone; at 375 the lines wrap with no sideways scroll. `tests/day-flags.test.js` (8). The double-booked entry was seen in
+  the tests only.
+- **A standing booking's week no longer comes back** (the first of phase 10's open questions; Patryk: refuse, naming the
+  right). Deleting one asks Manage standing bookings beside Delete bookings whenever the generator would make the week again
+  (`weekComesBack`: its rule exists, the date is from today on, after the rule's start, not skipped). Refused: "This is one
+  week of a standing booking. You don't have permission to manage standing bookings." On a PIN device it is a question, for
+  the missing right, answered by somebody who holds both; both writes are theirs, the skip date first (phase 10's
+  connection). A past week, a week of a removed rule or one already skipped needs Delete bookings alone, as it cannot come
+  back, and the mark, which the database would only refuse, is not sent. `refused` gains `own` and `why`.
+  **The bug itself was not reproduced on DEV**, where Claude has one account, an admin: the refused mark is the rules' own test
+  (`tests/rules/`), and that the generator makes an unskipped week again is `tests/recurring.test.js`.
+  Measured on DEV with the right taken away by a temporary override (reverted; diff against the clean copy empty): the form's
+  Delete said the sentence and opened no confirm; with an approver it asked "Patryk can't manage standing bookings. Patryk's
+  PIN approves it this once." over "ZZ Weekly · Tue 01.12 19:00", the right PIN opened the delete confirm by itself, and after
+  Delete the booking was gone, `skipDates` held 2026-12-01 and the week was not made again.
+  Tests +18: `tests/approval.test.js`, `tests/recurring.test.js` (one agrees with the generator), `tests/delete-undo.test.js`.
+- **Cancelling keeps asking no right** (the second question): Patryk, leave as it is.
+- **The inbox's confirms are named by their question** (a third question; Patryk: fix it). "Archive conversation?" and "Delete
+  conversation?" drew their title as a `<div>`, so `Overlay` found no heading and each was announced as "Dialog"; "Delete N
+  conversations?" (`InboxPanel`) was the same defect, found on the way. All three are the `<h2>` the other seven confirms use.
+  Measured on DEV: "Delete conversation?" and "Delete 8 conversations?" each name their own dialog over the inbox's, with the
+  same 17px / 700 / 8px below. The archive confirm was not opened there (no listed conversation had a linked booking).
+  `tests/a11y.test.js` (1), and `tests/short-viewport.test.js` counts the panel's headings apart from the confirm's. Left then: the week view and the two block
+  modals, named in the last block below.
+- **A voucher names the person, not the email** (the fourth question; Patryk: show the name). Settings → Vouchers' "Issued … by"
+  and a reversed redemption's "by" go through one component (`By`, `VouchersSettings.jsx`): `personName`, with the stored email
+  as hover text, as History has it. `roles` is passed App → Settings → the tab → the row. Measured on DEV: two accounts' rows
+  read "Issued 21.11 by Patryk Gmail" and "Issued 14.11 by Patryk", each with its email as the title. No reversed redemption was
+  opened. `tests/voucher-by.test.js` (2).
+
+### Last additions (Patryk, 2026-11-29)
+
+Two questions the adjustments left open, and what ROADMAP could add to this version. One commit each; his answers are in each item.
+Of the four ideas planning had deferred he took one, cut down (Lock all PIN devices); the server PIN, today's staff first and the
+approval of settings stay in ROADMAP. Of the older entries: the emptied layout list and the split direction button.
+
+- **The week view and the block dialogs have a name** (Patryk: "More", hidden). All three were announced as "Dialog": measured on the
+  week view before (`aria-label` "Dialog", no `aria-labelledby`), and read from the code on the block modal's two views. The week
+  view gets a hidden `<h2>` with the app's one name for it; the block modal's visible titles become `<h2>`s, at the same place in
+  both views, because `useDialog` resolves the name once, on open. Measured on DEV at 998 × 507: "More"; "Table 6 — Sun 29.11", then
+  "Block table 6" after + Add block with the SAME element; 17px / 700, margin 0, the title row 24px as before. `tests/a11y.test.js`
+  (+2) counts headings against Overlays in every file, so a new modal without one fails; it counts and does not pair them.
+- **The legend explains the note corner** (Patryk: "Note or tag", first). It is on a block with a note or a tag, so "Note" alone would
+  have been untrue. `hasNoteCorner` (`blockFlags.jsx`) is the one question, asked by the block and by `dayFlagsOf`, which now takes
+  `tagsOf(b)`, the block's own tag line; it stays out of `railFlagsOf`, so the rail and the printed sheet are as they were. The icon
+  is `NoteCornerIcon`, a block with its corner folded and filled: six candidates rasterised at the 14px it ships at, and the block's
+  pencil is a smudge at that size (Patryk's to overrule). Seen on DEV at 998 × 507, the
+  booking edited by a second write: a note brings the entry in sideways, clearing it folds it away, spaces bring nothing; 09.12 reads
+  "Note or tag · Deposit taken · Prefers outdoor · …". `tests/day-flags.test.js` (+5).
+- **An emptied layout list stays empty** (ROADMAP, from the v18.19.1 review). Removing every join group, every cross-group combo or
+  every seat count saves an empty list, RTDB drops it, and `sanitizeLayout` read the absent field as the default's, so 4 groups or 30
+  combos came back on the echo and Settings' Undo said "Changed on another device". Every saved layout now carries `v: 1`
+  (`priorities` and `pickRules` have theirs inside): with it an absent list is an empty one, without it (every layout stored today) it
+  is the default's as before. `SCHEMA` 8, because a build without the marker saves the layout with it gone. Measured on DEV: four groups
+  removed, stored with `v` and no `joinGroups`; Undo put "1 + 2" back; removed again and reloaded, 0 groups and "30 combos" (the old
+  code: 4). DEV's layout restored afterwards. `tests/layout-emptied.test.js` (11, 7 of them red on the old code); six mutations of
+  the marker, each caught.
+- **The split button says why it cannot turn** (ROADMAP; Patryk: dimmed, a tap says why). At the tablet's 998 a Timeline does not fit
+  beside another view, so the direction button wrote `v`, the repair effect wrote `h` straight back, and the title went on offering
+  "Switch to side by side". `sideBySideFits` is now the one question the repair, `fitTimeline` and the button ask, at the split's own
+  ratio; a turn it refuses raises the refusal toast, "Too narrow to put the timeline side by side.", which is the hover text too. The
+  button is `aria-disabled`, so the tap arrives, and dimmed as the split menu's refused direction is. Its look is kept while the
+  tools leave: read off a split that had just become null, the icon changed on the way out, as it already did for a side-by-side one.
+  Measured on DEV: at 998, opacity 0.45, the toast drawn, the stored split untouched; at 2400, turned both ways; narrowed
+  again, the repair stacked it and the button dimmed; left, still 0.45 while it faded. `tests/split-turn.test.js` (11).
+
+### Phase 11 — Lock all PIN devices
+
+Patryk, 2026-11-29, cut down from the "admin overview" planning had deferred: for a tablet left unlocked somewhere, or lost. **His
+answers:** it locks the device it is pressed on too; one tap, no confirm; above the switches in Settings → Admin → PIN login → All PIN
+devices.
+
+- **Stored:** `settings/admin.lockAll = {n, by}`, a count and the admin's name. No rules change: the node is admin-only to write, with
+  its rev pair and no `.validate`. `SCHEMA` 9, because a build without the key saves the node with the count gone. A count and not a
+  time, so no two clocks are compared.
+- **The rule (`lib/lock-all.js`, pure but for the lock and the log):** each device keeps the last count it heard (`mgt-pin-lockall`, PIN
+  device or not). Never heard one: remember it, lock nothing. Higher: lock an unlocked PIN device. Lower (a refused press rolled back,
+  a restored backup): remember it, lock nothing. A locked device keeps its reason. Read from storage every time, because a second tab
+  with a copy of its own would act on a press again after somebody unlocked. It is asked in `useRoles`' `settings/admin` listener, so
+  only ever of what was READ: the state's default would look like the count falling and rising, and lock everybody at each start.
+- **The press (`pressLockAll`):** counted as heard here before it is written, since the echo is synchronous and the server may still
+  refuse. Landed: "locked all PIN devices" under the admin, then this device's own lock, logged like every other's ("locked · Bar
+  tablet · by Patryk, from Settings", Automatic). Refused: the red banner, the old count back, and the stored one heard again, because
+  a press that won the race took the same count. The plan had this device lock without its own line; it has one, so every device that
+  locked says so.
+- **Settings' Undo does not notice it.** The state and what every admin writer returns go through `withoutLockAll`; only the mirror
+  holds the press, and `writeAdmin` merges onto the mirror. `onLockAllPin` is in `NOT_UNDOABLE`: an Undo cannot unlock a device.
+- **Who is connected:** a PIN device's presence child gains `pin: {id, name, locked}`, written by one `record()` for the connect, the
+  heartbeat and, through `subscribePin`, the moment it changes. `locked` is `coverOf`'s, so the list says what the device shows. The
+  plan had no `id`: with it two tabs of one device are one row. No rules change and no `SCHEMA` raise (presence is ephemeral; an older
+  build's child has no `pin`).
+- **Settings:** the devices in `FoldRows` (name, "Mac · Chrome · this device", "Unlocked by Ana" or "Locked"), then "A device that is
+  off locks when it next connects." with the button at its right. Without a connection the button is off and says so, and "No PIN
+  device is connected now." is hidden, because this device cannot know. The answer is said in an always-mounted `role="status"`.
+
+**Measured on DEV, 998 × 507**, two tabs on one account, the second with the `mgt-pin-*` keys kept in memory so it stood for another
+device: the list followed the first tab turning PIN login on, locking and unlocking; a press locked the first in place ("Locked by
+Patryk, from Settings"), stored `{n: 1}`; an Undo of "Lock at opening" made BEFORE the press still worked after it and left the count;
+the PIN unlocked it and a reload with the app-start lock off locked nothing; offline through a second press ("No PIN device is
+connected now." in the other tab), it locked when it came back, once; offline, the button was disabled at 0.6 and a press wrote
+nothing; pressed on the PIN device itself, it locked 419 ms later, not on its own echo, and Settings was still open under the lock
+after the PIN. The log read: press, device's lock, unlock. At 390 wide the button falls under its sentence, at the right. **Not seen
+live:** a refused press (the race and the refusal run in the test, against a write that echoes), a second real device, and a tablet.
+**Known limits:** a device that unlocks before it has heard a press locks once more; a write in flight when the connection drops lands
+on reconnect; nothing reaches a device that is off; after a restored backup lowers the count, a device off through the restore and the
+next press can miss that press. Two crash entries in DEV's log ("Should have a queue") are Vite hot-swapping a hook into `ViewSwitcher`.
+
+`tests/lock-all.test.js` (32). 23 mutations: 21 caught as written, one line was dead and went (`seen === n`, which `n > seen` already
+answers), one needed a case added (which tab speaks for a device). Startup bundle (entry and preloaded chunks, gzip -9): 346,366 at
+`f0c89b9c`, 346,947 after the four follow-ups, 347,864 now.
+
+### The reviews and the device tests (2026-11-29)
+
+`/find-animation-opportunities`, `/review-animations`, `/improve-animations` and `/security-review` over the whole branch, then the
+full test on the restaurant tablet (DEV, 998 × 507, over USB) and on the iPhone 18 Pro Max and iPad Pro 13-inch simulators, iOS 27.2,
+Safari. What they found, with Patryk's answers; one commit each.
+
+- **Nothing prints while the device is locked** (security, medium; Patryk: fix it). The day sheet and the printed timeline stand beside
+  `#root`, because the print stylesheet hides `#root`, so Cmd+P on the lock screen printed the day. Measured on the tablet with the print
+  media emulated: `#root` hidden, the sheet shown, 7 rows, 7 phone numbers. App mounts neither while `locked`.
+  `tests/under-lock.test.js` (2) also holds the list of what the print stylesheet shows; both halves of the gate mutated, each caught.
+- **Everything under the lock is closed** (security, medium; Patryk: fix it). The cover is opaque over a mounted app, and only the two
+  content children were `inert`: with a booking form open under the lock, its dialog was in the accessibility tree with the guest's
+  name, phone and Delete, and `window.find` found the guest. App draws the app inside `UnderLock` (`inert`, `display: contents`);
+  `PopupShell`, portalled to `<body>`, asks the context. Measured on the tablet: the form open, locked, the tree went from 275 nodes
+  with the guest to 70 without, `window.find` false; after the PIN the form was there again. `tests/under-lock.test.js` (+3) renders it
+  and lists every portal.
+- **The lock hands focus back** (found checking the item above). After the same person's unlock over an open booking form, focus was on
+  `<body>`, with StrictMode off too, so a keyboard was nowhere. `LockCover` keeps what had focus when it took it and gives it back in the
+  commit that uncovers (`afterLock`): the control, or the dialog round a text field, so the on-screen keyboard does not rise by itself;
+  nothing when another person's unlock remounted the app. In the cover's cleanup React undid it (new row in `src/CLAUDE.md`). Measured on the
+  tablet: the form's dialog has focus, the keyboard stays down. `tests/focus-return.test.js` (+4).
+- **`/wa-connect` asks the lock** (security, medium; Patryk: fix it). That page is a second document with the same sign-in, and the lock
+  is the app's cover, so on a locked tablet it signed itself in and asked the server in the name of the person who unlocked last. It now
+  asks what the cover asks (`coverOf`), live, and while that says covered it offers nothing and asks nothing. An attempt already in Meta's
+  window is left to finish. The server's answer is kept with the person it answered, so the next unlock asks again. Measured on the locked
+  tablet: "This device is locked…", no `wa-onboard` request. `tests/wa-connect.test.js` (+2). Its bundle 467.28 → 473.89 kB.
+- **One status line, and nothing under it moves** (motion review, high; Patryk: in the status line). A wrong PIN arrived as an alert above
+  the pad and pushed it down: 23px on the stacked lock screen, 47 in the approval on the iPhone (a 4821 typed at once came in as 4-8-2-4,
+  a second wrong try), 45 on the iPad; going offline moved the names 23px; and the pause was said twice, one of them not counting.
+  `PinStatus` is the one place, two lines tall whatever it says, on both screens. A pause or offline outranks an older refusal; a pause's
+  own sentence is heard once and goes with the first tick; the live region is off while it counts (the dialog's was read out every
+  second). `pausedText` also says what is left before the PIN is cleared. Four sentences shortened to fit two lines at 375px; the dialog's
+  names say what to do in the line, where a lost connection takes its place. Measured in the pane at 375 × 667 over five wrong tries, the
+  pause, its end and offline: the pad's 5 at 322.2 throughout on the lock screen and at 280.7 in the dialog, the names at 277.1 and 148.2
+  both ways, and at 998 × 507 the words and the pad alike. `tests/pin-status.test.js` (11); the line's four inks on both card grounds in
+  four themes (`tests/contrast.test.js`, +16).
+- **The lock card keeps one size on the tablet** (motion review, medium; Patryk: one size for both). Tapping a name took the card from
+  560 × 281 to 660 × 374 in one frame, and Back took it back. The names are 660 wide and stand on the pad's height (`PIN_PAD_HEIGHT`), and
+  two names fill the row (`auto-fit`, in the approval dialog too). Measured in the pane at 998 × 507: 660 × 374 at 169, 66.5 for the names,
+  the pad and the names again. `tests/pin-pad.test.js` (3), which holds that height to the pad's own drawing.
+- **The pad's motion** (motion review: one high, two low; Patryk: all). Every fourth digit greyed the whole pad and its two buttons and
+  brought them back 80 to 200ms later, two flashes; a check greys nothing now, and the handlers refuse a tap meanwhile. A wrong PIN emptied
+  the dots in the frame the shake began, so four empty rings shook; they shake filled and empty at its `animationend` or the next digit.
+  The end of a pause relit the pad in one frame; it eases over 150ms, through `filter`, which the keys' own transition lists. Measured frame
+  by frame (headless, 998 × 507, 440 × 956, 1032 × 1376): filled through all 25 frames of the shake, no key disabled or greyed, the pad and
+  the card still; with reduced motion the dots empty without it. `tests/pin-pad.test.js` (+4), `tests/approval-modal.test.js` (+1).
+- **No tap waits for a double tap** (tablet, high; Patryk: the whole app). In a Chrome tab that opened straight onto the lock screen, taps
+  landed about 200ms late and quick ones were lost (5 of 5): the browser kept its double-tap zoom on. `html { touch-action: manipulation }`
+  took them to 3 to 10ms with none lost (tried live on the tablet before it was written). Pinching and scrolling are unchanged, and the
+  Timeline's `pan-x` and the Plan's `none` only narrow it. `tests/stylesheet.test.js` (+1): a missing rule shows nothing and throws nothing.
+- **Room for the keyboard** (iPhone and iPad, medium; Patryk: both). The lock's email form was centred in the whole cover, so the keyboard
+  covered Log in and Back; the cover pads by it now (`useKeyboardInset`). And Settings' PIN boxes and Add someone opened under the fold of
+  an iPhone, then under the keyboard: they bring themselves into view (`useIntoView`), and the person's row comes back once they close,
+  which on the tablet Save PIN had left just above the fold. Measured on the simulators: iPhone, the card 18 to 446 of a visible 447, Log in
+  313 to 357; iPad in landscape 402 visible, the card's 428 scrolling inside the cover with both fields and Log in showing; Change PIN on
+  the last row above the fold, the box 246 to 290 and Save PIN 298 to 342 of a body ending at 381; Add someone the same. The Reveal and the
+  scroll wait while iOS slides its sheet in (no frames ran for 1.6s the first time). `tests/into-view.test.js` (13),
+  `tests/keyboard-inset.test.js` (+2).
+- **A PIN box is not a password box** (iPhone and iPad, medium; Patryk: fix it). Each focus of New PIN or Again opened Safari's "Use a
+  strong password?" over the keyboard. Measured on iOS 27.2, on a page with nothing else on it: a password box with `autocomplete` `off`
+  and with `one-time-code`, a text box under `-webkit-text-security` with either, and one masked only after its first digit (at its second
+  focus) all bring it; a plain text box does not, empty, filled, focused again or saved. So `PinField` holds dots and the digits are
+  state (`pinEdit`, `lib/pin-dots.js`). Measured in the app on the iPhone: the digit keypad at once, `••••` in both boxes, no sheet on
+  going back to the first, none on Save PIN. The dots are drawn at `T.display`, 22 over 17: at the field's own size they were 6px
+  across. `tests/pin-dots.test.js` (15).
+- **Words and buttons** (three, low; Patryk: all). While Remove me ran, Keep me and Escape went back to the pad and stopped nothing: the
+  person was removed all the same, with nobody told. Now neither leaves (`backFrom`), and Keep me is greyed. The email view said "It unlocks
+  the tablet for you." on a phone: this device. And in Settings' PIN login rows, at 375px with Release showing, the first tap of Remove
+  wrapped the buttons, from 245 to 342 across and 351 down to 33 to 193 and 399, so the second missed it. The group reserves its armed
+  width, and on a row narrower than that Remove reserves its own. Measured at 320, 340, 375, 421, 430, 500, 560, 620 and 998, paused and not,
+  in Chrome, and at 375 in Safari: the right edge and the line are the same before and after. `tests/pin-self.test.js` (+5),
+  `tests/settings-right.test.js` (+2).
+- **A waking tablet is covered while it reconnects** (tablet, medium; Patryk: cover it, five seconds at most). A tablet that slept through its
+  idle time wakes offline for about two seconds, and offline nothing locks, so the day's bookings were on screen until the connection was
+  back and the lock came. Shown again offline with a lock due, the app is now covered (`lib/lock-hold.js`, `lockOrHold`), at once and with
+  "Reconnecting…"; then the lock, with its own reason; or, after 5 s with no network, the app as it was. The hold is not a lock: nothing is
+  stored, and no session ends. A tap on it is not use, which would have put off the lock it stands in for. Measured in the pane with the
+  clock 11 minutes on and the connection cut: covered within 40ms of being shown, the app back at 5.0s, the lock ("after 10 minutes without
+  use") 0.6s after the connection returned, with a press on the cover in between. `tests/lock-triggers.test.js` (+14),
+  `tests/lock-screen.test.js` (+1); 19 mutations, each caught.
+- **Over a phone's dialog, the pill stands above its buttons** (iPhone, low; Patryk: move it down on phones, refusals too). "Approved by
+  Ana: take bookings", like any refusal raised inside a dialog, was drawn where the view's toasts float, which on a phone is halfway down
+  the sheet, over the form's fields. The part of a sheet that scrolls says where it ends (`lib/sheet-room.js`), and the pill stands on what
+  is under it. Measured on the iPhone (440 × 796): the form's buttons from 727, the pill 686 to 719; Settings 725 and 684 to 717, and with
+  the keyboard up 382 and 326 to 374, two lines; over the inbox above the draft card, 543 to 591; closing the form as it fades, it goes from
+  686 and never drops. On the iPad, and with nothing open, as before. Opening the form as the approval dialog leaves, its first frame is
+  already right (177 over the form's buttons made that tall, the approval's being 69): the room is read in the commit that mounts it.
+  `tests/sheet-room.test.js` (18); 25 mutations, each caught.
+- **The Undo pill stays on screen when the list is scrolled** (iPhone, medium, as old as v15.8.0; Patryk: fix it in this version). The toasts
+  stood at the top of the view and scrolled away with it, with Lock navigation on or off, so an Undo armed low on the List was never seen. Their
+  layer is sticky now, with no height (`StatusToasts`), and the refusal toast borrows the layer's own box, so the two stand in one place.
+  Measured in the pane in all three views, at 375 × 812 with Lock navigation off and at 998 × 507 with it off, on and in a split: at rest the
+  pill and the view are where they were, to the tenth of a pixel; scrolled to the end it stands 12px under the top of what scrolls (120 with
+  the header pinned), where it was up to 373px above the screen. With a real swipe, on the iPhone and the iPad, Lock navigation on and off: 12
+  under the top in all four (the view scrolled by 221, 491, 273 and 249px), and Undo pressed there undid it on both. `tests/toast-layer.test.js`
+  (8); 14 mutations, each caught.
+- **Two thumbs can type a PIN** (tablet and phones, medium; Patryk: count the lift). A browser makes a click of a touch only when that finger
+  was alone on the screen, so when the next finger landed before the last one lifted BOTH digits were lost. Measured on the pad in headless
+  Chromium, with an overlap of 2, 5, 10, 20, 40 and 80ms, and on the iPhone and iPad (iOS 27.2), two fingers at once: 0 digits of 2 each
+  time. One finger never lost any, at gaps from 200 to 0ms and holds down to 2. A digit and Delete now count when their own finger lifts
+  (`liftPress`, `lib/keyboard.js`): 2 of 2 in all of them, and the right PIN typed with each finger landing 20 and 60ms before the last one
+  lifted is read in order. A finger slid off its key types nothing; nor does a swipe from a key that scrolls the card (Chromium at 400 × 420,
+  the iPhone on its side); the mouse, the keyboard and a script's click count once. `tests/keyboard.test.js` (+9), `tests/pin-pad.test.js`
+  (+4); 19 mutations, each caught.
+- **The lock hands focus back in Safari too** (iPhone and iPad, low; found in the last pass over the fixes). The app is made `inert` in the
+  commit before the cover's (`ModalPresence` mounts its child in an effect), and Safari has dropped focus by the time the cover asks, so it
+  kept `<body>` and gave nothing back. It asks the record of recent blurs too now (`heldAtLock`), as a dialog does. Measured on both, with a
+  booking form open and locked: a focused text field gave `<body>` after the unlock and gives the form's dialog, a focused button gets focus
+  itself; in Chrome both as before. `tests/focus-return.test.js` (+5); 9 mutations, each caught.
+- **SECURITY.md §5, PIN login** (Patryk: add it): what the lock holds against and what it does not, where the PIN is kept, what an approval
+  covers, and the two limits that are accepted.
+- **The first thumb to lift counts on the tablet too** (tablet, high; found checking the fix above there, with real touches: a virtual
+  touchscreen, `adb shell uinput`, Chrome 158 at 998 × 507). A lift counted only if its `touchend` could be cancelled, which is how a swipe
+  that scrolled was told apart; the first of two thumbs to lift, while the other was down, has one that cannot be, so its digit was lost: 1 of
+  2 at overlaps of 5, 20, 40 and 60ms, still or moving 1 to 3px (2 of 2 when the second lifted first, as Chromium on the Mac had it). And
+  both browsers take two fingers for a scroll when one moves a little, 8px there and 5px on the iPhone and iPad: 0 of 2. A press is now
+  judged by its own finger, which may move 16 screen px between landing and lifting. Measured: 2 of 2 in every one of those, and with moves
+  of up to 12px; a whole PIN typed by two overlapping thumbs (held 80 to 140ms, overlaps 5 to 100, moves up to 5px), unlocked six times of
+  six; on the iPhone and iPad two fingers that moved 5px, 2 of 2. Still nothing: a finger slid off its key, a swipe from a key that scrolled
+  the card (179px in Chromium at 400 × 420, 80 on the iPhone on its side), an 18px swipe. One finger that moved 8 to 12px, which Chrome had
+  called a scroll, types its digit, once. `tests/keyboard.test.js` (+6); 30 mutations, each caught.
+- **The hour ruler stands under the installed app's strip** (found in the same pass, medium; as old as the strip over the ruler, v18.14.2;
+  Patryk: fix it here). An installed app paints 12px of the page's colour over its top (`.mgt-edge`), and with Lock navigation off the page
+  itself is what scrolls, so a stuck ruler had 9px of its hour labels under it. `--edge-h` says how much of the page's top the strip covers:
+  0, 12 in an installed app, and 0 again inside `main` when the shell scrolls there. The strip's own height, the ruler's `top`, body's
+  `scroll-padding-top` and a drag's edge scroll (`scrollBounds`) read it. Measured with the strip forced on (no installed DEV app to open) at
+  998 × 507 in Chromium and on the tablet, the iPhone and the iPad: 9px hidden, now 0 (the labels from 3 to 15). A block focused from behind
+  the ruler lands 8px clear of it, as in a tab; a booking held with a real touch under it scrolled the page from 364 to 203 and went to the
+  row under the finger, undone. Unchanged: a browser tab, Lock navigation on (Chromium, iPhone), a split. `tests/timeline-ruler.test.js`
+  (+6); 17 mutations, each caught.
+- **The wake, measured on the tablet** (what phase 5 and the hold had not seen on a device; the screen filmed). Ten minutes asleep, the page
+  frozen by Chrome at 5 min 50: "Locked after 10 minutes without use" is in the page before its first frame, 207ms after it is shown, then
+  "Offline: only Patryk can unlock right now" for half a second while it reconnects. Both simulators the same, ten real minutes each. What is
+  on the screen BEFORE that frame is not the page's: a kept picture of the app from when the screen went off (Android's or Chrome's), 0.8s on
+  a page asleep for 20 seconds and 0.5s on a frozen one, then faded into the page. A mark put on the page as it was hidden was not in it, so
+  nothing here can change it; a device locked before its screen went off shows the lock there. SECURITY.md §5 says so.
+
+### The Vercel review (2026-11-30)
+
+Patryk installed Vercel's plugin for Claude Code and asked which of its tools fit this app, with every finding fixed in this version. What was
+run, by hand and read-only against Vercel: the functions, caching, client-side security, environment, CI and React guides, the firewall guide,
+and the connector. Each finding below was measured or read in Vercel's own documentation before it counted.
+
+- **Sign-in starts without the popup code** (low). `getAuth()` brings the SDK's popup and redirect resolver, which an app with email and
+  password has no use for. On a phone, a tablet or Safari the SDK starts it on every app open and waits for it before reading the stored
+  sign-in, and it begins with a `<script>` from apis.google.com that the CSP refuses: one console error per open, seen on the sandbox with a
+  phone's user agent. `firebase.js` calls `initializeAuth` with `getAuth`'s own three persistences in its own order, so a device keeps the
+  sign-in it has. The vault's fallback to `getAuth` is gone too: the SDK answers the same call with the instance it has. Startup JavaScript
+  349,110 → 345,034 bytes gzipped. `tests/csp.test.js` (+2), `tests/pin-vault.test.js` (+1); 2 mutations, each caught.
+- **A Vercel preview opens the DEV database** (medium; Patryk: use DEV, over skipping previews). Vercel builds a preview for every push to a
+  pull request, of a commit nobody has merged, and it was a production build on the restaurant's database (2026-07-16), with only the key's
+  referrer list and Vercel's own login in the way. `firebase.js` reads `VITE_DEPLOY_ENV`, which both builds inline from Vercel's `VERCEL_ENV`,
+  and can only ever send a build TO the sandbox, as the override beside it. The check Vercel gives a pull request stays, and it is the only
+  thing that tests `vercel.json` before a merge. Built both ways and read in the output: `preview` says DEV, `production` and a local build say
+  PROD, in the app's chunk and in /wa-connect's. `tests/firebase-split.test.js` (5); 5 mutations, each caught.
+- **The content security policy names its hosts** (medium; Patryk: narrow it). The page could talk to any googleapis.com host (Google's
+  storage and spreadsheets among them), any Firebase database in the world and any firebaseapp.com frame: somewhere to send the bookings for
+  any script that got in. It is now the two sign-in hosts, `wss://*.europe-west1.firebasedatabase.app` (the SDK is sent on from a database's
+  address to a server in the same domain, so the domain is as narrow as it can be) and no frame at all; /wa-connect keeps Meta's hosts and
+  drops its own origin and firebaseapp.com from what it may frame. Enforced on the dev server and asked in headless Chromium, because the
+  Browser pane ignores a policy (`mgt-measurement-traps`): sign-in, token and both database addresses answered, seven hosts, two databases
+  elsewhere and the frames were refused, nothing was refused as the app started, and a phone's user agent no longer logs the apis.google.com
+  error. A restaurant with its database in another region adds its domain, and the test fails until it does. `tests/csp.test.js` (+3);
+  6 mutations, each caught.
+- **Sign-in's connections are opened early** (low; Patryk: yes). Nothing is drawn until Firebase has confirmed the stored sign-in with two
+  Google hosts, each a connection of its own (TLS set-up 180 to 255 ms). Two `preconnect` hints open them while the bundle downloads: the
+  first sign-in call 774 → 641 ms, the median of five cold starts each in real Chrome. Under automation neither Playwright nor Chrome acts on
+  a hint, so the first comparison read as no gain (`mgt-measurement-traps`). The inline script and its hash are untouched.
+  `tests/csp.test.js` (+1); 3 mutations, each caught.
+- **The server functions run beside the database** (medium; Patryk: Paris). They ran in Washington (`iad1`, read from the sandbox's own
+  `x-vercel-id`) while both databases are in Belgium, and one inbound message makes five to seven calls to the database, each waiting for the
+  last. `vercel.json` says `cdg1`, the one region the free plan allows, for both projects. And each endpoint staff wait on stops after 60
+  seconds, 120 for a file, instead of 300: the webhook, the nightly job and the onboarding keep 300. A `functions` key that names a file a
+  project does not deploy fails its build, so none names a simulator handler. Not seen live: it takes a deployment.
+  `tests/vercel-functions.test.js` (5); 7 mutations, each caught.
+- **A customer's file is not kept on the device** (medium, privacy; Patryk: stop caching). `wa-media` let a browser keep a customer's photo,
+  voice note or document for 24 hours, where the privacy notice (both languages) says the booking system shows it from Meta and keeps no copy
+  and SECURITY.md said it was never stored. It answers `private, no-store`; the page still keeps one in memory for a minute. And every other
+  answer from `/api` left with Vercel's default, `public, max-age=0, must-revalidate`: `vercel.json` says `no-store` for all of them. Checked
+  and left: a long-lived header on `/assets` (the worker already serves those cache-first, and a header rule lands on a 404 too, so a device
+  could keep the failure past a rollback). `tests/csp.test.js` (+2), `tests/api-handlers.test.js` (+1); 5 mutations, each caught.
+- **A text the customer got is never "not sent"** (medium; found while reading for the time limits). The database write after a text's send
+  was unguarded, so a database error answered 500 for a message Meta had taken: the composer put the text back and the next press sent it
+  again. `wa-media` has answered 200 with `stored: false` since v18.8.0, and both endpoints now store through one function (`storeSent`,
+  `api/_lib/outbound-core.js`). What the reply box says about it is the bullet on how a send ended, below. `tests/api-handlers.test.js` (+4);
+  12 mutations, each caught.
+- **Meta gets ten seconds to answer, and silence is not a failure** (medium; Patryk: ten seconds, and say it may have arrived). No call to
+  Meta had a limit. One that hung held its function for Vercel's 300 seconds, and a SEND that hung then read as a plain failure, which staff
+  answer by sending it again. `api/_lib/meta.js` has one `fetch` now, a limit for each kind of call, and sorts a failure into the two kinds
+  that are opposites to a customer. Nothing left this server (a refused connection, an unknown host; measured on Node 24 and held over real
+  sockets): 502, not sent. Anything else: 504 with `unanswered: true`, nothing stored, and an automatic reply that got no answer is not sent
+  again. A 5xx without Graph's own error counts as no answer (something in front of Meta gave up); a 200 whose body was lost is sent; a
+  read's lost body is no answer, never "0 messages this month". **The measuring found one thing worse**: `fetch` quotes a header value it
+  refuses, so a Meta token with a line break inside it would have been answered to the browser and logged, in `send failed: Headers.append:
+  "Bearer …"`. None of `fetch`'s own words is forwarded now. `tests/wa-time-limits.test.js` (39), `tests/api-handlers.test.js` (+8);
+  40 mutations, the one missed caught by a case of its own.
+- **Re-check asks the database once** (low). It read the conversation, then the messages, then the three settings, each after the last had
+  answered. The five are asked for together, and the refusals come in the order they had. `tests/api-handlers.test.js` (+1, which holds every
+  read until all five have begun); 4 mutations, each caught.
+- **The viewed date's first value is read once** (low). `useState(todayStr())` reads the clock, in the restaurant's zone, on every render of
+  BookingApp and keeps only the first answer; the simulator's panel read localStorage the same way. Both pass a function, and nothing else in
+  `src/` is seeded by a call. The guide's other React rules that apply without Next.js were read against the code and found nothing.
+  `tests/clock-reads.test.js` (+1); 2 mutations, each caught.
+- **No package runs a script when it is installed** (low; Patryk: no to them). npm 12 blocks an install script `package.json` has not decided
+  about and warns on every install; npm 11 runs it, in Vercel's build too. `allowScripts` answers no. The question named two packages
+  (`@firebase/util`, `protobufjs`); npm 12.2.3, asked from a scratch copy, named a third, `fsevents`, which ships built and has nothing to
+  run, so the same answer covers it. Written as `npm install-scripts deny` writes it, the lockfile unchanged, and `ls` then says nothing is
+  unreviewed. npm 11.11, the one installed here, ignores the field. `tests/install-scripts.test.js` (2); 3 mutations, each caught.
+- **A send whose chat could not be read says it was not sent** (low; found while writing the bullet below). Both sending endpoints read the
+  conversation unguarded, so a database error left as Vercel's bare 500, which gives no reason and reads the same as a function that died
+  after the message had gone. It is a 503 with its reason, and the 404, the 410 and this have one copy (`openConversation`,
+  `api/_lib/outbound-core.js`; `tests/wa-moved-reply.test.js` holds both endpoints to it). `tests/api-handlers.test.js` (+2); 9 mutations, each
+  caught.
+- **How a send ended is said in the reply box, and a message that may have arrived is never called unsent** (medium; Patryk: both sentences,
+  and the strip only where the chat is not on screen). A text's failure went to the notification strip, which is behind the open inbox and
+  inert, and a connection that broke half way read as a plain failure. `src/lib/wa-send-outcome.js` sorts a send into three endings (it went,
+  it did not, nobody knows) and holds their sentences; both senders are one request (`postSend`), which refuses before anything leaves where
+  there is no connection, because a fetch that fails for that cannot be told from one that broke on the way. A text, a file and a Retry are all
+  said by `say`, in the box of the chat they were sent from; with another chat open, or the inbox closed, the strip says it with the guest's
+  name, and the sentence waits in its own chat too. The text stays in the box and the file stays attached unless the customer has it.
+  **Two faults found while doing it**: a second press on Retry, while the first was still waiting for WhatsApp, sent the customer the same text
+  again (one at a time per message now); and one slot held "a file is on its way" for every chat, so a second customer's file made the first
+  one's look unsent, and sendable again (the box's state is four maps of chats). Live on DEV at 998×507 with the endpoint's answers stubbed in
+  the page: for a text, unanswered, refused, a bare 500, no connection, stored nowhere, and an answer that came with another chat open or the
+  inbox closed; for a file, unanswered, stored nowhere and an answer with another chat open; for a Retry, unanswered and refused (two presses,
+  one request). Not seen there: "the connection dropped", which the dev server words as the harness not running, and two files in two chats at
+  once, since one chat on DEV has an open window; both are held by tests.
+  `tests/wa-send-outcome.test.js` (45), `tests/wa-media.test.js`, `tests/wa-reply-drafts.test.js`; 68 mutations, the one missed (by the
+  test's own helper) caught once the helper was fixed. The startup bundle is 0.5 kB gz larger.
+- **The database gets ten seconds where staff wait for it** (medium; found by the live check below). With the database out of reach a send
+  hung: firebase-admin waits for a connection for ever, and `get()`, `set()` and `update()` neither answer nor fail while there is none
+  (measured, 14.5: 25 seconds, with a server that was never there and with one that stopped). So the 503 above was never given where it
+  mattered, Vercel would end the function after a minute, and the box would say the message may have reached the customer about one that had
+  not left. `inTime` (`api/_lib/rtdb.js`) rejects after ten seconds, the limit Meta has, on the read before a send, the two writes after it, a
+  file's message, a Re-check, the two role gates and the connected number. A write given up on stays queued and lands when the connection is
+  back, so "Sent to the customer, but it could not be saved in this thread" may be followed by the message, and "Don't send it again" holds
+  either way. The webhook, the prune and an onboarding's own calls go on waiting, because one of theirs landing late would hold its claim on
+  the automatic reply or be skipped by Meta's resend: the reply and the draft would never be made. `tests/api-handlers.test.js` (+25),
+  `tests/wa-send-outcome.test.js`; 30 mutations, two missed by a webhook test that stopped at its first read and caught once it asked about
+  each wait.
+- **A sign-in that could not be checked is not a refused one, and an endpoint's waits fit in its time** (low; found while asking what else a
+  send waits for). Checking a sign-in needs Google's public keys, which an instance's first request fetches with no limit: 45 seconds on a
+  server that took the connection and said nothing (measured, firebase-admin 14.5), so a send could be cut before it had begun and read as
+  "may have reached the customer". And keys that could not be fetched were a 401 "invalid token", which sends staff to sign in again for a
+  fault that is not theirs. Both are a 503 now, "your sign-in could not be checked, try again in a moment", on every endpoint staff call; the
+  SDK gives the second the code of a bad token, so its words tell them apart. The waits of one request, each a millisecond inside its own
+  limit, add up to 50 s for a text, 110 for a file and 56 for a Re-check, and a test holds each under its `maxDuration`, since past it Vercel
+  answers instead. `tests/api-handlers.test.js` (+16), `tests/wa-rtdb-hardening.test.js`, `tests/wa-send-outcome.test.js`;
+  18 mutations, each caught.
+- **Checked live over the whole section**: the app's start, the lock by hand, the lock at the app's start and both PIN unlocks, over the
+  sign-in that starts without the popup code (both sign-ins in the same IndexedDB store, nothing in the console, the test device taken off
+  again). And a send from the app's own reply box through the real endpoints, with firebase-admin on the database emulator and a stand-in for
+  Meta on real sockets: sent and stored (0.4 s); Meta silent (504 at 10.0 s), broken off, a gateway's 502 and a refusal, each with its own
+  sentence; a 200 whose body was lost (stored); Meta out of reach, a chat whose window had shut and one that does not exist; the database out
+  of reach (503 at 10.0 s, Meta not called, the text back in the box), the same press again once it was back (0.1 s), the database gone
+  after Meta had taken the message (`stored: false` at 14 s; the message in its thread 6 s after the database returned), and Google's keys
+  silent (503 at 10.0 s). Not seen before a deployment: the CSP, the region, the time limits and the headers as production serves them.
+
+### /code-review fixes (the ship run)
+
+The review (`/code-review` at max, over `origin/main...HEAD`) raised fifteen; each was checked before it was acted on, and all fifteen were
+fixed here, one commit each (Patryk: every finding in this session, nothing to ROADMAP). Two more were found while the fixes were read over
+and the disproved ones written up, and are fixed here too: `dropCopy` and the pause.
+
+- **A second approval forgot what the first one had opened.** An edit approved, then a table pick approved inside its form: the second
+  took the form and the picker for what it was asked FROM, so the picker closing ended both, and Save asked for the edit's right again (run
+  through the real core: `bookingEdit` no longer covered). `grantApproval`, added to one in force, now keeps the first one's base less what
+  has closed, and counts what is open past it as opened. `tests/approval.test.js` (+2).
+- **Turning PIN login off could leave somebody's sign-in behind.** Add me, Add someone and an email sign-in on the lock screen each wrote
+  the person when their sign-in answered, and nobody asked whether PIN login was still on: run through the real module, the device read off
+  with `uidB` in `mgt-pin-vault` and their sign-in in IndexedDB. They join through one function now, `joinDevice`, which refuses and forgets
+  the copy; turning off (`turnPinOff`) asks again until nobody is left, so one who joins while it runs goes too. Found with it: Add
+  someone's Cancel, "Close without adding anybody", added them when the sign-in was already on its way, and so did closing Settings. Both
+  call it off before anything is kept; pressed in the moment their copy is being written, the copy goes again (`dropCopy`, found reading the
+  fix over: run, it stayed, of somebody no list on the device names). `tests/pin-vault.test.js` (+8), `tests/add-someone.test.js` (new, 5),
+  `tests/session-entries.test.js`; 12 mutations, each caught.
+- **Back did not call off an email sign-in on the lock screen.** The form signed in on the MAIN app, so an answer that came after Back (or
+  Escape) switched the device's sign-in under the names: the app under the cover became that person's with nobody's PIN, and for somebody new
+  the screen jumped to "Set a PIN for next time" (run through the screen's own functions). `LoginForm` takes how to sign in now, and the lock
+  screen's is made in a throwaway app and switches the main one only if its view is still on screen over a locked device. Back stays live
+  while it runs, because Firebase waits up to a minute for an answer. `tests/lock-screen-steps.test.js` (new, 6), `tests/pin-vault.test.js`
+  (+1); 6 mutations, each caught.
+- **An email sign-in could unlock the device as one person while the app was signed in as another.** `keepSignedIn` answered `changed` when
+  the main app held somebody else by then (two tabs of the app), and the lock screen unlocked and logged the first person all the same, so
+  their bookings were written as the second (run). Every email unlock without a new PIN asks `mainIs` as it happens now and says "Somebody
+  else signed in on this device meanwhile."; a copy that could not be kept still lets its owner in. Found with it: the copy was made before
+  the question, so the other person's sign-in stayed on a device they need not be on. `tests/lock-screen-steps.test.js` (+4),
+  `tests/pin-vault.test.js`; 5 mutations, each caught.
+- **Back while a new PIN was being saved lost its log lines.** After an email sign-in the person and the PIN were stored, and the sign-in log
+  never said that they joined or that a PIN was set, because those lines were written with the answer and the answer belongs to the view that
+  had gone (run). They go out with the save; the unlock's line stays the view's. `tests/lock-screen-steps.test.js` (+4); 2 mutations, each
+  caught.
+- **Change my PIN's pad outlived a removed person.** Taken off the device under it (Settings in another tab, a leaver), the new-PIN pad stood
+  with no name on it and took eight digits before it said that they were gone (run), because any new-PIN pad was let stand without its
+  person, and only the one after an email sign-in may. One question, `needsThemHere` (`lib/pin-self.js`), says what is drawn and what takes a
+  digit. `tests/lock-screen-steps.test.js` (+3), `tests/pin-self.test.js` (+1); 3 mutations, each caught.
+- **A People removal the server never took still wiped the person's PIN.** The SDK shows a removal on the device that made it at once, and
+  `usePinRoster` read that as "People lists them no more": an admin's Remove that was refused, or made offline and lost with the page, deleted
+  the PIN and the sign-in of somebody still in People. `useRoles` holds whoever its write removes until the server answers (`holdLeavers`),
+  and nobody held has left; a refused removal's row is back before the answer is heard (read in the SDK, `repoUpdate`). `tests/pin-roster.test.js`
+  (+7, useRoles' own write lifted and run); 7 mutations, each caught.
+- **An approval acted on what had gone, or moved, while the PIN was typed.** Accept, Apply changes, Open booking and Add to waitlist in the
+  inbox carried on with the conversation as it was tapped, so a message that came meanwhile opened the form on the old date and size; and the
+  table picker's Save threw on a booking another device had deleted (run), leaving the approval in force. `approved` asks first, about the
+  booking and whatever else the action names (`gone`), and then nothing is granted, nothing goes in the sign-in log, and the reason is said.
+  The doors take the chat as it is then; a time chip is dropped with the request it was drawn for. The table picker's is older than this
+  version: with its booking deleted under it nothing was drawn and the page stayed inert (measured on DEV: no dialog, 5 inert regions, + New
+  among them), so its entry leaves the stack now, as does a question to a manager about that booking (on DEV: none inert, and "This booking
+  was deleted on another device."). `tests/approval-doors.test.js` (new, 12), `tests/approval.test.js` (+3); 15 mutations, each caught.
+- **A clock set back switched the automatic locks off.** `dueLock` took a session that starts, or a last use that happened, in the future as
+  it stood, so the idle time was negative: after a tablet's clock that was six hours fast corrected itself, nothing locked by itself for six
+  hours (run). A stamp more than a minute ahead says no more than junk does, so it locks, as junk always has; each stamp is judged on its own.
+  Found with it, by the new test: an unreadable session start is 0, and `todayStr(0)` is today, so `lastMoment` looked back two days for a
+  moment instead of nine. `tests/session-lock.test.js` (+4); 7 mutations, each caught.
+- **A page nobody touched locked the one in use.** Two pages of the app on one device share one lock, and each counted only its own presses:
+  ten minutes of booking in one tab, and the other decided "after 10 minutes without use" (run: pressed a second ago, locked). A use is
+  written to `mgt-pin-use` as well, at most every five seconds, and the asking reads it from storage beside the session's start; `dueLock`
+  judges it apart from the page's own, so one that cannot be read spoils nothing. Checked in two tabs on DEV, the idle one asking: no lock
+  due while the other is in use, one due eleven minutes after, and without the shared use one due at once. `tests/lock-triggers.test.js`
+  (+8), `tests/session-lock.test.js` (+1); 12 mutations, each caught.
+- **A device could lock by a rule that was switched off.** `useRoles` started at the default policy, every lock on, and the triggers ask it
+  before `settings/admin` has been read: with the idle lock off, a device opened offline and left for ten minutes locked "after 10 minutes
+  without use" as its connection came back. The state starts at this device's own copy of the policy now, which the app-start lock already
+  read; a device that has never read one still starts with every lock on. `tests/lock-triggers.test.js` (+4, the state's initialiser run);
+  4 mutations, each caught.
+- **An abandoned log line left a connection open.** The writes waiting on a person's own connection were counted by person, and one given up
+  with its sign-in (Remove me, offline) never settles once its database is deleted (read in the SDK: an interrupted `set` is neither sent nor
+  failed), so its one stayed: somebody who came back to the device had their next connection opened and never closed (run: `goOffline` called
+  0 times). Counted by database now. `tests/pin-vault.test.js` (+1); 4 mutations, each caught, the old counting among them.
+- **A booking's History could take the app to the error screen.** The hover text on each line's author asked `h.by` for its "@" without asking
+  whether it was text, so a line whose author is stored as `true` or a number (a hand edit, an old import) threw as the popup opened, where
+  v18.20.0 drew the line (run). Such a line is said as "staff", as one nobody signed is. `tests/history-popup.test.js` (new, 2, the popup drawn
+  with no DOM); 2 mutations, each caught.
+- **Settings asked to discard a change nobody had made.** People's Name box compared the cleaned draft with the stored name as it was, so a name
+  with two spaces in it (a hand edit, a name from before the box) made every Close of Settings ask (run). `personNameChange` (`lib/roles.js`)
+  cleans both, and the box starts from the name as the app shows it. `tests/roles.test.js` (+2); 5 mutations, each caught.
+- **A test's introduction stood above other tests.** "The hook cannot go round it" in `tests/write-gate.test.js` was left above the two approval
+  blocks when they were put in before its own. Moved back over it; no test changed.
+- **A clock set back kept a paused PIN paused** (the clock fix's other half, found while writing up what the review had disproved). A pause set
+  while the tablet's clock was six hours fast read "Paused for 361 minutes" once it was right (run), for a pause of 30 seconds. `pauseLeft`
+  takes one further off than any the pad gives as none; the count stays, so the next wrong try pauses again. The three screens still start
+  their tick on the stored time, because their own clock can be older than the pause. `tests/pin.test.js` (+1); 3 mutations, each caught.
+- **Disproved, with nothing changed.** A wrong-PIN pause ended by moving the tablet's clock: SECURITY.md §5 says so ("The count and the clock are
+  the device's"). A lock reason reading "NaN:00": every hour is rounded where it is read (`clampHours`, `lib/special-days.js`; `sanitizeShifts`;
+  `sanitizePinLock`). A voucher's author crashing as History's did: `sanitizeVoucher` makes one that is not text "" (`lib/vouchers.js`). Ctrl+Z
+  undoing a setting under the approval dialog: Settings' shortcut asks whether Settings is the topmost surface (`onTop`, App).
+- **The dev database's crash entries** were read before the push: the newest are `usePinRoster.js:38` at 19:30, three dev pages hot-reloaded as a hook
+  was added to it. A fresh load of the head filed none.
+- **Gate at the ship run's head:** entry 562.87 kB / 170.02 kB gz · 5,783 tests (also in UTC and Pacific/Auckland) · lint 0 errors, 63 warnings ·
+  style OK. No rules change, so no `test:rules`.

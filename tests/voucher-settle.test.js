@@ -24,7 +24,9 @@ const Modal = read("components/VoucherRedeemModal.jsx");
 
 describe("Settle opens the redeem prompt, not the edit form", () => {
   it("raises the prompt from the strip's row, behind the redeem permission", () => {
-    expect(App).toMatch(/<UnsettledBanner[^>]*onOpen=\{function\(id\)\{if\(refused\("voucherRedeem"\)\)return;setVoucherAsk\(\{id:id,status:"completed",from:"settle"\}\);\}\}/);
+    // v19.0.0 phase 10: named, so a manager's approval can run it again.
+    expect(App).toMatch(/<UnsettledBanner[^>]*onOpen=\{openSettle\}/);
+    expect(App).toMatch(/function openSettle\(id\)\{if\(refused\("voucherRedeem",[^\n]*\)\)return;setVoucherAsk\(\{id:id,status:"completed",from:"settle"\}\);\}/);
     expect(App, "no longer the edit form").not.toMatch(/<UnsettledBanner[^>]*openEdit\(b\)/);
   });
 
@@ -204,12 +206,16 @@ describe("lib/voucher-settle.js agrees with the handlers it replaced", () => {
     expect(bailed).toBeGreaterThan(500);
   });
 
+  // v19.0.0 phase 10: the question's second half is `settleAsked`, which takes the
+  // ask as it was put, because a manager's approval runs it with the prompt closed.
   it("App keeps the order: dismiss, gate, plan, the booking write, then the money and the offer", () => {
     const fn = App.slice(App.indexOf("function settleVoucher("), App.indexOf("function doVoucherCarry("));
     const at = (t) => { const i = fn.indexOf(t); expect(i, t).toBeGreaterThan(-1); return i; };
     const order = [
       at("setVoucherAsk(null);"),
-      at('if(refused("voucherRedeem")) return;'),
+      at("settleAsked(ask,amount);"),
+      at("function settleAsked(ask,amount){"),
+      at('if(refused("voucherRedeem",Object.assign({again:later("settleAsked",ask,amount)},askAbout(ask.id)))) return;'),
       at("const plan=planSettle({ask:ask,bookings:bookings});"),
       at("withRedeemAsked(function(){"),
       at("if(!ok) return;"),

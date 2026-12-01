@@ -31,7 +31,7 @@ describe("the installed app's top strip covers padding, never the header", () =>
   // with less top padding than the strip's height loses the top of its buttons.
   // The Chrome tab has no strip, which is how 8px got through v18.14.0.
   it("every shell's top padding is at least the strip's height", () => {
-    const strip = Number(css.match(/\.mgt-edge \{[^}]*?\bheight: (\d+)px/)[1]);
+    const strip = Number(css.match(/:root \{ --edge-h: ([1-9]\d*)px; \}/)[1]);
     const shell = appCode().match(/padding:isMobile\?"(\d+)px [^"]*":compact\?"(\d+)px [^"]*":"(\d+)px"/);
     expect(shell).not.toBeNull();
     const [, phone, compact, roomy] = shell.map(Number);

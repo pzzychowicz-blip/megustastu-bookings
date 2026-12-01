@@ -15,7 +15,7 @@
  * Author:  Patryk Zychowicz
  * Contact: pz.zychowicz@gmail.com
  */
-import { useState, useRef, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "./firebase";
@@ -29,7 +29,7 @@ import { auth } from "./firebase";
 // ./lib/* modules are no longer imported here — they're imported directly
 // by their own consumers. Eliminates 31 leftover dead imports from B1–B5.
 import {
-  OPEN, CLOSE, BLOCK_BG, S, BTN, R, EMPTY_FORM, hoursFor, weekRange, extendActiveGrid, INDOOR, OUTDOOR, ALL_TABLES, TIMELINE_TABLES, M, T, FW, H, IC, APP_NAME, VIEW_ORDER, SCROLL_CLEAR_RULER } from "./lib/constants";
+  OPEN, CLOSE, BLOCK_BG, S, BTN, R, EMPTY_FORM, hoursFor, weekRange, extendActiveGrid, INDOOR, OUTDOOR, ALL_TABLES, TIMELINE_TABLES, M, T, FW, H, IC, SP, APP_NAME, VIEW_ORDER, SCROLL_CLEAR_RULER } from "./lib/constants";
 
 import {
   getDur, toMins, sanitizeBlock,
@@ -68,7 +68,7 @@ import {
 import { useModalStack, modalMap, topModal, MODAL_Z } from "./hooks/useModalStack";
 import { useDismissals } from "./hooks/useDismissals";
 import { dirtyDates, reconcile } from "./lib/reconcile";
-import { dueOccurrences, withOccurrences } from "./lib/recurring";
+import { dueOccurrences, weekComesBack, withOccurrences } from "./lib/recurring";
 import { planDelete, planUndo, planCustomerDelete, withUndoDelta, landedSentence, deleteWords, cancelWords } from "./lib/delete-undo";
 import { CONFIRM_MODALS, markArmed, armSettled } from "./lib/arm-guard";
 import { afterIdle } from "./lib/after-frame";
@@ -82,7 +82,7 @@ import { undismissedClashes, clashByBooking, clashSpansByTable } from "./lib/cla
 import { draftFromBooking } from "./lib/booking-fields";
 // v18.3.4: the booking form's two saves as pure plans, the memo every save
 // transform shares.
-import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry } from "./lib/booking-save";
+import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE } from "./lib/booking-save";
 import { normalizePhone, guestTagMap, customerTagTap, GUEST_TAGS_UPDATED } from "./lib/customers";
 import { joinPhone } from "./lib/phone-countries";
 import { sameDraft } from "./lib/drafts";
@@ -108,6 +108,7 @@ import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
+import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
 import { nextFreeAfter } from "./lib/cell-offer";
 // v18.16.0: a moved booking's new time is drafted for a WhatsApp guest
@@ -187,6 +188,12 @@ function lazyChunk(load,name){
   return chunk;
 }
 const SettingsContent = lazyChunk(function(){return import("./components/Settings").then(function(m){return {default:m.SettingsContent};});},"Settings");
+// v19.0.0 phase 4: the lock screen, lazy and PRELOADED on a PIN device (App's
+// effect), so a lock never waits on the network for it. Until it lands the
+// cover is up and blank, which is the point of drawing the cover in App.
+const LockScreen = lazyChunk(function(){return import("./components/LockScreen");},"Lock screen");
+// v19.0.0 phase 10: a manager's approval, lazy and preloaded with it.
+const ApprovalModal = lazyChunk(function(){return import("./components/ApprovalModal");},"Approval");
 // v18.0.0 phase 3: LAZY, and measured. A static import here put the whole
 // Admin panel in the STARTUP bundle — 98.74 → 104.13 kB gz — because App
 // imports it while `Settings.jsx` only imports it lazily, so the one static
@@ -244,6 +251,20 @@ import { ConnectionStatus } from "./components/ConnectionStatus";
 // B5 deferral of BookingForm was resolved in Phase E1 (v14.1.12) — see
 // BookingFormModal import below.
 import { LoginScreen }     from "./components/LoginScreen";
+// v19.0.0 phase 4: PIN login's lock. The cover is synchronous (App draws it the
+// frame a lock starts); the lock screen inside it is a lazy chunk, below.
+import { LockCover }       from "./components/LockCover";
+import { UnderLock }       from "./components/UnderLock";
+import { usePinLock }      from "./hooks/usePinLock";
+import { useLockTriggers } from "./hooks/useLockTriggers";
+import { usePinRoster }    from "./hooks/usePinRoster";
+import { draftNoteOf }     from "./lib/lock-screen";
+// v19.0.0 phase 8: who is on, and the way to lock, beside the connection dot.
+import { lockNow, pinState } from "./lib/pin-store";
+// v19.0.0 phase 9: a lock by hand goes in the sign-in log, under the person.
+import { logSession }      from "./lib/session-log";
+// v19.0.0 phase 10: a manager's approval of one refused action on a PIN device.
+import { askOf, grantApproval, endApproval, approvalCovers, approvalVia, approvalText, needText, approvalState, subscribeApproval, noteSurfaces, justSpent } from "./lib/approval";
 import { WalkinForm }      from "./components/WalkinForm";
 import { PrefPickerModal } from "./components/PrefPickerModal";
 import { HistoryPopup }    from "./components/HistoryPopup";
@@ -365,7 +386,7 @@ import { useWaitlist } from "./hooks/useWaitlist";
 // vouchers are.
 import { useVouchers } from "./hooks/useVouchers";
 import { useRoles } from "./hooks/useRoles";
-import { capLabel } from "./lib/roles";
+import { personName } from "./lib/roles";
 import { useVoucherDefaults } from "./hooks/useVoucherDefaults";
 // v18.5.0: the tag list (settings/tags), the 10th settings node — the guest and
 // occasion tags a booking can carry. Its decisions are lib/tags.js.
@@ -410,7 +431,7 @@ import { todayStr, stepDate, formatDay } from "./lib/day";
 // v18.15.0: the header's "whose clock is this" note.
 import { zoneNote, offsetLabel } from "./lib/time-zones";
 import { onPrintEnd, printOrReport, PRINT_IGNORED_TEXT } from "./lib/print-end";
-import { retentionLabel } from "./lib/activity";
+import { retentionLabel, bookingToken } from "./lib/activity";
 import { noteCrashView, newCrashesText } from "./lib/crash-report";
 
 // ── WhatsApp Inbox (parallel sandbox, NOT yet a shipped feature) ──────────────
@@ -461,7 +482,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"18.20.0"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.0.0"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -729,7 +750,7 @@ console.log(
 // ── Booking App ───────────────────────────────────────────────────────────────
 // v18.5.1: the List's tag filter with nothing chosen, one array for every mount.
 const NO_LIST_TAGS=[];
-export function BookingApp({uid}){
+export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // ── Phase D1 (v14.1.8): persistence state lives in ./hooks/usePersistence ──
   // `bookings`, `tableBlocks`, write-guards (bookingsLoaded/blocksLoaded/
   // firstLoadCount/hasConnectedRef), connection-status state, saveBookings/
@@ -889,7 +910,7 @@ export function BookingApp({uid}){
   // v18.10.0: the special-day editor — {id, draft} (SpecialDayModal).
   const specialDay = modalOpen.specialday || null;
   const setSpecialDay = setModalFns.specialday;
-  const [viewDate, setViewDate] = useState(todayStr());
+  const [viewDate, setViewDate] = useState(function(){return todayStr();});
   const showForm = !!modalOpen.form;
   const setShowForm = setModalFns.form;
   const [form, setForm] = useState(EMPTY_FORM);
@@ -940,6 +961,13 @@ export function BookingApp({uid}){
   const setManualTarget = setModalFns.manual;
   const [dismissedIneff, setDismissedIneff] = useState(null);
   const formRef=useRef(EMPTY_FORM);
+  // v19.0.0 phase 10: the app's actions as they are NOW, for an approval to carry
+  // on with (`later`): `viewActionsRef`'s object, which the views' wrappers read,
+  // copied after every commit. A ref of its own, up here: handlers far above that
+  // one's declaration read it, and reading one declared below them made the React
+  // Compiler give up on all of BookingApp, while moving that one up reported the
+  // strip's own closures over it (both measured).
+  const actionsRef=useRef({});
   // ── v17.5.0: unsaved-changes guard ──────────────────────────────────────────
   // `formBaseline` holds the draft the form was OPENED with; `openForm` is the
   // ONE way to seed a fresh draft, so the baseline can never drift out of step
@@ -961,6 +989,12 @@ export function BookingApp({uid}){
   // callers as of v17.8.0.
   const confirmDiscard = modalOpen.discard || null;
   const setConfirmDiscard = setModalFns.discard;
+  // v19.0.0 phase 10: "Approval needed" (ApprovalModal), a refusal a manager on
+  // this PIN device can approve. Payload: `refused`'s `how` with the ask.
+  const approveAsk = modalOpen.approve || null;
+  const setApproveAsk = setModalFns.approve;
+  // …and the approval in force, as the screen says it: null, or {text, opened}.
+  const approval = useSyncExternalStore(subscribeApproval,approvalState,approvalState);
   // ManualModal owns its table-pick state internally, so it reports dirtiness
   // up rather than App reaching in (see its onDirty prop). v17.8.0: BlockModal
   // and Settings do the same — their drafts are component-local too.
@@ -1199,11 +1233,16 @@ export function BookingApp({uid}){
     can, isAdmin, enforceRoles, setEnforceRoles, rows: roleRows,
     activityRetentionDays, setActivityRetention,
     waRetentionDays, setWaRetention,
+    // v19.0.0 phase 5: when PIN devices lock (useLockTriggers below, and
+    // Settings → Admin → PIN login).
+    pinLock, setPinLock, lockAllPinDevices,
     // v18.0.0 phase 4 — the module registry. `hasModule` is the gate every
     // module-owned surface asks, and it is checked BEFORE `can`: a module that
     // is off is hidden from everybody including an admin.
     modules, hasModule, setModuleEnabled,
     adminSettings, restoreAdmin, roles,
+    // v19.0.0 phase 6: whether the roles have been read, for usePinRoster below.
+    rolesReady,
     setRole, setCapability, removeUser, inviteUser, withdrawInvite, applyInvite,
   } = useRoles({
     uid: uid,
@@ -1308,7 +1347,7 @@ export function BookingApp({uid}){
     bookings, setWriteWarning, waSettings, tagList,
     // v18.4.9: the hook drops an accepted draft's source when the form closes.
     formOpen: showForm,
-    openNew: openNewWith, openEdit, setViewDate, setConfirmCancel,
+    openNew: openNewWith, openEdit, later, setViewDate, setConfirmCancel,
     setShowInbox, setConfirmArchive, setConfirmDeleteConv, setReturnToInboxKey,
   });
   // Return-to-inbox: when an overlay opened from the WA module (the booking form
@@ -1507,7 +1546,7 @@ export function BookingApp({uid}){
     shellPrefOf,setShellPref,
     split,focusedPane,setFocusedPane,applySplit,fitTimeline,
     confirmSplit,swapSides,toggleSplitDir,exitSplit,setSplitRatio,
-    splitSideBySideOk,shellFixed,
+    splitSideBySideOk,canTurnSplit,shellFixed,
   }=useShellPrefs({
     bookingsReady,flashRefusal,isMobile,prefsLoaded,saveUserPrefs,
     setSplitMenuFor,setTimelineZoom,setView,userPrefs,winW,
@@ -1883,7 +1922,11 @@ export function BookingApp({uid}){
   // holds it, and removes it once the booking has landed (v18.4.8).
   // v18.5.1: and `bookingCreate`, as every door to the new-booking form asks
   // (`doSaveNew` has the measurement).
-  function bookFromWaitlist(w){if(refused("waitlistManage"))return;if(refused("bookingCreate"))return;
+  function bookFromWaitlist(w){
+    const again=function(){const A=actionsRef.current;const e=(A.waitlist||[]).find(function(x){return x&&x.id===w.id;});if(e) A.bookFromWaitlist(e);};
+    const gone=waitingGone(w.id);
+    if(refused("waitlistManage",{also:["bookingCreate"],again:again,gone:gone}))return;
+    if(refused("bookingCreate",{again:again,gone:gone}))return;
     const avail=waitAvail[w.id];
     openForm(Object.assign({},EMPTY_FORM,{
       name:w.name||"",
@@ -1902,6 +1945,10 @@ export function BookingApp({uid}){
     setShowWaitlist(false);
     setShowForm(true);
   }
+  // The waitlist panel's Remove, by the entry's id.
+  function removeWaiting(id){if(refused("waitlistManage",{again:later("removeWaiting",id),gone:waitingGone(id)}))return;removeFromWaitlist(id);}
+  // Whether a party has left the waitlist by the time a manager's PIN is typed (`approved`).
+  function waitingGone(id){return function(){return (actionsRef.current.waitlist||[]).some(function(x){return x&&x.id===id;})?"":WAITING_GONE;};}
   // v18.8.0 phase 8: "Add to waitlist" on a WhatsApp draft that does not fit.
   // The party is the draft's (`draftPrefill`, the fields Accept opens the form
   // with), and the phone goes through `phoneForSave` as the form's button does.
@@ -1909,7 +1956,9 @@ export function BookingApp({uid}){
   // a missing capability is said by the refusal toast. The inbox stays open:
   // the card's button turns into "On the waitlist" once the entry is stored.
   function addDraftToWaitlist(conv){
-    if(refused("waitlistManage"))return null;
+    // v19.0.0 phase 10: approved, the press is over, so a refused phone is said
+    // where every other refusal is.
+    if(refused("waitlistManage",{again:function(){const no=actionsRef.current.addDraftToWaitlist(conv);if(no) flashRefusal(no);},gone:function(){return wa.draftGone(conv);}}))return null;
     const w=waitlistEntry(draftPrefill(conv,bookings,wa.contacts,tagList),{checkPhone:true,pinned:generalSettings.pinnedCountries,prefix:generalSettings.phonePrefix});
     if(w.refusal)return w.refusal;
     addToWaitlist(w.entry);
@@ -1922,7 +1971,7 @@ export function BookingApp({uid}){
     // (lib/submitGuard.js). The form stays drawn for its exit, so two taps 120ms
     // apart put the same party on the waitlist twice, measured from an empty one.
     if(!mayDispatch(saveGuardRef.current)) return;
-    if(refused("waitlistManage"))return;
+    if(refused("waitlistManage",{again:later("addFormToWaitlist")}))return;
     phoneDoorRef.current="waitlist";
     // v18.2.0 phase 80 (round 2's loose end): the waitlist takes the phone the
     // way Save does (phase 19 · 20 · 66). A code typed without its plus, or a
@@ -1946,7 +1995,7 @@ export function BookingApp({uid}){
   }
   // Same from the walk-in form (today, current draft time).
   function addWalkinToWaitlist(){
-    if(refused("waitlistManage"))return;
+    if(refused("waitlistManage",{again:later("addWalkinToWaitlist")}))return;
     // v18.11.0: `waitlistEntry`, with no phone check (the form has no phone
     // field) and no zone, which this door never passed.
     // v18.14.0 (/code-review): `onceWalkin`, the same second tap as the form's.
@@ -2025,9 +2074,10 @@ export function BookingApp({uid}){
       // Settings → Admin. A person's row is compared on what the panel edits,
       // never its stamps (the per-child CAS moves `updatedAt` on every echo).
       "settings/admin": { value: function(){return adminSettings;}, restore: function(k,b){return !!restoreAdmin(b);} },
+      // v19.0.0 phase 7: the name too, since People's Name box writes here.
       "role": {
-        value: function(k){const r=roles.find(function(x){return x.uid===k;});return r?{role:r.role,extras:r.extras,denies:r.denies}:null;},
-        after: function(k,ret){return ret&&ret.ok&&ret.row?{role:ret.row.role,extras:ret.row.extras,denies:ret.row.denies}:null;},
+        value: function(k){const r=roles.find(function(x){return x.uid===k;});return r?{role:r.role,extras:r.extras,denies:r.denies,name:r.name}:null;},
+        after: function(k,ret){return ret&&ret.ok&&ret.row?{role:ret.row.role,extras:ret.row.extras,denies:ret.row.denies,name:ret.row.name}:null;},
         context: function(k,args){const r=roles.find(function(x){return x.uid===k;});return {name:r?(r.name||r.email):"",cap:typeof args[1]==="string"?args[1]:null,on:args[2]===true};},
         // setRole, so wouldRemoveOwnAdmin still refuses an Undo that would take
         // your own admin access away.
@@ -2077,13 +2127,14 @@ export function BookingApp({uid}){
       layout:["settings/layout",saveLayout],
       tagList:["settings/tags",function(l){return refused("settingsWrite")?false:saveTagList(l);}],
       customerTag:[function(key){return key?"guestTags:"+key:null;},saveCustomerTag],
-      voidVoucher:[function(code){const c=normalizeCode(code);return c?"voucher:"+c:null;},function(c,on){return refused("voucherVoid")?false:voidVoucher(c,on);}],
+      voidVoucher:[function(code){const c=normalizeCode(code);return c?"voucher:"+c:null;},function(c,on){return refused("voucherVoid",{detail:"voucher "+formatCode(c),again:function(){actionsRef.current.settingsSave.voidVoucher(c,on);}})?false:voidVoucher(c,on);}],
       voucherDefaults:["settings/voucherDefaults",saveVoucherDefaults],
       waSettings:["settings/whatsapp",saveWaSettings],
       // Settings → Admin (Remove person, Invite, Withdraw and Apply invite stay
       // outside, Patryk). Capabilities are ticked in RolesModal, over Settings.
       enforceRoles:["settings/admin",setEnforceRoles], module:["settings/admin",setModuleEnabled],
       activityRetention:["settings/admin",setActivityRetention], waRetention:["settings/admin",setWaRetention],
+      pinLock:["settings/admin",setPinLock],
       role:[function(u){return u?"role:"+u:null;},setRole], capability:[function(u){return u?"role:"+u:null;},setCapability],
       // Settings → App
       dark:["app:theme",onToggleDark], autoTheme:["app:theme",onToggleAutoTheme],
@@ -2212,7 +2263,9 @@ export function BookingApp({uid}){
   // start from one begun with + New, and nothing would fail. `over` is what a
   // door knows better.
   function newDraft(over){const seedDate=stepDate(viewDate,0)===viewDate?viewDate:todayStr();return Object.assign({},EMPTY_FORM,{date:seedDate,phone:"",time:newBookingTime(seedDate,today,nowMins),size:generalSettings.defaultBookingSize},over);}
-  function openNewWith(draft){if(refused("bookingCreate"))return false;pendingWaitlistRef.current=null;openForm(draft||newDraft());setEditId(null);setError("");setSwapAffected(null);setShowForm(true);return true;}
+  // v19.0.0 phase 10: `how` is `refused`'s, for a caller that does more once the form
+  // is open and so carries ITSELF on when approved (the WhatsApp inbox's Accept).
+  function openNewWith(draft,how){if(refused("bookingCreate",Object.assign({again:later("openNewWith",draft)},how)))return false;pendingWaitlistRef.current=null;openForm(draft||newDraft());setEditId(null);setError("");setSwapAffected(null);setShowForm(true);return true;}
   function openNew(){openNewWith(null);}
   // v18.16.0: the Timeline's empty cell (and, with a block focused, `N`). The time
   // is the cell's and the table goes in as the PREFERRED one, the form's star, not
@@ -2230,13 +2283,13 @@ export function BookingApp({uid}){
   // v18.3.4: the draft is the field table's (`draftFromBooking`), so a field the
   // form edits cannot be left out of what it opens with — the silent wipe
   // ROADMAP #13 named, where Save writes the gap.
-  function openEdit(b,changes){if(refused("bookingEdit"))return false;pendingWaitlistRef.current=null;openForm(changes?Object.assign(draftFromBooking(b),changes):draftFromBooking(b));setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
+  function openEdit(b,changes,how){if(refused("bookingEdit",Object.assign({again:laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id),how)))return false;pendingWaitlistRef.current=null;openForm(changes?Object.assign(draftFromBooking(b),changes):draftFromBooking(b));setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
   // v18.5.1 (#17): WHAT the form opens with is `againDraft` (lib/booking-save.js),
   // which holds the reasoning: the planned time and length, the voucher that
   // follows a completed visit, the guest it joins. App keeps the door.
   function bookAgain(sourceBooking){
     if(!sourceBooking) return;
-    if(refused("bookingCreate")) return;   // v18.5.1: `doSaveNew` has the measurement
+    if(refused("bookingCreate",{again:laterOn(sourceBooking.id,function(A,now){A.bookAgain(now);}),gone:function(){return actionsRef.current.bookings.some(function(b){return b.id===sourceBooking.id;})?"":DELETED_NOW;}})) return;   // v18.5.1: `doSaveNew` has the measurement
     pendingWaitlistRef.current=null;
     openForm(againDraft(sourceBooking,{vouchersOn:vouchersOn,vouchersByCode:vouchersByCode,bookings:bookings}));
     setEditId(null);
@@ -2259,7 +2312,7 @@ export function BookingApp({uid}){
     walkinForm, setWalkinForm,
     walkinError, walkinDirty,
     getNextWalkinNum,
-    openWalkin: openWalkinRaw, saveWalkin, doSaveWalkin, onceWalkin,
+    openWalkin: openWalkinRaw, saveWalkin: saveWalkinRaw, doSaveWalkin: doSaveWalkinRaw, onceWalkin,
   } = useWalkin({
     bookings, saveBookings,
     setViewDate, getUser,
@@ -2271,7 +2324,13 @@ export function BookingApp({uid}){
   // four places — the header button, the floor plan's per-table action, the
   // keyboard ctx and `viewActionsRef` — and a guard per call site is the
   // hand-copied-list shape this repo keeps paying for.
-  function openWalkin(t){if(refused("bookingCreate"))return;openWalkinRaw(t);}
+  function openWalkin(t){if(refused("bookingCreate",{again:later("openWalkin",t)}))return;openWalkinRaw(t);}
+  // v19.0.0 phase 10: Seat asks too, as `doSaveNew` does. The door may have been
+  // opened by an approval that has since ended, at a lock or after its five
+  // minutes, with the form still up. Both, because the kitchen confirm re-enters
+  // the second directly.
+  function saveWalkin(){if(refused("bookingCreate",{again:later("saveWalkin")}))return;saveWalkinRaw();}
+  function doSaveWalkin(){if(refused("bookingCreate",{again:later("doSaveWalkin")}))return;doSaveWalkinRaw();}
 
   // ── v17.5.0: unsaved-changes guard — dirtiness + the guarded close paths ────
   // Origin: nothing in the app warned before losing a draft. On the tablets a
@@ -2315,6 +2374,30 @@ export function BookingApp({uid}){
     window.addEventListener("beforeunload",onBeforeUnload);
     return function(){window.removeEventListener("beforeunload",onBeforeUnload);};
   },[anyDirty]);
+  // v19.0.0 phase 4: what is unsaved, told to App for the lock screen, which
+  // warns before somebody ELSE unlocks over it: their unlock remounts this
+  // component as them (`key={uid}`), which discards it; the same person gets it
+  // back. The same seven surfaces as `anyDirty`. Primitives in the deps, so a
+  // keystroke that changes nothing the warning says reports nothing.
+  const draftNote=draftNoteOf({form:formDirty,formTime:form.time,editing:!!editId,walkin:walkinDirty,manual:manualDirty,reminder:reminderDirty,block:blockDirty,special:specialDirty,settings:settingsDirty});
+  const draftWhat=draftNote?draftNote.what:"";
+  const draftCount=draftNote?draftNote.n:0;
+  useEffect(function(){
+    if(!onDraft) return undefined;
+    onDraft(draftCount?{what:draftWhat,n:draftCount}:null);
+    return function(){onDraft(null);};
+  },[onDraft,draftWhat,draftCount]);
+  // v19.0.0 phase 5: a PIN device's automatic locks (after a time without use,
+  // and at opening, the shift change, closing and the end of the day), asked
+  // only while it is unlocked: `locked` is App's cover, which is up too while a
+  // waking device reconnects (`pinHeld`, lib/lock-hold.js). That is not a lock,
+  // and this is what ends it. When is lib/session-lock.js's `dueLock`; the hook
+  // only asks it.
+  useLockTriggers({on:!!pinOn&&(!locked||!!pinHeld),online:pinOnline,policy:pinLock,split:dayShifts.split,shiftsOn:dayShifts.enabled});
+  // v19.0.0 phase 6: a PIN device's people kept in step with People. Somebody
+  // People listed and lists no more (an admin removed them) is taken off the
+  // device, locked or not, so they cannot unlock it (lib/pin-roster.js).
+  usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid});
 
   // ── v17.3.5: doSave split (de-monolith #3) ────────────────────────────────────────
   // The 199-line doSave was split for maintainability (the tech-debt plan's
@@ -2356,6 +2439,10 @@ export function BookingApp({uid}){
     return buildBooking({list:bookings,draft:f,blocks:tableBlocks,swap:swapAffected,autoOptimizer:autoOptimizer,phonePrefix:generalSettings.phonePrefix,getUser:getUser});
   }
   function doSaveEdit(f,bookings,liveBookings){
+    // v19.0.0 phase 10: the save asks too, as `doSaveNew`'s does. The door
+    // (`openEdit`) may have been opened by an approval that has since ended, at
+    // a lock or after its five minutes, with the form still up.
+    if(refused("bookingEdit",Object.assign({again:later("doSave")},askAbout(editId)))) return;
     const plan=planEdit(f,bookings,liveBookings);
     // A refusal leaves the form open with its message (only the date's names
     // its field) and the guard READY, so Save still works.
@@ -2422,7 +2509,7 @@ export function BookingApp({uid}){
     // (`bookAgain`, `bookFromWaitlist`), so the refusal comes before the form is
     // filled in; this is for the door added later (`requestDelete` and
     // `delBooking` are the same pair).
-    if(refused("bookingCreate")) return;
+    if(refused("bookingCreate",{again:later("doSave")})) return;
     const f=f0.repeatWeekly&&!standingOn()?Object.assign({},f0,{repeatWeekly:false}):f0;
     const plan=planNew(f);
     if(plan.refusal){setError(plan.refusal.message);return;}
@@ -2602,7 +2689,7 @@ export function BookingApp({uid}){
   // ask, at the press and before the confirm opens. Every way in calls this:
   // the button on the Timeline and in the Summary (`VA.onReshuffle`), the
   // "Tables could be reshuffled" notice, and R. It never had a check at all.
-  function openReshuffle(){if(refused("bookingAssign"))return;setConfirmReshuffle(true);}
+  function openReshuffle(){if(refused("bookingAssign",{again:later("openReshuffle")}))return;setConfirmReshuffle(true);}
   // v18.14.0 (H5): undoable, through `saveMove`. Nothing moved means no pill, so
   // the toast still answers the press.
   // v18.17.0 (D): WHAT it writes is `planReshuffle` (lib/manual-assign.js), which
@@ -2610,7 +2697,10 @@ export function BookingApp({uid}){
   // (B): `unlock` is the confirm's second button, "Reshuffle and unlock N": the
   // day's locked, unseated bookings are handed back first. Only the literal true,
   // so Enter on the confirm (`K.forceReshuffle()`) is the plain one.
-  function forceReshuffle(unlock){const plan=planReshuffle({viewDate:viewDate,tableBlocks:tableBlocks,today:today,nowMins:nowMins,unlock:unlock===true,bookings:bookings,user:getUser()});
+  // v19.0.0 phase 10: asked again for the reason Seat is: an approval opened the
+  // confirm and may have ended under it.
+  function forceReshuffle(unlock){if(refused("bookingAssign",{again:later("forceReshuffle",unlock===true)}))return;
+    const plan=planReshuffle({viewDate:viewDate,tableBlocks:tableBlocks,today:today,nowMins:nowMins,unlock:unlock===true,bookings:bookings,user:getUser()});
     // /code-review: "Reshuffle and unlock" is refused when taking the locks off
     // would leave a party without a table. The plain Reshuffle never is.
     if(plan.refuse){flashRefusal(plan.refuse);return;}
@@ -2625,7 +2715,7 @@ export function BookingApp({uid}){
   // Assign and Unlock do. It never had: an account that could not drag or
   // unlock a booking could move it from the Overlap banner, and since (C) a
   // locked one too.
-  function reassignBooking(id){if(refused("bookingAssign"))return;
+  function reassignBooking(id){if(refused("bookingAssign",Object.assign({again:later("reassignBooking",id)},askAbout(id))))return;
     const plan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});
     if(plan.refuse){flashRefusal(plan.refuse);return;}
     const ok=saveBookings(plan.transform,false,goneReport(id));
@@ -2650,19 +2740,74 @@ export function BookingApp({uid}){
   // /code-review (session 7): the refusal toast on its own — `refused` is one
   // caller, and ⇧D under Automatic dark mode (onToggleDark) is the other.
   // v18.4.5: the toast is drawn in RefusalToast's fixed layer above every modal,
-  // so the message carries the box it is drawn in — the main view's wrapper, read
+  // so the message carries the box it is drawn in — StatusToasts' layer, read
   // here, when the refusal is raised (lib/toast-box.js). The timer turns `show`
   // off and KEEPS the text and the box, so the pill fades out where it was.
-  function flashRefusal(text){
+  // v19.0.0: over a phone's sheet it is at the bottom of the screen instead (`low`).
+  function flashRefusal(text){flashPerm({text:text});}
+  function flashPerm(msg){
     const el=toastAnchorRef.current;
-    setPermMsg(Object.assign({text:text,show:true},toastBox(el?el.getBoundingClientRect():null,window.innerWidth)));
+    setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,window.innerWidth)));
     clearTimeout(permMsgTimer.current);
     permMsgTimer.current=setTimeout(function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},3500);
   }
-  function refused(cap){
-    if(can(cap)) return false;
-    flashRefusal("You don't have permission to "+capLabel(cap)+".");
+  // v19.0.0 phase 10: on a PIN device a refusal can become a question, when
+  // somebody else on it holds the right: the approval dialog opens, they type
+  // their PIN, and `again` runs (lib/approval.js says what it covers and when it
+  // ends). `how`, all optional: {again, also, must} as `askOf` reads them
+  // (without `again` a refusal is only said), and what it is about, for the
+  // dialog (`about`) and the approver's log entry (`detail`, `booking`). `gone`: asked
+  // when the PIN has been typed, "" or why there is nothing left to do (`approved`,
+  // which asks it of `booking` by itself). `own`: rights the PERSON needs as well as
+  // `cap` (the approver's are `must`), with `why`, said before the refusal when one of
+  // those is all they lack.
+  // → false · true (refused and said) · "asked" (nothing to say: the dialog is
+  // open and nothing has been refused yet, or this is the second tap of the press
+  // an approval has just let through).
+  function refused(cap,how){
+    const h=how||{};
+    const lacks=[cap].concat(h.own||[]).filter(function(c){return !can(c);});
+    if(!lacks.length) return false;
+    if([cap].concat(h.must||[]).every(function(c){return approvalCovers(c);})) return false;
+    if(justSpent(cap)) return "asked";
+    const ask=h.again?askOf({cap:cap,also:h.also,must:h.must,can:can,pinOn:pinOn,online:pinOnline,people:pinState().vault.people,roles:roles,uid:uid,now:Date.now()}):null;
+    if(ask&&ask.need){setApproveAsk(Object.assign({},h,{cap:cap},ask));return "asked";}
+    flashRefusal((lacks.indexOf(cap)<0&&h.why?h.why+" ":"")+"You don't have permission to "+needText(lacks)+"."+(ask?" Approvals need a connection.":""));
     return true;
+  }
+  // What an approval is about, when it is one booking: the guest, the day and the
+  // time on the dialog. The log entry carries no guest's name (Patryk): a
+  // {b:<id>} token, which the log shows as the booking's name, and the day and
+  // time, so a deleted booking's line still says which it was.
+  function askAbout(id){
+    const b=bookings.find(function(x){return x.id===id;});
+    if(!b) return {};
+    const at=b.scheduledTime||b.time||"";
+    return {booking:id,detail:bookingToken(id)+" · "+b.date+" "+at,about:b.name+" · "+formatDay(b.date)+" "+at};
+  }
+  // An action to run LATER, as the app is then (`actionsRef`): it closes over
+  // fresh state and never over the tap's. `laterOn` is for one that takes a
+  // booking: the row as it is then, and nothing when it has gone.
+  function later(name,...args){return function(){return actionsRef.current[name](...args);};}
+  function laterOn(id,act){return function(){const A=actionsRef.current;const now=A.bookings.find(function(b){return b.id===id;});if(now) act(A,now);};}
+  // The dialog's answer, a right PIN typed by `by` ({name, log, via}): the approval is
+  // in force and the refused action carries on. The pill is raised BEFORE it, so
+  // anything the action itself says replaces it (a table that is blocked); it
+  // shows only while the approval holds under something open (RefusalToast).
+  // v19.0.0 /code-review: the PIN takes seconds, and what it was asked about can have
+  // gone by the end of them. Then there is no action left to approve: nothing is
+  // granted or logged, and that is said. (The table picker's Save threw, and any other
+  // left an approval in force that nothing had used.)
+  function approved(by){
+    const ask=approveAsk;
+    if(!ask) return;
+    const gone=(ask.booking&&!bookings.some(function(b){return b.id===ask.booking;})?DELETED_NOW:"")||(ask.gone?ask.gone():"");
+    if(gone){setApproveAsk(null);flashRefusal(gone);return;}
+    by.log();
+    grantApproval(ask,by,modalStack.map(function(e){return e.id;}).filter(function(id){return id!=="approve";}));
+    setApproveAsk(null);
+    flashPerm({text:approvalText(by.name,ask.lacks),good:true});
+    ask.again();
   }
   function flashDragMsg(text,good){setDragMsg({text:text,good:!!good});clearTimeout(dragMsgTimer.current);dragMsgTimer.current=setTimeout(function(){setDragMsg(null);},3500);}
   // v18.14.0 (H5): a drop, the picker's Save and Reshuffle can each move several
@@ -2707,7 +2852,7 @@ export function BookingApp({uid}){
   // v18.4.5 (#17): WHAT a drop does is `planDrop` (lib/drop-plan.js), which
   // returns its conclusion. App keeps the gate and the two side effects.
   function dropCtx(id,targetId){return {id:id,targetId:targetId,liveBookings:liveBookings,bookings:bookings,viewDate:viewDate,nowMins:nowMins,today:today,tableBlocks:tableBlocks,autoOptimizer:autoOptimizer,user:getUser()};}
-  function dropOnTable(id,targetId){if(refused("bookingAssign"))return;
+  function dropOnTable(id,targetId){if(refused("bookingAssign",Object.assign({again:later("dropOnTable",id,targetId)},askAbout(id))))return;
     const plan=planDrop(dropCtx(id,targetId));
     if(!plan) return;
     if(plan.refuse){flashDragMsg(plan.refuse);return;}
@@ -2716,12 +2861,12 @@ export function BookingApp({uid}){
   // v18.14.0 (H5): what the row under a dragged block says. TimelineView asks once
   // per row, through a `VA` wrapper, so this reads the list as it stands then.
   function previewDrop(id,targetId){
-    if(!can("bookingAssign")) return null;
+    if(!can("bookingAssign")&&!approvalCovers("bookingAssign")) return null;
     return dropPreview(dropCtx(id,targetId));
   }
   // v18.14.0 (correction 17, Patryk): the real plan, for a row the finger has settled on.
   function checkDrop(id,targetId){
-    if(!can("bookingAssign")) return null;
+    if(!can("bookingAssign")&&!approvalCovers("bookingAssign")) return null;
     return dropCheck(dropCtx(id,targetId));
   }
   // v18.16.0: the same block dragged SIDEWAYS, to a new time. `planRetime` is the
@@ -2732,7 +2877,7 @@ export function BookingApp({uid}){
   // `saveMove`, so its Undo is armed on landing and restores the time and every
   // party the write moved; nothing here is new undo code (`time` and
   // `scheduledTime` are both `undo: true` rows).
-  function retimeBooking(id,time){if(refused("bookingEdit"))return;
+  function retimeBooking(id,time){if(refused("bookingEdit",Object.assign({again:later("retimeBooking",id,time)},askAbout(id))))return;
     const plan=planRetime(Object.assign(dropCtx(id,null),{time:time}));
     if(!plan) return;
     if(plan.refuse){flashDragMsg(plan.refuse);return;}
@@ -2743,26 +2888,38 @@ export function BookingApp({uid}){
   // (lib/manual-assign.js); this keeps the gate and the write. It is a move, so it
   // asks `bookingAssign` and goes through `saveMove`: undoable, and the pill says
   // who else the optimiser moved once the booking was its to place again.
-  function unlockBooking(id){if(refused("bookingAssign"))return;
+  function unlockBooking(id){if(refused("bookingAssign",Object.assign({again:later("unlockBooking",id)},askAbout(id))))return;
     const plan=planUnlock({id:id,bookings:bookings,tableBlocks:tableBlocks,autoOptimizer:autoOptimizer,user:getUser()});
     if(plan.refuse){flashDragMsg(plan.refuse);return;}
     saveMove(plan.transform,id,"move",plan.done,function(){flashDragMsg(plan.done,true);},plan);
   }
   function previewRetime(id,time){
-    if(!can("bookingEdit")) return null;
+    if(!can("bookingEdit")&&!approvalCovers("bookingEdit")) return null;
     return retimePreview(Object.assign(dropCtx(id,null),{time:time}));
   }
   function checkRetime(id,time){
-    if(!can("bookingEdit")) return null;
+    if(!can("bookingEdit")&&!approvalCovers("bookingEdit")) return null;
     return retimeCheck(Object.assign(dropCtx(id,null),{time:time}));
   }
   // The confirm dialog's ONE door. `delBooking` below is the guarantee; this is
   // so a staff member is refused at the point of intent rather than after
   // reading a "this cannot be undone" dialog and tapping Delete.
-  function requestDelete(id){if(refused("bookingDelete")) return;setConfirmDel(id);}
+  function requestDelete(id){if(deleteRefused(id,"requestDelete")) return;setConfirmDel(id);}
+  // v19.0.0 phase 10: both doors ask the same. An approver also holds standing
+  // bookings for a standing booking's week (Patryk): the day is marked skipped on
+  // its rule in the same breath, or the generator would put the booking back, and
+  // both writes go over the approver's connection.
+  // And so does the person, for a week the generator would make again without
+  // that mark (Patryk, 2026-11-29): the database refuses their mark, so the
+  // booking came back. `own` is what the person needs beside the right asked.
+  function deleteRefused(id,door){
+    const b=bookings.find(function(x){return x.id===id;});
+    return refused("bookingDelete",Object.assign({again:later(door,id),must:b&&b.recurringId&&b.recurringDate?["recurringManage"]:[],own:weekReturns(b)?["recurringManage"]:[],why:"This is one week of a standing booking."},askAbout(id)));
+  }
+  function weekReturns(b){return weekComesBack(recurring.rules,b,bookings,today);}
   // v18.5.1 (#17): the money question, the rule and date to park and the write
   // are `planDelete` (lib/delete-undo.js). App keeps the gate and the effects.
-  function delBooking(id){if(refused("bookingDelete")) return false;
+  function delBooking(id){if(deleteRefused(id,"delBooking")) return false;
     const plan=planDelete({id:id,bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,autoOptimizer:autoOptimizer,redeemAsked:redeemAskedRef.current,vouchersOn:vouchersOn,vouchersByCode:vouchersByCode});
     if(plan.voucherBack){
       setConfirmDel(null);
@@ -2772,12 +2929,29 @@ export function BookingApp({uid}){
     // The skipDate goes BEFORE the delete and is not gated on its `ok`
     // (`planDelete` has why). Refused, the delete stops, with a non-silent
     // warning so the tap isn't a mystery no-op.
-    if(plan.skip){
-      const okSkip=addSkipDate(plan.skip.ruleId,plan.skip.date,true);
+    // v19.0.0 phase 10: an approved delete goes over the approver's connection,
+    // because the rules ask the right of the account that writes
+    // (lib/approval.js), and its skip date with it, first, as here.
+    // A mark nobody here may write is left out: the week it is for does not come
+    // back (or `deleteRefused` had stopped), and the write would only be refused.
+    const marks=can("recurringManage");
+    const via=can("bookingDelete")&&(marks||!weekReturns(bookings.find(function(x){return x.id===id;})))?null:approvalVia("bookingDelete");
+    if(plan.skip&&(via||marks)){
+      const okSkip=addSkipDate(plan.skip.ruleId,plan.skip.date,true,via||undefined);
       if(!okSkip){setWriteWarning("Still syncing standing bookings — try deleting again in a moment.");setConfirmDel(null);return false;}
     }
     const postDel=plan.transform(bookings);
-    const ok=saveBookings(plan.transform);setConfirmDel(null);
+    // v18.17.0 (I): "Tables re-optimised." only when the pass moved somebody else.
+    function done(moved,delta){flash(moved?null:"saved");armUndo(delta,id,"delete",false);}
+    // Phase 10: an approved delete has no copy on this connection, so its Undo
+    // waits for the landing, as a move's does: armed at the dispatch, a tap in
+    // between would put a booking back that the delete then removes. The delta is
+    // the one its transform made (`withUndoDelta`), and a landing later than the
+    // pill would have lasted offers nothing.
+    const move=via?withUndoDelta(plan.transform,undoDelta):null;
+    const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){
+      if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta(),move.post(),[id]),move.delta());
+    }}):saveBookings(plan.transform);setConfirmDel(null);
     // v17.10.0: Delete is now reachable from INSIDE the edit form, so the form
     // has to go with the booking — otherwise you are left editing a record that
     // no longer exists. Deliberately the raw setter, not requestCloseForm: the
@@ -2791,8 +2965,7 @@ export function BookingApp({uid}){
     // added above deliberately STAYS on undo — the restored occurrence keeps
     // its deterministic id, so the generator never duplicates it, and the
     // skipDate just stops a REGENERATION it no longer needs to do.
-    // v18.17.0 (I): "Tables re-optimised." only when the pass moved somebody else.
-    if(ok){flash(movedOthers(bookings,postDel,[id])?null:"saved");armUndo(undoDelta(bookings,postDel),id,"delete",false);}
+    if(ok&&!via) done(movedOthers(bookings,postDel,[id]),undoDelta(bookings,postDel));
     // v18.0.0 session 8 (C6): returned so `settleVoucherBack` can keep
     // `settleVoucher`'s ordering — the booking write first, the money only if
     // it landed.
@@ -2831,10 +3004,22 @@ export function BookingApp({uid}){
   // v18.6.0: the "refresh this device" card (the schema gate) is not in the
   // stack, because nothing closes it; it makes the page behind inert and
   // silences the single-letter shortcuts like any modal.
-  const anyModal=modalStack.length>0||schemaBlocked;
+  // v19.0.0 phase 4: the lock screen likewise (`locked`, App's cover). It is
+  // App's, over this whole component, and makes the page inert and the
+  // shortcuts silent like any modal; the keys themselves never get here while
+  // it is up (lib/lock-keys.js).
+  const anyModal=modalStack.length>0||schemaBlocked||!!locked;
   const topModalId=topModal(modalStack);
   // v18.14.0 (correction 20): a confirm counts as armed from the moment it is on top.
   useEffect(function(){if(CONFIRM_MODALS.includes(topModalId))markArmed();},[topModalId]);
+  // v19.0.0 phase 10: an approval ends with the surface it opened
+  // (lib/approval.js). A LAYOUT effect, so one that is over never paints. Not
+  // while the approval dialog itself is up: nothing under it has closed by that.
+  useLayoutEffect(function(){
+    const ids=modalStack.map(function(e){return e.id;});
+    if(ids.indexOf("approve")<0) noteSurfaces(ids);
+  },[modalStack]);
+  useEffect(function(){return endApproval;},[]);
 
   // v17.3.3: the global keyboard shortcuts (precedence rules, every key) and
   // the v17.3.1 neutral-space List-deselect mousedown listener were extracted
@@ -2929,6 +3114,7 @@ export function BookingApp({uid}){
     // v17.5.0 correction: Esc closes the split-setup popup (it has no Cancel).
     setSplitMenuFor:setSplitMenuFor,
     setConfirmDiscard:setConfirmDiscard,
+    setApproveAsk:setApproveAsk, // v19.0.0 phase 10: Escape is the approval dialog's Cancel
     requestCloseForm:requestCloseForm,requestCloseWalkin:requestCloseWalkin,requestCloseManual:requestCloseManual,
     // v17.8.0: the three surfaces added to the guard — same reason as above.
     requestCloseReminderEditor:requestCloseReminderEditor,requestCloseBlock:requestCloseBlock,requestCloseSettings:requestCloseSettings,
@@ -3011,7 +3197,10 @@ export function BookingApp({uid}){
     const ask=seatClash;
     if(!ask) return;
     setSeatClash(null);                        // dismissed before the permission test, per settleVoucher
-    if(refused("bookingStatus")) return;
+    clearAndSeat(ask);
+  }
+  function clearAndSeat(ask){
+    if(refused("bookingStatus",Object.assign({again:later("clearAndSeat",ask)},askAbout(ask.id)))) return;
     const ids=(ask.others||[]).map(function(o){return o.id;});
     const user=getUser();
     const nowM=nowMins;
@@ -3033,7 +3222,7 @@ export function BookingApp({uid}){
   // cancel confirm, the two money questions, the seat refusal, the seat clash,
   // then the write. App keeps the gate, the refs and the side effects. This is
   // the one funnel for the popup, the List buttons and the S/C shortcuts.
-  function updateStatus(id,status){if(refused("bookingStatus"))return;
+  function updateStatus(id,status){if(refused("bookingStatus",Object.assign({again:later("updateStatus",id,status)},askAbout(id))))return;
     const plan=planStatus({id:id,status:status,bookings:bookings,viewDate:viewDate,today:today,nowMins:nowMins,now:Date.now(),tableBlocks:tableBlocks,autoOptimizer:autoOptimizer,getUser:getUser,tagList:tagList,redeemAsked:redeemAskedRef.current,seatAsked:seatAskedRef.current,vouchersOn:vouchersOn,vouchersByCode:vouchersByCode});
     if(plan.confirmCancel){setConfirmCancel(id);return;}
     if(plan.voucherAsk){setVoucherAsk(plan.voucherAsk);return false;}
@@ -3078,7 +3267,14 @@ export function BookingApp({uid}){
     // `voucherToRestore`) carry no permission check, so it opens for anyone.
     // Escape was the only exit and it abandoned the status change silently.
     setVoucherAsk(null);
-    if(refused("voucherRedeem")) return;
+    settleAsked(ask,amount);
+  }
+  // The strip's Settle, on a booking completed with its voucher not recorded.
+  function openSettle(id){if(refused("voucherRedeem",Object.assign({again:later("openSettle",id)},askAbout(id))))return;setVoucherAsk({id:id,status:"completed",from:"settle"});}
+  // v19.0.0 phase 10: each answer's second half takes the question as it was
+  // put, because an approval runs it again with the prompt long closed.
+  function settleAsked(ask,amount){
+    if(refused("voucherRedeem",Object.assign({again:later("settleAsked",ask,amount)},askAbout(ask.id)))) return;
     const plan=planSettle({ask:ask,bookings:bookings});
     if(plan.refuse){flashRefusal(plan.refuse);return;}
     const ok=plan.route==="settle"?true:withRedeemAsked(function(){
@@ -3111,7 +3307,10 @@ export function BookingApp({uid}){
     const c=voucherCarry;
     if(!c) return;
     setVoucherCarry(null);
-    if(refused("bookingEdit")) return;
+    carryAsked(c);
+  }
+  function carryAsked(c){
+    if(refused("bookingEdit",Object.assign({again:later("carryAsked",c)},askAbout(c.to)))) return;
     const ok=saveBookings(carryTransform(c,getUser(),histEntry),false,goneReport(c.to));
     if(ok) flash("saved");
   }
@@ -3125,7 +3324,10 @@ export function BookingApp({uid}){
     const ask=voucherBack;
     if(!ask) return;
     setVoucherBack(null);                      // see settleVoucher on the order
-    if(refused("voucherRedeem")) return;
+    settleBackAsked(ask,restore);
+  }
+  function settleBackAsked(ask,restore){
+    if(refused("voucherRedeem",Object.assign({again:later("settleBackAsked",ask,restore)},askAbout(ask.id)))) return;
     // v18.0.0 session 8 (C6): the code is read BEFORE the write, not after.
     // The ordering contract is untouched — the booking write still goes first
     // and the money moves only if it landed — but the DELETE funnel removes the
@@ -3257,8 +3459,30 @@ export function BookingApp({uid}){
     saveMove(plan.transform,bookingId,"assign",plan.done,plan.reshuffles?flash:null,plan);
     setManualTarget(null);
   }
+  // The picker's Save. v18.4.9: from the booking form the pick goes into the
+  // DRAFT, for an edit as for a new booking, and Save writes it. The edit form's
+  // picker wrote the stored booking at once while showing the draft's day.
+  // v19.0.0 phase 10: named, so an approval can run it again.
+  function assignFromPicker(tables,locked,affected){
+    if(!manualBooking) return;   // its booking has gone, and it is on its way out
+    const toDraft=manualTarget==="__new__"||(showForm&&manualTarget===editId);
+    if(manualTarget!=="__new__"&&refused("bookingAssign",Object.assign({again:later("assignFromPicker",tables,locked,affected)},askAbout(manualTarget)))) return;
+    if(toDraft){setForm(function(f){return Object.assign({},f,{manualTables:tables,_clearManual:false});});setSwapAffected(affected||null);setSwapPickedFor(swapSlot(form));setManualTarget(null);}
+    else manualAssign(manualBooking.id,tables,locked,affected);
+  }
 
-  function addBlock(block){if(refused("tableBlock"))return;
+  // Settings → Vouchers' Issue. v19.0.0 phase 10: `asked`, when a manager is
+  // being asked; `again` is the form's own press, so the number it says on
+  // success is said after an approval too.
+  function issueFromSettings(fields,again){
+    const no=refused("voucherIssue",{again:again});
+    if(no) return {ok:false,asked:no==="asked",error:"You don't have permission to issue vouchers."};
+    return issueVoucher(fields);
+  }
+
+  // v19.0.0 phase 10: `again` is the dialog's own press (BlockModal), so what it
+  // says about a block that did not go out still works after an approval.
+  function addBlock(block,again){if(refused("tableBlock",{again:again,detail:"table "+block.tableId+" · "+block.date}))return;
     // v17.15.3: through sanitizeBlock, so the id is minted at the SAME one site
     // the read path uses. A locally-added block therefore has a stable identity
     // before the Firebase echo lands, rather than acquiring one on the way back.
@@ -3273,7 +3497,7 @@ export function BookingApp({uid}){
     if(ok) flash(movedOthers(bookings,place(bookings),[])?null:"saved");
     setBlockTarget(null);
   }
-  function removeBlock(block){if(refused("tableBlock"))return;
+  function removeBlock(block,again){if(refused("tableBlock",{again:again,detail:"table "+block.tableId+" · "+block.date}))return;
     // v17.15.3: matches on IDENTITY. This used to filter on the field set
     // (tableId+date+allDay+from+to), which two duplicate blocks share exactly —
     // so unblocking either one dropped BOTH. See sanitizeBlock in booking-logic.
@@ -3292,6 +3516,19 @@ export function BookingApp({uid}){
     if(found&&manualTarget===editId){found=Object.assign({},found,{size:Number(form.size)||2,time:form.time||found.time,duration:form.customDur||getDur(Number(form.size)||2),date:form.date||found.date,preference:form.preference||found.preference},Array.isArray(form.manualTables)&&form.manualTables.length>0?{tables:form.manualTables}:null);}
     return found;
   })();
+  // v19.0.0 /code-review: a booking deleted on another device can go under the picker,
+  // which then draws nothing, but its entry in the modal stack kept the page inert
+  // under that nothing, and a tablet has no Escape to press. So the entry goes too. So
+  // does a question to a manager about it, before anybody types a PIN.
+  const pickGone=!!manualTarget&&!manualBooking;
+  const askGone=!!approveAsk&&!!approveAsk.booking&&!bookings.some(function(b){return b.id===approveAsk.booking;});
+  useEffect(function(){
+    if(!pickGone&&!askGone) return;
+    if(pickGone) setManualTarget(null);
+    if(askGone) setApproveAsk(null);
+    flashRefusal(DELETED_NOW);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- flashRefusal is new each render and reads refs and setters only
+  },[pickGone,askGone,setManualTarget,setApproveAsk]);
 
   // v15.8.0: every modal is wrapped in <ModalPresence> so Overlay animates its
   // close (not just its open) — see atoms.jsx. The inner `cond?<X/>:null` guard
@@ -3302,7 +3539,7 @@ export function BookingApp({uid}){
     onChange={function(next){setForm(function(f){return Object.assign({},f,{preferredTables:next});});}}
     onClose={function(){setShowPrefPicker(false);}} />:null}</ModalPresence>;
 
-  const historyPopup=<ModalPresence show={!!(showHistory&&editId)}>{(showHistory&&editId)?(function(){const cur=bookings.find(function(b){return b.id===editId;});return cur?<HistoryPopup booking={cur} onClose={function(){setShowHistory(false);}} />:null;})():null}</ModalPresence>;
+  const historyPopup=<ModalPresence show={!!(showHistory&&editId)}>{(showHistory&&editId)?(function(){const cur=bookings.find(function(b){return b.id===editId;});return cur?<HistoryPopup booking={cur} roles={roles} onClose={function(){setShowHistory(false);}} />:null;})():null}</ModalPresence>;
 
 
   // reminderBanners is returned by useReminders (Phase D2) and rendered
@@ -3648,7 +3885,7 @@ export function BookingApp({uid}){
       // question "when this booking is completed" about a booking already
       // completed; what settled it was Save, and nothing said so. `from:
       // "settle"` tells settleVoucher there is no status to write.
-      node:<UnsettledBanner bookings={unsettledBookings} vouchersByCode={vouchersByCode} currency={generalSettings.currency} onOpen={function(id){if(refused("voucherRedeem"))return;setVoucherAsk({id:id,status:"completed",from:"settle"});}} swapKey={viewDate} />}]:[]
+      node:<UnsettledBanner bookings={unsettledBookings} vouchersByCode={vouchersByCode} currency={generalSettings.currency} onOpen={openSettle} swapKey={viewDate} />}]:[]
   );
   // v17.12.0: what a screen reader is TOLD when the strip changes.
   //
@@ -3781,7 +4018,7 @@ export function BookingApp({uid}){
     date={viewDate}
     onBook={bookFromWaitlist}
     tagList={tagList}
-    onRemove={function(w){if(refused("waitlistManage"))return;removeFromWaitlist(w);}}
+    onRemove={removeWaiting}
     onClose={function(){setShowWaitlist(false);}} />:null}</ModalPresence>;
 
   // ── v17.1.0 perf: stable view-callback identities (the kbRef pattern) ──────
@@ -3803,7 +4040,12 @@ export function BookingApp({uid}){
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only the code's own change resumes; the door is read from its ref, and both doors read the form from formRef
   useEffect(function(){const door=resumeDoorRef.current;if(!door)return;resumeDoorRef.current=null;if(door==="waitlist") addFormToWaitlist();else doSave();},[form.phone]);
   const viewActionsRef=useRef({});
-  viewActionsRef.current={openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate};
+  viewActionsRef.current={openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
+    // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
+    // the rows `laterOn` reads, and the dialog's answer.
+    bookings,openNewWith,doSave,saveWalkin,doSaveWalkin,forceReshuffle,delBooking,reassignBooking,assignFromPicker,addBlock,removeBlock,addDraftToWaitlist,addFormToWaitlist,addWalkinToWaitlist,removeWaiting,clearAndSeat,openSettle,settleAsked,carryAsked,settleBackAsked,settingsSave:settingsUndo.save,
+    waAccept:wa.handleAcceptDraft,waOpenLinked:wa.handleOpenLinkedBooking,waApplyModify:wa.handleApplyModify,approved};
+  useLayoutEffect(function(){actionsRef.current=viewActionsRef.current;});
   const [VA]=useState(function(){
     const R=viewActionsRef;
     return {
@@ -4106,10 +4348,13 @@ export function BookingApp({uid}){
   // nothing). Every time on screen is the restaurant's (lib/day.js), and this
   // is what tells somebody on a phone abroad that the now-line is not wrong.
   const clockNote=zoneNote(generalSettings.timeZone);
-  const daySheet=<DaySheet bookings={bookings} date={viewDate} splitHour={dayShifts.split} waitlist={waitlist} blocks={tableBlocks} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} vouchersOn={vouchersOn} tagList={tagList} guestTags={guestTags} />;
+  // v19.0.0 (/security-review): nothing is there to print while a PIN device is
+  // locked. Both sheets stand beside #root, which is all the print stylesheet
+  // hides, so Cmd+P on the lock screen printed the day's guests and their numbers.
+  const daySheet=locked?null:<DaySheet bookings={bookings} date={viewDate} splitHour={dayShifts.split} waitlist={waitlist} blocks={tableBlocks} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} vouchersOn={vouchersOn} tagList={tagList} guestTags={guestTags} />;
   // v18.4.0: the printed timeline, mounted for the one print that asked for it.
   const TimelineSheet=printJob&&printJob.kind!=="sheet"?printJob.Sheet:null;
-  const timelineSheet=TimelineSheet?<TimelineSheet bookings={bookings} date={viewDate} blocks={tableBlocks} from={printJob.from} to={printJob.to} splitHour={dayShifts.split} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} />:null;
+  const timelineSheet=TimelineSheet&&!locked?<TimelineSheet bookings={bookings} date={viewDate} blocks={tableBlocks} from={printJob.from} to={printJob.to} splitHour={dayShifts.split} restaurantName={generalSettings.restaurantName} currency={generalSettings.currency} />:null;
   // `flushSync` so the sheet is in the DOM before `window.print()` reads it,
   // and the print call stays inside the click (iOS wants a user gesture).
   // `data-print` tells the print stylesheet which sheet to show; the end of
@@ -4177,15 +4422,7 @@ export function BookingApp({uid}){
     booking={manualBooking}
     bookings={manualTarget==="__new__"?bookings.filter(function(b){return b.date===form.date;}):bookings}
     blocks={tableBlocks}
-    onSave={function(tables,locked,affected){
-      // v18.4.9: from the booking form the pick goes into the DRAFT, for an
-      // edit as for a new booking, and Save writes it. The edit form's picker
-      // wrote the stored booking at once while showing the draft's day.
-      const toDraft=manualTarget==="__new__"||(showForm&&manualTarget===editId);
-      if(manualTarget!=="__new__"&&refused("bookingAssign")) return;
-      if(toDraft){setForm(function(f){return Object.assign({},f,{manualTables:tables,_clearManual:false});});setSwapAffected(affected||null);setSwapPickedFor(swapSlot(form));setManualTarget(null);}
-      else manualAssign(manualBooking.id,tables,locked,affected);
-    }}
+    onSave={assignFromPicker}
     onDirty={setManualDirty}
     onClose={requestCloseManual} />:null}</ModalPresence>;
 
@@ -4210,7 +4447,29 @@ export function BookingApp({uid}){
   // WhatsApp on, the controls row was 21px too full at 375px and the dot
   // wrapped onto a third row by itself (header 126px; 84 now). Patryk's pick
   // over showing WhatsApp as its mark alone. On a tablet it ends the controls.
-  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={forceReconnect} onLogout={function(){signOut(auth);}} />;
+  // v19.0.0 phase 8: on a PIN device, Log out in the dot's popover becomes Lock,
+  // and the popover says who is signed in by name. It locks with the person's name
+  // as the reason ("Locked by Ana" on the lock screen), and keeps whose session it
+  // is (`lockNow`): offline, only they can unlock. Phase 9: and the sign-in log
+  // says they locked it. (A chip beside the dot, "Ana · Lock", went before the
+  // release: Patryk, one Lock is enough and the header has no room to spare.)
+  const whoName=pinOn?personName((auth.currentUser&&auth.currentUser.email)||"",roles):"";
+  function lockApp(){lockNow({reason:"manual",by:whoName});logSession("lock",{reason:{reason:"manual"}});}
+  // v19.0.0 phase 11: Settings → Admin → PIN login → Lock all PIN devices, from a
+  // PIN device or from any other, so not `whoName`, which only a PIN device has.
+  function lockAllPin(answered){return lockAllPinDevices(personName((auth.currentUser&&auth.currentUser.email)||"",roles),answered);}
+  // v19.0.0 phase 10: above every other modal (the discard confirm's 260), because
+  // any of them can be where the refusal came from. Its answer goes through the
+  // ref: the PIN check ends renders after it began.
+  const approvalModal=<div style={{position:"relative",zIndex:270}}><ModalPresence show={!!approveAsk}>{approveAsk?<Suspense fallback={null}><ApprovalModal
+    ask={approveAsk}
+    me={whoName}
+    uid={uid}
+    roles={roles}
+    online={pinOnline}
+    onApproved={function(by){actionsRef.current.approved(by);}}
+    onClose={function(){setApproveAsk(null);}} /></Suspense>:null}</ModalPresence></div>;
+  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={forceReconnect} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
 
   // v17.1.0: Suspense INSIDE the ModalPresence (fallback null) so the open/close
   // animation contract is untouched — on first open the lazy chunk pops in a
@@ -4300,6 +4559,7 @@ export function BookingApp({uid}){
               onOpenSplitMenu={setSplitMenuFor}
               onSwapSides={swapSides}
               onToggleDir={toggleSplitDir}
+              canTurn={canTurnSplit}
               onExitSplit={exitSplit} />{/* v18.4.0: the actions are ONE group, so on a line of their own
               they sit right as a group and, where even that line is too short,
               wrap under the switcher together and stay right (wrapped one by
@@ -4317,8 +4577,8 @@ export function BookingApp({uid}){
               title={"Make a new booking"+keyHint("newBooking")}
               style={mkSolidBtn("var(--app-new)",{padding:"8px 14px",fontSize: T.body,minHeight:H.control})}>+ New</button></>}{/* v18.0.0 phase 5: the WA entry point is gated on the MODULE, not on
               WA_SANDBOX. Same guarantee — the module ships off, so a build on PROD
-              Firebase (including a main-project Vercel preview of this branch) reads
-              `settings/admin.modules`, finds WhatsApp disabled and shows no WA UI —
+              Firebase reads `settings/admin.modules`, finds WhatsApp disabled and
+              shows no WA UI —
               but now an admin can turn it on, which is the point of the release. */}
             {whatsappOn?<button
               onClick={function(){setShowInbox(true);}}
@@ -4430,7 +4690,10 @@ export function BookingApp({uid}){
             several open at once (a 3+ row late banner) would eat the viewport.
             When shellFixed is off this div is a plain, style-less wrapper and
             the page scrolls exactly as it always did. */}
-            <main id="mgt-main" tabIndex={-1} style={shellFixed?Object.assign({flex:1,minHeight:0,display:"flex",flexDirection:"column"},
+            <main id="mgt-main" tabIndex={-1} style={shellFixed?Object.assign({flex:1,minHeight:0,display:"flex",flexDirection:"column",
+              /* v19.0.0: what scrolls in here starts below the header, so an
+                 installed app's strip is not over it (index.css, .mgt-edge). */
+              "--edge-h":"0px"},
               /* With a split the panes own the scrolling, so this region must
                  NOT scroll — a flex:1 child of an overflowY:auto parent resolves
                  to CONTENT height, which would collapse a top/bottom split. The
@@ -4460,7 +4723,11 @@ export function BookingApp({uid}){
                   thing `inert` is meant to describe. This is the same finding
                   as notifAnnounce living outside <main>, one level down. */}<div inert={anyModal}><Reveal speed="move" show={notifSections.length>0}>{/* null, not an empty strip: Reveal caches its last truthy
                   children, so the pane fades out fully drawn instead of blanking a
-                  frame and then collapsing an empty box. */}{notifSections.length?<NotificationStrip sections={notifSections} collapseMax={generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div ref={toastAnchorRef} style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                  frame and then collapsing an empty box. */}{notifSections.length?<NotificationStrip sections={notifSections} collapseMax={generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                anchorRef={toastAnchorRef}
+                /* v19.0.0: 6 and the pill's own 6 clear .mgt-edge's 12px, the
+                   installed app's strip over the top of a scrolled page. */
+                stickAt={split?0:SP.snug}
                 bookingsReady={bookingsReady}
                 loadStalled={loadStalled}
                 resyncing={resyncing}
@@ -4471,6 +4738,9 @@ export function BookingApp({uid}){
                 onUndo={undoLastAction}
                 undoNote={undoInfo&&undoInfo.note?undoInfo.note:""}
                 dragMsg={dragMsg}
+                /* v19.0.0 phase 10: with nothing open and its action still to
+                   come. Under something open, RefusalToast says it. */
+                approval={approval&&!approval.opened&&!modalStack.length?approval.text:""}
                 reshuffled={reshuffled}
                 reshuffledMsg={reshuffledMsg}
                 loadShown={loadBannerShown}
@@ -4509,7 +4779,7 @@ export function BookingApp({uid}){
         well as from the tab order, so a live region inside an inert region goes
         SILENT — and the things this announces (a failed write, the connection
         dropping, a double-booking appearing) are exactly the ones a modal must
-        not suppress. Always mounted; see notifAnnounce. */}<RefusalToast msg={permMsg} /><div className="mgt-sr-only" role="status" aria-live="polite">{notifAnnounce}</div>{/* v17.14.0: the DAY announcer, a second region rather than a share of the
+        not suppress. Always mounted; see notifAnnounce. */}<RefusalToast msg={permMsg} approved={!!approval&&modalStack.length>0} /><div className="mgt-sr-only" role="status" aria-live="polite">{notifAnnounce}</div>{/* v17.14.0: the DAY announcer, a second region rather than a share of the
         one above. They answer different questions and can change in the same
         commit — a date change that also brings a clash into view would have one
         overwrite the other inside a single region, and whichever won would be
@@ -4552,12 +4822,15 @@ export function BookingApp({uid}){
               onRequestCancel={function(id){setConfirmCancel(id);}}
               onRequestDelete={function(id){requestDelete(id);}}
               onAddToWaitlist={addFormToWaitlist}
-              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{discardModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
+              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{discardModal}{approvalModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
           tableId={blockTarget}
           date={viewDate}
           blocks={tableBlocks}
-          onSave={addBlock}
-          onRemove={removeBlock}
+          /* v19.0.0 phase 10: through the ref, because an approval runs the
+             dialog's press again later, and `saveBlocks` is handed the WHOLE
+             list: an older render's would drop a block made since. */
+          onSave={function(block,again){return actionsRef.current.addBlock(block,again);}}
+          onRemove={function(block,again){return actionsRef.current.removeBlock(block,again);}}
           onDirty={setBlockDirty}
           onClose={requestCloseBlock} />:null}</ModalPresence><ModalPresence show={!!confirmCancel}>{confirmCancel?<Overlay /* @static-height one sentence, worked out when it opens, and three buttons */ onClose={function(){setConfirmCancel(null);}} footer={<div style={{display:"flex",justifyContent:"flex-end",gap:8,flexWrap:"wrap"}}><button
               className="mgt-hover-scale"
@@ -4694,7 +4967,7 @@ export function BookingApp({uid}){
             onSetCustomerTag={settingsUndo.save.customerTag}
             vouchers={vouchers}
             voucherDefaults={voucherDefaults}
-            onIssueVoucher={function(a){return refused("voucherIssue")?{ok:false,error:"You don't have permission to issue vouchers."}:issueVoucher(a);}}
+            onIssueVoucher={issueFromSettings}
             onVoidVoucher={settingsUndo.save.voidVoucher}
             onSaveVoucherDefaults={settingsUndo.save.voucherDefaults}
             tagList={tagList}
@@ -4707,6 +4980,7 @@ export function BookingApp({uid}){
             isAdmin={isAdmin}
             myUid={uid}
             roleRows={roleRows}
+            roles={roles}
             enforceRoles={enforceRoles}
             onSetEnforceRoles={settingsUndo.save.enforceRoles}
             modules={modules}
@@ -4727,6 +5001,12 @@ export function BookingApp({uid}){
             onSetActivityRetention={settingsUndo.save.activityRetention}
             waRetentionDays={waRetentionDays}
             onSetWaRetention={settingsUndo.save.waRetention}
+            pinLock={pinLock}
+            onSetPinLock={settingsUndo.save.pinLock}
+            presence={presenceDevices}
+            presenceKey={presenceKey}
+            online={isOnline}
+            onLockAllPin={lockAllPin}
             reminders={reminders}
             onAddReminder={openNewReminder}
             onEditReminder={openEditReminder}
@@ -4777,6 +5057,7 @@ export function BookingApp({uid}){
           watchMessages={wa.watchMessages}
           templates={wa.templates}
           bookings={bookings}
+          onTop={topModalId==="inbox"}
           initialActiveKey={returnToInboxKey}
           regularMin={generalSettings.regularMin}
           query={waQuery} setQuery={setWaQuery} needsAction={waNeedsAction} setNeedsAction={setWaNeedsAction}
@@ -4815,7 +5096,7 @@ export function BookingApp({uid}){
               onClick={function(){if(!armSettled())return;wa.doArchive(confirmArchive);setConfirmArchive(null);}}
               title={"Archive the conversation"+(bk?", leaving its booking as it is":"")}
               className="mgt-hover-scale"
-              style={mkSolidBtn(BTN.orange,{minHeight:H.touch})}>Archive anyway</button></div>}><div style={{fontSize: T.title,fontWeight: FW.bold,marginBottom:8,color:S.text}}>Archive conversation?</div><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>{bk?("This conversation is linked to a booking on "+formatDay(bk.date)+" at "+bk.time+". Archiving won't cancel the booking."):"Archive this conversation?"}</div></Overlay>;
+              style={mkSolidBtn(BTN.orange,{minHeight:H.touch})}>Archive anyway</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Archive conversation?</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>{bk?("This conversation is linked to a booking on "+formatDay(bk.date)+" at "+bk.time+". Archiving won't cancel the booking."):"Archive this conversation?"}</div></Overlay>;
         })():null}{confirmDeleteConv?<Overlay /* @static-height one fixed sentence and two buttons */ onClose={function(){setConfirmDeleteConv(null);}} footer={<div style={{display:"flex",justifyContent:"flex-end",gap:8,flexWrap:"wrap"}}><button
               className="mgt-hover-scale"
               title={"Keep the conversation"+keyHint("close")}
@@ -4824,7 +5105,7 @@ export function BookingApp({uid}){
               onClick={function(){if(armSettled())wa.doDeleteConversation(confirmDeleteConv);}}
               title="Delete the conversation and its messages for good"
               className="mgt-hover-scale"
-              style={mkDangerConfirm()}><TrashIcon size={IC.control} />Delete</button></div>}><div style={{fontSize: T.title,fontWeight: FW.bold,marginBottom:8,color:S.text}}>Delete conversation?</div><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>This permanently removes the conversation and its messages. This cannot be undone.</div></Overlay>:null}{WA_SANDBOX?(showSim?<Suspense fallback={null}><WaSimulator
+              style={mkDangerConfirm()}><TrashIcon size={IC.control} />Delete</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Delete conversation?</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>This permanently removes the conversation and its messages. This cannot be undone.</div></Overlay>:null}{WA_SANDBOX?(showSim?<Suspense fallback={null}><WaSimulator
           ctx={{waSettings:waSettings,conversations:wa.conversations,messagesMap:wa.messagesMap,watchMessages:wa.watchMessages,upsertConversation:wa.upsertConversation,patchConversation:wa.patchConversation,appendMessage:wa.simAppendMessage,saveBookings:saveBookings,clearAllWaData:wa.clearAllWaData,simFailNextSend:wa.simFailNextSend,patchMessage:wa.patchMessage,contacts:wa.contacts,waLink:wa.waLink,simSetContacts:wa.simSetContacts}}
           onClose={function(){setShowSim(false);}} /></Suspense>:null):null}{/* v18.8.0: the photo viewer, after the simulator so it paints above it (MODAL_Z ranks it so) */}<ModalPresence show={!!waPhoto}>{waPhoto?<Suspense fallback={null}><PhotoViewer photo={waPhoto} onClose={function(){setWaPhoto(null);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!rolesFor}>{// v18.0.0 phase 3: the capability grid — opened from the Admin tab, so it
         // must sit above the Settings overlay. Same idiom as ReminderEditor:
@@ -4867,6 +5148,7 @@ export function BookingApp({uid}){
           onOpenCustomer={openCustomerByName}
           retentionText={retentionLabel(activityRetentionDays)}
           bookings={bookings}
+          roles={roles}
           onOpenBooking={function(id){const b=bookings.find(function(x){return x.id===id;});if(!b) return;setActivityOpen(null);closeSettings();openEdit(b);}}
           onClose={function(){setActivityOpen(null);}} /></Suspense></div>:null}</ModalPresence>{historyPopup}</div></div>
   );
@@ -4890,6 +5172,11 @@ function SignedOutTheme(){
 }
 
 // ── Auth Wrapper ──────────────────────────────────────────────────────────────
+// The words while Firebase reads the sign-in at boot, on the app's ground.
+const BOOT_STYLE={background:"var(--bg-app)",minHeight:"100dvh",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"var(--font-app)",color:S.text,fontSize: T.lead};
+// The same words inside the lock's cover, which is already the full screen.
+const COVER_WAIT={margin:"auto",fontSize: T.lead};
+
 export default function App(){
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
@@ -4897,13 +5184,41 @@ export default function App(){
     const unsub=onAuthStateChanged(auth,function(u){setUser(u);setChecking(false);});
     return unsub;
   },[]);
-  if(checking) return (
-    <div
-      style={{background:"var(--bg-app)",minHeight:"100dvh",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"var(--font-app)",color:S.text,fontSize: T.lead}}><SignedOutTheme />Loading...</div>
-  );
-  if(!user) return <><SignedOutTheme /><LoginScreen /></>;
+  // v19.0.0 phase 4: PIN login. On a PIN device the app is covered until a
+  // person unlocks it (`coverOf`, lib/lock-screen.js), and the cover is App's,
+  // so it outlives the remount a person switch causes. Every other device
+  // takes the branches it always took: Loading, the login screen, the app.
+  const pin=usePinLock(user,checking);
+  const [draft,setDraft]=useState(null);
+  // The cover fades in only over an app that was on screen. A cover that is up
+  // from the first frame (a PIN device opening) is simply there: fading it in
+  // would show the app under it for a quarter of a second. So is the hold's, on a
+  // device that was asleep.
+  const [bootCover,setBootCover]=useState(pin.covered);
+  if(bootCover&&!pin.covered) setBootCover(false);
+  useEffect(function(){if(pin.pinOn){LockScreen.preload();ApprovalModal.preload();}},[pin.pinOn]);
+  // A draft belongs to a mounted BookingApp; with none mounted there is none.
+  const draftNow=user?draft:null;
+
+  let app;
   // v17.6.0: `key={user.uid}` remounts BookingApp on an account switch, so a
   // previous user's per-device state can't survive into the next session; the
   // uid also feeds useUserPrefs' per-account node.
-  return <BookingApp uid={user.uid} key={user.uid} />;
+  if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} pinOn={pin.pinOn} pinHeld={pin.held} pinOnline={pin.online} onDraft={setDraft} />;
+  else if(pin.pinOn) app=null;
+  else if(checking) app=<div style={BOOT_STYLE}>Loading...</div>;
+  else app=<LoginScreen />;
+  return (
+    <>
+      {user?null:<SignedOutTheme />}
+      {/* v19.0.0 (/security-review): everything the app draws is closed under the
+          lock, not only covered (UnderLock.jsx). The cover stays outside it. */}
+      <UnderLock locked={pin.covered}>{app}</UnderLock>
+      <ModalPresence show={pin.covered}>{pin.covered?(
+        <LockCover fadeIn={!bootCover&&!pin.held}>{pin.screen?(
+          <Suspense fallback={null}><LockScreen state={pin.state} user={user} online={pin.online} draft={draftNow} /></Suspense>
+        ):<div style={COVER_WAIT}>{pin.held?"Reconnecting…":"Loading..."}</div>}</LockCover>
+      ):null}</ModalPresence>
+    </>
+  );
 }

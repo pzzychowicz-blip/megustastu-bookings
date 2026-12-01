@@ -86,7 +86,12 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
 
   function handleSave() {
     if (!from || !to || toMins(to) <= toMins(from)) return;
-    setNotSaved(onSave({ tableId, date, allDay: false, from, to }) === false);
+    setNotSaved(onSave({ tableId, date, allDay: false, from, to }, handleSave) === false);
+  }
+  // Unblock. v19.0.0 phase 10: like Block, it hands `onRemove` itself, what a
+  // manager's approval runs when the person signed in may not do it.
+  function unblock(bl) {
+    setNotSaved(onRemove(bl, () => unblock(bl)) === false);
   }
   // One slot, at the end of both bodies. Inside AutoHeight, so the card eases open for it.
   const notSavedEl = (
@@ -129,6 +134,10 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
     //
     // ("Back" is not the reverse of "+ Add block" — it calls `onClose`, so the
     // add form's exit belongs to ModalPresence, not here.)
+    //
+    // v19.0.0: the title's <h2> is in both branches at one position too. Overlay
+    // names the dialog once, on open, by the heading's id; React keeps that one
+    // element across the flip, so the name follows the title's words.
     return (
       <Overlay onClose={onClose} footer={footerViewEl}><AutoHeight>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
@@ -138,9 +147,9 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
           }}>
             {tableId}
           </span>
-          <span style={{ fontSize: T.title, fontWeight: FW.bold, color: S.text }}>
+          <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, color: S.text }}>
             {"Table " + tableId + " — " + formatDay(date)}
-          </span>
+          </h2>
         </div>
         {/* v17.15.2: ONE pane with N rows, where this drew N CARDS — each with
             its own danger fill, its own border in the matching hue, its own
@@ -183,7 +192,7 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
                       {bl.allDay ? hourLabel(OPEN) + " – " + hourLabel(GRID_CLOSE) : bl.from + " – " + bl.to}
                     </span>
                     <button
-                      onClick={() => setNotSaved(onRemove(bl) === false)}
+                      onClick={() => unblock(bl)}
                       title={"Put table " + tableId + " back in service " + (bl.allDay ? "for the whole day" : "from " + bl.from + " to " + bl.to)}
                       className="mgt-hover-scale"
                       style={mkDangerBtn({ fontSize: T.body, flexShrink: 0 })}
@@ -235,9 +244,9 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
         }}>
           {tableId}
         </span>
-        <span style={{ fontSize: T.title, fontWeight: FW.bold, color: S.text }}>
+        <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, color: S.text }}>
           {"Block table " + tableId}
-        </span>
+        </h2>
       </div>
       <div style={{ fontSize: T.body, color: S.muted, marginBottom: 16 }}>{formatDay(date)}</div>
       <Section>

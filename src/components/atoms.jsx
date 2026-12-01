@@ -22,6 +22,7 @@ import { afterFrame, pageHidden } from "../lib/after-frame";
 import { openerFor } from "../lib/focus-return";
 import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
+import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, StatusIcon } from "./Icons";
 
@@ -121,17 +122,23 @@ export function mkArea() {
   return { ...mkInp(), height: "auto", borderRadius: R.inset, resize: "vertical", alignContent: "center" };
 }
 
-// v17.8.0 — the dropdown mkInp. A <select> renders its disclosure arrow inside
-// its own padding box, hard against padding-right; mkInp's 12px puts that arrow
-// deep inside a pill's right CAP, which on a 43px-tall control is 21.5px wide
-// (`--r-pill` is 999px and CSS clamps a radius to half the box). The arrow then
-// reads as shoved into the curve rather than sitting in the control.
-// A single small glyph at the end of a pill wants padding ~= the radius, so it
-// lands where the cap is flattest. Text doesn't need this — it spans enough
-// height that the curve has already receded behind it, which is why the LEFT
-// 12px looks right and the right 12px doesn't.
+// v17.8.0 — the dropdown mkInp. v19.0.0 (Patryk): it draws its OWN chevron. The
+// browser's arrow was padded left of the pill's curve with `paddingRight`, which
+// only some engines read: in Chrome on the Mac it stayed 5px from the edge at any
+// padding (measured), on the border of a wide pill and in the curve of a narrow
+// one. So `appearance: none` takes it away and `--select-chevron` draws the app's
+// ChevronDownIcon (a select has no children and no ::after to put an icon in; the
+// image is in index.css, with its ink). One size and one inset, SEL_CHEVRON_INSET,
+// which the two pickers that draw the real icon use as their right padding.
+export const SEL_CHEVRON_INSET = 14;
 export function mkSel() {
-  return { ...mkInp(), paddingRight: 18, cursor: "pointer" };
+  return {
+    ...mkInp(),
+    appearance: "none",
+    background: "var(--select-chevron) no-repeat right " + SEL_CHEVRON_INSET + "px center / " + IC.inline + "px, var(--bg-input)",
+    paddingRight: SEL_CHEVRON_INSET + IC.inline + SP.base,
+    cursor: "pointer",
+  };
 }
 
 // v17.8.0 — the +/- stepper button. Settings.jsx (MINI_STEP_BTN) and
@@ -388,10 +395,12 @@ export function useOverlayScroll() { return useContext(OverlayScrollContext); }
 // or keyboard user got no announcement that anything had happened and no way
 // into the dialog except tabbing through the entire page behind it.
 //
-// The accessible NAME is resolved from the DOM rather than from a prop. Seven
-// modals render a <ModalTitle> and five (the confirm dialogs, WeekView,
-// BlockModal, HistoryPopup) render their own heading text instead, and a prop
-// would have to be kept correct at twelve call sites forever. Pointing
+// The accessible NAME is resolved from the DOM rather than from a prop: from the
+// <ModalTitle>, or the first heading of a modal that draws its own title. A prop
+// would have to be kept correct at every call site forever. A modal with neither
+// is announced as "Dialog", which v19.0.0 found in six (the inbox's three
+// confirms, WeekView, both of BlockModal's); tests/a11y.test.js counts the
+// headings against the Overlays, file by file. Pointing
 // `aria-labelledby` at an id that is not in the tree leaves the dialog
 // NAMELESS — strictly worse than not trying — so this checks. Falling back to
 // the first heading means the untitled modals get a real name too.
@@ -573,6 +582,14 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
     if (!mob) return undefined;
     return lockPageScroll(document);
   }, [mob]);
+
+  // v19.0.0: a phone's sheet says where the part of it that scrolls ends, so a
+  // refusal drawn over it stands above its buttons (lib/sheet-room.js). Out as the
+  // exit starts. The panel (the inbox) is not one part that scrolls: its open
+  // thread says it (ConversationView).
+  const footed = !!footer;
+  const sheet = mob && !panel && !leaving;
+  useLayoutEffect(() => (sheet && scrollRef.current ? addSheet(scrollRef.current) : undefined), [sheet, footed]);
 
   // ── v17.9.1 (audit P1): dialog semantics ───────────────────────────────────
   // The behaviour lives in useDialog (above), so the WA inbox panel — which is
@@ -2104,6 +2121,12 @@ export const PresenceContext = createContext({ leaving: false, skipExit: functio
 // so it takes the specific name, and it now pairs with its own provider.
 export function useModalPresence() { return useContext(PresenceContext); }
 
+// v19.0.0 (/security-review): true while a PIN device's lock covers the app
+// (`UnderLock.jsx`, App's). App closes everything it draws with one `inert`; what
+// is portalled to <body> stands outside that element, so it asks this and closes
+// itself. `PopupShell` below is the one that does.
+export const UnderLockContext = createContext(false);
+
 // `handoff` (/code-review): the same hand-off for a close that comes from
 // OUTSIDE the popup, where `skipExit()` cannot be reached. TimelineView's drag
 // closes the quick-status card the moment it lifts the block, and the card's
@@ -2154,12 +2177,14 @@ export function ModalPresence({ show, children, outMs = EXIT_MS, handoff = false
 // of the screen. A scrim is never a copy target.
 export function PopupShell({ onScrimClick, cardRef, cardStyle, children }) {
   const { leaving } = useModalPresence();
+  const underLock = useContext(UnderLockContext);
   const off = leaving ? "none" : undefined;
   return createPortal(
     <div
       onClick={onScrimClick}
       className={leaving ? "mgt-scrim-out" : "mgt-scrim-in"}
       aria-hidden={leaving ? true : undefined}
+      inert={underLock}
       style={{
         position: "fixed", inset: 0, zIndex: 300,
         display: "flex", alignItems: "center", justifyContent: "center",

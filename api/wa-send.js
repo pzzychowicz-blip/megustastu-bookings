@@ -17,30 +17,39 @@
 //   503 — server misconfigured: no FIREBASE_SERVICE_ACCOUNT (no token can be
 //         verified at all), or WA_STAFF_EMAILS is unset on a backend where it
 //         is required (WA_SEND_MODE=live, or WA_DB_URL off the DEV database).
+//         Or the sign-in could not be checked (v19.0.0): Google's keys did not
+//         come within ten seconds.
 //         All three auth statuses come from ONE mapping, `staffAuthError`
 //         in _lib/rtdb.js, shared by the five token-gated endpoints.
 //   400 — missing phoneKey/text
-//   404 — conversation does not exist (replies only go to existing threads)
-//   410 — 24h service window expired: Cloud API would reject a free-form
-//         message; only template messages are allowed then, and we opted out
-//         of proactive templates (Q15). The composer is already disabled
-//         client-side; this is the server-side enforcement of the same rule.
+//   404 / 410 / 503 — no such conversation, its 24h window has shut (templates
+//         are opted out of, Q15), or the database could not be read within ten
+//         seconds: not sent (`openConversation`, _lib/outbound-core.js)
+//   502 — WhatsApp refused it, or could not be reached: not sent
+//   504 — `unanswered: true`: no answer (ten seconds, _lib/meta.js), so it may
+//         have reached the customer (`sendFailed`, _lib/outbound-core.js)
 //
 // On success: sends via meta.sendText (mock → fake wamid + "delivered";
 // live → Graph API + "sent", later advanced by webhook statuses[]), appends
 // the outbound message (authorEmail from the verified token — the audit
 // trail), updates the conversation snippet/lastMessageAt, and auto-unarchives
 // (Q2: replying to an archived conversation un-archives it, unless it is
-// "Not a customer": `replyUnarchives`). The window is NOT reset — only inbound
-// customer messages reset it.
+// "Not a customer"): `storeSent`, _lib/outbound-core.js. The window is NOT
+// reset — only inbound customer messages reset it.
+//   200 — { ok, stored, msgId, wamid, status }. **`stored: false` is a message
+//         the customer HAS and this thread does not** (v19.0.0): the database
+//         refused it, or did not confirm it in time, after Meta took it. It was
+//         an uncaught throw, a 500, which the composer reads as "not sent" and
+//         offers again.
 //
 // v18.12.0: a conversation the sandbox simulator created (`sim: true`) is sent
 // as mock mode would, even on a live deployment (`simulated`, _lib/meta.js).
 
-import { verifyStaffToken, staffAuthError, getConversation, upsertConversation, appendMessage } from "./_lib/rtdb.js";
+import { verifyStaffToken, staffAuthError } from "./_lib/rtdb.js";
 import { readJsonBody, bearerToken } from "./_lib/request.js";
 import { sendText } from "./_lib/meta.js";
-import { capOutbound, snippet, replyUnarchives, isSimConversation } from "../src/lib/whatsapp.js";
+import { openConversation, storeSent, sendFailed } from "./_lib/outbound-core.js";
+import { capOutbound, isSimConversation } from "../src/lib/whatsapp.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -67,12 +76,8 @@ export default async function handler(req, res) {
   const text = capOutbound(body && typeof body.text === "string" ? body.text.trim() : "");
   if (!phoneKey || !text) { res.status(400).json({ error: "phoneKey and text are required" }); return; }
 
-  const conv = await getConversation(phoneKey);
-  if (!conv) { res.status(404).json({ error: "conversation not found" }); return; }
-  if (!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()) {
-    res.status(410).json({ error: "24h window expired — wait for the customer to message again" });
-    return;
-  }
+  const conv = await openConversation("[wa-send]", phoneKey, res);
+  if (!conv) return;
 
   // ── Send + persist ──────────────────────────────────────────────────────────
   let sent;
@@ -81,13 +86,12 @@ export default async function handler(req, res) {
     // the send mode: its phone is made up and may be somebody's real number.
     sent = await sendText(conv.phone || phoneKey, text, { simulated: isSimConversation(conv) });
   } catch (e) {
-    console.error("[wa-send] provider send failed:", e.message);
-    res.status(502).json({ error: "send failed: " + e.message });
+    sendFailed("[wa-send]", e, res);
     return;
   }
   const ts = Date.now();
   const msgId = "m" + ts.toString(36) + Math.random().toString(36).slice(2, 6);
-  await appendMessage(phoneKey, {
+  const stored = await storeSent("[wa-send]", phoneKey, conv, {
     id: msgId,
     direction: "out",
     text,
@@ -97,10 +101,7 @@ export default async function handler(req, res) {
     channel: "whatsapp",
     providerMsgId: sent.wamid || null,
     authorEmail: staff.email || staff.uid,
-  });
-  const patch = { lastMessageAt: ts, lastMessageSnippet: snippet(text) };
-  if (replyUnarchives(conv)) { patch.archived = false; patch.archivedAt = null; } // auto-unarchive on send
-  await upsertConversation(phoneKey, patch);
+  }, text);
 
-  res.status(200).json({ ok: true, msgId, wamid: sent.wamid || null, status: sent.status });
+  res.status(200).json({ ok: true, stored, msgId, wamid: sent.wamid || null, status: sent.status });
 }

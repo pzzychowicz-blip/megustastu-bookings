@@ -63,6 +63,7 @@ describe("WA hardening — what a failed staff check tells the caller", () => {
   it("a server misconfig is 503, not a misleading 'invalid token'", () => {
     expect(staffAuthError({ code: "NO_SERVICE_ACCOUNT", message: "m" })).toEqual({ status: 503, error: "m" });
     expect(staffAuthError({ code: "NO_STAFF_ALLOWLIST", message: "m" })).toEqual({ status: 503, error: "m" });
+    expect(staffAuthError({ code: "SIGNIN_UNCHECKED", message: "m" })).toEqual({ status: 503, error: "m" });
   });
 
   it("a valid token from a non-staff account is 403, not 401", () => {

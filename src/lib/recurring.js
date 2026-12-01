@@ -79,6 +79,23 @@ export function ruleStart(rule, bookings) {
   return first;
 }
 
+// v19.0.0: would the generator make this booking again if it were deleted with
+// nothing said to its rule? A week of a rule that still exists, from today on,
+// after the rule's start and not already skipped. The start is asked of the
+// bookings WITHOUT it, because that is the list the generator reads once it has
+// gone. Not asked: whether the rule is paused, or the day closed or too short for
+// its time, since each can change back and the booking would return then.
+// What makes it stay gone is the rule's skip date, which only an account that may
+// manage standing bookings can write (the database refuses it), so this is when
+// deleting a booking takes that right as well (App's `deleteRefused`).
+export function weekComesBack(rules, b, bookings, today) {
+  if (!b || !b.recurringId || !b.recurringDate || b.recurringDate < today) return false;
+  const rule = (rules || []).find(function (r) { return !!r && r.id === b.recurringId; });
+  if (!rule || (rule.skipDates || []).indexOf(b.recurringDate) !== -1) return false;
+  const start = ruleStart(rule, (bookings || []).filter(function (x) { return !!x && x.id !== b.id; }));
+  return start === null || b.recurringDate > start;
+}
+
 // Every occurrence the generator should create now: active rules, each
 // matching weekday AFTER the rule's start (and from today) to today + horizonDays,
 // minus skipped dates, closed days, times the day does not take, and

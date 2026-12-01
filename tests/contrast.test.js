@@ -1021,6 +1021,23 @@ describe("the table picker's group headings on a dialog's sheet", () => {
   }
 });
 
+// v19.0.0: the PIN screens' status line (PinStatus.jsx) is ink on the card itself: the
+// lock screen's, and the approval dialog's sheet on a tablet and on a phone. An alert
+// pane's two inks, so their own ground (registered above) says nothing about this one.
+describe("the PIN status line on the card it sits on", () => {
+  const THEMES = { Light: LIGHT_VARS, Dark: DARK_VARS, "Light, Increase Contrast": LIGHT_MORE_VARS, "Dark, Increase Contrast": DARK_MORE_VARS };
+  for (const [theme, vars] of Object.entries(THEMES)) {
+    for (const ink of ["--danger-text", "--app-offline-text", "--text-muted", "--text-primary"]) {
+      it(`${ink} reads in ${theme}`, () => {
+        for (const k of ["--bg-sheet", "--bg-sheet-mobile"]) {
+          const got = +ratio(parse(vars[ink]), over(parse(vars[k]), parse(vars["--bg-app"]))).toFixed(2);
+          expect(got, `${ink} on ${k} in ${theme}: ${got}:1`).toBeGreaterThanOrEqual(NEED.label);
+        }
+      });
+    }
+  }
+});
+
 // v18.14.0 (correction 13): the worker's offline page is a document of its own, so no
 // token reaches it and it kept the old blue, 4.02:1 under white, after M1. Its button
 // is one value on two pages, so it has to read against both.

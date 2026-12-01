@@ -85,9 +85,10 @@ export function snippet(text) {
 // replyUnarchives(conv) — does a reply from the restaurant bring this
 // conversation back out of Archived? Yes (Q2), unless it is "Not a customer"
 // (`muted`, v18.9.0): a supplier answered from MGT stays where the mute put it.
-// One rule for the four places a reply is written — api/wa-send.js,
-// api/wa-media.js, the client's mock send (useWhatsApp.js) and the phone's
-// echo (`echoConvPatch`, wa-coexist.js). Only the echo knew about the mute
+// One rule for every place a reply is written — a send from MGT (`storeSent`,
+// api/_lib/outbound-core.js, for api/wa-send.js and api/wa-media.js), the
+// client's mock send (useWhatsApp.js) and the phone's echo (`echoConvPatch`,
+// wa-coexist.js). Only the echo knew about the mute
 // until the /code-review, so a reply typed in MGT un-archived a muted thread
 // and left it in Inbox, still muted, with no "Customer again" anywhere.
 export function replyUnarchives(conv) {
@@ -740,14 +741,15 @@ export function windowState(expiresAt, now = Date.now()) {
 }
 
 // ── May a free-text reply be SENT now: the server's question ─────────────────
-// v18.16.0 (/code-review). `api/wa-send.js` and `api/wa-media.js` refuse a chat
-// whose window has closed AND one that has no window at all
+// v18.16.0 (/code-review). Both sending endpoints (`openConversation`,
+// api/_lib/outbound-core.js, since v19.0.0) refuse a chat whose window has closed
+// AND one that has no window at all
 // (`!conv.windowExpiresAt || conv.windowExpiresAt <= Date.now()`): a coexistence
 // chat holding only the restaurant's own messages, or imported history, was
 // never opened by the guest (tests/api-handlers.test.js pins the missing stamp).
 // `windowState().expired` is the composer's question and answers false for
 // those, so a caller that must not promise a reply the server will refuse asks
-// this one. tests/wa-moved-reply.test.js holds the two files to it.
+// this one. tests/wa-moved-reply.test.js holds the server to it.
 export function windowOpen(expiresAt, now = Date.now()) {
   return Number(expiresAt) > now;
 }

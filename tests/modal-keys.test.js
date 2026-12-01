@@ -56,6 +56,7 @@ const GUARDED = {
 // id → the one setter Escape calls, and what with.
 const PLAIN = {
   splitmenu: ["setSplitMenuFor", null],
+  approve: ["setApproveAsk", null], // v19.0.0 phase 10: Escape is Cancel
   discard: ["setConfirmDiscard", null],
   reminderdel: ["setConfirmReminderDel", null],
   roles: ["setRolesFor", null],
@@ -115,7 +116,7 @@ describe("enterAction", () => {
 
   it("Enter's order is its own, and every id in it is a modal", () => {
     // Deliberately not MODAL_Z reversed: unifying the two would be a keyboard change.
-    expect(MODAL_ENTER_ORDER).toEqual(["discard", "reminder", "reminderdel", "manual", "kitchen",
+    expect(MODAL_ENTER_ORDER).toEqual(["approve", "discard", "reminder", "reminderdel", "manual", "kitchen",
       "reshuffle", "del", "prefpicker", "walkin", "form"]);
     MODAL_ENTER_ORDER.forEach((id) => expect(MODAL_Z).toContain(id));
   });
@@ -145,6 +146,12 @@ describe("enterAction", () => {
     expect(press("form", { form: { date: "2026-11-02" } })).toEqual({ calls: [["save"]], prevented: 1 });
     expect(press("form", { form: { date: "" } })).toEqual({ calls: [], prevented: 0 });
     expect(press("form", { form: null })).toEqual({ calls: [], prevented: 0 });
+  });
+  // v19.0.0 phase 10: swallowed, and first, or Enter would act on the surface the
+  // approval was asked from: Delete, in the delete confirm.
+  it("Enter does nothing while an approval is asked for, whatever is under it", () => {
+    expect(press("approve", { confirmDel: "b1" })).toEqual({ calls: [], prevented: 0 });
+    expect(MODAL_ENTER_ORDER[0]).toBe("approve");
   });
   it("the manual picker keeps its own Enter, and an id outside the order does nothing", () => {
     expect(press("manual")).toEqual({ calls: [], prevented: 0 });

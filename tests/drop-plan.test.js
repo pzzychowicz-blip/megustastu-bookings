@@ -423,7 +423,7 @@ describe("BookingApp's dropOnTable", () => {
   const fn = App.slice(App.indexOf("function dropOnTable("), App.indexOf("function previewDrop("));
 
   it("is the gate, the plan and the two side effects, and nothing else", () => {
-    expect(fn).toMatch(/^function dropOnTable\(id,targetId\)\{if\(refused\("bookingAssign"\)\)return;/);
+    expect(fn).toMatch(/^function dropOnTable\(id,targetId\)\{if\(refused\("bookingAssign",Object\.assign\(\{again:later\("dropOnTable",id,targetId\)\},askAbout\(id\)\)\)\)return;/);
     expect(fn).toMatch(/planDrop\(dropCtx\(id,targetId\)\)/);
     expect(App, "the two lists stay separate arguments").toMatch(/function dropCtx\(id,targetId\)\{return \{id:id,targetId:targetId,liveBookings:liveBookings,bookings:bookings,/);
     // v18.14.0 (H5): the sentence comes when the write LANDS, on the Undo pill,
@@ -506,11 +506,12 @@ describe("BookingApp's saveMove", () => {
   });
   it("the preview goes through a stable wrapper and the same capability", () => {
     expect(flat).toContain("onDropPreview:function(id,targetId){returnR.current.previewDrop(id,targetId);}");
-    expect(flat).toContain('functionpreviewDrop(id,targetId){if(!can("bookingAssign"))returnnull;');
+    // v19.0.0 phase 10: an approved drop is previewed like any other.
+    expect(flat).toContain('functionpreviewDrop(id,targetId){if(!can("bookingAssign")&&!approvalCovers("bookingAssign"))returnnull;');
   });
   it("the settled check takes the same two doors", () => {
     expect(flat).toContain("onDropCheck:function(id,targetId){returnR.current.checkDrop(id,targetId);}");
-    expect(flat).toContain('functioncheckDrop(id,targetId){if(!can("bookingAssign"))returnnull;');
+    expect(flat).toContain('functioncheckDrop(id,targetId){if(!can("bookingAssign")&&!approvalCovers("bookingAssign"))returnnull;');
   });
 });
 
@@ -828,15 +829,15 @@ describe("BookingApp's retimeBooking", () => {
   const APP = appCode();
   it("is the gate, the plan and the two side effects, like the drop beside it", () => {
     const fn = APP.slice(APP.indexOf("function retimeBooking("), APP.indexOf("function previewRetime("));
-    expect(fn).toContain('if(refused("bookingEdit"))return;');
+    expect(fn).toContain('if(refused("bookingEdit",Object.assign({again:later("retimeBooking",id,time)},askAbout(id))))return;');
     expect(fn).toContain("const plan=planRetime(Object.assign(dropCtx(id,null),{time:time}));");
     expect(fn).toContain("if(plan.refuse){flashDragMsg(plan.refuse);return;}");
     expect(fn).toContain('saveMove(plan.transform,id,"move",plan.done,function(){flashDragMsg(plan.done,true);},plan);');
     expect((fn.match(/saveBookings\(/g) || []).length, "no write of its own").toBe(0);
   });
   it("the row's two questions take the same capability and stable wrappers", () => {
-    expect(APP).toMatch(/function previewRetime\(id,time\)\{\s+if\(!can\("bookingEdit"\)\) return null;\s+return retimePreview\(Object\.assign\(dropCtx\(id,null\),\{time:time\}\)\);/);
-    expect(APP).toMatch(/function checkRetime\(id,time\)\{\s+if\(!can\("bookingEdit"\)\) return null;\s+return retimeCheck\(Object\.assign\(dropCtx\(id,null\),\{time:time\}\)\);/);
+    expect(APP).toMatch(/function previewRetime\(id,time\)\{\s+if\(!can\("bookingEdit"\)&&!approvalCovers\("bookingEdit"\)\) return null;\s+return retimePreview\(Object\.assign\(dropCtx\(id,null\),\{time:time\}\)\);/);
+    expect(APP).toMatch(/function checkRetime\(id,time\)\{\s+if\(!can\("bookingEdit"\)&&!approvalCovers\("bookingEdit"\)\) return null;\s+return retimeCheck\(Object\.assign\(dropCtx\(id,null\),\{time:time\}\)\);/);
     expect(APP).toContain("onRetime:function(id,time){return R.current.retimeBooking(id,time);},");
     expect(APP).toMatch(/onRetime=\{VA\.onRetime\}\s+onRetimePreview=\{VA\.onRetimePreview\}\s+onRetimeCheck=\{VA\.onRetimeCheck\}/);
   });

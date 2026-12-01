@@ -22,7 +22,7 @@
 import { useState, useRef, useEffect, useId, useMemo } from "react";
 import { S, T, FW, SP, IC, EXIT_MS } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
-import { mkInp, TurnChevron } from "./atoms";
+import { mkInp, SEL_CHEVRON_INSET, TurnChevron } from "./atoms";
 import { CheckIcon } from "./Icons";
 import { acRowHandlersFor, AC_MENU, AC_ROW } from "../hooks/useAcRow";
 import { useMenuRoom } from "../hooks/useMenuRoom";
@@ -130,7 +130,7 @@ export function TimeZonePicker({ value, onPick, ariaLabel = "Time zone", style }
         title="Choose the restaurant's time zone, which every device's clock follows"
         onClick={function () { if (open) close(false); else openList(); }}
         style={Object.assign({}, mkInp(), {
-          width: "auto", maxWidth: "100%", display: "flex", alignItems: "center", gap: SP.snug,
+          width: "auto", maxWidth: "100%", paddingRight: SEL_CHEVRON_INSET, display: "flex", alignItems: "center", gap: SP.snug,
           cursor: "pointer", whiteSpace: "nowrap",
         }, style)}
       >

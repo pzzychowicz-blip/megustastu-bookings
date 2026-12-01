@@ -51,6 +51,77 @@ function liveConfig() {
   return { token, phoneNumberId };
 }
 
+// ── How long Meta gets to answer (v19.0.0) ──────────────────────────────────
+// No call had a limit. One that hung held its function for Vercel's 300
+// seconds, and a SEND that hung then read as a plain failure, so staff sent it
+// again to a customer who may have had it. A send has ten seconds (Patryk,
+// 2026-11-30). The others take longer by nature, and nobody presses twice
+// because of them.
+// Raising one raises an endpoint's total, which must stay under its function's
+// own limit (tests/api-handlers.test.js, "answers before Vercel would").
+const ANSWER_MS = 10 * 1000;  // a message, a file's address
+const FILE_MS = 15 * 1000;    // a file's FIRST byte, never the rest of it
+const USAGE_MS = 15 * 1000;   // two months of daily pricing buckets
+const ONBOARD_MS = 30 * 1000; // one step of an onboarding, which Meta runs once
+const UPLOAD_MS = 60 * 1000;  // up to WA_SEND_MAX_BYTES on its way to Meta
+
+// Did this failure happen before a connection existed? Measured on Node 24 with
+// local servers: a refused connection and one that never opens say `connect`, an
+// unknown host `getaddrinfo`, undici's own connect limit names itself, and a
+// host with two addresses hands over one error for each.
+function notConnected(x) {
+  return !!x && (x.syscall === "connect" || x.syscall === "getaddrinfo" || x.code === "UND_ERR_CONNECT_TIMEOUT");
+}
+
+// What a fetch that rejected becomes. To a customer the two kinds are opposites:
+//   neverSent: true  — no request left this server, so nothing reached Meta
+//   neverSent: false — it may have arrived, and only the answer is missing: our
+//                      limit, or a connection that broke half way
+// An error fetch raises before it connects ("fetch failed" is the rest of them)
+// is a request it would not make, a header or an address it refused.
+//
+// **Never the error's own message.** fetch quotes a header value it refuses, and
+// that header is the bearer token (measured: `Headers.append: "Bearer …" is an
+// invalid header value.`, for a token with a line break inside it). It was the
+// answer to the browser, and the log line.
+function noAnswer(what, e) {
+  const cause = e.cause;
+  const parts = cause && Array.isArray(cause.errors) && cause.errors.length ? cause.errors : [cause];
+  const late = e.name === "AbortError";
+  const neverSent = !late && (e.message !== "fetch failed" || parts.every(notConnected));
+  console.warn("[meta] " + what + ": " + (neverSent ? "not sent" : "no answer") + " (" + (late ? "timeout" : (cause && cause.code) || e.name) + ")");
+  const out = new Error(neverSent ? "could not reach WhatsApp" : "WhatsApp did not answer");
+  out.noAnswer = true;
+  out.neverSent = neverSent;
+  return out;
+}
+
+// The ONE fetch in this file: resolves when the HEADERS are in, its timer still
+// running. The caller stops it once it has what it waits for.
+async function reach(what, ms, url, init) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), ms);
+  const stop = () => clearTimeout(timer);
+  try {
+    return { res: await fetch(url, Object.assign({}, init, { signal: ac.signal })), stop };
+  } catch (e) {
+    stop();
+    throw noAnswer(what, e);
+  }
+}
+
+// ask(what, ms, url, init) → { res, data }: the answer and its JSON, under one
+// limit. `data` is null when the body was not JSON or did not arrive whole; what
+// that means is the caller's to say, because the STATUS has been read by then.
+async function ask(what, ms, url, init) {
+  const { res, stop } = await reach(what, ms, url, init);
+  try {
+    return { res, data: await res.json().catch(() => null) };
+  } finally {
+    stop();
+  }
+}
+
 // The ONE call that puts a message in front of a customer: POST /messages.
 // A text and a photo with its caption each make exactly one (checklist A4-5,
 // pinned in tests/api-handlers.test.js); an upload is not a message.
@@ -82,19 +153,30 @@ async function postMessage(phoneE164, payload, opts) {
   }
   const { token, phoneNumberId } = liveConfig();
   const url = "https://graph.facebook.com/" + GRAPH_VERSION + "/" + phoneNumberId + "/messages";
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify(Object.assign({
-      messaging_product: "whatsapp",
-      to: String(phoneE164).replace(/^\+/, ""),
-    }, payload)),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = (data && data.error && data.error.message) || ("Graph API error " + res.status);
-    throw new Error(msg);
+  let res, data;
+  try {
+    ({ res, data } = await ask("a message", ANSWER_MS, url, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({
+        messaging_product: "whatsapp",
+        to: String(phoneE164).replace(/^\+/, ""),
+      }, payload)),
+    }));
+  } catch (e) {
+    // v19.0.0: `unanswered` is the one failure that may be a message the customer
+    // HAS. Set on this call alone: nothing else here reaches a customer.
+    e.unanswered = !e.neverSent;
+    throw e;
   }
+  if (!res.ok) {
+    const e = graphError(res, data);
+    // Meta's own refusal says what it refused. A 5xx without one is something
+    // in between giving up, and it does not know whether Meta had the message.
+    e.unanswered = res.status >= 500 && !(data && data.error);
+    throw e;
+  }
+  // Accepted, whatever became of the body: a 200 with no readable id is sent.
   const wamid = data && data.messages && data.messages[0] && data.messages[0].id;
   return { wamid: wamid || null, status: "sent" };
 }
@@ -124,12 +206,12 @@ export async function uploadMedia(bytes, mime, filename, kind, opts) {
   form.append("messaging_product", "whatsapp");
   form.append("type", mime);
   form.append("file", new Blob([bytes], { type: mime }), filename || (kind === "document" ? "document.pdf" : "photo.jpg"));
-  const res = await fetch("https://graph.facebook.com/" + GRAPH_VERSION + "/" + phoneNumberId + "/media", {
+  // An upload with no answer sent nobody anything, so it is a plain failure.
+  const { res, data } = await ask("an upload", UPLOAD_MS, "https://graph.facebook.com/" + GRAPH_VERSION + "/" + phoneNumberId + "/media", {
     method: "POST",
     headers: { Authorization: "Bearer " + token },
     body: form,
   });
-  const data = await res.json().catch(() => ({}));
   if (!res.ok || !data || typeof data.id !== "string") throw graphError(res, data);
   return data.id;
 }
@@ -162,13 +244,20 @@ function graphError(res, data) {
   e.status = res.status;
   return e;
 }
+// A READ whose body did not arrive (v19.0.0): its body was the whole answer, so
+// it is no answer, never an empty one ("0 messages this month").
+function bodyLost() {
+  const e = new Error("WhatsApp did not answer");
+  e.noAnswer = true;
+  return e;
+}
 export async function mediaInfo(mediaId) {
   const token = mediaToken();
-  const res = await fetch("https://graph.facebook.com/" + GRAPH_VERSION + "/" + encodeURIComponent(mediaId), {
+  const { res, data } = await ask("a file's address", ANSWER_MS, "https://graph.facebook.com/" + GRAPH_VERSION + "/" + encodeURIComponent(mediaId), {
     headers: { Authorization: "Bearer " + token },
   });
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw graphError(res, data);
+  if (!data) throw bodyLost();
   const size = Number(data.file_size);
   return {
     url: typeof data.url === "string" ? data.url : "",
@@ -188,10 +277,13 @@ export function isMediaHost(url) {
   return MEDIA_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h));
 }
 // The Response itself, so the caller can stream its body without holding it.
+// The limit is on the first byte: `stop` ends it at the headers, and the body
+// takes as long as the file is big (the function's own limit is the end of it).
 export async function downloadMedia(url) {
   const token = mediaToken();
   if (!isMediaHost(url)) { const e = new Error("unexpected media host"); e.status = 502; throw e; }
-  const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  const { res, stop } = await reach("a file", FILE_MS, url, { headers: { Authorization: "Bearer " + token } });
+  stop();
   if (!res.ok) throw graphError(res, null);
   return res;
 }
@@ -205,42 +297,43 @@ export async function downloadMedia(url) {
 // connecting a number is not a send, and there is nothing to mock it with.
 //
 // A failure throws with `.status` (graphError), Meta's message as the text.
-async function graphJson(method, path, token, body) {
+// v19.0.0: a WRITE's answer is its status, so a 200 whose body was lost is done
+// (Meta runs a sync once, and it has run); a READ's is its body (bodyLost).
+async function graphJson(what, ms, method, path, token, body) {
   const headers = { Authorization: "Bearer " + token };
   if (body) headers["Content-Type"] = "application/json";
-  const res = await fetch("https://graph.facebook.com/" + GRAPH_VERSION + "/" + path, {
+  const { res, data } = await ask(what, ms, "https://graph.facebook.com/" + GRAPH_VERSION + "/" + path, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw graphError(res, data);
+  if (!data && method === "GET") throw bodyLost();
   return data || {};
 }
 
 // The code Embedded Signup returns lives 30 seconds. POSTed as a form, so the
 // app secret travels in a body and never in a URL a log could keep.
 export async function exchangeCode(code, appId, appSecret) {
-  const res = await fetch("https://graph.facebook.com/" + GRAPH_VERSION + "/oauth/access_token", {
+  const { res, data } = await ask("the signup code", ONBOARD_MS, "https://graph.facebook.com/" + GRAPH_VERSION + "/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: appId, client_secret: appSecret, code }).toString(),
   });
-  const data = await res.json().catch(() => ({}));
   if (!res.ok || !data || typeof data.access_token !== "string" || !data.access_token) throw graphError(res, data);
   return data.access_token;
 }
 
 // Without this the account sends this app no webhooks at all.
 export function subscribeApp(wabaId, token) {
-  return graphJson("POST", wabaId + "/subscribed_apps", token);
+  return graphJson("the subscription", ONBOARD_MS, "POST", wabaId + "/subscribed_apps", token);
 }
 
 // `smb_app_state_sync` (the phone's contacts) or `history` (its chats). Meta
 // allows each once, within 24 hours of onboarding; the answer is a request id,
 // and the data arrives later as webhooks.
 export async function requestSmbSync(phoneNumberId, syncType, token) {
-  const data = await graphJson("POST", phoneNumberId + "/smb_app_data", token, {
+  const data = await graphJson("a sync", ONBOARD_MS, "POST", phoneNumberId + "/smb_app_data", token, {
     messaging_product: "whatsapp",
     sync_type: syncType,
   });
@@ -255,13 +348,13 @@ export async function requestSmbSync(phoneNumberId, syncType, token) {
 export function pricingAnalytics(wabaId, startS, endS, token) {
   const fields = "currency,pricing_analytics.start(" + startS + ").end(" + endS + ")"
     + ".granularity(DAILY).dimensions(PRICING_CATEGORY,PRICING_TYPE)";
-  return graphJson("GET", wabaId + "?fields=" + fields, token);
+  return graphJson("the counts", USAGE_MS, "GET", wabaId + "?fields=" + fields, token);
 }
 
 // Is the number on the Business app, and on which platform? The last check of
 // an onboarding: a coexistence number answers `is_on_biz_app: true`.
 export async function phoneInfo(phoneNumberId, token) {
-  const data = await graphJson("GET", phoneNumberId + "?fields=is_on_biz_app,platform_type", token);
+  const data = await graphJson("the number", ONBOARD_MS, "GET", phoneNumberId + "?fields=is_on_biz_app,platform_type", token);
   return {
     isOnBizApp: data.is_on_biz_app === true,
     platformType: typeof data.platform_type === "string" ? data.platform_type : null,

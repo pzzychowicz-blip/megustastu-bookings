@@ -4,7 +4,7 @@
 // scrolling message thread, the DraftCard, and the ReplyComposer. The composer
 // is disabled when the 24h service window is not open: expired, or never opened.
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { matchCustomerByPhone, regularChipLabel, conversationName, conversationMenuIds, windowState, windowOpen, intentBannerVisible, isParsing, threadItems, WA_ACCEPTED_BANNER_MS } from "../../lib/whatsapp";
 import { Reveal, TurnChevron, mkBtn, mkSolidBtn, OutlineChip, InlineAlert, ALERT_TONES } from "../atoms";
 import { AlertPanel, AlertRow } from "../AlertPanel";
@@ -20,7 +20,8 @@ import { BTN, R, T, FW, IC, H, M, SP } from "../../lib/constants";
 import { keyHint } from "../../lib/shortcuts";
 import { formatDay, todayStr } from "../../lib/day";
 import { guestsLabel } from "../../lib/booking-logic";
-import { onWaitlistFor } from "../../lib/draft-check";
+import { draftWaiting, onWaitlistFor } from "../../lib/draft-check";
+import { addSheet } from "../../lib/sheet-room";
 import { useDraftCheck } from "../../hooks/useDraftCheck";
 
 // How far a waiting draft dims while a new parse of it is in flight (v18.8.0
@@ -102,6 +103,9 @@ export function ConversationView({
     return () => clearTimeout(t);
   }, [conv.phoneKey, conv.windowExpiresAt, winBeat]);
   const threadRef = useRef(null);
+  // v19.0.0: on a phone, where the thread ends: a refusal (Accept, Open booking)
+  // is drawn above the draft card and the reply box (lib/sheet-room.js).
+  useLayoutEffect(() => (phone && threadRef.current ? addSheet(threadRef.current) : undefined), [phone]);
   // v18.8.0: a thread is listened to only while it is open, so `messages` is
   // `undefined` until its first snapshot lands (InboxPanel), and `[]` means
   // the thread is known to be empty.
@@ -253,6 +257,16 @@ export function ConversationView({
   function suggestReply(text) {
     if (composerRef.current) composerRef.current.insert(text);
   }
+  // v19.0.0: a Retry that did not go is said where Send's is, in the reply box of
+  // the thread it was pressed in. The box is asked when the answer comes: it may
+  // be gone by then, or holding another thread. What it was saying goes first, as
+  // a Send clears it.
+  function retrySend(msgId) {
+    const key = conv.phoneKey;
+    const say = (text) => (composerRef.current ? composerRef.current.say(key, text) : false);
+    say("");
+    onResend(msgId, say);
+  }
 
   const linkedBooking = conv.acceptedBookingId ? bookings.find((b) => b.id === conv.acceptedBookingId) : null;
   const intent = (conv.draftData && conv.draftData.intent) || null;
@@ -368,13 +382,12 @@ export function ConversationView({
   // fold put away. Tapping it puts the keyboard away, which unfolds everything.
   // The linked booking, the request banner, the draft and the parsing card
   // fold with the header; the thread and the reply box are all that is left.
-  const draftWaiting = !!(conv.draftData && (conv.draftData.intent || "new_booking") === "new_booking")
-    && conv.draftStatus !== "accepted" && conv.draftStatus !== "dismissed";
-  const rereading = draftWaiting && isParsing(conv);
+  const waiting = draftWaiting(conv);
+  const rereading = waiting && isParsing(conv);
   const foldedSays = showIntentBanner
     ? (intent === "cancel" ? "Cancellation request" : intent === "modify" ? "Change request" : "Request")
     : isParsing(conv) ? "Reading the message…"
-      : draftWaiting ? "Booking draft"
+      : waiting ? "Booking draft"
         : linkedBooking ? "Linked booking"
           : "Details";
 
@@ -439,7 +452,7 @@ export function ConversationView({
       </Reveal>
       <div ref={threadRef} onScroll={onThreadScroll} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "14px" }}>
         {threadItems(msgsForConv, today).map((it) => (it.msg
-          ? <MessageBubble key={it.msg.id} msg={it.msg} isLast={it.msg.id === animateId} onRetry={onResend} phoneKey={conv.phoneKey} onOpenPhoto={onOpenPhoto} />
+          ? <MessageBubble key={it.msg.id} msg={it.msg} isLast={it.msg.id === animateId} onRetry={onResend ? retrySend : undefined} phoneKey={conv.phoneKey} onOpenPhoto={onOpenPhoto} />
           : <DaySeparator key={"day-" + it.day} label={it.label} enter={it.firstId === animateId} />))}
       </div>
       {/* Parsing/typing indicator — eased in while the inbound is being parsed

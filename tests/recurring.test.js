@@ -21,10 +21,14 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { dueOccurrences, ruleStart, withOccurrences, rulesOfCustomer, sanitizeRule, sanitizeRecurring } from "../src/lib/recurring.js";
+import { dueOccurrences, weekComesBack, ruleStart, withOccurrences, rulesOfCustomer, sanitizeRule, sanitizeRecurring } from "../src/lib/recurring.js";
 import { todayStr } from "../src/lib/day.js";
 import { setWeekHours, DEFAULT_WEEK_HOURS, EMPTY_FORM, ALL_TABLES } from "../src/lib/constants.js";
 import { buildBooking } from "../src/lib/booking-save.js";
+import * as recurringLib from "../src/lib/recurring.js";
+import * as activity from "../src/lib/activity.js";
+import * as activitySink from "../src/lib/activitySink.js";
+import { liftFunction, compiler } from "./lift.js";
 import { appCode } from "./app-source.js";
 
 const APP = appCode();
@@ -310,7 +314,7 @@ describe("the form's Repeat weekly toggle", () => {
   // the same question, and hands `buildBooking` a draft without it.
   it("is asked again by the save, which drops repeatWeekly where the toggle would not show", () => {
     expect(APP).toContain("const f=f0.repeatWeekly&&!standingOn()?Object.assign({},f0,{repeatWeekly:false}):f0;");
-    expect(APP).toMatch(/function doSaveNew\(f0\)\{\s*if\(refused\("bookingCreate"\)\) return;\s*const f=f0\.repeatWeekly[^\n]*\n\s*const plan=planNew\(f\);/);
+    expect(APP).toMatch(/function doSaveNew\(f0\)\{\s*if\(refused\("bookingCreate",\{again:later\("doSave"\)\}\)\) return;\s*const f=f0\.repeatWeekly[^\n]*\n\s*const plan=planNew\(f\);/);
     expect(APP).toMatch(/function planNew\(f\)\{\s*return buildBooking\(\{list:bookings,draft:f,/);
   });
   it("is the only way the form sets repeatWeekly, behind that prop", () => {
@@ -389,5 +393,122 @@ describe("rulesOfCustomer", () => {
     const save = HOOK.slice(saveAt, HOOK.indexOf("useEffect(", saveAt));
     expect(save.indexOf("if (onRefused) { onRefused(); return; }")).toBeGreaterThan(-1);
     expect(save.indexOf("if (onRefused) { onRefused(); return; }")).toBeLessThan(save.indexOf("if (!isSilent) setWriteWarning(\"Couldn't save"));
+  });
+});
+
+// v19.0.0 phase 10: an approved delete of a standing week writes its skip date over
+// the approver's connection too, before the delete and on the same one (Patryk). The
+// hook's own code, with its setters and Firebase recorded.
+describe("addSkipDate over an approver's connection", () => {
+  const HOOK = stripComments(readFileSync(new URL("../src/hooks/useRecurring.js", import.meta.url), "utf8")).join("\n");
+  const compile = compiler({ recurring: recurringLib, activity, activitySink });
+  const RULE = { id: "R", name: "Ana", phone: "", size: 2, weekday: 5, time: "20:00", preference: "auto", notes: "", active: true, skipDates: [], createdAt: 1 };
+  const STORED = { v: 1, enabled: true, horizonWeeks: 4, rules: [RULE] };
+  function hook(o) {
+    const opts = o || {};
+    const log = [];
+    const h = { log, refs: { loaded: { current: opts.loaded !== false }, alive: { current: true }, recurringRef: { current: sanitizeRecurring(STORED) }, revRef: { current: 3 } } };
+    const env = {
+      ...h.refs, db: "db", ref: (db, path) => path,
+      console: { warn: () => {} },
+      get: (path) => { log.push("get " + path); return Promise.resolve({ val: () => opts.stored || STORED }); },
+      setRecurring: (v) => log.push("state " + (v.rules[0].skipDates.join() || "none")),
+      setWriteWarning: () => log.push("warning"),
+      writeWithRev: (path, value, rev, onReject, onDone, via) => {
+        log.push((via ? "via " : "own ") + path + " " + (value.rules[0].skipDates.join() || "none"));
+        h.reject = onReject; h.done = onDone;
+      },
+    };
+    h.fn = compile(HOOK, ["saveRecurring", "readAgain", "addSkipDate"].map((n) => liftFunction(HOOK, n)), env);
+    return h;
+  }
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const via = () => Promise.resolve();
+  const skips = (h) => h.refs.recurringRef.current.rules[0].skipDates;
+
+  it("goes there, and shows at once as any save does", () => {
+    const h = hook();
+    expect(h.fn.addSkipDate("R", "2026-12-04", true, via)).not.toBe(null);
+    expect(h.log).toEqual(["state 2026-12-04", "via recurring 2026-12-04"]);
+    expect(skips(h)).toEqual(["2026-12-04"]);
+  });
+  it("refused, the stored node is read and put back, with no banner for a silent one", async () => {
+    const h = hook();
+    h.fn.addSkipDate("R", "2026-12-04", true, via);
+    h.reject();
+    await flush();
+    expect(h.log.slice(2)).toEqual(["get recurring", "state none"]);
+    expect(skips(h)).toEqual([]);
+  });
+  it("refused after the hook has gone, it writes nothing", async () => {
+    const h = hook();
+    h.fn.addSkipDate("R", "2026-12-04", true, via);
+    h.refs.alive.current = false;
+    h.reject();
+    await flush();
+    expect(h.log.slice(2)).toEqual(["get recurring"]);
+  });
+  it("this connection's own refusal is the SDK's to roll back: nothing is read", async () => {
+    const h = hook();
+    h.fn.addSkipDate("R", "2026-12-04", true);
+    expect(h.log[1]).toBe("own recurring 2026-12-04");
+    h.reject();
+    await flush();
+    expect(h.log.slice(2)).toEqual([]);
+  });
+  it("before the first read it answers null, and the delete stops", () => {
+    const h = hook({ loaded: false });
+    expect(h.fn.addSkipDate("R", "2026-12-04", true, via)).toBe(null);
+    expect(h.log).toEqual([]);
+  });
+});
+
+// v19.0.0: deleting one of the generator's bookings needs the rule's skip date, which
+// only an account that may manage standing bookings can write. This is when.
+describe("weekComesBack", () => {
+  const T = "2026-12-01"; // a Tuesday
+  const rule = (o) => sanitizeRule({ id: "R", weekday: 2, time: "20:00", startDate: "2026-11-03", ...o });
+  const wk = (date, o) => ({ id: "rR_" + date, date, recurringId: "R", recurringDate: date, status: "confirmed", ...o });
+  it("a week from today on, of a rule that exists", () => {
+    expect(weekComesBack([rule()], wk(T), [wk(T)], T)).toBe(true);
+    expect(weekComesBack([rule()], wk("2026-12-08"), [], T)).toBe(true);
+  });
+  it("agrees with the generator: the week deleted with nothing said is due again", () => {
+    const list = [wk(T), wk("2026-12-08")];
+    list.forEach((b) => {
+      const left = list.filter((x) => x.id !== b.id);
+      const again = dueOccurrences([rule()], left, T, 7).some((d) => d.date === b.recurringDate);
+      expect(again, b.id).toBe(weekComesBack([rule()], b, list, T));
+      const skipped = rule({ skipDates: [b.recurringDate] });
+      expect(dueOccurrences([skipped], left, T, 7).some((d) => d.date === b.recurringDate)).toBe(false);
+      expect(weekComesBack([skipped], b, list, T)).toBe(false);
+    });
+  });
+  it("a paused rule's week does: it can be resumed", () => {
+    expect(weekComesBack([rule({ active: false })], wk(T), [], T)).toBe(true);
+  });
+  it.each([
+    ["a booking of no rule", [rule()], { id: "x", date: T }],
+    ["a rule that is gone", [], wk(T)],
+    ["a past week", [rule()], wk("2026-11-24")],
+    ["the first booking, which the generator never makes", [rule({ startDate: T })], wk(T, { id: "mine" })],
+    ["nothing", [rule()], null],
+    ["no rules at all", undefined, wk(T)],
+  ])("not %s", (_, rules, b) => {
+    expect(weekComesBack(rules, b, [], T)).toBe(false);
+  });
+  it("the date is the rule's, not where the booking was moved to", () => {
+    expect(weekComesBack([rule()], wk(T, { date: "2026-12-05" }), [], T)).toBe(true);
+    expect(weekComesBack([rule()], wk("2026-11-24", { date: "2026-12-05" }), [], T)).toBe(false);
+  });
+  it("an older rule's start is read without the booking, as the generator will", () => {
+    const old = { ...rule(), startDate: undefined };
+    const first = wk(T, { id: "mine" });
+    expect(weekComesBack([old], first, [first], T), "its first booking gone, it has no start").toBe(true);
+    expect(dueOccurrences([old], [], T, 6).map((d) => d.date)).toEqual([T]);
+    const two = [wk("2026-11-03", { id: "mine0" }), first];
+    expect(weekComesBack([old], first, two, T), "an earlier one is left").toBe(true);
+    const later = [first, wk("2026-12-08", { id: "mine2" })];
+    expect(weekComesBack([old], first, later, T), "the next is the start now").toBe(false);
   });
 });

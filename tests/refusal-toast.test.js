@@ -49,6 +49,11 @@ describe("the refusal layer", () => {
     const others = [];
     for (const file of walk(SRC)) {
       if (file.endsWith("RefusalToast.jsx")) continue;
+      // v19.0.0 phase 4: PIN login's lock cover is the one layer above this
+      // one, and must be: a refusal is about the app, and nothing of the app
+      // may show over the lock. It is checked below, so the exemption is one
+      // file and one number, not a hole.
+      if (file.endsWith("LockCover.jsx")) continue;
       // CSS is read raw: stripComments is the JS stripper.
       const text = file.endsWith(".css") ? readFileSync(file, "utf8") : stripComments(readFileSync(file, "utf8")).join("\n");
       for (const m of text.matchAll(/z-?index["']?\s*:\s*["']?(\d+)/gi)) others.push(Number(m[1]));
@@ -58,6 +63,13 @@ describe("the refusal layer", () => {
     expect(others).toContain(300);
     expect(others).toContain(301);
     expect(Math.max(...others)).toBeLessThan(z);
+  });
+
+  it("is below the lock cover alone (v19.0.0)", () => {
+    const cover = stripComments(readFileSync(join(SRC, "components", "LockCover.jsx"), "utf8")).join("\n");
+    const zs = [...cover.matchAll(/zIndex:\s*(\d+)/g)].map((m) => Number(m[1]));
+    expect(zs).toEqual([600]);
+    expect(zs[0]).toBeGreaterThan(z);
   });
 
   it("is fixed, takes no taps, is a live region, and blurs nothing", () => {

@@ -71,6 +71,46 @@ export function getDb() {
   return cachedDb;
 }
 
+// ── How long what staff wait on gets to answer (v19.0.0) ────────────────────
+// Neither thing this module asks of Google has a limit of its own (measured,
+// firebase-admin 14.5):
+//
+//   · the database waits for a connection FOR EVER. While there is none, get(),
+//     set() and update() neither answer nor fail: 25 seconds, with a server that
+//     was never there and with one that stopped, and not a line in the log.
+//   · a sign-in is checked against Google's public keys, fetched by an instance's
+//     first request and again every few hours: 45 seconds, with a server that took
+//     the connection and said nothing.
+//
+// So no answer written for a database that cannot be reached was ever given. Staff
+// waited until Vercel ended the function, and its bare 504 reads as "the message
+// may have reached the customer" about one that had not left.
+//
+// inTime(asked) is for what STAFF wait on: it settles as `asked` does, or rejects
+// (`late: true`) after ten seconds, the limit a message to Meta has (Patryk,
+// _lib/meta.js). The webhook, the nightly prune and an onboarding's own calls do
+// not use it: a write given up on is still queued in the SDK and may land later. A
+// webhook that gave one up would answer 500 and be sent again, but what had landed
+// by then is its claim on the automatic reply, or the message itself, which a
+// resend skips as stored: the reply would never go and no draft be made
+// (inbound-core.js, processInbound).
+const ANSWER_MS = 10 * 1000;
+export function inTime(asked, who = "the database") {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error(who + " did not answer"), { late: true })), ANSWER_MS);
+  });
+  return Promise.race([asked, late]).finally(() => clearTimeout(timer));
+}
+
+// unreadable(tag, what, e, res) — the answer when a read failed, or was given up
+// on, before anything was done: 503 WITH a reason. A 5xx without one reads as "may
+// have been sent" where a send asked (`sendError`, src/lib/wa-send-outcome.js).
+export function unreadable(tag, what, e, res) {
+  console.error(tag + " could not read " + what + ":", e && e.message);
+  res.status(503).json({ error: "the database could not be read" });
+}
+
 // ── The staff access DECISION, as a pure function ────────────────────────────
 // Split out of verifyStaffToken so it can be tested at all. The token exchange
 // needs firebase-admin and a live project; the decision needs neither, and the
@@ -131,8 +171,25 @@ export function assertStaffAllowed(decoded) {
 // calls billed to us, live sends from the restaurant's number — and Firebase
 // email/password signup is on by default. The second check is
 // `assertStaffAllowed` above; see env.js for WA_STAFF_EMAILS.
+//
+// v19.0.0: a sign-in that could not be CHECKED is not a refused one. The SDK gives
+// a key fetch that failed the code of a bad token, so its words tell them apart
+// (measured, 14.5: a 500, HTML, no connection, no such host, a reset). It is
+// `SIGNIN_UNCHECKED`, a 503: "invalid token" would send staff to sign in again for
+// a fault that is not theirs. Words the SDK changes one day read as the 401 again.
+const KEYS_UNREAD = /^(Error fetching public keys|Error while making request)/;
 export async function verifyStaffToken(idToken) {
-  return assertStaffAllowed(await getAuth(ensureApp()).verifyIdToken(idToken));
+  let decoded;
+  try {
+    decoded = await inTime(getAuth(ensureApp()).verifyIdToken(idToken), "Google");
+  } catch (e) {
+    if (!e.late && !KEYS_UNREAD.test(e.message)) throw e;
+    console.error("[wa] a sign-in could not be checked:", e.message);
+    const err = new Error("your sign-in could not be checked, try again in a moment");
+    err.code = "SIGNIN_UNCHECKED";
+    throw err;
+  }
+  return assertStaffAllowed(decoded);
 }
 
 // ── The admin gate (v18.9.0, api/wa-onboard.js) ─────────────────────────────
@@ -153,7 +210,7 @@ export async function assertWaAdmin(decoded) {
   let snap = null;
   if (uid) {
     try {
-      snap = await getDb().ref("roles/" + sanitizeKey(uid)).get();
+      snap = await inTime(getDb().ref("roles/" + sanitizeKey(uid)).get());
     } catch (e) {
       console.error("[wa] the account's role could not be read:", e && e.message);
       const err = new Error("Could not check your role just now: try again in a moment.");
@@ -182,10 +239,10 @@ export async function assertCapability(decoded, cap, refusal) {
   const uid = decoded && typeof decoded.uid === "string" ? decoded.uid : "";
   let snaps;
   try {
-    snaps = await Promise.all([
+    snaps = await inTime(Promise.all([
       uid ? getDb().ref("roles/" + sanitizeKey(uid)).get() : Promise.resolve(null),
       getDb().ref("settings/admin/enforceRoles").get(),
-    ]);
+    ]));
   } catch (e) {
     console.error("[wa] the account's role could not be read:", e && e.message);
     const err = new Error("Could not check your role just now: try again in a moment.");
@@ -214,7 +271,8 @@ export async function assertCapability(decoded, cap, refusal) {
 //         token) or, now, a live/non-DEV backend with no staff allow-list.
 //         Telling staff "invalid token" for these sends them to debug their own
 //         login for a fault that is not theirs. v18.9.0: or the account's role
-//         could not be read (assertWaAdmin), for the same reason.
+//         could not be read (assertWaAdmin), for the same reason. v19.0.0: or the
+//         sign-in itself could not be checked (verifyStaffToken).
 //   403 — the token is fine and the ACCOUNT is not allowed, either because it
 //         is not on the list or because its email is unverified. Distinct from
 //         401 because re-authenticating can never fix either one; the two carry
@@ -225,7 +283,7 @@ export async function assertCapability(decoded, cap, refusal) {
 //   401 — everything else: absent, expired or malformed token.
 export function staffAuthError(e) {
   const code = e && e.code;
-  if (code === "NO_SERVICE_ACCOUNT" || code === "NO_STAFF_ALLOWLIST" || code === "ROLES_UNREADABLE") {
+  if (code === "NO_SERVICE_ACCOUNT" || code === "NO_STAFF_ALLOWLIST" || code === "ROLES_UNREADABLE" || code === "SIGNIN_UNCHECKED") {
     return { status: 503, error: e.message };
   }
   if (code === "NOT_STAFF" || code === "EMAIL_UNVERIFIED" || code === "NOT_ADMIN" || code === "NOT_ALLOWED") return { status: 403, error: e.message };

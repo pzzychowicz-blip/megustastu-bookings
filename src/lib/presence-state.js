@@ -25,6 +25,8 @@
 // would empty the node. Hiding is left ungated for the same reason it is
 // cheap: it undoes itself.
 
+import { coverOf } from "./lock-screen";
+
 // How often a live connection re-proves itself, and how long a child survives
 // without doing so. STALE_MS is three missed beats — long enough that a brief
 // stall or a slow write never blinks a real device out of the list, short
@@ -86,11 +88,55 @@ export function presenceState(node, now, myKey, canPrune) {
       email: v.email || "unknown",
       ua: v.ua || "Device",
       since: typeof v.since === "number" ? v.since : null,
-      lastSeen: typeof v.lastSeen === "number" ? v.lastSeen : null
+      lastSeen: typeof v.lastSeen === "number" ? v.lastSeen : null,
+      pin: pinPartOf(v.pin, k)
     });
   });
 
   return { devices, prunable, mySince };
+}
+
+// ── The PIN part (v19.0.0 phase 11) ──────────────────────────────────────────
+// What a PIN device says of itself on its own child, for Settings' list of the
+// PIN devices connected now: which device, its name, and whether it is locked.
+
+// → what this connection writes, or null (PIN login off, or nobody on it: the
+// same question as the lock screen's, `coverOf`, so the list says what the
+// device shows). null is how the key is REMOVED, when PIN login goes off.
+export function pinRecord(state, user) {
+  const c = coverOf(state, user, false);
+  if (!c.pinOn) return null;
+  return { id: state.device.id, name: state.device.name, locked: c.covered };
+}
+
+// One child's PIN part as read: the known keys, or null. The connection's own key
+// stands in for a missing id, so the row still has one.
+function pinPartOf(raw, key) {
+  if (!raw || typeof raw !== "object") return null;
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : key,
+    name: typeof raw.name === "string" ? raw.name : "",
+    locked: raw.locked !== false,
+  };
+}
+
+// The PIN devices connected now, one row each: two tabs of one device are one
+// device (the newest to prove itself speaks for it). By name, then by id, so a
+// row does not move when its device locks.
+export function pinDevicesOf(devices, myKey) {
+  const byId = {};
+  (devices || []).forEach(function (d) {
+    if (!d.pin) return;
+    const cur = byId[d.pin.id];
+    const mine = d.key === myKey || !!(cur && cur.mine);
+    const newer = !cur || (d.lastSeen || 0) >= cur.lastSeen;
+    byId[d.pin.id] = newer
+      ? { id: d.pin.id, name: d.pin.name, locked: d.pin.locked, email: d.email, ua: d.ua, lastSeen: d.lastSeen || 0, mine: mine }
+      : Object.assign({}, cur, { mine: mine });
+  });
+  return Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) {
+    return a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1);
+  });
 }
 
 // Best-effort human label from the userAgent — "iPad · Safari", "Mac · Chrome",

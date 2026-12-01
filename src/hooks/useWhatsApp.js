@@ -41,12 +41,13 @@ import { EMPTY_FORM } from "../lib/constants";
 // `new Date().toISOString().slice(0,10)` gave the UTC date where every other
 // surface uses the LOCAL one — see the three call sites below.
 import { todayStr } from "../lib/day";
-import { normalizePhone, isPhoneKey, DEFAULT_TEMPLATES, intentBannerVisible, capOutbound, snippet, conversationDeletePatch, contactDeletePatch, replyUnarchives, modifyChanges, movedReplyPlan, movedReplyUndo } from "../lib/whatsapp";
+import { normalizePhone, isPhoneKey, DEFAULT_TEMPLATES, intentBannerVisible, capOutbound, snippet, conversationDeletePatch, contactDeletePatch, replyUnarchives, modifyChanges, movedReplyPlan, movedReplyUndo, conversationName } from "../lib/whatsapp";
 import { sendsViaServer, sendViaBackend, sendMediaViaBackend, recheckViaBackend } from "../lib/wa-backend";
+import { finishSend, sayOrStrip } from "../lib/wa-send-outcome";
 import { attachRev, writeWithRev } from "../lib/revGuard";
 import { clearCollapseSection } from "./useCollapseState";
 import { WA_SANDBOX } from "../lib/waSandbox";
-import { draftPrefill } from "../lib/draft-check";
+import { draftPrefill, sameRequest, requestGone, linkGone } from "../lib/draft-check";
 import { keepReplyDraftsFor, draftTextOf, setReplyDraft } from "../lib/wa-reply-drafts";
 
 // A key `ref()` can take as ONE path segment. A conversation's key comes out of
@@ -75,7 +76,7 @@ export function useWhatsApp({
   // below goes through one of them, never `openForm`/`setEditId` directly, so
   // it asks the capability the same action asks everywhere else, clears a
   // pending waitlist entry, and seeds the unsaved-changes baseline.
-  openNew, openEdit, setViewDate,
+  openNew, openEdit, later, setViewDate,
   setConfirmCancel,
   // inbox-shell UI setters (BookingApp-owned):
   setShowInbox, setConfirmArchive, setConfirmDeleteConv, setReturnToInboxKey,
@@ -402,15 +403,27 @@ export function useWhatsApp({
   }
 
   // ── Inbox handlers ──────────────────────────────────────────────────────────
+  // v19.0.0: what a send through the server ended as, and who says it, for all
+  // three ways of sending (lib/wa-send-outcome.js). `say(text, failed)` is the
+  // reply box's, for the chat the message was sent from; where that chat is not
+  // on screen, the strip says it with the guest's name. The box is also where it
+  // is READ: the strip is behind the inbox, and inert while it is open.
+  function tellSend(phoneKey, say) {
+    return sayOrStrip(say, function (text) {
+      if (!setWriteWarning) return;
+      const conv = conversationsRef.current.find(function (c) { return c.phoneKey === phoneKey; });
+      setWriteWarning("WhatsApp to " + conversationName(conv || { phoneKey: phoneKey }, bookings, contactsRef.current).title + ": " + text);
+    });
+  }
   // handleSendReply — two paths:
-  //   BACKEND mode (DEV toggle in the Sim panel): POST /api/wa-send on the local
-  //   harness with the staff's Firebase ID token. The SERVER appends the message
-  //   + updates the conversation; this client just waits for the listener echo.
-  //   Failures surface through setWriteWarning.
-  //   CLIENT mode (default): the original sandbox mock — append locally with
-  //   status "sending", update the conversation, flip to "delivered" after
+  //   BACKEND mode (production; a toggle in the Sim panel): POST /api/wa-send
+  //   with the staff's Firebase ID token. The SERVER appends the message +
+  //   updates the conversation; this client just waits for the listener echo.
+  //   How it ended is said by `tellSend`.
+  //   CLIENT mode (the sandbox's default): the original mock — append locally
+  //   with status "sending", update the conversation, flip to "delivered" after
   //   800ms to fake the provider round-trip.
-  function handleSendReply(phoneKey, rawText) {
+  function handleSendReply(phoneKey, rawText, say) {
     // v18.0.0 phase 6 (CT-WA-06): capped here rather than in the mock branch, so
     // the server path sends the same string this one would have stored. The
     // server caps again at its own boundary — it takes requests this client is
@@ -425,13 +438,7 @@ export function useWhatsApp({
     // went. A refused send stores nothing, so there is no failed bubble to
     // Retry, and the composer puts the text back in the box (ReplyComposer's
     // send). The mock path below needs none: its failure is a bubble.
-    if (sendsViaServer()) {
-      return sendViaBackend(phoneKey, text).then(function () { return true; }, function (e) {
-        console.warn("[wa] backend send failed:", e.message);
-        if (setWriteWarning) setWriteWarning("WhatsApp send failed: " + e.message);
-        return false;
-      });
-    }
+    if (sendsViaServer()) return finishSend(sendViaBackend(phoneKey, text), tellSend(phoneKey, say));
     const msgId = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const ts = Date.now();
     const msg = { id: msgId, direction: "out", text, ts, status: "sending", isAutoAck: false, channel: "whatsapp" };
@@ -462,7 +469,12 @@ export function useWhatsApp({
   // text and let the server own the outcome. It appends a new message and the
   // listener echoes it, so the failed bubble is deliberately left alone rather
   // than being rewritten to a status this client cannot know.
-  function handleResend(phoneKey, msgId) {
+  //
+  // v19.0.0: one at a time per message. Nothing on screen changes while a retry
+  // is on its way, which can be as long as WhatsApp takes to answer, and a second
+  // press meanwhile sent the customer the same text again.
+  const resendsRef = useRef({});
+  function handleResend(phoneKey, msgId, say) {
     if (sendsViaServer()) {
       const list = messagesMapRef.current[phoneKey] || [];
       const prev = list.find(function (m) { return m && m.id === msgId; });
@@ -470,10 +482,11 @@ export function useWhatsApp({
       // or the label "Photo", and re-posting that would send the WORD to the
       // customer. MessageBubble offers no Retry on one; staff attach it again.
       if (!prev || !prev.text || prev.media) return;
-      sendViaBackend(phoneKey, prev.text).catch(function (e) {
-        console.warn("[wa] backend resend failed:", e.message);
-        if (setWriteWarning) setWriteWarning("WhatsApp resend failed: " + e.message);
-      });
+      const key = phoneKey + "/" + msgId;
+      if (resendsRef.current[key]) return;
+      resendsRef.current[key] = true;
+      finishSend(sendViaBackend(phoneKey, prev.text), tellSend(phoneKey, say))
+        .finally(function () { delete resendsRef.current[key]; });
       return;
     }
     patchMessage(phoneKey, msgId, { status: "sending" });
@@ -484,12 +497,22 @@ export function useWhatsApp({
   // handleSendMedia — a photo or a PDF, with the typed text as its caption
   // (v18.8.0). Server-only: the client-side mock has no file store, so the
   // composer offers the paperclip only where `sendsViaServer()` (see the
-  // returned `sendMedia`). Returns the promise, unlike a text send: the
-  // composer keeps the file and shows the failure beside it, so sending again
-  // is one tap, where a text's failure goes to the write-warning banner.
-  function handleSendMedia(phoneKey, blob, meta) {
-    return sendMediaViaBackend(phoneKey, blob, meta);
+  // returned `sendMedia`). Answers whether it went, as a text send does: the
+  // composer keeps the file until it has, so sending again is one tap.
+  function handleSendMedia(phoneKey, blob, meta, say) {
+    return finishSend(sendMediaViaBackend(phoneKey, blob, meta), tellSend(phoneKey, say));
   }
+
+  // A manager's approval runs a door again seconds after the tap, so the four below
+  // take the conversation as it is THEN (v19.0.0 /code-review: they went on with the
+  // tapped one, and Accept opened the form on a draft the guest had since changed).
+  // What they hand `refused` as `gone` says first whether there is still something to
+  // do. The mirror, not the state: a closure made at the tap reads it too.
+  function asItIs(conv) {
+    return (conv && conversationsRef.current.find(function (c) { return c.phoneKey === conv.phoneKey; })) || null;
+  }
+  // App's Add to waitlist, which writes at once.
+  function draftGone(conv) { return requestGone(conv, asItIs(conv), true); }
 
   // handleAcceptDraft: close inbox, pre-fill the booking form from the draft,
   // flag draftSourceRef so doSave flips the conversation on success, and set
@@ -499,16 +522,21 @@ export function useWhatsApp({
   // (lib/draft-check.js), the rule the card's Add to waitlist reads too: the
   // name is the draft's, the customer's or the WhatsApp profile's, the phone the conversation's with
   // its "+", the seating indoor/outdoor or "auto".
-  function handleAcceptDraft(conv, over) {
+  function handleAcceptDraft(tapped, over) {
+    const conv = asItIs(tapped);
     if (!conv || !conv.draftData) return;
+    // A time chip is an offer on the request it was drawn for.
+    if (over && !sameRequest(tapped, conv)) over = null;
     const p = draftPrefill(conv, bookings, contactsRef.current, tagList);
     const date = p.date;
     const time = (over && over.time) || p.time;
     // v18.3.5: through App's `openNew`, which asks `bookingCreate` and clears a
     // waitlist entry left pending by a form closed unsaved (Save would have
     // taken that entry off the waitlist for this booking). Refused: nothing
-    // below runs, and the inbox stays open under the refusal.
-    if (!openNew(Object.assign({}, EMPTY_FORM, { name: p.name, phone: p.phone, date, time, size: p.size, preference: p.preference, notes: p.notes, tags: p.tags, status: "confirmed", customDur: null, manualTables: [], preferredTables: [], returnOf: null }))) return;
+    // below runs, and the inbox stays open under the refusal (v19.0.0 phase 10:
+    // or under the question to a manager, whose yes runs this whole function
+    // again, as the two edit doors below do).
+    if (!openNew(Object.assign({}, EMPTY_FORM, { name: p.name, phone: p.phone, date, time, size: p.size, preference: p.preference, notes: p.notes, tags: p.tags, status: "confirmed", customDur: null, manualTables: [], preferredTables: [], returnOf: null }), { again: later("waAccept", conv, over), gone: function () { return requestGone(conv, asItIs(conv)); } })) return;
     draftSourceRef.current = conv.phoneKey;
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(date);
@@ -780,13 +808,14 @@ export function useWhatsApp({
     setConfirmCancel(conv.acceptedBookingId);
   }
   // handleOpenLinkedBooking: open the linked booking in the form for editing.
-  function handleOpenLinkedBooking(conv) {
+  function handleOpenLinkedBooking(tapped) {
+    const conv = asItIs(tapped);
     if (!conv || !conv.acceptedBookingId) return;
     const booking = bookings.find((b) => b.id === conv.acceptedBookingId);
     if (!booking) return;
     // v18.3.5: App's `openEdit` (it asks `bookingEdit`, and opens the table's
     // draft, as this did by hand).
-    if (!openEdit(booking)) return;
+    if (!openEdit(booking, undefined, { again: later("waOpenLinked", conv), gone: function () { return linkGone(conv, asItIs(conv)); } })) return;
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(booking.date || todayStr());
   }
@@ -797,14 +826,15 @@ export function useWhatsApp({
   // handleOpenLinkedBooking but overlays the parse, so the staff reviews + taps
   // Save (the optimizer/conflict checks then run with a confirmation step). The
   // intent banner stays until "Mark as handled" — applying isn't auto-handling.
-  function handleApplyModify(conv) {
+  function handleApplyModify(tapped) {
+    const conv = asItIs(tapped);
     if (!conv || !conv.acceptedBookingId) return;
     const booking = bookings.find((b) => b.id === conv.acceptedBookingId);
     if (!booking) return;
     // The booking's own draft with the requested changes on top (`openEdit`),
     // so a field the request does not mention keeps its value.
     const changes = modifyChanges(conv.draftData, booking, tagList);
-    if (!openEdit(booking, changes)) return;
+    if (!openEdit(booking, changes, { again: later("waApplyModify", conv), gone: function () { return linkGone(conv, asItIs(conv), true); } })) return;
     modifyApplyRef.current = { phoneKey: conv.phoneKey, bookingId: booking.id };
     setReturnToInboxKey(conv.phoneKey);
     setShowInbox(false); setViewDate(changes.date);
@@ -965,7 +995,7 @@ export function useWhatsApp({
     // null where a send does not go through the server (the sandbox's client
     // mock), which is what hides the paperclip there.
     sendMedia: sendsViaServer() ? handleSendMedia : null,
-    handleAcceptDraft, handleDismissDraft, handleMarkRead,
+    handleAcceptDraft, handleDismissDraft, handleMarkRead, draftGone,
     handleDismissAcceptedBadge, handleMarkIntentHandled, autoHandleCancelIntent,
     // v18.16.0: a moved booking's new time, drafted in its guest's chat
     draftMovedReply, undoMovedReply,

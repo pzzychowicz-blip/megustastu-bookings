@@ -165,6 +165,14 @@ describe("the app stylesheet (src/index.css)", () => {
 
   const css = stripComments(CSS_SRC);
 
+  // v19.0.0: without it the restaurant tablet held every tap back for a possible second
+  // one (a tab opened straight onto the lock screen, 5 of 5): PIN digits 200ms late, and
+  // quick ones lost. Nothing throws and nothing looks different. `html` is the place:
+  // an element's own value can only narrow what an ancestor allows.
+  it("lets no tap wait for a double tap, and pinching and scrolling stay", () => {
+    expect(css).toMatch(/(^|\n)html \{ touch-action: manipulation; \}/);
+  });
+
   it("has no unterminated comment", () => {
     expect(css).not.toContain("/* UNTERMINATED */");
   });
@@ -470,7 +478,7 @@ describe("the install card names the tenant, and the source names nobody", () =>
 describe("the page's own scroll clears the Timeline's ruler", () => {
   it("is on body, the scrollport App makes it, at the constant's value", () => {
     const body = /(?:^|\n)body \{[^}]*\}/.exec(stripComments(CSS_SRC))[0];
-    expect(body).toContain("scroll-padding-top: " + SCROLL_CLEAR_RULER + "px;");
+    expect(body).toContain("scroll-padding-top: calc(" + SCROLL_CLEAR_RULER + "px + var(--edge-h));");
     const app = appCode();
     expect(app).toContain('document.documentElement.style.cssText="height:100%;overflow:hidden;"');
     expect(app).toMatch(/document\.body\.style\.cssText="height:100%;overflow:auto;/);

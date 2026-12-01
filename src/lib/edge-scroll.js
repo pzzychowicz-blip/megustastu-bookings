@@ -68,13 +68,17 @@ export function scrollPort(box) {
 }
 
 // Where the scrollport is visible, in viewport coordinates. The body and the
-// root scroll the viewport itself; anything else is clipped to its own box and
+// root scroll the viewport itself, from under an installed app's strip (v19.0.0:
+// `.mgt-edge`, 0 tall anywhere else); anything else is clipped to its own box and
 // to the window. Either way the bottom stops at a fixed bar marked
 // `data-fixed-bottom` (the phone's Walk-in / + New bar): rows under it are
 // hidden, so the lowest row a finger can SEE must already be in the band.
 export function scrollBounds(sc) {
   let top = 0, bottom = window.innerHeight;
-  if (!(sc === document.body || sc === document.documentElement || sc === document.scrollingElement)) {
+  if (sc === document.body || sc === document.documentElement || sc === document.scrollingElement) {
+    const strip = document.querySelector(".mgt-edge");
+    if (strip) top = Math.max(top, strip.getBoundingClientRect().bottom);
+  } else {
     const r = sc.getBoundingClientRect();
     top = Math.max(top, r.top);
     bottom = Math.min(bottom, r.bottom);

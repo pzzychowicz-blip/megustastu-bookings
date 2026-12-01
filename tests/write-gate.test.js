@@ -128,6 +128,9 @@ function harness(o = {}) {
     setResyncing: (v) => log.push("resyncing " + v),
     setWriteWarning: (v) => { h.warning = typeof v === "function" ? v(h.warning) : v; log.push("warning: " + h.warning); },
     setParkedWrites: (fn) => { h.parked = fn(h.parked); },
+    // v19.0.0 phase 10: a manager's approval, spent by the write it lets through.
+    // Counted apart from `log`, which the snapshots pin.
+    spendApproval: () => { h.spent = (h.spent || 0) + 1; },
   });
   const writeWithRev = (path, value, revRef, onReject, onDone) => {
     log.push("writeWithRev " + path + " " + value.length);
@@ -862,6 +865,144 @@ describe("saveBlocks", () => {
   });
 });
 
+// v19.0.0 phase 10 (lib/approval.js). A manager's approval covers ONE action, and
+// the write it lets through is that action: spent once, at the person's own attempt,
+// never by a write that did not go out, that an auto-effect made, or that is only a
+// replay (which would spend the approval somebody was given since).
+describe("a manager's approval is spent by the write it lets through", () => {
+  function spent(o, next, silent) {
+    freeze();
+    const h = harness(o);
+    h.fn.saveBookings(next, silent, h.report);
+    return h.spent || 0;
+  }
+  it("a person's: sent, or held for a replay", () => {
+    expect(spent({}, resize, false)).toBe(1);
+    expect(spent({ on: ["stale"] }, resize, false)).toBe(1);
+    expect(spent({ on: ["gap"] }, resize, false)).toBe(1);
+    expect(spent({ on: ["array-shape"] }, resize, false)).toBe(1);
+  });
+  it("not a refused one: the action has not happened", () => {
+    expect(spent({ on: ["schema"] }, resize, false)).toBe(0);
+    expect(spent({ on: ["not-loaded"] }, resize, false)).toBe(0);
+    expect(spent({ on: ["empty"] }, () => [], false)).toBe(0);
+  });
+  it("nor one held with no place in the queue", () => {
+    expect(spent({ on: ["stale"] }, bookingLogic.sanitizeAll(STORED).slice(1), false)).toBe(0);
+  });
+  it("nor a replay that is held again", () => {
+    freeze();
+    ["stale", "gap", "array-shape"].forEach((g) => {
+      const h = harness({ on: [g] });
+      h.fn.saveBookings(resize, false, h.report, 1, "a change");
+      expect(h.refs.pendingRetriesRef.current, g).toHaveLength(1);
+      expect(h.spent || 0, g).toBe(0);
+    });
+  });
+  it("nor an auto-effect's, whatever is shut", () => {
+    [[], ...GATES.map((g) => [g])].forEach((on) => {
+      schema.resetSchemaGate();
+      expect(spent({ on }, resize, true), on.join()).toBe(0);
+    });
+  });
+  it("once, however often it is replayed", async () => {
+    freeze();
+    const h = harness({ online: true, answers: ["no", "no", "no", "no"] });
+    h.fn.saveBookings(resize, false, h.report);
+    for (let i = 0; i < 6; i++) await flush();
+    expect(h.parked).toHaveLength(1);
+    expect(h.spent).toBe(1);
+    h.fn.retryParked();
+    for (let i = 0; i < 6; i++) await flush();
+    expect(h.log[h.log.length - 1]).toBe("onLanded");
+    expect(h.spent).toBe(1);
+  });
+  it("a held one too: its replay is not a second action", async () => {
+    freeze();
+    const h = harness({ on: ["stale"], online: true });
+    h.fn.saveBookings(resize, false, h.report);
+    await flush();
+    expect(h.log).toContain("onLanded");
+    expect(h.spent).toBe(1);
+  });
+  it("a block: a person's, not an auto-effect's, and not a refused one", () => {
+    const blocks = (o, silent) => {
+      freeze();
+      const h = harness(o);
+      h.fn.saveBlocks((prev) => prev.concat([{ id: "y", table: "2", date: "2026-10-31", from: "15:00", to: "16:00" }]), silent);
+      return h.spent || 0;
+    };
+    expect(blocks({}, false)).toBe(1);
+    expect(blocks({}, true)).toBe(0);
+    expect(blocks({ on: ["not-loaded"] }, false)).toBe(0);
+    expect(blocks({ on: ["stale"] }, false)).toBe(0);
+    expect(blocks({ on: ["gap"] }, false)).toBe(0);
+  });
+});
+
+// The rules ask Delete bookings of the account that writes, so an approved delete
+// leaves over the approver's connection (`report.via`). Everything else about it is
+// an ordinary write: its landing, its refusal, its replays and its parking.
+describe("a write over an approver's connection", () => {
+  const drop = (prev) => prev.filter((b) => b.id !== "a");
+  function approved(o, answers) {
+    freeze();
+    const h = harness(Object.assign({ online: true }, o));
+    const left = (answers || []).slice();
+    h.report.via = (node, patch) => {
+      h.log.push("via " + node + " " + patchLine(patch));
+      return (left.shift() || "ok") === "ok" ? Promise.resolve()
+        : Promise.reject(Object.assign(new Error("denied"), { code: "PERMISSION_DENIED" }));
+    };
+    return h;
+  }
+  const sent = (h) => h.log.filter((l) => /^(update|via) /.test(l));
+  it("goes there and nowhere else, and lands once", async () => {
+    const h = approved();
+    expect(h.fn.saveBookings(drop, false, h.report)).toBe(true);
+    await flush();
+    expect(sent(h)).toEqual(["via bookings a=null"]);
+    expect(h.log.filter((l) => l === "onLanded")).toHaveLength(1);
+  });
+  it("refused, it resyncs and is replayed there, on the fresh list", async () => {
+    const h = approved({}, ["no"]);
+    h.fn.saveBookings(drop, false, h.report);
+    for (let i = 0; i < 3; i++) await flush();
+    expect(sent(h)).toEqual(["via bookings a=null", "via bookings a=null"]);
+    expect(h.log).toContain("get bookings");
+    expect(h.log[h.log.length - 1]).toBe("onLanded");
+  });
+  it("held, its replay goes there as well", async () => {
+    const h = approved({ on: ["stale"] });
+    expect(h.fn.saveBookings(drop, false, h.report)).toBe(false);
+    await flush();
+    expect(sent(h)).toEqual(["via bookings a=null"]);
+    expect(h.log[h.log.length - 1]).toBe("onLanded");
+  });
+  it("parked, a person's Retry goes there, and Discard tells its caller", async () => {
+    const h = approved({}, ["no", "no", "no", "no"]);
+    h.fn.saveBookings(drop, false, h.report);
+    for (let i = 0; i < 6; i++) await flush();
+    expect(h.parked).toEqual(["Rita, 20:00"]);
+    h.fn.retryParked();
+    for (let i = 0; i < 6; i++) await flush();
+    expect(sent(h)).toEqual(Array(5).fill("via bookings a=null"));
+    expect(h.log[h.log.length - 1]).toBe("onLanded");
+    const d = approved({}, ["no", "no", "no", "no"]);
+    d.fn.saveBookings(drop, false, d.report);
+    for (let i = 0; i < 6; i++) await flush();
+    d.fn.discardParked();
+    expect(d.log[d.log.length - 1]).toBe("onDiscarded");
+  });
+  it("a report with no `via` is this connection's, as every write was", async () => {
+    const h = harness({ online: true });
+    freeze();
+    h.fn.saveBookings(drop, false, h.report);
+    await flush();
+    expect(sent(h)).toEqual(["update bookings a=null"]);
+  });
+});
+
 // ── The hook cannot go round it ──────────────────────────────────────────────
 // Everything above runs the code as it stands. This is what stops a later edit
 // adding a seventh `if` beside the gate, or a write that never asks: it reads the
@@ -913,8 +1054,11 @@ describe("the hook decides nothing the gate decides", () => {
       expect(fn.indexOf("saveBlocks(next)")).toBeLessThan(fn.indexOf("saveBookings("));
     });
     const MODAL = stripComments(readFileSync("src/components/BlockModal.jsx", "utf8")).join("\n");
-    expect(MODAL).toContain("setNotSaved(onSave({ tableId, date, allDay: false, from, to }) === false)");
-    expect(MODAL).toContain("setNotSaved(onRemove(bl) === false)");
+    // v19.0.0 phase 10: each hands over its own press, what a manager's approval
+    // runs, so an approved block that does not go out is still said here.
+    expect(MODAL).toContain("setNotSaved(onSave({ tableId, date, allDay: false, from, to }, handleSave) === false)");
+    expect(MODAL).toContain("setNotSaved(onRemove(bl, () => unblock(bl)) === false)");
+    expect(MODAL).toContain("onClick={() => unblock(bl)}");
     expect(MODAL).toMatch(/<div role="alert">\s*<Reveal show=\{notSaved\}>/);
     expect(MODAL.match(/\{notSavedEl\}/g)).toHaveLength(2);
   });

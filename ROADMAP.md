@@ -19,13 +19,6 @@ session and keeping it in sync.
 
 ## Deferred
 
-- **An emptied layout list comes back as the default's** (v18.19.1 /code-review, pre-existing).
-  Removing every cross-group combo or every join group saves an empty array, RTDB drops
-  it, and `sanitizeLayout` (`useLayout.js`) reads the absent field as `DEFAULT_LAYOUT`'s:
-  13 combos or 4 groups reappear on the echo, and Settings' Undo then says "Changed on
-  another device". The fix is the `v`-marker shape `priorities` and `pickRules` already
-  use, which changes what is stored (`SCHEMA` +1).
-
 - **Rule rows keep their keys by position after a change from outside** (v18.19.1
   /code-review). `useListKeys` follows a drag and a remove made in the tab, but an Undo
   (or another device) reorders or restores rules without telling it, so a restored rule
@@ -118,13 +111,6 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
 - **Make `InboxPanel.onKey` a table (#32).** Complexity 56 on 2026-10-30. The `lib/shortcuts.js`
   pattern, after go-live.
 
-- **The split direction button does nothing on a Timeline split at tablet width.** On a shell too narrow
-  for a side-by-side Timeline, `toggleSplitDir` (`useShellPrefs.js`) writes `v` and the repair effect
-  writes `h` straight back, with the title still offering "Switch to side by side". Measured on the
-  restaurant tablet at 998 wide. `SplitMenu` already refuses that choice and says why, so the button
-  should do the same: disabled there, with the reason. Found by v18.13.2's review, which changes no
-  behaviour.
-
 - **Two June worktrees are left from the #37 sweep.** `awesome-meninsky-14260e` and
   `trusting-sutherland-89fdb5` hold uncommitted WhatsApp prototypes that v18 superseded. 11 files in
   each are evicted by iCloud, so they could not be archived and were not removed. Download them or
@@ -153,3 +139,27 @@ two ideas, deposits reporting and structured guest tags, shipped in v18.5.0.
   iPhone's Contacts sync to a Google account, the Google People API could create or rename
   the contact, and the Business app would then send the name back to MGT. Only workable
   with that Google account; check what the phone syncs to first.
+
+- **The PIN checked by a server instead of on the tablet** (deferred in planning v19.0.0,
+  2026-11-28). v19.0.0 keeps each enrolled person's sign-in on the tablet (the session vault)
+  and checks the PIN there, so anyone with USB debugging on the tablet could act as anyone
+  enrolled, and a lost tablet means a password change for each of them. The server version: a
+  Vercel function checks the PIN against a peppered verifier and returns a Firebase custom
+  token, so the tablet holds no sign-in at all, a PIN can be reset and a device revoked
+  remotely, and nothing is lost with the tablet. Costs: `FIREBASE_SERVICE_ACCOUNT` on PROD, an
+  endpoint and its rate limit, and no unlock while the network is down.
+
+- **An admin overview of the PIN devices that are off** (what is left of an idea deferred in
+  planning v19.0.0). v19.0.0 lists the PIN devices connected now and locks them all. What is
+  not there: a device that is off, who is enrolled on each and when it was last unlocked, and
+  turning PIN login off on a device remotely. All need each device to record itself in the
+  database.
+
+- **The lock screen puts today's rostered staff first** (deferred in planning v19.0.0). MGT
+  Scheduling knows who works today; the lock screen could order its name buttons by it. A
+  second Firebase project, so it needs a read path between the two apps.
+
+- **Manager approval for configuration rights** (deferred in planning v19.0.0). v19.0.0's
+  manager PIN covers service and money rights plus Delete booking. Settings writers would need
+  the approver's own connection (the transport Delete booking uses) before a manager could
+  approve a settings change for someone else.

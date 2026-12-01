@@ -296,7 +296,7 @@ describe("the card runs the check after the paint, never in render", () => {
     expect(view).toMatch(/composerRef\.current\.insert\(text\)/);
     expect(view).toMatch(/onSuggest=\{disabled \? null : suggestReply\}/);
     const composer = read("components", "whatsapp", "ReplyComposer.jsx");
-    expect(composer).toMatch(/useImperativeHandle\(ref, \(\) => \(\{ insert: insertTemplate \}\)\);/);
+    expect(composer).toMatch(/useImperativeHandle\(ref, \(\) => \(\{ insert: insertTemplate, /);
   });
   // Measured on DEV: as a status chip of its own, "On the waitlist" was a
   // content-box span 44px tall beside 36px buttons and narrower than the button

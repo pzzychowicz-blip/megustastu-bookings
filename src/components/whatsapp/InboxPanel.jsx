@@ -131,6 +131,10 @@ export function InboxPanel({
   contacts, waLink,
   // v18.11.0: the tag list (useTagSettings), for the draft card's occasions.
   tagList,
+  // v19.0.0 phase 10: is the inbox the topmost surface (App's `topModalId`)? Its
+  // keys stand down while anything is over it: a confirm, the photo viewer, the
+  // approval dialog, whose PIN is typed on the same keyboard.
+  onTop,
   // v18.10.0: the signed-in account, whose reply drafts this device keeps
   // (lib/wa-reply-drafts.js): each row marks its own and the reply box edits
   // them. Handed down, never subscribed here: a subscription in this panel
@@ -365,6 +369,7 @@ export function InboxPanel({
   // are unreachable from under the inbox either way.
   useEffect(() => {
     function onKey(e) {
+      if (!onTop) return;
       // v18.14.0: an open ⋯ menu has the keyboard (ConversationMenu). Its listener
       // is on `window` in the capture phase too, and this one is re-added on every
       // render, so neither can count on running first. The DOM says whether it is
@@ -549,7 +554,7 @@ export function InboxPanel({
     <div onFocus={onViewFocus} onBlur={onViewBlur} onPointerDown={onViewPointerDown} style={{ flex: 1, minWidth: 0, display: twoPane || activeKey ? "flex" : "none", flexDirection: "column", height: "100%" }}>
       <ConversationView
         conv={activeConv} messages={activeMessages} onBack={() => setActiveKey(null)}
-        onSend={(t) => onSend(activeConv.phoneKey, t)} onSendMedia={onSendMedia ? (blob, meta) => onSendMedia(activeConv.phoneKey, blob, meta) : null} onAccept={(over) => onAccept(activeConv, over)} onDismiss={() => onDismiss(activeConv.phoneKey)}
+        onSend={(t, say) => onSend(activeConv.phoneKey, t, say)} onSendMedia={onSendMedia ? (blob, meta, say) => onSendMedia(activeConv.phoneKey, blob, meta, say) : null} onAccept={(over) => onAccept(activeConv, over)} onDismiss={() => onDismiss(activeConv.phoneKey)}
         templates={templates} bookings={bookings} contacts={contacts} draftOwner={draftOwner} tagList={tagList}
         contactsSynced={!!(waLink && waLink.contacts && waLink.contacts.firstAt)}
         showBack={!twoPane} phone={winW < 600} compact={compact} hideNumber={shortScreen}
@@ -557,7 +562,7 @@ export function InboxPanel({
         onArchive={onArchive} onUnarchive={onUnarchive} onDelete={onDelete} onMute={onMute}
         onCancelLinkedBooking={onCancelLinkedBooking} onOpenLinkedBooking={onOpenLinkedBooking}
         onDismissAcceptedBadge={onDismissAcceptedBadge} onMarkIntentHandled={onMarkIntentHandled}
-        onResend={onResend ? (msgId) => onResend(activeConv.phoneKey, msgId) : undefined}
+        onResend={onResend ? (msgId, say) => onResend(activeConv.phoneKey, msgId, say) : undefined}
         onOpenPhoto={onOpenPhoto ? (msg) => onOpenPhoto(activeConv.phoneKey, msg) : undefined}
         onApplyModify={onApplyModify}
         onRecheck={onRecheck}
@@ -837,7 +842,7 @@ export function InboxPanel({
               <button onClick={() => { if (!armSettled()) return; setConfirmBulkDelete(false); runBulk("delete"); }} title={"Delete " + countLabel(selected.size, "conversation", "conversations") + " and " + (selected.size === 1 ? "its messages" : "their messages") + ", for good"} className="mgt-hover-scale mgt-press" style={mkDangerBtn()}><TrashIcon size={IC.control} />Delete {selected.size}</button>
             </div>}
           >
-            <div style={{ fontSize: T.title, fontWeight: FW.bold, color: "var(--text-primary)", marginBottom: 8 }}>{"Delete " + countLabel(selected.size, "conversation", "conversations") + "?"}</div>
+            <h2 style={{ fontSize: T.title, fontWeight: FW.bold, color: "var(--text-primary)", margin: 0, marginBottom: 8 }}>{"Delete " + countLabel(selected.size, "conversation", "conversations") + "?"}</h2>
             <div style={{ fontSize: T.body, color: "var(--text-muted)" }}>This permanently removes the selected conversations and their messages. This can't be undone.</div>
           </Overlay>
         ) : null}</ModalPresence>

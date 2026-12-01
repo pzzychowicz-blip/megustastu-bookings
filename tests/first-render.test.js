@@ -20,13 +20,22 @@ import { renderToString } from "react-dom/server";
 
 // createPortal needs a real DOM node, and the server renderer has none to give it.
 vi.mock("react-dom", async (actual) => ({ ...(await actual()), createPortal: () => null }));
-vi.mock("firebase/app", () => ({ initializeApp: () => ({}) }));
+vi.mock("firebase/app", () => ({ initializeApp: () => ({}), getApps: () => [], deleteApp: async () => {} }));
+// v19.0.0 phase 4: App imports the PIN lock, whose vault (lib/pin-vault.js)
+// names eight more of the SDK's exports. A mock without them fails at import.
 vi.mock("firebase/auth", () => ({
-  getAuth: () => ({ currentUser: { email: "t@t" } }),
+  initializeAuth: () => ({ currentUser: { email: "t@t" } }),
   onAuthStateChanged: () => () => {},
   signOut: () => {},
   signInWithEmailAndPassword: () => {},
   sendPasswordResetEmail: () => {},
+  indexedDBLocalPersistence: {},
+  browserLocalPersistence: {},
+  browserSessionPersistence: {},
+  inMemoryPersistence: {},
+  updateCurrentUser: async () => {},
+  reauthenticateWithCredential: async () => {},
+  EmailAuthProvider: { credential: () => ({}) },
 }));
 // Every export is a function answering a no-op, which is also what an unsubscribe
 // looks like. `then` stays undefined so the module is not mistaken for a promise.

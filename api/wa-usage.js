@@ -23,10 +23,11 @@
 // (`waCostView`: manager and admin by default, grantable to staff, the same
 // `can` the app asks, read from `/roles` and `settings/admin.enforceRoles`) →
 // the mock answer → `{ configured: false }` → 503 (no `META_WA_TOKEN`) → Meta,
-// whose refusal is a 502 carrying Meta's own message.
+// whose refusal is a 502 carrying Meta's own message, and whose silence (15
+// seconds, _lib/meta.js) is a 502 that says so.
 
 import { env, sendMode } from "./_lib/env.js";
-import { verifyStaffToken, assertCapability, staffAuthError, readWaLink } from "./_lib/rtdb.js";
+import { verifyStaffToken, assertCapability, staffAuthError, readWaLink, inTime } from "./_lib/rtdb.js";
 import { bearerToken } from "./_lib/request.js";
 import { pricingAnalytics } from "./_lib/meta.js";
 import { monthBounds, summariseUsage, pricingPoints, currencyOf } from "../src/lib/wa-usage.js";
@@ -39,7 +40,7 @@ const REFUSAL = "Not authorised: you do not have permission to see WhatsApp cost
 // The account to ask about, and where its id came from. A `waLink` that is the
 // sandbox simulator's (`sim: true`) names no account at Meta.
 async function accountId() {
-  const link = await readWaLink().catch(() => null);
+  const link = await inTime(readWaLink()).catch(() => null);
   const linked = link && link.sim !== true ? String(link.wabaId || "") : "";
   if (META_ID_RE.test(linked)) return { wabaId: linked, source: "link" };
   const fromEnv = String(env("META_WABA_ID", "") || "").trim();
@@ -76,7 +77,8 @@ export default async function handler(req, res) {
     answer = await pricingAnalytics(account.wabaId, bounds.askFrom, bounds.askTo, token);
   } catch (e) {
     console.error("[wa-usage] Meta refused the pricing analytics call:", e && e.message);
-    res.status(502).json({ error: "Meta did not answer: " + ((e && e.message) || "unknown error") });
+    // v19.0.0: a call with no answer (`noAnswer`, _lib/meta.js) has no reason to give.
+    res.status(502).json({ error: "Meta did not answer" + (e && e.noAnswer ? "." : ": " + ((e && e.message) || "unknown error")) });
     return;
   }
   const months = summariseUsage(pricingPoints(answer), bounds);

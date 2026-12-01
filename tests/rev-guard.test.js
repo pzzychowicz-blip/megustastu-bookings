@@ -29,11 +29,14 @@
 // `.then` and `.catch` explaining this very trap, so a raw read would happily
 // match the explanation and report that the code was correct. "Prose that names
 // the thing a regex hunts for is indistinguishable from the thing."
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
+import { liftFunction, compiler } from "./lift.js";
+import * as schema from "../src/lib/schema.js";
+import * as dbErrorLib from "../src/lib/dbError.js";
 
 const SRC = stripComments(
   readFileSync(
@@ -113,5 +116,69 @@ describe("writeWithRev hands out the success path explicitly", () => {
     // and the v15.3.0 technique is what makes back-to-back writes work.
     expect(BODY).toMatch(/revRef\.current\s*=\s*nextRev/);
     expect(BODY.indexOf("revRef.current = nextRev")).toBeLessThan(BODY.indexOf("update("));
+  });
+});
+
+// v19.0.0 phase 10. The one caller that writes over somebody else's connection: an
+// approved delete of a standing week, whose skip date is the approver's write too.
+// `tests/lift.js` runs the function itself, with the two Firebase calls recorded.
+describe("over an approver's connection (`via`)", () => {
+  // Its own imports are siblings (`./schema`), which the harness does not resolve,
+  // so the real functions are handed in.
+  const compile = compiler({});
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const DENIED = () => Promise.reject(Object.assign(new Error("denied"), { code: "PERMISSION_DENIED" }));
+  function run(o) {
+    const log = [];
+    const revRef = { current: 7 };
+    const env = {
+      db: "db", console: { warn: (m) => log.push("warn " + m) },
+      writesBlocked: schema.writesBlocked, describeWriteError: dbErrorLib.describeWriteError,
+      ref: (db, path) => path || "(root)",
+      update: (path, patch) => { log.push("update " + path + " " + JSON.stringify(patch)); return o.refuse ? DENIED() : Promise.resolve(); },
+      get: (path) => { log.push("get " + path); return o.getFails ? Promise.reject(new Error("offline")) : Promise.resolve({ val: () => o.stored }); },
+    };
+    const { writeWithRev } = compile(SRC, [liftFunction(SRC, "writeWithRev")], env);
+    const via = o.via ? (node, patch) => { log.push("via " + JSON.stringify(node) + " " + JSON.stringify(patch)); return o.refuse ? DENIED() : Promise.resolve(); } : undefined;
+    writeWithRev("recurring", "VALUE", revRef, () => log.push("onReject"), () => log.push("onDone"), via);
+    return { log, revRef };
+  }
+  it("the same pair, at the root, over that connection alone", async () => {
+    const r = run({ via: true });
+    expect(r.revRef.current, "advanced at the write, as always").toBe(8);
+    await flush();
+    expect(r.log).toEqual(['via "" {"recurring":"VALUE","recurringRev":8}', "onDone"]);
+  });
+  it("refused, the rev is read again: nothing here rolled it back, and the next write would be refused for it", async () => {
+    const r = run({ via: true, refuse: true, stored: 7 });
+    await flush();
+    expect(r.log.filter((l) => !l.startsWith("warn"))).toEqual(['via "" {"recurring":"VALUE","recurringRev":8}', "get recurringRev", "onReject"]);
+    expect(r.log.find((l) => l.startsWith("warn"))).not.toContain("restored");
+    expect(r.revRef.current).toBe(7);
+  });
+  it("a rev that is not there reads as none, and an offline read leaves it to the listener", async () => {
+    const none = run({ via: true, refuse: true, stored: null });
+    await flush();
+    expect(none.revRef.current).toBe(0);
+    const off = run({ via: true, refuse: true, getFails: true });
+    await flush();
+    expect(off.revRef.current).toBe(8);
+    expect(off.log).toContain("onReject");
+  });
+  it("this connection's own write is read by nothing: the SDK rolls it back", async () => {
+    const r = run({ refuse: true, stored: 7 });
+    await flush();
+    expect(r.log.filter((l) => !l.startsWith("warn"))).toEqual(['update (root) {"recurring":"VALUE","recurringRev":8}', "onReject"]);
+    expect(r.log.find((l) => l.startsWith("warn"))).toContain("Local state restored from the server echo.");
+  });
+  it("the schema gate is asked first, whichever connection it is", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      schema.setStoredSchema(schema.SCHEMA + 1);
+      expect(run({ via: true }).log).toEqual([]);
+    } finally {
+      schema.resetSchemaGate();
+      warn.mockRestore();
+    }
   });
 });

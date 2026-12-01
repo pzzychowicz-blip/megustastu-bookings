@@ -677,6 +677,41 @@ describe("every modal is Overlay's modal (WCAG 4.1.2, 2.4.3)", () => {
     hasnt(App, "App.jsx", MODAL_SCRIM, "App's confirm dialogs go through Overlay");
   });
 
+  // v19.0.0: the inbox's three confirms drew their title as a <div>, so Overlay
+  // found no heading in them and each was announced as "Dialog".
+  it("a confirm's title is a heading, which is what names its dialog", () => {
+    const Inbox = read("components/whatsapp/InboxPanel.jsx");
+    const DIV_TITLE = /<div style=\{\{\s*fontSize: T\.title,\s*fontWeight: FW\.bold/;
+    expect(DIV_TITLE.test('<div style={{fontSize: T.title,fontWeight: FW.bold,marginBottom:8}}>')).toBe(true);
+    hasnt(App, "App's confirms", DIV_TITLE, "Overlay names a dialog by its ModalTitle or its first heading");
+    hasnt(Inbox, "the inbox's confirm", DIV_TITLE, "Overlay names a dialog by its ModalTitle or its first heading");
+    has(App, "Archive conversation?", /<h2 [^>]*>Archive conversation\?<\/h2>/, "named by its own question");
+    has(App, "Delete conversation?", /<h2 [^>]*>Delete conversation\?<\/h2>/, "named by its own question");
+    has(Inbox, "Delete N conversations?", /<h2 [^>]*>\{"Delete " \+ countLabel\(selected\.size/, "named by its own question");
+  });
+
+  // v19.0.0: the week view and BlockModal's two views had no heading at all. Counted
+  // per file rather than by name, so a new modal without one fails here. It counts, it
+  // does not pair them: a file with a spare heading could still hide one Overlay.
+  it("every file draws at least as many titles as Overlays", () => {
+    const files = readdirSync(SRC, { recursive: true }).map(String)
+      .filter((f) => f.endsWith(".jsx") && f !== join("components", "atoms.jsx"));
+    const rows = files.map((f) => {
+      const src = f === "App.jsx" ? App : read(f);
+      return { f, overlays: count(src, /<Overlay\b/g), titles: count(src, /<h[1-3]\b|<ModalTitle\b/g) };
+    }).filter((r) => r.overlays > 0);
+    expect(rows.length).toBeGreaterThan(20);
+    expect(rows.filter((r) => r.titles < r.overlays), "an Overlay with no heading is announced as \"Dialog\"").toEqual([]);
+  });
+  it("the week view is called More, and BlockModal's title is a heading in both views", () => {
+    has(read("components/WeekView.jsx"), "WeekView", /<Overlay [^>]*anchor="top">\s*(\{\s*\}\s*)?<h2 className="mgt-sr-only">More<\/h2>/, "its one name, hidden");
+    const Block = read("components/BlockModal.jsx");
+    const title = (words) => new RegExp(String.raw`<AutoHeight>\s*<div style=\{\{[^}]*\}\}>\s*<span style=\{\{[^}]*\}\}>\s*\{tableId\}\s*</span>\s*<h2 style=\{\{[^}]*margin: 0[^}]*\}\}>\s*\{"` + words);
+    const why = "the second child of the first row, in both views, so one element survives the flip";
+    has(Block, "the list of blocks", title("Table "), why);
+    has(Block, "the add form", title("Block table "), why);
+  });
+
   it("ReminderEditor is on Overlay, at z=250, and owns no scrim of its own", () => {
     has(Reminder, "Overlay import", /import\s*\{[^}]*\bOverlay\b[^}]*\}\s*from\s*"\.\/atoms"/,
       "it was the last modal outside the atom");
