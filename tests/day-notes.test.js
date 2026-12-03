@@ -154,6 +154,15 @@ describe("the Summary lists them, and a row opens its booking", () => {
     // The mark says "deposit" only to the eye.
     expect(summary).toContain('<span className="mgt-sr-only">deposit</span>');
   });
+  it("on a special day only, the day's hours lead the body, above the notes (v19.0.1)", () => {
+    const line = summary.indexOf("{dh.special ? (");
+    expect(line).toBeGreaterThan(-1);
+    expect(line).toBeLessThan(summary.indexOf("{notes.length ? <NotesList"));
+    expect(summary).toContain('{dh.closed ? "Closed" : hh(dh.open) + "–" + hh(dh.close)}');
+    expect(summary).toContain('{dh.note ? " · " + dh.note : ""}');
+    // The memo hears a saved special day through App's hours signature.
+    expect(tag).toContain("hoursSig={hoursSig}");
+  });
   it("a row hands its booking to onEdit, which opens the edit form", () => {
     expect(summary).toContain("onEdit(n.booking)");
     expect(app).toContain("onEdit:function(b){R.current.openEdit(b);}");

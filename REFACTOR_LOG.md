@@ -43990,3 +43990,12 @@ nothing stored changes shape.
   `ClosedIcon` and `UnplacedIcon`: the dashes stay open and it reads apart from all three.
 - **Tests:** `tests/off-hours.test.js` sweeps every quarter of a weekday, a special day and a closed one against
   `timeRefusal`, holds the phrases and which statuses are listed, and pins the section's place, tone, mark and Open.
+
+### Phase 6 — a special day's hours in the opened Summary
+
+- **The request (Patryk):** on a special day, say its hours where the day is summed up. Special days only (a weekday's hours
+  are the header's), and first.
+- **`Summary.jsx`:** where `hoursFor(date).special`, the opened body starts with "Hours" in the hour column and
+  `18:00–22:00 · note`, or `Closed · note`, in the Deposits line's shape. App already passes `hoursSig`, so saving a
+  special day for the viewed date repaints the memoised panel.
+- **Tests:** `tests/day-notes.test.js` pins the line, its place above the notes and the `hoursSig` prop.

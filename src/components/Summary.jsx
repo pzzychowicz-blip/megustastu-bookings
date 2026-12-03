@@ -266,6 +266,22 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
         background: "var(--bg-soft)", border: "1px solid var(--border-soft)",
         borderRadius: R.card, boxShadow: "var(--shadow-soft)"
       }}>
+        {/* v19.0.1 (Patryk, 2026-12-03): on a SPECIAL day only, the day's hours
+            come first, in the Deposits line's shape (the label in the hour
+            column, the figures beside it): "Hours  18:00–22:00 · Private
+            event", or "Closed · note". A weekday's hours are the header's and
+            say nothing new, so they are not drawn. `dh` is `hoursFor(date)`,
+            read at render, and App's `hoursSig` busts the memo when a special
+            day is saved, so the line follows it. */}
+        {dh.special ? (
+          <div style={{ display: "flex", alignItems: "baseline", gap: SP.base, marginBottom: SP.wide, fontSize: T.body }}>
+            <span style={{ color: "var(--text-secondary)", fontWeight: FW.medium, minWidth: LABEL_COL, flexShrink: 0 }}>Hours</span>
+            <span style={{ minWidth: 0, color: "var(--text-muted)", overflowWrap: "anywhere" }}>
+              <span style={{ color: "var(--text-primary)", fontWeight: FW.bold, whiteSpace: "nowrap" }}>{dh.closed ? "Closed" : hh(dh.open) + "–" + hh(dh.close)}</span>
+              {dh.note ? " · " + dh.note : ""}
+            </span>
+          </div>
+        ) : null}
         {notes.length ? <NotesList notes={notes} onEdit={onEdit} currency={currency} /> : null}
         {hasData ? (
           <div>
