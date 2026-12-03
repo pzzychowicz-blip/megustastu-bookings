@@ -37,7 +37,7 @@ import {
   statusOrder,
   getKitchenLoad,
   optimizerActiveFor, reshuffleOffer, syncLiveDurations, bookingsAfterAction,
-  checkInefficent, findClashes, clashRowId,
+  findClashes, clashRowId,
   nowTime, newBookingTime,
   lateState, freeingSoon,
   undoSnapshots,
@@ -427,6 +427,7 @@ const SearchPanel = lazyChunk(function(){return import("./components/SearchPanel
 import { PlanView } from "./components/PlanView"; // v17.0.0: the floor-plan view
 import { DaySheet } from "./components/DaySheet";
 import { useWindowAtTop } from "./hooks/useWindowAtTop";
+import { useReshuffleSuggest } from "./hooks/useReshuffleSuggest";
 import { todayStr, stepDate, formatDay } from "./lib/day";
 // v18.15.0: the header's "whose clock is this" note.
 import { zoneNote, offsetLabel } from "./lib/time-zones";
@@ -482,7 +483,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.0.0"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.0.1"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -1602,11 +1603,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // is unavailable at the moment of the write.
   function getUser(){return (auth.currentUser&&auth.currentUser.email)||"staff";}
 
-  // v17.3.2 perf: memoized like overlapWarnings/lateMap (v17.1.0). This ran
-  // checkInefficent (a findBest scan per non-locked booking) on EVERY BookingApp
-  // render — i.e. every form keystroke, since the form draft lives here — the one
-  // heavy derivation the v17.1.0 useMemo pass missed. Keyed on [bookings,viewDate].
-  const inefficient=useMemo(function(){return bookings.length>0&&checkInefficent(bookings,viewDate);},[bookings,viewDate]);
+  // v19.0.1 phase 1: "Tables could be reshuffled" is `useReshuffleSuggest`, after
+  // the paint: `checkInefficent` against what the optimiser works around, then,
+  // only when it fires, Reshuffle's own pass must free a table. Before, a memo
+  // here asked the check alone, which saw only unlocked parties, and the notice
+  // could offer a Reshuffle that moved nobody. Today and later days only: a past
+  // day's service is over (`optimizerActiveFor` is true for every day but
+  // today-OFF, so it could show on one). Comparing `today` is fine; handing it
+  // to a call made in render is not (src/CLAUDE.md, hook order).
+  const suggestEnabled=!!(bookingDefaults.reshuffleSuggestEnabled&&optimizerActiveFor(viewDate,autoOptimizer)&&viewDate>=today);
+  const suggestOn=useReshuffleSuggest({bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,layout:layout,enabled:suggestEnabled});
 
   // v18.5.0: every guest's tags, {customer key: tag ids} (lib/customers.js). ONE
   // pass here, handed to each view that shows a tag, and a stable object for
@@ -3558,11 +3564,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.17.0 (B): how many of the viewed day's bookings a plain Reshuffle will
   // leave where they are, for the confirm. Asked only while it is open.
   const reshuffleLocked=confirmReshuffle?lockedOn(bookings,viewDate):0;
-  // v18.18.0 commit 16: the "Tables could be reshuffled" check, as both the
-  // notice and the Reshuffle button's orange read it. Today and later days only:
-  // a past day's service is over, and neither is offered there (it could show on
-  // one, since `optimizerActiveFor` is true for every day but today-OFF).
-  const suggestOn=!!(inefficient&&optimizerActiveFor(viewDate,autoOptimizer)&&bookingDefaults.reshuffleSuggestEnabled&&viewDate>=today);
+  // v18.18.0 commit 16: `suggestOn` (declared with `useReshuffleSuggest`, above)
+  // is the "Tables could be reshuffled" answer both the notice and the Reshuffle
+  // button's orange read.
   const ineffShow=!reshuffled&&suggestOn&&dismissedIneff!==viewDate;
   // Where the button shows and whether it is orange: `reshuffleOffer`
   // (lib/booking-logic.js; never manual-assign.js, see its note). Dismissing

@@ -43890,3 +43890,38 @@ and the disproved ones written up, and are fixed here too: `dropCopy` and the pa
   was added to it. A fresh load of the head filed none.
 - **Gate at the ship run's head:** entry 562.87 kB / 170.02 kB gz · 5,783 tests (also in UTC and Pacific/Auckland) · lint 0 errors, 63 warnings ·
   style OK. No rules change, so no `test:rules`.
+
+## v19.0.1 — five service fixes
+
+**Date:** 2026-12-03 · **Branch:** `fix/v19.0.1-service-fixes`
+
+**Why:** Patryk reported five problems from service. Four were reproduced against the real library in Node, and one (a booking
+drawn on its table AND in the Unplaced row) against his PROD backup of 2026-12-03 and its activity log. The plan, with his
+decisions, is `/Users/patrykzychowicz/.claude/plans/engineering-debug-there-are-a-staged-lightning-of-e2b471d4-d3c0-4a1a-a495-b57fa2366b0e.md`.
+**His decisions** (2026-12-03): version 19.0.1, a patch, although two fixes add something to the screen; the Reshuffle suggestion
+is fixed AND confirmed with Reshuffle's own pass; the form skips the hour rules when a save leaves the date and time unchanged;
+deposits go in the Summary's notes list ("Notes and deposits (N)"); bookings the day's hours refuse get their own strip section,
+"Outside the hours"; on a special day the opened Summary's first line is its hours. **No `SCHEMA` raise, no rules change**:
+nothing stored changes shape.
+
+### Phase 1 — the Reshuffle suggestion asks what Reshuffle sees
+
+- **The fault (reproduced):** `checkInefficent` asked `findBest` against the day's UNLOCKED parties only. A table held by a
+  locked, seated or completed party, or by a block, looked free to it. On DEFAULT_LAYOUT (table 9 the 4-top), a locked 2 or an
+  all-day block on 9 and a 4 at 19:00: `applyOpt` seats the 4 on 1+2, `checkInefficent` on that very result said **true**, and
+  a fresh `applyOpt` moved nobody, so the notice and the orange button offered a Reshuffle whose toast was "No tables needed
+  moving."
+- **`lib/booking-logic.js`:** `checkInefficent(bookings, date, blocks)` asks each unlocked placed party `_fewerFree` against
+  `_othersOf` (every other placed party, locked, seated and completed included, plus `getBlockSlots`, each to `bookEnd`), the
+  slots `_keepsTables` already used; `_heldOn` and `_keepsTables` now share the three helpers. The turnaround buffer only
+  lengthens what is busy, so it can take a suggestion away and never add one (the module's buffer comment says so).
+- **`lib/manual-assign.js`:** `reshuffleFrees(ctx)` runs `planReshuffle`'s plain transform once and answers true only when the
+  day it leaves uses FEWER tables and leaves no MORE parties without one.
+- **`hooks/useReshuffleSuggest.js`** (new): the cheap check, then the pass only when it fires, through `useDeferredCompute`
+  (never in render). It holds the last answer for the same date while it recomputes, or the notice and the orange would blink
+  out and back around every save. The clock is read at compute time, not a dependency (the 15 s tick).
+- **App:** the `inefficient` memo is gone; `suggestOn` is the hook's answer, gated on `suggestEnabled` (the Settings switch, a
+  day the Optimiser owns, today or later), so a day that cannot show the notice computes nothing.
+- **Tests:** `tests/manual-assign.test.js` — a locked, seated or completed party, or a block, on 9 gives no suggestion on the
+  optimiser's own day; a free 9 gives one and Reshuffle then seats the 4 there; a locked 4 is no candidate; handing 1+2 to an
+  unplaced party frees nothing; App reads the hook.
