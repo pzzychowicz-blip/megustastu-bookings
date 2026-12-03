@@ -44024,4 +44024,5 @@ driven through the app.
    No console errors.
 
 Seen in passing, not changed: completing the seated party on a FUTURE date stored `duration: 15`, the seated → completed
-truncation (`now − start`) floored on a day that has not started. Only staging can reach it (a party is seated on the day).
+truncation (`now − start`) floored on a day that has not started. Reached here by staging; whether the app lets anybody
+seat a party on a future day was not checked.
