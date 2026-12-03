@@ -43999,3 +43999,29 @@ nothing stored changes shape.
   `18:00–22:00 · note`, or `Closed · note`, in the Deposits line's shape. App already passes `hoursSig`, so saving a
   special day for the viewed date repaints the memoised panel.
 - **Tests:** `tests/day-notes.test.js` pins the line, its place above the notes and the `hoursSig` prop.
+
+### Verified on DEV (2026-12-03, the worktree's dev server on :5173, version 19.0.1 read from the page)
+
+Staged on Sun 20.12 (and today for the Optimiser-off case) by writing bookings through the app's own Firebase module, then
+driven through the app.
+
+1. **Reshuffle suggestion.** A party of 3 on 3+4 at 19:00 with a locked party on 9 at 18:30: no notice, Reshuffle grey.
+   With the locked party cancelled: "Tables could be reshuffled" and the orange button; Reshuffle moved the 3 to table 9
+   (read back from the database) and both went away. DEV's rule for parties of 4 prefers joined tables, so the case used a 3.
+2. **Hours rules on an unchanged time.** A party seated at 12:50 (before the 13:00 opening): the form's Time field showed
+   12:50 with no invalid mark, and Completed saved. On the 18:00 special day, Emil's 13:00 booking moved to 13:15 was
+   refused ("accepted between 18:00 and 22:00") and saved with only its note changed.
+3. **A table picked in the form.** Optimiser off for today, a completed walk-in on 8 and "Rick test" at 20:00 with no table
+   and `_conflict: true`, in Not on the grid: the form's Assign → 8 → Save stored `tables: ["8"]`, `_conflict: false`,
+   history "edited: tables manually set: 8", and the strip and the Unplaced row emptied. The Optimiser was turned back on.
+4. **Deposits.** "Notes and deposits (2)": the deposit-only booking with the banknote and 25 €, the note of the row without
+   one still starting at the same x, the Deposits line kept.
+5. **Outside the hours and the hours line.** A special day 18:00–22:00 "Private event" saved through Hours for this day:
+   the Summary's first line read "Hours 18:00–22:00 · Private event", and "Outside the hours" listed Emil's 13:00 booking
+   ("before opening at 18:00"); Open opened his form. The seated-then-completed 12:50 party was not listed. Switched to
+   Closed: all three confirmed bookings listed as "closed this day", beside Closed this day, with two different marks in
+   the tally. Both themes looked at (dark by the page's `data-theme`, after finishing the frozen colour transitions).
+   No console errors.
+
+Seen in passing, not changed: completing the seated party on a FUTURE date stored `duration: 15`, the seated → completed
+truncation (`now − start`) floored on a day that has not started. Only staging can reach it (a party is seated on the day).
