@@ -226,7 +226,7 @@ import { Summary }      from "./components/Summary";
 // re-export. The re-export exists to keep the LAZY-Settings boundary intact for
 // importers that predate the move; App has no reason to go the long way round,
 // and Icons.jsx has no imports of its own to drag into the startup chunk.
-import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, ClashIcon, CogIcon, LateIcon, NoShowIcon, OverlapIcon, SearchIcon, TrashIcon, UnplacedIcon, VoucherIcon, WaitIcon } from "./components/Icons";
+import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, ClashIcon, CogIcon, LateIcon, NoShowIcon, OffHoursIcon, OverlapIcon, SearchIcon, TrashIcon, UnplacedIcon, VoucherIcon, WaitIcon } from "./components/Icons";
 // v17.5.0: Split View — the T/L/P buttons + their long-press/RMB gesture and
 // split toolbar (ViewSwitcher), the two-pane container (SplitLayout) and the
 // three-step setup popup (SplitMenu).
@@ -240,6 +240,8 @@ import { LateBanner }   from "./components/LateBanner";
 import { OverlapBanner } from "./components/OverlapBanner";
 import { ClashBanner } from "./components/ClashBanner";
 import { UnplacedBanner } from "./components/UnplacedBanner";
+import { OffHoursBanner } from "./components/OffHoursBanner";
+import { offHoursOf } from "./lib/off-hours";
 import { unplacedOf } from "./lib/unplaced";
 import { ConnectionStatus } from "./components/ConnectionStatus";
 
@@ -3824,6 +3826,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     return unplacedOf(bookings.filter(function(b){return b&&b.date===viewDate;}),gridIds);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `layout` stands in for the TIMELINE_TABLES live binding
   },[bookings,viewDate,layout]);
+  // v19.0.1 phase 5: the viewed day's confirmed and pending bookings whose time
+  // the day's hours refuse (lib/off-hours.js, through the form's `timeRefusal`),
+  // for the strip's "Outside the hours". `hoursSig` stands in for the hours'
+  // live bindings `hoursFor` reads, so a special day saved over the viewed date
+  // re-derives it.
+  const offHoursItems=useMemo(function(){
+    return offHoursOf(bookings,viewDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `hoursSig` stands in for the hours' live bindings
+  },[bookings,viewDate,hoursSig]);
   // v18.2.0 phase 69: a booking's tables the layout does not have, by id — for
   // the List card's pills, from the SAME list the strip and the Summary read,
   // so a pill cannot call a table real that the Unplaced row calls missing.
@@ -3872,6 +3883,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     unplacedItems.length?[{id:"unplaced",tone:"var(--danger-text)",tint:"var(--danger-bg)",icon:UnplacedIcon,
       title:"Not on the grid",count:unplacedItems.length,
       node:<UnplacedBanner items={unplacedItems} onAssign={setManualTarget} swapKey={viewDate} />}]:[],
+    // v19.0.1 phase 5 (Patryk): right after Not on the grid, and in its tone —
+    // a booking outside the day's hours is another booking the grid does not
+    // show where it should. Its own section and mark (the strip's rule). Open
+    // reads `openEdit` off `actionsRef` at the tap: `VA` is declared below this
+    // (a TDZ), and the same closure over `viewActionsRef` cost a compiler
+    // finding on its assignment ("This value cannot be modified", measured).
+    offHoursItems.length?[{id:"offhours",tone:"var(--danger-text)",tint:"var(--danger-bg)",icon:OffHoursIcon,
+      title:"Outside the hours",count:offHoursItems.length,
+      node:<OffHoursBanner items={offHoursItems} onOpen={function(b){actionsRef.current.openEdit(b);}} swapKey={viewDate} />}]:[],
     hasOverlap?[{id:"overlap",tone:"var(--warn-text)",tint:"var(--app-overlap-bg)",icon:OverlapIcon,
       title:"Overlap warnings",count:Object.keys(overlapBannerMap).length,
       node:<OverlapBanner warnings={overlapBannerMap} bookings={bookings} onReassign={reassignBooking} onDismiss={dismissOverlapRow} />}]:[],

@@ -43973,3 +43973,20 @@ nothing stored changes shape.
   new pairing on the row's fill.
 - **Tests:** `tests/day-notes.test.js` lists a deposit-only booking, carries the amount on every entry, keeps a cancelled
   deposit out, and pins the header, the currency prop and the hidden word.
+
+### Phase 5 — the "Outside the hours" notice
+
+- **The cause:** the Timeline draws a block at its start measured from the day's opening, and only the grid's END is ever
+  stretched (`extendActiveGrid`). A booking kept under a special day saved over it (bookings are kept, by Patryk's rule),
+  or under hours changed since, sat left of the grid, unseen, and nothing anywhere said so.
+- **`lib/off-hours.js`:** `offHoursOf(bookings, date)`, the date's confirmed and pending bookings whose time the day's hours
+  refuse, with `why` ("closed this day", "before opening at 18:00", "after the last start, 21:45"). It asks the form's
+  `timeRefusal` rather than copying it.
+- **`OffHoursBanner.jsx` and App:** the strip's "Outside the hours" section, danger tone, right after Not on the grid, one
+  row per booking with Open (the edit form) and no ✕; App's `offHoursItems` memo re-derives on `hoursSig`. Open reads
+  `actionsRef` at the tap: `VA` is declared below the sections, and the same closure over `viewActionsRef` cost a compiler
+  finding on that ref's assignment (6 → 7 App warnings, measured), which `actionsRef` does not.
+- **`OffHoursIcon`:** a clock with a dashed rim. Judged rasterised at 14px (2× pixels), magnified, beside `LateIcon`,
+  `ClosedIcon` and `UnplacedIcon`: the dashes stay open and it reads apart from all three.
+- **Tests:** `tests/off-hours.test.js` sweeps every quarter of a weekday, a special day and a closed one against
+  `timeRefusal`, holds the phrases and which statuses are listed, and pins the section's place, tone, mark and Open.
