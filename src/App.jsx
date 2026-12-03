@@ -1614,7 +1614,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // today-OFF, so it could show on one). Comparing `today` is fine; handing it
   // to a call made in render is not (src/CLAUDE.md, hook order).
   const suggestEnabled=!!(bookingDefaults.reshuffleSuggestEnabled&&optimizerActiveFor(viewDate,autoOptimizer)&&viewDate>=today);
-  const suggestOn=useReshuffleSuggest({bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,layout:layout,enabled:suggestEnabled});
+  const suggestOn=useReshuffleSuggest({bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,layout:layout,turnBuffer:turnBuffer,enabled:suggestEnabled});
 
   // v18.5.0: every guest's tags, {customer key: tag ids} (lib/customers.js). ONE
   // pass here, handed to each view that shows a tag, and a stable object for

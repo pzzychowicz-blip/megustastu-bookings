@@ -11,7 +11,7 @@
 //   2. only when it fires, `reshuffleFrees`, Reshuffle's own plain pass, which
 //      must leave the day on fewer tables with nobody more left out.
 //
-//   const suggest = useReshuffleSuggest({ bookings, viewDate, tableBlocks, layout, enabled });
+//   const suggest = useReshuffleSuggest({ bookings, viewDate, tableBlocks, layout, turnBuffer, enabled });
 //
 // `enabled` is App's other conditions (the Settings switch, today or later, a
 // day the Optimiser owns), so a day that cannot show the notice runs nothing.
@@ -26,7 +26,10 @@
 // as a dependency: App's 15-second tick would recompute four times a minute,
 // and a seated party running over is picked up by the next booking change.
 // `layout` is a dependency because the combos and priorities are live bindings
-// the passes read (`setLayout`).
+// the passes read (`setLayout`), and `turnBuffer` (App's scalar) for the same
+// reason: both passes pad every end with the `TURN_BUFFER` binding (`bookEnd`,
+// `applyOpt`), so a buffer switched on in Settings changes the answer with no
+// booking changing (v19.0.1 /code-review: the orange stood until the next save).
 
 import { useState } from "react";
 import { useDeferredCompute } from "./useDeferredCompute";
@@ -34,12 +37,12 @@ import { checkInefficent } from "../lib/booking-logic";
 import { reshuffleFrees } from "../lib/manual-assign";
 import { todayStr, nowMinutes } from "../lib/day";
 
-export function useReshuffleSuggest({ bookings, viewDate, tableBlocks, layout, enabled }) {
+export function useReshuffleSuggest({ bookings, viewDate, tableBlocks, layout, turnBuffer, enabled }) {
   const r = useDeferredCompute(function () {
     if (!enabled || !bookings.length) return false;
     if (!checkInefficent(bookings, viewDate, tableBlocks)) return false;
     return reshuffleFrees({ bookings: bookings, viewDate: viewDate, tableBlocks: tableBlocks, today: todayStr(), nowMins: nowMinutes() });
-  }, [bookings, viewDate, tableBlocks, layout, enabled]);
+  }, [bookings, viewDate, tableBlocks, layout, turnBuffer, enabled]);
   // The held answer: state adjusted during render (React's derived-state
   // pattern), so the landing answer and the held one never disagree for a frame.
   const [held, setHeld] = useState({ date: null, value: false });

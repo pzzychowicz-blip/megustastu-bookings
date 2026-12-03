@@ -44026,3 +44026,14 @@ driven through the app.
 Seen in passing, not changed: completing the seated party on a FUTURE date stored `duration: 15`, the seated → completed
 truncation (`now − start`) floored on a day that has not started. Reached here by staging; whether the app lets anybody
 seat a party on a future day was not checked.
+
+### /code-review fixes (the ship run, 2026-12-03)
+
+The review at high effort over the branch raised two findings, both nits, both fixed here; nothing went to ROADMAP.
+
+1. **The suggestion did not hear the turnaround buffer.** Since phase 1 both halves of "Tables could be reshuffled" read
+   the `TURN_BUFFER` binding (`checkInefficent` builds its slots with `bookEnd`, `reshuffleFrees` runs `applyOpt`), and
+   `useReshuffleSuggest` was keyed only on `bookings`, `viewDate`, `tableBlocks`, `layout` and `enabled`. So turning
+   Separation between bookings on or off in Settings left the notice and the orange as they were until the next
+   booking write. The old memo read no buffer, so this version introduced it. The hook now takes App's scalar
+   `turnBuffer` as a dependency, the stand-in for the binding, as `layout` already is for the combos.

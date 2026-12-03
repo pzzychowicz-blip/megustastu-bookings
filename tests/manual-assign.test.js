@@ -660,7 +660,7 @@ describe("App: Reshuffle on every day ahead", () => {
     const app = appCode();
     // v19.0.1: the check runs in `useReshuffleSuggest`, gated on the same three.
     expect(app).toContain("const suggestEnabled=!!(bookingDefaults.reshuffleSuggestEnabled&&optimizerActiveFor(viewDate,autoOptimizer)&&viewDate>=today);");
-    expect(app).toContain("const suggestOn=useReshuffleSuggest({bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,layout:layout,enabled:suggestEnabled});");
+    expect(app).toContain("const suggestOn=useReshuffleSuggest({bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,layout:layout,turnBuffer:turnBuffer,enabled:suggestEnabled});");
     // Dismiss is the notice's alone: the button reads `suggestOn`, which does not know it.
     expect(app).toContain("const ineffShow=!reshuffled&&suggestOn&&dismissedIneff!==viewDate;");
     // `todayStr()` in place: App's `today` handed to a call at render made the
