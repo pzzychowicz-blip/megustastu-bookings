@@ -19,6 +19,39 @@ const draft = (over) => Object.assign({ name: "Ana", phone: "", date: TUE, time:
 const bk = (id, over) => Object.assign({ id, name: id, phone: "", date: TUE, time: "19:00", size: 2, duration: 90, status: "confirmed", tables: ["4"] }, over);
 afterEach(() => setWeekHours(DEFAULT_WEEK_HOURS));
 
+// v19.0.1 phase 2 (Patryk): a party seated at 12:50, before a 13:00 opening,
+// could not be completed from the form ("Bookings on this day are accepted
+// between 13:00 and 22:00."), while the quick-status buttons could. A save that
+// leaves the date and time as stored is not asked the hour rules.
+describe("draftRefusal — an unchanged date and time are not asked the hours", () => {
+  const seated = bk("s", { time: "12:50", status: "seated" });
+  it("lets an early-seated party complete from the form", () => {
+    setWeekHours(WEEK);
+    expect(draftRefusal(draft({ time: "12:50", status: "completed" }), null)).toEqual(
+      { field: "time", message: "Bookings on this day are accepted between 13:00 and 22:00." });
+    expect(draftRefusal(draft({ time: "12:50", status: "completed" }), null, seated)).toBe(null);
+  });
+  it("still asks a changed time, and a changed date", () => {
+    setWeekHours(WEEK);
+    expect(draftRefusal(draft({ time: "12:45" }), null, seated).message)
+      .toBe("Bookings on this day are accepted between 13:00 and 22:00.");
+    expect(draftRefusal(draft({ date: MON, time: "12:50" }), null, seated).field).toBe("date");
+  });
+  it("keeps a booking on a day closed since it was made", () => {
+    setWeekHours(WEEK);
+    const onMon = bk("m", { date: MON });
+    expect(draftRefusal(draft({ date: MON }), null, onMon)).toBe(null);
+    expect(draftRefusal(draft({ date: MON }), null).field).toBe("date");
+  });
+  it("still refuses what is not a time rule: name, phone, an unreadable time", () => {
+    setWeekHours(WEEK);
+    expect(draftRefusal(draft({ name: "", time: "12:50" }), null, seated).field).toBe("name");
+    expect(draftRefusal(draft({ time: "12:50" }), "No code.", seated).field).toBe("phone");
+    const odd = bk("o", { time: "noonish" });
+    expect(draftRefusal(draft({ time: "noonish" }), null, odd).field).toBe("time");
+  });
+});
+
 describe("draftForSave — the draft a save works on", () => {
   const P = ["ES", "GB"];
   it("hands the form back untouched when there is nothing to apply", () => {

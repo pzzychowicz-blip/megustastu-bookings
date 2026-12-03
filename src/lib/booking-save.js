@@ -442,6 +442,11 @@ export function applyEdit(input){
   // v17.10.0: the guest-identity back-stamp is `stampGuestSeed` in
   // lib/customers.js, called here so the source booking and the edited one
   // ride ONE saveBookings call.
+  // v19.0.1 phase 3: a hand-picked set clears `_conflict`, as Manual assign
+  // (`planAssign`) and every drop do. It was copied from the stored row, so a
+  // booking the reconciler had flagged and taken off its table, then given a
+  // table in this form with the Optimiser off, stayed flagged and was drawn on
+  // its table AND in the Unplaced row (Rick, 2026-12-01).
   function buildNext(prev){
     const upd=stampGuestSeed(prev,f).map(function(b){
       if(b.id===editId){
@@ -449,7 +454,7 @@ export function applyEdit(input){
         if(seatedShift) h=h.concat([histEntry("seated "+seatedShift.direction+": time adjusted "+seatedShift.oldTime+" → "+seatedShift.newTime,getUser())]);
         if(unseatHist) h=h.concat([unseatHist]);
         if(clearNoShow) h=h.concat([histEntry(NO_SHOW_CLEARED,getUser())]);
-        return Object.assign({},b,clearNoShow?{noShow:false}:null,{name:f.name,phone:cleanPhone,date:f.date,time:saveTime,scheduledTime:saveScheduledTime,size:size,duration:saveDur,originalDuration:saveOrigDurFinal,preference:f.preference,notes:saveNotes,deposit:Math.max(0,Number(f.deposit)||0),voucherCode:normalizeCode(f.voucherCode),status:unlockForOpt?"confirmed":f.status,tables:mt.length?mt:(clearM?[]:((!needsR||pinned)?b.tables:[])),customDur:saveCustDur,stayedMin:saveStayed,guestId:f.guestId||b.guestId||null,_manual:mt.length>0?true:(clearM?false:b._manual),_locked:mt.length>0?true:(clearM?false:(unlockForOpt?false:b._locked)),preferredTables:Array.isArray(f.preferredTables)?f.preferredTables:[],tags:cleanTagIds(f.tags),history:h});
+        return Object.assign({},b,clearNoShow?{noShow:false}:null,{name:f.name,phone:cleanPhone,date:f.date,time:saveTime,scheduledTime:saveScheduledTime,size:size,duration:saveDur,originalDuration:saveOrigDurFinal,preference:f.preference,notes:saveNotes,deposit:Math.max(0,Number(f.deposit)||0),voucherCode:normalizeCode(f.voucherCode),status:unlockForOpt?"confirmed":f.status,tables:mt.length?mt:(clearM?[]:((!needsR||pinned)?b.tables:[])),customDur:saveCustDur,stayedMin:saveStayed,guestId:f.guestId||b.guestId||null,_manual:mt.length>0?true:(clearM?false:b._manual),_locked:mt.length>0?true:(clearM?false:(unlockForOpt?false:b._locked)),_conflict:mt.length>0?false:b._conflict,preferredTables:Array.isArray(f.preferredTables)?f.preferredTables:[],tags:cleanTagIds(f.tags),history:h});
       }
       if(swapAffected) return releaseSwapped(b,swapAffected);
       return b;
@@ -912,12 +917,23 @@ export function draftForSave(form,statusOverride,orig,pinned,prefix){
 // - the last start (v18.0.0 sessions 8 and 10): the test is `lastStartMins`,
 //   the minute the message, the Time field's `max` and `findTimes` all name.
 //   It caps at midnight, so a day closing at 24 or 25 still has a last start.
-export function draftRefusal(f,phoneRefusal){
+// v19.0.1 phase 2: `orig` is the stored booking an edit starts from (null for a
+// new one). **A save that leaves its date and time as stored is not asked the
+// day's hour rules** (Patryk, 2026-12-03): they are rules for choosing a start,
+// and this save chooses none. A party seated before opening has its seat time
+// written as its time (`applySeatedShift`, 12:50), and a booking whose day's
+// hours changed after it was made keeps its old time; both refused EVERY form
+// save, so a seated party could not be completed from the form while the
+// quick-status buttons, which ask nothing of the time, could. Same test as
+// `editWindow`'s `timeUntouched`. A new booking and any changed date or time
+// are asked as before.
+export function draftRefusal(f,phoneRefusal,orig){
   if(!f.name||!f.name.trim()) return {field:"name",message:"Customer name is required."};
   if(phoneRefusal) return {field:"phone",message:phoneRefusal};
   if(!f.date) return {field:"date",message:"Please set a date."};
   if(!f.time) return {field:"time",message:"Please set a time."};
   if(!isReadableTime(f.time)) return {field:"time",message:"That time could not be read — please set it again."};
+  if(orig&&f.date===orig.date&&f.time===orig.time) return null;
   return timeRefusal(f.date,toMins(f.time));
 }
 

@@ -188,7 +188,7 @@ describe("the booking form asks for the code (v18.2.0 phase 19)", () => {
     // And `doSave` shows what they answer as that field's error.
     const save = App.slice(App.indexOf("function doSave(){"));
     expect(save).toContain("draftForSave(formRef.current,statusOverrideRef.current,origB,generalSettings.pinnedCountries,generalSettings.phonePrefix)");
-    expect(save).toMatch(/const fieldNo=draftRefusal\(f,forSave\.phoneRefusal\);\s*if\(fieldNo\)\{setErrorField\(fieldNo\.field\);setError\(fieldNo\.message\);return;\}/);
+    expect(save).toMatch(/const fieldNo=draftRefusal\(f,forSave\.phoneRefusal,origB\);\s*if\(fieldNo\)\{setErrorField\(fieldNo\.field\);setError\(fieldNo\.message\);return;\}/);
   });
 
   it("the phone field takes no default country", () => {

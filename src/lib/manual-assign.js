@@ -30,7 +30,7 @@
 //
 // `stamp(action, user)` builds a history entry. App passes nothing and gets
 // `histEntry`; a test passes its own so the result has no clock in it.
-import { bookingsAfterAction, optimizerActiveFor, histEntry as defaultHistEntry, toMins, findFreeSlot, applyOpt, syncLiveDurations, unlockOffered } from "./booking-logic.js";
+import { bookingsAfterAction, optimizerActiveFor, histEntry as defaultHistEntry, toMins, findFreeSlot, applyOpt, syncLiveDurations, unlockOffered, isActive } from "./booking-logic.js";
 import { releaseSwapped, memoByPrev, displacedBy, displaceRefusal } from "./booking-save.js";
 import { getDur } from "./booking-fields.js";
 import { moveSentence } from "./delete-undo.js";
@@ -205,6 +205,32 @@ export function planReshuffle(ctx){
     const r=run(list);
     return r.kicked.length?list:r.out;
   }};
+}
+
+// ── reshuffleFrees: would Reshuffle really free a table? (v19.0.1) ─────────
+// The confirming half of the "Tables could be reshuffled" notice and the
+// button's orange (`useReshuffleSuggest`). `checkInefficent` asks each party on
+// its own whether a smaller set is free; this runs the button's own plain pass,
+// once (`planReshuffle`'s transform, which syncs live durations as the press
+// does), and answers true only when the day it leaves uses FEWER tables and
+// leaves no MORE parties without one. So the notice is offered exactly when the
+// press would do what it says, never for a pass that moves nobody (Patryk,
+// 2026-12-03: "fix and confirm").
+//   ctx: {bookings, viewDate, tableBlocks, today, nowMins}
+function _tablesUsed(list,date){
+  let n=0,bare=0;
+  list.forEach(function(b){
+    if(!b||b.date!==date||!isActive(b)) return;
+    const k=(b.tables||[]).length;
+    n+=k;if(!k) bare++;
+  });
+  return {n:n,bare:bare};
+}
+export function reshuffleFrees(ctx){
+  const list=ctx.bookings||[];
+  const out=planReshuffle({viewDate:ctx.viewDate,tableBlocks:ctx.tableBlocks||[],today:ctx.today,nowMins:ctx.nowMins,bookings:list}).transform(list);
+  const was=_tablesUsed(list,ctx.viewDate),now=_tablesUsed(out,ctx.viewDate);
+  return now.n<was.n&&now.bare<=was.bare;
 }
 
 // (K): one sentence for the two actions a seated party refuses, Reassign and

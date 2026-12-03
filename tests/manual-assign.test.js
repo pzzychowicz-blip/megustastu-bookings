@@ -7,10 +7,10 @@
 // needs the old code. These are the cases that stay: one per outcome, each
 // asserting what is WRITTEN.
 import { describe, it, expect } from "vitest";
-import { planAssign, planReassign, planReshuffle, planUnlock, lockedOn, swapSlot, liveSwap } from "../src/lib/manual-assign.js";
+import { planAssign, planReassign, planReshuffle, planUnlock, lockedOn, swapSlot, liveSwap, reshuffleFrees } from "../src/lib/manual-assign.js";
 import { todayStr, addDays } from "../src/lib/day.js";
 import { appCode } from "./app-source.js";
-import { unlockOffered, reshuffleOffer } from "../src/lib/booking-logic.js";
+import { unlockOffered, reshuffleOffer, applyOpt, checkInefficent } from "../src/lib/booking-logic.js";
 import { ALL_TABLES } from "../src/lib/constants.js";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
@@ -658,7 +658,9 @@ describe("App: Reshuffle on every day ahead", () => {
 
   it("the notice and the button read one check, and neither is offered on a past day", () => {
     const app = appCode();
-    expect(app).toContain("const suggestOn=!!(inefficient&&optimizerActiveFor(viewDate,autoOptimizer)&&bookingDefaults.reshuffleSuggestEnabled&&viewDate>=today);");
+    // v19.0.1: the check runs in `useReshuffleSuggest`, gated on the same three.
+    expect(app).toContain("const suggestEnabled=!!(bookingDefaults.reshuffleSuggestEnabled&&optimizerActiveFor(viewDate,autoOptimizer)&&viewDate>=today);");
+    expect(app).toContain("const suggestOn=useReshuffleSuggest({bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,layout:layout,turnBuffer:turnBuffer,enabled:suggestEnabled});");
     // Dismiss is the notice's alone: the button reads `suggestOn`, which does not know it.
     expect(app).toContain("const ineffShow=!reshuffled&&suggestOn&&dismissedIneff!==viewDate;");
     // `todayStr()` in place: App's `today` handed to a call at render made the
@@ -695,5 +697,55 @@ describe("App: Reshuffle on every day ahead", () => {
 
   it("the pass reads no switch, so today ON and OFF and every later day get the same fresh pass", () => {
     expect(appCode()).toContain("const plan=planReshuffle({viewDate:viewDate,tableBlocks:tableBlocks,today:today,nowMins:nowMins,unlock:unlock===true,bookings:bookings,user:getUser()});");
+  });
+});
+
+// v19.0.1 phase 1: "Tables could be reshuffled" was offered for a Reshuffle that
+// moved nobody. On DEFAULT_LAYOUT table 9 is the 4-top: with 9 held, the
+// optimiser seats a 4 on 1+2, and the old check (unlocked parties only) said 9
+// was free. Both halves now ask what the optimiser works around.
+describe("the Reshuffle suggestion asks what Reshuffle sees", () => {
+  const frees = (list, blocks) => reshuffleFrees({ bookings: list, viewDate: D, tableBlocks: blocks, today: TODAY, nowMins: 10 * 60 });
+  const cases = [
+    ["a locked party on 9", [bk("x", "18:30", 2, ["9"], { _locked: true }), bk("a", "19:00", 4, [])], []],
+    ["a seated party on 9", [bk("x", "18:30", 2, ["9"], { status: "seated" }), bk("a", "19:00", 4, [])], []],
+    ["a completed party on 9", [bk("x", "18:30", 2, ["9"], { status: "completed" }), bk("a", "19:00", 4, [])], []],
+    ["an all-day block on 9", [bk("a", "19:00", 4, [])], [{ id: "bl1", tableId: "9", date: D, allDay: true }]],
+  ];
+  for (const [what, list, blocks] of cases) {
+    it("suggests nothing beside " + what + ", on the optimiser's own day", () => {
+      const out = applyOpt(list, D, blocks);
+      expect(byId(out, "a").tables.length).toBe(2);
+      expect(checkInefficent(out, D, blocks)).toBe(false);
+      expect(frees(out, blocks)).toBe(false);
+    });
+  }
+
+  it("suggests it when 9 is really free, and Reshuffle then uses fewer tables", () => {
+    const list = [bk("a", "19:00", 4, ["1", "2"])];
+    expect(checkInefficent(list, D, [])).toBe(true);
+    expect(frees(list, [])).toBe(true);
+    const out = planReshuffle({ viewDate: D, tableBlocks: [], today: TODAY, nowMins: 10 * 60 }).transform(list);
+    expect(byId(out, "a").tables).toStrictEqual(["9"]);
+  });
+
+  it("asks the pass even when the check fires: a set it cannot reach is no suggestion", () => {
+    // A locked 4 on 1+2 is never a candidate (Reshuffle keeps locks), so the
+    // check skips it; an unlocked one is, and only then does the pass run.
+    const locked = [bk("a", "19:00", 4, ["1", "2"], { _locked: true })];
+    expect(checkInefficent(locked, D, [])).toBe(false);
+    expect(frees(locked, [])).toBe(false);
+  });
+
+  it("a pass that seats an unplaced party on the freed tables frees nothing", () => {
+    // 1+2 handed over to a party with none: the same tables in use, so no notice.
+    const list = [bk("a", "19:00", 4, ["1", "2"]), bk("b", "19:00", 2, [])];
+    expect(frees(list, [])).toBe(false);
+  });
+
+  it("App reads the hook, never a memo of its own", () => {
+    const app = appCode();
+    expect(app).toMatch(/useReshuffleSuggest\(/);
+    expect(app).not.toMatch(/checkInefficent\(/);
   });
 });

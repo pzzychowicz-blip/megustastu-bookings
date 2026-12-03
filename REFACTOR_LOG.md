@@ -43890,3 +43890,154 @@ and the disproved ones written up, and are fixed here too: `dropCopy` and the pa
   was added to it. A fresh load of the head filed none.
 - **Gate at the ship run's head:** entry 562.87 kB / 170.02 kB gz · 5,783 tests (also in UTC and Pacific/Auckland) · lint 0 errors, 63 warnings ·
   style OK. No rules change, so no `test:rules`.
+
+## v19.0.1 — five service fixes
+
+**Date:** 2026-12-03 · **Branch:** `fix/v19.0.1-service-fixes`
+
+**Why:** Patryk reported five problems from service. Four were reproduced against the real library in Node, and one (a booking
+drawn on its table AND in the Unplaced row) against his PROD backup of 2026-12-03 and its activity log. The plan, with his
+decisions, is `/Users/patrykzychowicz/.claude/plans/engineering-debug-there-are-a-staged-lightning-of-e2b471d4-d3c0-4a1a-a495-b57fa2366b0e.md`.
+**His decisions** (2026-12-03): version 19.0.1, a patch, although two fixes add something to the screen; the Reshuffle suggestion
+is fixed AND confirmed with Reshuffle's own pass; the form skips the hour rules when a save leaves the date and time unchanged;
+deposits go in the Summary's notes list ("Notes and deposits (N)"); bookings the day's hours refuse get their own strip section,
+"Outside the hours"; on a special day the opened Summary's first line is its hours. **No `SCHEMA` raise, no rules change**:
+nothing stored changes shape.
+
+### Phase 1 — the Reshuffle suggestion asks what Reshuffle sees
+
+- **The fault (reproduced):** `checkInefficent` asked `findBest` against the day's UNLOCKED parties only. A table held by a
+  locked, seated or completed party, or by a block, looked free to it. On DEFAULT_LAYOUT (table 9 the 4-top), a locked 2 or an
+  all-day block on 9 and a 4 at 19:00: `applyOpt` seats the 4 on 1+2, `checkInefficent` on that very result said **true**, and
+  a fresh `applyOpt` moved nobody, so the notice and the orange button offered a Reshuffle whose toast was "No tables needed
+  moving."
+- **`lib/booking-logic.js`:** `checkInefficent(bookings, date, blocks)` asks each unlocked placed party `_fewerFree` against
+  `_othersOf` (every other placed party, locked, seated and completed included, plus `getBlockSlots`, each to `bookEnd`), the
+  slots `_keepsTables` already used; `_heldOn` and `_keepsTables` now share the three helpers. The turnaround buffer only
+  lengthens what is busy, so it can take a suggestion away and never add one (the module's buffer comment says so).
+- **`lib/manual-assign.js`:** `reshuffleFrees(ctx)` runs `planReshuffle`'s plain transform once and answers true only when the
+  day it leaves uses FEWER tables and leaves no MORE parties without one.
+- **`hooks/useReshuffleSuggest.js`** (new): the cheap check, then the pass only when it fires, through `useDeferredCompute`
+  (never in render). It holds the last answer for the same date while it recomputes, or the notice and the orange would blink
+  out and back around every save. The clock is read at compute time, not a dependency (the 15 s tick).
+- **App:** the `inefficient` memo is gone; `suggestOn` is the hook's answer, gated on `suggestEnabled` (the Settings switch, a
+  day the Optimiser owns, today or later), so a day that cannot show the notice computes nothing.
+- **Tests:** `tests/manual-assign.test.js` — a locked, seated or completed party, or a block, on 9 gives no suggestion on the
+  optimiser's own day; a free 9 gives one and Reshuffle then seats the 4 there; a locked 4 is no candidate; handing 1+2 to an
+  unplaced party frees nothing; App reads the hook.
+
+### Phase 2 — a form save keeps an unchanged time out of the hour rules
+
+- **The fault (reproduced):** `doSave` asks `draftRefusal`, which ran `timeRefusal` on every save. A party seated before
+  opening has its seat time as its time (`applySeatedShift`, 12:50), and so did any booking whose day's hours changed after it
+  was made: every form save of it was refused ("Bookings on this day are accepted between 13:00 and 22:00."), so it could not
+  be completed from the form, while the quick-status buttons, which ask nothing of the time, could. `applyEdit` itself accepted
+  the save (checked with the Optimiser on and off).
+- **`lib/booking-save.js`:** `draftRefusal(f, phoneRefusal, orig)` returns null after the unreadable-time check when `orig`
+  exists and the draft's date and time are the stored ones (`editWindow`'s `timeUntouched`); App's `doSave` passes `origB`. A
+  new booking and any changed date or time are asked as before; name, phone and an unreadable time are still refused.
+- **Tests:** `tests/form-save.test.js` (the early-seated completion, a changed time and date still refused, a day closed since,
+  the other refusals) and the new `tests/edit-plan.test.js` (the same save through `applyEdit`, Optimiser on and off).
+
+### Phase 3 — a table picked in the form takes the booking out of Unplaced
+
+- **The evidence (Patryk's PROD backup and its activity log, Rick, Tue 01.12):** the walk-in on table 8 (seated 18:19, 126
+  minutes) ran over Rick's 20:00 start; at 20:01:06 the reconciler re-placed 2 bookings and left Rick with no table and
+  `_conflict: true`; the walk-in was completed at 20:25:46; at 20:28:16, :34 and :59 Rick was saved three times through the
+  booking FORM's table picker ("edited: tables manually set: 8"); Manual assign cleared it at 20:30:04. His history holds no drag.
+- **The fault (reproduced):** `applyEdit`'s `buildNext` wrote the hand-picked tables and copied the stored `_conflict`, and
+  with the Optimiser off `computeAfterAction` returned a locked booking untouched, so Rick had `tables: ["8"]`,
+  `_conflict: true` and `unplacedReason` "conflict": drawn on 8 and in the Unplaced row. With the Optimiser on, `applyOpt`
+  rewrote the flag. Every drop branch, `planAssign` and `planReassign` already wrote `_conflict: false`.
+- **`lib/booking-save.js`:** in the edit's `buildNext`, a hand-picked set writes `_conflict: false`; otherwise the flag stays.
+- **`lib/booking-logic.js` (the belt):** `computeAfterAction`'s three Optimiser-off returns derive the CHANGED booking's flag
+  from its tables (`!tables.length`, what `applyOpt` writes), and only when it differs, so a clean save still returns its
+  input and nobody else's flag is touched.
+- **Tests:** `tests/edit-plan.test.js` runs Rick's save with the Optimiser off and on (out of Unplaced either way), an edit
+  that picks no table (the flag stays) and the belt; the off-path cases were run against the previous code first and failed
+  there (2 of 6).
+
+
+### Phase 4 — deposits in the Summary's notes list
+
+- **The request (Patryk):** a booking's deposit was in the List card's flag and the timeline block's title, and the opened
+  Summary had only the day's total. He chose to put it IN the notes list, renamed "Notes and deposits (N)", with the
+  Deposits total line kept under the hourly bars.
+- **`lib/day-notes.js`:** `dayNotes` also lists a booking with a deposit (more than 0, read as `depositSummary` reads it)
+  and no note or tag, and every entry carries `deposit` (0 for none). Cancelled bookings stay out: a forfeited deposit is
+  the Deposits line's.
+- **`Summary.jsx`:** the header reads "Notes and deposits"; a deposit column after the tables, the List's banknote
+  (`DepositIcon`) and `money`'s amount, measured into `noteColumns` like the others (the mark plus the widest amount, in
+  the cell's own font) and empty at that width on a row without one, so the notes still start at one x. A list with no
+  deposit at all draws no column and no gap. A hidden "deposit" goes before the amount. The ink is the row's own, so no
+  new pairing on the row's fill.
+- **Tests:** `tests/day-notes.test.js` lists a deposit-only booking, carries the amount on every entry, keeps a cancelled
+  deposit out, and pins the header, the currency prop and the hidden word.
+
+### Phase 5 — the "Outside the hours" notice
+
+- **The cause:** the Timeline draws a block at its start measured from the day's opening, and only the grid's END is ever
+  stretched (`extendActiveGrid`). A booking kept under a special day saved over it (bookings are kept, by Patryk's rule),
+  or under hours changed since, sat left of the grid, unseen, and nothing anywhere said so.
+- **`lib/off-hours.js`:** `offHoursOf(bookings, date)`, the date's confirmed and pending bookings whose time the day's hours
+  refuse, with `why` ("closed this day", "before opening at 18:00", "after the last start, 21:45"). It asks the form's
+  `timeRefusal` rather than copying it.
+- **`OffHoursBanner.jsx` and App:** the strip's "Outside the hours" section, danger tone, right after Not on the grid, one
+  row per booking with Open (the edit form) and no ✕; App's `offHoursItems` memo re-derives on `hoursSig`. Open reads
+  `actionsRef` at the tap: `VA` is declared below the sections, and the same closure over `viewActionsRef` cost a compiler
+  finding on that ref's assignment (6 → 7 App warnings, measured), which `actionsRef` does not.
+- **`OffHoursIcon`:** a clock with a dashed rim. Judged rasterised at 14px (2× pixels), magnified, beside `LateIcon`,
+  `ClosedIcon` and `UnplacedIcon`: the dashes stay open and it reads apart from all three.
+- **Tests:** `tests/off-hours.test.js` sweeps every quarter of a weekday, a special day and a closed one against
+  `timeRefusal`, holds the phrases and which statuses are listed, and pins the section's place, tone, mark and Open.
+
+### Phase 6 — a special day's hours in the opened Summary
+
+- **The request (Patryk):** on a special day, say its hours where the day is summed up. Special days only (a weekday's hours
+  are the header's), and first.
+- **`Summary.jsx`:** where `hoursFor(date).special`, the opened body starts with "Hours" in the hour column and
+  `18:00–22:00 · note`, or `Closed · note`, in the Deposits line's shape. App already passes `hoursSig`, so saving a
+  special day for the viewed date repaints the memoised panel.
+- **Tests:** `tests/day-notes.test.js` pins the line, its place above the notes and the `hoursSig` prop.
+
+### Verified on DEV (2026-12-03, the worktree's dev server on :5173, version 19.0.1 read from the page)
+
+Staged on Sun 20.12 (and today for the Optimiser-off case) by writing bookings through the app's own Firebase module, then
+driven through the app.
+
+1. **Reshuffle suggestion.** A party of 3 on 3+4 at 19:00 with a locked party on 9 at 18:30: no notice, Reshuffle grey.
+   With the locked party cancelled: "Tables could be reshuffled" and the orange button; Reshuffle moved the 3 to table 9
+   (read back from the database) and both went away. DEV's rule for parties of 4 prefers joined tables, so the case used a 3.
+2. **Hours rules on an unchanged time.** A party seated at 12:50 (before the 13:00 opening): the form's Time field showed
+   12:50 with no invalid mark, and Completed saved. On the 18:00 special day, Emil's 13:00 booking moved to 13:15 was
+   refused ("accepted between 18:00 and 22:00") and saved with only its note changed.
+3. **A table picked in the form.** Optimiser off for today, a completed walk-in on 8 and "Rick test" at 20:00 with no table
+   and `_conflict: true`, in Not on the grid: the form's Assign → 8 → Save stored `tables: ["8"]`, `_conflict: false`,
+   history "edited: tables manually set: 8", and the strip and the Unplaced row emptied. The Optimiser was turned back on.
+4. **Deposits.** "Notes and deposits (2)": the deposit-only booking with the banknote and 25 €, the note of the row without
+   one still starting at the same x, the Deposits line kept.
+5. **Outside the hours and the hours line.** A special day 18:00–22:00 "Private event" saved through Hours for this day:
+   the Summary's first line read "Hours 18:00–22:00 · Private event", and "Outside the hours" listed Emil's 13:00 booking
+   ("before opening at 18:00"); Open opened his form. The seated-then-completed 12:50 party was not listed. Switched to
+   Closed: all three confirmed bookings listed as "closed this day", beside Closed this day, with two different marks in
+   the tally. Both themes looked at (dark by the page's `data-theme`, after finishing the frozen colour transitions).
+   No console errors.
+
+Seen in passing, not changed: completing the seated party on a FUTURE date stored `duration: 15`, the seated → completed
+truncation (`now − start`) floored on a day that has not started. Reached here by staging; whether the app lets anybody
+seat a party on a future day was not checked.
+
+### /code-review fixes (the ship run, 2026-12-03)
+
+The review at high effort over the branch raised two findings, both nits, both fixed here; nothing went to ROADMAP.
+
+1. **The suggestion did not hear the turnaround buffer.** Since phase 1 both halves of "Tables could be reshuffled" read
+   the `TURN_BUFFER` binding (`checkInefficent` builds its slots with `bookEnd`, `reshuffleFrees` runs `applyOpt`), and
+   `useReshuffleSuggest` was keyed only on `bookings`, `viewDate`, `tableBlocks`, `layout` and `enabled`. So turning
+   Separation between bookings on or off in Settings left the notice and the orange as they were until the next
+   booking write. The old memo read no buffer, so this version introduced it. The hook now takes App's scalar
+   `turnBuffer` as a dependency, the stand-in for the binding, as `layout` already is for the combos.
+2. **`src/CLAUDE.md` still said `checkInefficent` ignores the buffer.** Its turnaround-buffer section listed it beside
+   `verifyClean` and `findConflicts` as not padding ends, while `booking-logic.js` (the comment above `padEnd`) says it
+   does since phase 1. The line now says so, and why that cannot add a suggestion: a padded end only makes a
+   fewer-table set harder to find free.

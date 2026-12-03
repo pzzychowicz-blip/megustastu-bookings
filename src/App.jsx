@@ -37,7 +37,7 @@ import {
   statusOrder,
   getKitchenLoad,
   optimizerActiveFor, reshuffleOffer, syncLiveDurations, bookingsAfterAction,
-  checkInefficent, findClashes, clashRowId,
+  findClashes, clashRowId,
   nowTime, newBookingTime,
   lateState, freeingSoon,
   undoSnapshots,
@@ -226,7 +226,7 @@ import { Summary }      from "./components/Summary";
 // re-export. The re-export exists to keep the LAZY-Settings boundary intact for
 // importers that predate the move; App has no reason to go the long way round,
 // and Icons.jsx has no imports of its own to drag into the startup chunk.
-import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, ClashIcon, CogIcon, LateIcon, NoShowIcon, OverlapIcon, SearchIcon, TrashIcon, UnplacedIcon, VoucherIcon, WaitIcon } from "./components/Icons";
+import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, ClashIcon, CogIcon, LateIcon, NoShowIcon, OffHoursIcon, OverlapIcon, SearchIcon, TrashIcon, UnplacedIcon, VoucherIcon, WaitIcon } from "./components/Icons";
 // v17.5.0: Split View — the T/L/P buttons + their long-press/RMB gesture and
 // split toolbar (ViewSwitcher), the two-pane container (SplitLayout) and the
 // three-step setup popup (SplitMenu).
@@ -240,6 +240,8 @@ import { LateBanner }   from "./components/LateBanner";
 import { OverlapBanner } from "./components/OverlapBanner";
 import { ClashBanner } from "./components/ClashBanner";
 import { UnplacedBanner } from "./components/UnplacedBanner";
+import { OffHoursBanner } from "./components/OffHoursBanner";
+import { offHoursOf } from "./lib/off-hours";
 import { unplacedOf } from "./lib/unplaced";
 import { ConnectionStatus } from "./components/ConnectionStatus";
 
@@ -427,6 +429,7 @@ const SearchPanel = lazyChunk(function(){return import("./components/SearchPanel
 import { PlanView } from "./components/PlanView"; // v17.0.0: the floor-plan view
 import { DaySheet } from "./components/DaySheet";
 import { useWindowAtTop } from "./hooks/useWindowAtTop";
+import { useReshuffleSuggest } from "./hooks/useReshuffleSuggest";
 import { todayStr, stepDate, formatDay } from "./lib/day";
 // v18.15.0: the header's "whose clock is this" note.
 import { zoneNote, offsetLabel } from "./lib/time-zones";
@@ -482,7 +485,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.0.0"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.0.1"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -1602,11 +1605,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // is unavailable at the moment of the write.
   function getUser(){return (auth.currentUser&&auth.currentUser.email)||"staff";}
 
-  // v17.3.2 perf: memoized like overlapWarnings/lateMap (v17.1.0). This ran
-  // checkInefficent (a findBest scan per non-locked booking) on EVERY BookingApp
-  // render — i.e. every form keystroke, since the form draft lives here — the one
-  // heavy derivation the v17.1.0 useMemo pass missed. Keyed on [bookings,viewDate].
-  const inefficient=useMemo(function(){return bookings.length>0&&checkInefficent(bookings,viewDate);},[bookings,viewDate]);
+  // v19.0.1 phase 1: "Tables could be reshuffled" is `useReshuffleSuggest`, after
+  // the paint: `checkInefficent` against what the optimiser works around, then,
+  // only when it fires, Reshuffle's own pass must free a table. Before, a memo
+  // here asked the check alone, which saw only unlocked parties, and the notice
+  // could offer a Reshuffle that moved nobody. Today and later days only: a past
+  // day's service is over (`optimizerActiveFor` is true for every day but
+  // today-OFF, so it could show on one). Comparing `today` is fine; handing it
+  // to a call made in render is not (src/CLAUDE.md, hook order).
+  const suggestEnabled=!!(bookingDefaults.reshuffleSuggestEnabled&&optimizerActiveFor(viewDate,autoOptimizer)&&viewDate>=today);
+  const suggestOn=useReshuffleSuggest({bookings:bookings,viewDate:viewDate,tableBlocks:tableBlocks,layout:layout,turnBuffer:turnBuffer,enabled:suggestEnabled});
 
   // v18.5.0: every guest's tags, {customer key: tag ids} (lib/customers.js). ONE
   // pass here, handed to each view that shows a tag, and a stable object for
@@ -2581,7 +2589,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     try{
       // The field checks, in the form's order (name, phone, date, time), are
       // `draftRefusal`; each one's reason is written there.
-      const fieldNo=draftRefusal(f,forSave.phoneRefusal);
+      // v19.0.1: `origB` exempts an unchanged date and time from the hour rules.
+      const fieldNo=draftRefusal(f,forSave.phoneRefusal,origB);
       if(fieldNo){setErrorField(fieldNo.field);setError(fieldNo.message);return;}
       // v16.0.0 follow-up: completed bookings excluded from the busy set — a
       // completed visit is over, its table is free (mirrors ManualModal +
@@ -3558,11 +3567,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.17.0 (B): how many of the viewed day's bookings a plain Reshuffle will
   // leave where they are, for the confirm. Asked only while it is open.
   const reshuffleLocked=confirmReshuffle?lockedOn(bookings,viewDate):0;
-  // v18.18.0 commit 16: the "Tables could be reshuffled" check, as both the
-  // notice and the Reshuffle button's orange read it. Today and later days only:
-  // a past day's service is over, and neither is offered there (it could show on
-  // one, since `optimizerActiveFor` is true for every day but today-OFF).
-  const suggestOn=!!(inefficient&&optimizerActiveFor(viewDate,autoOptimizer)&&bookingDefaults.reshuffleSuggestEnabled&&viewDate>=today);
+  // v18.18.0 commit 16: `suggestOn` (declared with `useReshuffleSuggest`, above)
+  // is the "Tables could be reshuffled" answer both the notice and the Reshuffle
+  // button's orange read.
   const ineffShow=!reshuffled&&suggestOn&&dismissedIneff!==viewDate;
   // Where the button shows and whether it is orange: `reshuffleOffer`
   // (lib/booking-logic.js; never manual-assign.js, see its note). Dismissing
@@ -3819,6 +3826,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     return unplacedOf(bookings.filter(function(b){return b&&b.date===viewDate;}),gridIds);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `layout` stands in for the TIMELINE_TABLES live binding
   },[bookings,viewDate,layout]);
+  // v19.0.1 phase 5: the viewed day's confirmed and pending bookings whose time
+  // the day's hours refuse (lib/off-hours.js, through the form's `timeRefusal`),
+  // for the strip's "Outside the hours". `hoursSig` stands in for the hours'
+  // live bindings `hoursFor` reads, so a special day saved over the viewed date
+  // re-derives it.
+  const offHoursItems=useMemo(function(){
+    return offHoursOf(bookings,viewDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `hoursSig` stands in for the hours' live bindings
+  },[bookings,viewDate,hoursSig]);
   // v18.2.0 phase 69: a booking's tables the layout does not have, by id — for
   // the List card's pills, from the SAME list the strip and the Summary read,
   // so a pill cannot call a table real that the Unplaced row calls missing.
@@ -3867,6 +3883,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     unplacedItems.length?[{id:"unplaced",tone:"var(--danger-text)",tint:"var(--danger-bg)",icon:UnplacedIcon,
       title:"Not on the grid",count:unplacedItems.length,
       node:<UnplacedBanner items={unplacedItems} onAssign={setManualTarget} swapKey={viewDate} />}]:[],
+    // v19.0.1 phase 5 (Patryk): right after Not on the grid, and in its tone —
+    // a booking outside the day's hours is another booking the grid does not
+    // show where it should. Its own section and mark (the strip's rule). Open
+    // reads `openEdit` off `actionsRef` at the tap: `VA` is declared below this
+    // (a TDZ), and the same closure over `viewActionsRef` cost a compiler
+    // finding on its assignment ("This value cannot be modified", measured).
+    offHoursItems.length?[{id:"offhours",tone:"var(--danger-text)",tint:"var(--danger-bg)",icon:OffHoursIcon,
+      title:"Outside the hours",count:offHoursItems.length,
+      node:<OffHoursBanner items={offHoursItems} onOpen={function(b){actionsRef.current.openEdit(b);}} swapKey={viewDate} />}]:[],
     hasOverlap?[{id:"overlap",tone:"var(--warn-text)",tint:"var(--app-overlap-bg)",icon:OverlapIcon,
       title:"Overlap warnings",count:Object.keys(overlapBannerMap).length,
       node:<OverlapBanner warnings={overlapBannerMap} bookings={bookings} onReassign={reassignBooking} onDismiss={dismissOverlapRow} />}]:[],

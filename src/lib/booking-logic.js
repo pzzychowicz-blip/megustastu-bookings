@@ -318,9 +318,11 @@ export function overlaps(s1,e1,s2,e2){return s1<e2&&e1>s2;}
 // TURN_BUFFER — never twice it.
 //
 // Scope is PLACEMENT ONLY: findFreeSlot/trialFits/optimise/findTimes and the
-// UI busy-sets route through these. verifyClean/findConflicts/checkInefficent
-// deliberately do NOT, so switching the setting on can never flag or reshuffle
-// a day that is already booked back-to-back. getBlockSlots is untouched.
+// UI busy-sets route through these. verifyClean/findConflicts deliberately do
+// NOT, so switching the setting on can never flag or reshuffle a day that is
+// already booked back-to-back. checkInefficent does since v19.0.1 (it asks what
+// the optimiser sees), which can only take a suggestion away, never add one.
+// getBlockSlots is untouched.
 export function padEnd(e){return e+TURN_BUFFER;}
 // Buffered occupancy end of a booking — the drop-in for `toMins(b.time)+(b.duration||90)`
 // at every slot-building site.
@@ -1319,9 +1321,29 @@ function _keepsTables(b,others){
   if(pt&&pt.length&&_tableKey(pt)!==_tableKey(t)&&comboCap(pt)>=size&&comboOk(pt,pref)&&canAssign(pt,others,s,e)) return false;
   if(!canAssign(t,others,s,e)) return false;
   // A set with fewer tables is free for it: the inefficiency banner's own test.
-  var best=findBest(size,pref,s,e,others);
-  if(best&&best.length<t.length) return false;
+  if(_fewerFree(b,others)) return false;
   return true;
+}
+// v19.0.1 phase 1: ONE answer to "is a set with fewer tables free for `b`?",
+// asked by the hold above and by `checkInefficent`, against the slots the
+// optimiser itself works around. Before, the banner asked it against the day's
+// unlocked parties only, so a table held by a locked, seated or completed party
+// or a block looked free to it: it suggested a Reshuffle that then moved nobody.
+function _fewerFree(b,others){
+  var t=b.tables||[];
+  if(!t.length) return false;
+  var s=toMins(b.time),best=findBest(b.size||2,b.preference||"auto",s,bookEnd(b),others);
+  return !!best&&best.length<t.length;
+}
+// The day's placed parties as the optimiser sees them: every active party with
+// tables, locked and seated included, and the completed ones (`optimise`'s
+// `baseSlots`), plus `base`, the day's table blocks.
+function _placedOn(list,date){
+  return list.filter(function(b){return b&&b.date===date&&b.time&&(b.tables||[]).length>0&&(b.status==="completed"||isActive(b));});
+}
+function _slotOf(b){return {tables:b.tables,s:toMins(b.time),e:bookEnd(b)};}
+function _othersOf(b,placed,base){
+  return base.concat(placed.filter(function(x){return x.id!==b.id;}).map(_slotOf));
 }
 function _unplacedOn(list,date){
   return list.filter(function(b){return b.date===date&&isActive(b)&&!(b.tables||[]).length;}).length;
@@ -1329,14 +1351,12 @@ function _unplacedOn(list,date){
 // Who the pass holds on `list`, and how many of the day's parties are still
 // `open`: active, unlocked and not held, so the pass would place them (again).
 function _heldOn(list,date,blocks){
-  var placed=list.filter(function(b){return b&&b.date===date&&b.time&&(b.tables||[]).length>0&&(b.status==="completed"||isActive(b));});
+  var placed=_placedOn(list,date);
   var base=blocks?getBlockSlots(blocks,date):[];
-  var slotOf=function(b){return {tables:b.tables,s:toMins(b.time),e:bookEnd(b)};};
   var held={};
   placed.forEach(function(b){
     if(b.status==="completed"||isLocked(b)) return;
-    var others=base.concat(placed.filter(function(x){return x.id!==b.id;}).map(slotOf));
-    if(_keepsTables(b,others)) held[b.id]=true;
+    if(_keepsTables(b,_othersOf(b,placed,base))) held[b.id]=true;
   });
   var open=list.filter(function(b){return b&&b.date===date&&b.time&&isActive(b)&&!isLocked(b)&&!held[b.id];}).length;
   return {held:held,open:open};
@@ -1926,12 +1946,25 @@ export function bookingsAfterAction(updatedBks,date,blocks,changedId,forceReassi
 function computeAfterAction(synced,date,blocks,changedId,forceReassign,autoOptimizerState){
   // v18.17.0 (I): a save keeps what the Optimiser placed unless that costs a seat.
   if(optimizerActiveFor(date,autoOptimizerState)) return applyOptKeep(synced,date,blocks);
-  // OFF path: preserve everyone's tables
-  if(!changedId||!forceReassign) return synced.map(function(b){return Object.assign({},b);});
+  // OFF path: preserve everyone's tables.
+  // v19.0.1 phase 3: the changed booking's `_conflict` is derived from its
+  // tables on the way out (`flagged`), as `applyOpt` writes it. The OFF
+  // branches returned it untouched, so a booking the reconciler had taken off
+  // its table (`tables: []`, `_conflict: true`) and that was then given one in
+  // the form kept the flag, and was drawn on its table AND in the Unplaced row
+  // (Rick, 2026-12-01, measured from the backup). `applyEdit` now clears it for
+  // a hand-picked set itself; this is the belt, so no writer can leave a placed
+  // booking flagged. Only the changed booking: nobody else's flag is this save's.
+  var flagged=function(b){
+    if(b.id!==changedId||b.date!==date||!isActive(b)) return Object.assign({},b);
+    var c=!(b.tables||[]).length;
+    return b._conflict===c?Object.assign({},b):Object.assign({},b,{_conflict:c});
+  };
+  if(!changedId||!forceReassign) return synced.map(flagged);
   // Find a slot for changedId without touching others
   var target=synced.find(function(b){return b.id===changedId;});
-  if(!target||target.date!==date||!isActive(target)) return synced.map(function(b){return Object.assign({},b);});
-  if(isLocked(target)&&(target.tables||[]).length>0) return synced.map(function(b){return Object.assign({},b);});
+  if(!target||target.date!==date||!isActive(target)) return synced.map(flagged);
+  if(isLocked(target)&&(target.tables||[]).length>0) return synced.map(flagged);
   var tables=findFreeSlot(synced.filter(function(b){return b.id!==changedId;}),date,target.time,target.size||2,target.preference||"auto",target.duration||90,blocks,null,target.preferredTables);
   return synced.map(function(b){
     if(b.id===changedId) return Object.assign({},b,{tables:tables||[],_conflict:!tables||!tables.length});
@@ -2165,9 +2198,25 @@ export function mergeSpans(spans){
 export function findConflicts(bookings,date){
   return clashScan(bookings,date,true);
 }
-export function checkInefficent(bookings,date){
-  var day=bookings.filter(function(b){return b.date===date&&isActive(b)&&!isLocked(b);});
-  return day.some(function(b){var oth=day.filter(function(x){return x.id!==b.id;}).map(function(x){return {tables:x.tables,s:toMins(x.time),e:toMins(x.time)+x.duration};});var best=findBest(b.size,b.preference,toMins(b.time),toMins(b.time)+b.duration,oth);return best&&best.length<(b.tables||[]).length;});
+// ── checkInefficent: could a party sit at fewer tables? ─────────────────────
+// The cheap half of the "Tables could be reshuffled" notice (the confirming
+// half is `reshuffleFrees`, manual-assign.js, which runs Reshuffle's own pass).
+// v19.0.1 phase 1: an unlocked placed party is asked `_fewerFree` against what
+// the optimiser works around (`_othersOf`: every other placed party, locked,
+// seated and completed included, and the day's blocks, each to `bookEnd`).
+// Before, it saw the unlocked parties alone, so a table a locked party or a
+// block held looked free and the notice offered a Reshuffle that moved nobody
+// (measured: a 4 on 1+2 beside a locked 2 on table 9).
+// The turnaround buffer only lengthens what is busy, so it can take a
+// suggestion away and never add one: a day booked back-to-back is still never
+// flagged by switching it on.
+export function checkInefficent(bookings,date,blocks){
+  var placed=_placedOn(bookings,date);
+  var base=blocks?getBlockSlots(blocks,date):[];
+  return placed.some(function(b){
+    if(b.status==="completed"||isLocked(b)) return false;
+    return _fewerFree(b,_othersOf(b,placed,base));
+  });
 }
 
 // ── Phase C1 helpers ─────────────────────────────────────────────────────────

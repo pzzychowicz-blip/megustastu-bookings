@@ -407,6 +407,22 @@ export function UnplacedIcon(props) {
   );
 }
 
+// v19.0.1 — "Outside the hours": a booking whose time the day's hours refuse.
+// A clock, because it is about the TIME, with a dashed rim, because the block
+// is not really on the grid (`UnplacedIcon`'s "dashes mean not really there").
+// The strip's tally is one mark per section, so it must not read as
+// `LateIcon` (a clock with a stem and a bell's ears) or `ClosedIcon` (a struck
+// circle); both stay solid. The hands are the time mark the app already uses.
+// Judged rasterised at 14px, magnified, beside those three (DESIGN.md's method).
+export function OffHoursIcon(props) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" strokeDasharray="3.4 3.2" />
+      <path d="M12 7.5V12l3 2" />
+    </Svg>
+  );
+}
+
 // Copy the voucher number (v18.0.0 session 8) — Patryk supplied the mark: two
 // overlapping sheets inside a ring.
 //

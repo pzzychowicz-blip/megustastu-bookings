@@ -72,6 +72,27 @@ describe("dayNotes: which bookings", () => {
   });
 });
 
+describe("dayNotes: deposits (v19.0.1)", () => {
+  // Patryk (2026-12-03): the list is "Notes and deposits", so a booking that
+  // took a deposit is listed with nothing else to say, and every entry says
+  // its amount.
+  it("lists a booking with a deposit and no note or tag, and none with a zero or broken one", () => {
+    const list = [
+      bk("dep", { deposit: 20 }),
+      bk("zero", { deposit: 0 }),
+      bk("plain", {}),
+    ];
+    expect(notesOf(list).map((n) => [n.id, n.deposit, n.note, n.tags])).toEqual([["dep", 20, "", ""]]);
+  });
+  it("every entry carries its deposit, 0 for none", () => {
+    const list = [bk("a", { time: "19:00", notes: "x" }), bk("b", { time: "20:00", notes: "y", deposit: 12.5 })];
+    expect(notesOf(list).map((n) => [n.id, n.deposit])).toEqual([["a", 0], ["b", 12.5]]);
+  });
+  it("a cancelled booking's deposit stays out (the Deposits line counts it as forfeited)", () => {
+    expect(ids([bk("c", { status: "cancelled", deposit: 30 })])).toEqual([]);
+  });
+});
+
 describe("dayNotes: what each entry says", () => {
   it("the tags are the day sheet's line, guest tags first, and the note is trimmed", () => {
     const b = bk("a", { phone: ANA, guestTags: ["g-allergy", "g-vip"], guestTagsAt: 100, tags: ["o-birthday"], notes: "  Cake with dessert \n" });
@@ -124,6 +145,23 @@ describe("the Summary lists them, and a row opens its booking", () => {
     // A STABLE function (src/CLAUDE.md, React.memo × live module bindings):
     // an inline closure here would re-render the Summary on every App render.
     expect(tag).toContain("onEdit={VA.onEdit}");
+  });
+  it("is headed Notes and deposits, and draws the amount in the currency App passes", () => {
+    expect(summary).toContain('{"Notes and deposits "}');
+    expect(summary).not.toContain('{"Notes "}');
+    expect(summary).toContain("<NotesList notes={notes} onEdit={onEdit} currency={currency} />");
+    expect(summary).toContain("{money(n.deposit, cur)}");
+    // The mark says "deposit" only to the eye.
+    expect(summary).toContain('<span className="mgt-sr-only">deposit</span>');
+  });
+  it("on a special day only, the day's hours lead the body, above the notes (v19.0.1)", () => {
+    const line = summary.indexOf("{dh.special ? (");
+    expect(line).toBeGreaterThan(-1);
+    expect(line).toBeLessThan(summary.indexOf("{notes.length ? <NotesList"));
+    expect(summary).toContain('{dh.closed ? "Closed" : hh(dh.open) + "–" + hh(dh.close)}');
+    expect(summary).toContain('{dh.note ? " · " + dh.note : ""}');
+    // The memo hears a saved special day through App's hours signature.
+    expect(tag).toContain("hoursSig={hoursSig}");
   });
   it("a row hands its booking to onEdit, which opens the edit form", () => {
     expect(summary).toContain("onEdit(n.booking)");

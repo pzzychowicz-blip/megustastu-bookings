@@ -150,7 +150,7 @@ describe("CT-WA-01 — the boundary is actually crossed", () => {
     // v18.6.0 (#17): the check is `draftRefusal` (lib/booking-save.js), which
     // doSave calls before anything reads the time; tests/form-save.test.js
     // runs it on the measured value.
-    expect(appCode()).toContain("const fieldNo=draftRefusal(f,forSave.phoneRefusal);");
+    expect(appCode()).toContain("const fieldNo=draftRefusal(f,forSave.phoneRefusal,origB);");
     const src = read("src/lib/booking-save.js");
     const body = src.slice(src.indexOf("export function draftRefusal("));
     const guard = body.indexOf("isReadableTime(f.time)");

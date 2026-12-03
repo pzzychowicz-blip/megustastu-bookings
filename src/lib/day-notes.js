@@ -28,6 +28,13 @@
 // the shifted `time` while printing the booked one, which can).
 //
 // `booking` is the stored row, for the tap: `VA.onEdit` opens the form on it.
+//
+// v19.0.1 (Patryk, 2026-12-03): DEPOSITS join the list ("Notes and deposits").
+// A booking that took a deposit is listed with no note or tag too, and every
+// entry carries `deposit`, the amount (0 for none), read as `depositSummary`
+// reads it (`Number(b.deposit) || 0`, more than 0). The cancelled rule stands:
+// a forfeited deposit is in the Summary's Deposits line, not here, because the
+// list is who is coming and what to know about them.
 
 import { bookingTags, tagLine } from "./customers";
 
@@ -37,7 +44,8 @@ export function dayNotes(bookings, date, guestTags, tagList) {
     if (!b || b.date !== date || b.status === "cancelled") return;
     const note = typeof b.notes === "string" ? b.notes.trim() : "";
     const tags = tagLine(bookingTags(b, guestTags, tagList));
-    if (!note && !tags) return;
+    const deposit = Number(b.deposit) || 0;
+    if (!note && !tags && !(deposit > 0)) return;
     out.push({
       id: b.id,
       time: b.scheduledTime || b.time || "",
@@ -46,6 +54,7 @@ export function dayNotes(bookings, date, guestTags, tagList) {
       tables: Array.isArray(b.tables) ? b.tables.slice() : [],
       tags: tags,
       note: note,
+      deposit: deposit > 0 ? deposit : 0,
       booking: b,
     });
   });
