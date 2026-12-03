@@ -28,7 +28,8 @@ import { mkBtn, Reveal, TBadge, SizeRing, TurnChevron, textWidth } from "./atoms
 import { OptimiserControls } from "./OptimiserControls";
 // v17.9.0: the local `hh` was one of six copies of this label — see lib/time-grid.js.
 import { hourLabel as hh } from "../lib/time-grid";
-import { PrintIcon } from "./Icons";
+import { PrintIcon, DepositIcon } from "./Icons";
+import { money } from "../lib/vouchers";
 import { keyHint } from "../lib/shortcuts";
 function coversLabel(n){ return countLabel(n, "cover", "covers"); }
 function bookingsLabel(n){ return countLabel(n, "booking", "bookings"); }
@@ -61,8 +62,9 @@ function FreeingEntry({ f }) {
 }
 
 // ── The day's notes (v18.18.0, Patryk) ───────────────────────────────────────
-// First in the opened panel: every booking of the day with a note or a tag,
-// each with the booking it belongs to, and a tap on one opens that booking.
+// First in the opened panel: every booking of the day with a note, a tag or
+// (v19.0.1) a deposit, each with the booking it belongs to, and a tap on one
+// opens that booking.
 // Which bookings, in what order and what each says are `dayNotes`
 // (lib/day-notes.js); the note is the day sheet's Notes cell (`DaySheet.jsx`),
 // the tags in bold, then the note.
@@ -87,12 +89,24 @@ function FreeingEntry({ f }) {
 // guests", "table 1"), and `title` says what a tap does. It takes the tint, not
 // the lift: a lift would be clipped when the panel scrolls (src/CLAUDE.md), and
 // the press dip slid a row this wide inward (Find a booking's reason).
+//
+// v19.0.1 (Patryk, 2026-12-03): "Notes and deposits". A DEPOSIT column after
+// the tables, the List card's banknote and `money`'s "20 €" (the List's flag
+// and the timeline block's title say it the same way). Measured into the
+// columns like the rest, and empty at the same width on a row without one, so
+// the notes still start at one x; a list with no deposit at all draws no column
+// and no gap for it. A hidden "deposit" goes before the amount, since the mark
+// says it only to the eye. The ink is the row's own: no new pairing on the
+// row's fill (`tests/contrast.test.js`).
 const NOTE_TIME_FONT = { fontWeight: FW.bold, fontSize: T.body };
 const NOTE_NAME_FONT = { fontWeight: FW.semi, fontSize: T.body };
 // TBadge's own font, and what its box adds to the id: 10px of padding and a
 // 1px border each side (atoms.jsx).
 const NOTE_BADGE_FONT = { fontWeight: FW.semi, fontSize: T.body };
 const NOTE_BADGE_EDGE = 22;
+const NOTE_DEP_FONT = { fontWeight: FW.bold, fontSize: T.body };
+// The banknote and the gap after it.
+const NOTE_DEP_MARK = IC.control + SP.tight;
 const NOTE_NAME_CAP = 160;
 const NOTE_COL_GAP = SP.wide;
 const NOTE_MIN = 200;
@@ -102,34 +116,37 @@ const NO_NAME = "(no name)";
 // <body> once, as the List's `nameWidth` does: it never changes, and the panel
 // re-renders with every booking change.
 let noteFamily = null;
-function noteColumns(notes) {
+function noteColumns(notes, currency) {
   if (typeof document === "undefined") return {};
   if (!noteFamily) noteFamily = getComputedStyle(document.body).fontFamily;
   const w = function (s, f) { return textWidth(s, f.fontWeight, f.fontSize + "px", noteFamily); };
-  let time = 0, name = 0, tables = 0;
+  let time = 0, name = 0, tables = 0, deposit = 0;
   notes.forEach(function (n) {
     time = Math.max(time, w(n.time, NOTE_TIME_FONT));
     name = Math.max(name, w(n.name || NO_NAME, NOTE_NAME_FONT));
     tables = Math.max(tables, n.tables.reduce(function (sum, id, i) {
       return sum + w(String(id), NOTE_BADGE_FONT) + NOTE_BADGE_EDGE + (i ? SP.tight : 0);
     }, 0));
+    if (n.deposit > 0) deposit = Math.max(deposit, NOTE_DEP_MARK + w(money(n.deposit, currency), NOTE_DEP_FONT));
   });
-  return { time: time || undefined, name: name ? Math.min(NOTE_NAME_CAP, name) : undefined, tables: tables || undefined };
+  return { time: time || undefined, name: name ? Math.min(NOTE_NAME_CAP, name) : undefined, tables: tables || undefined, deposit: deposit || undefined };
 }
-function NotesList({ notes, onEdit }) {
-  const cols = noteColumns(notes);
+function NotesList({ notes, onEdit, currency }) {
+  const cur = currency || "€";
+  const cols = noteColumns(notes, cur);
+  const depCol = notes.some(function (n) { return n.deposit > 0; });
   return (
     <div style={{ marginBottom: SP.wide }}>
       <div style={{ fontSize: T.body, fontWeight: FW.medium, color: "var(--text-secondary)", marginBottom: SP.snug }}>
-        {"Notes "}<span style={{ fontWeight: FW.regular, color: "var(--text-muted)" }}>{"(" + notes.length + ")"}</span>
+        {"Notes and deposits "}<span style={{ fontWeight: FW.regular, color: "var(--text-muted)" }}>{"(" + notes.length + ")"}</span>
       </div>
       {notes.map(function (n, i) {
-        return <NoteRow key={n.id} n={n} cols={cols} last={i === notes.length - 1} onEdit={onEdit} />;
+        return <NoteRow key={n.id} n={n} cols={cols} depCol={depCol} cur={cur} last={i === notes.length - 1} onEdit={onEdit} />;
       })}
     </div>
   );
 }
-function NoteRow({ n, cols, last, onEdit }) {
+function NoteRow({ n, cols, depCol, cur, last, onEdit }) {
   return (
     <button /* @no-lift a row as wide as the panel, which scrolls when it is taller than the screen: .mgt-ac-row tints it through --row-bg */
       type="button"
@@ -157,6 +174,15 @@ function NoteRow({ n, cols, last, onEdit }) {
           {n.tables.length ? <span className="mgt-sr-only">{n.tables.length > 1 ? "tables" : "table"}</span> : null}
           {n.tables.map(function (t) { return <TBadge key={t} id={t} />; })}
         </span>
+        {depCol ? (
+          <span style={{ ...NOTE_DEP_FONT, width: cols.deposit, flexShrink: 0, whiteSpace: "nowrap", display: "inline-flex", alignItems: "baseline", gap: SP.tight }}>
+            {n.deposit > 0 ? <>
+              <span aria-hidden="true" style={{ alignSelf: "center", display: "inline-flex", color: "var(--text-secondary)" }}><DepositIcon size={IC.control} /></span>
+              <span className="mgt-sr-only">deposit</span>
+              {money(n.deposit, cur)}
+            </> : null}
+          </span>
+        ) : null}
         <span style={{ flex: "1 1 " + NOTE_MIN + "px", minWidth: 0, color: "var(--text-secondary)", overflowWrap: "anywhere" }}>
           {n.tags ? <span style={{ fontWeight: FW.bold, color: "var(--text-primary)" }}>{n.tags}</span> : null}
           {n.tags && n.note ? " — " : ""}
@@ -240,7 +266,7 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
         background: "var(--bg-soft)", border: "1px solid var(--border-soft)",
         borderRadius: R.card, boxShadow: "var(--shadow-soft)"
       }}>
-        {notes.length ? <NotesList notes={notes} onEdit={onEdit} /> : null}
+        {notes.length ? <NotesList notes={notes} onEdit={onEdit} currency={currency} /> : null}
         {hasData ? (
           <div>
             {showShifts ? (

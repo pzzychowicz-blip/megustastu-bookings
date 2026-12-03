@@ -43957,3 +43957,19 @@ nothing stored changes shape.
   that picks no table (the flag stays) and the belt; the off-path cases were run against the previous code first and failed
   there (2 of 6).
 
+
+### Phase 4 — deposits in the Summary's notes list
+
+- **The request (Patryk):** a booking's deposit was in the List card's flag and the timeline block's title, and the opened
+  Summary had only the day's total. He chose to put it IN the notes list, renamed "Notes and deposits (N)", with the
+  Deposits total line kept under the hourly bars.
+- **`lib/day-notes.js`:** `dayNotes` also lists a booking with a deposit (more than 0, read as `depositSummary` reads it)
+  and no note or tag, and every entry carries `deposit` (0 for none). Cancelled bookings stay out: a forfeited deposit is
+  the Deposits line's.
+- **`Summary.jsx`:** the header reads "Notes and deposits"; a deposit column after the tables, the List's banknote
+  (`DepositIcon`) and `money`'s amount, measured into `noteColumns` like the others (the mark plus the widest amount, in
+  the cell's own font) and empty at that width on a row without one, so the notes still start at one x. A list with no
+  deposit at all draws no column and no gap. A hidden "deposit" goes before the amount. The ink is the row's own, so no
+  new pairing on the row's fill.
+- **Tests:** `tests/day-notes.test.js` lists a deposit-only booking, carries the amount on every entry, keeps a cancelled
+  deposit out, and pins the header, the currency prop and the hidden word.
