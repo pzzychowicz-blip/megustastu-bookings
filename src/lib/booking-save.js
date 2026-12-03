@@ -912,12 +912,23 @@ export function draftForSave(form,statusOverride,orig,pinned,prefix){
 // - the last start (v18.0.0 sessions 8 and 10): the test is `lastStartMins`,
 //   the minute the message, the Time field's `max` and `findTimes` all name.
 //   It caps at midnight, so a day closing at 24 or 25 still has a last start.
-export function draftRefusal(f,phoneRefusal){
+// v19.0.1 phase 2: `orig` is the stored booking an edit starts from (null for a
+// new one). **A save that leaves its date and time as stored is not asked the
+// day's hour rules** (Patryk, 2026-12-03): they are rules for choosing a start,
+// and this save chooses none. A party seated before opening has its seat time
+// written as its time (`applySeatedShift`, 12:50), and a booking whose day's
+// hours changed after it was made keeps its old time; both refused EVERY form
+// save, so a seated party could not be completed from the form while the
+// quick-status buttons, which ask nothing of the time, could. Same test as
+// `editWindow`'s `timeUntouched`. A new booking and any changed date or time
+// are asked as before.
+export function draftRefusal(f,phoneRefusal,orig){
   if(!f.name||!f.name.trim()) return {field:"name",message:"Customer name is required."};
   if(phoneRefusal) return {field:"phone",message:phoneRefusal};
   if(!f.date) return {field:"date",message:"Please set a date."};
   if(!f.time) return {field:"time",message:"Please set a time."};
   if(!isReadableTime(f.time)) return {field:"time",message:"That time could not be read — please set it again."};
+  if(orig&&f.date===orig.date&&f.time===orig.time) return null;
   return timeRefusal(f.date,toMins(f.time));
 }
 

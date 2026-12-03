@@ -43925,3 +43925,16 @@ nothing stored changes shape.
 - **Tests:** `tests/manual-assign.test.js` — a locked, seated or completed party, or a block, on 9 gives no suggestion on the
   optimiser's own day; a free 9 gives one and Reshuffle then seats the 4 there; a locked 4 is no candidate; handing 1+2 to an
   unplaced party frees nothing; App reads the hook.
+
+### Phase 2 — a form save keeps an unchanged time out of the hour rules
+
+- **The fault (reproduced):** `doSave` asks `draftRefusal`, which ran `timeRefusal` on every save. A party seated before
+  opening has its seat time as its time (`applySeatedShift`, 12:50), and so did any booking whose day's hours changed after it
+  was made: every form save of it was refused ("Bookings on this day are accepted between 13:00 and 22:00."), so it could not
+  be completed from the form, while the quick-status buttons, which ask nothing of the time, could. `applyEdit` itself accepted
+  the save (checked with the Optimiser on and off).
+- **`lib/booking-save.js`:** `draftRefusal(f, phoneRefusal, orig)` returns null after the unreadable-time check when `orig`
+  exists and the draft's date and time are the stored ones (`editWindow`'s `timeUntouched`); App's `doSave` passes `origB`. A
+  new booking and any changed date or time are asked as before; name, phone and an unreadable time are still refused.
+- **Tests:** `tests/form-save.test.js` (the early-seated completion, a changed time and date still refused, a day closed since,
+  the other refusals) and the new `tests/edit-plan.test.js` (the same save through `applyEdit`, Optimiser on and off).

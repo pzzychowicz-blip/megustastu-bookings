@@ -2587,7 +2587,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     try{
       // The field checks, in the form's order (name, phone, date, time), are
       // `draftRefusal`; each one's reason is written there.
-      const fieldNo=draftRefusal(f,forSave.phoneRefusal);
+      // v19.0.1: `origB` exempts an unchanged date and time from the hour rules.
+      const fieldNo=draftRefusal(f,forSave.phoneRefusal,origB);
       if(fieldNo){setErrorField(fieldNo.field);setError(fieldNo.message);return;}
       // v16.0.0 follow-up: completed bookings excluded from the busy set — a
       // completed visit is over, its table is free (mirrors ManualModal +
