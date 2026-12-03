@@ -6,6 +6,9 @@ import { describe, it, expect } from "vitest";
 import { applyEdit, draftRefusal } from "../src/lib/booking-save.js";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { todayStr } from "../src/lib/day.js";
+import { unplacedReason } from "../src/lib/unplaced.js";
+import { bookingsAfterAction } from "../src/lib/booking-logic.js";
+import { ALL_TABLES } from "../src/lib/constants.js";
 
 const D = todayStr();
 const base = { phone: "", preference: "auto", notes: "", history: [], preferredTables: [], customDur: null, deposit: 0, voucherCode: "", tags: [], guestTags: [] };
@@ -33,4 +36,42 @@ describe("an early-seated party completes from the form (v19.0.1 phase 2)", () =
       expect(out.tables).toStrictEqual(["4"]);
     });
   }
+});
+
+// Phase 3: Rick, Tue 01.12, from Patryk's PROD backup. A walk-in on table 8 ran
+// over Rick's 20:00 start, the reconciler took Rick off it at 20:01 (`tables:
+// []`, `_conflict: true`), the walk-in was completed at 20:25, and at 20:28 Rick
+// was given table 8 three times in the FORM. With the Optimiser off the flag
+// stayed, and he was drawn on 8 and in the Unplaced row at once.
+describe("a table picked in the form takes the booking out of Unplaced (v19.0.1 phase 3)", () => {
+  const grid = new Set(ALL_TABLES.map((t) => t.id));
+  const walkin = mk("w8", { name: "Walkin", time: "18:19", scheduledTime: "18:19", size: 3, duration: 126, status: "completed", tables: ["8"], _locked: true, _manual: true });
+  const rick = mk("rick", { name: "Rick", time: "20:00", scheduledTime: "20:00", tables: [], _conflict: true });
+  for (const autoOptimizer of [false, true]) {
+    it("Rick's own save, Optimiser " + (autoOptimizer ? "on" : "off"), () => {
+      const list = [walkin, rick];
+      const plan = edit(list, "rick", { manualTables: ["8"] }, { autoOptimizer, nowMins: 20 * 60 + 28 });
+      expect(plan.refusal).toBeFalsy();
+      const out = after(plan, list, "rick");
+      expect(out.tables).toStrictEqual(["8"]);
+      expect(out._conflict).toBe(false);
+      expect(unplacedReason(out, grid)).toBe(null);
+    });
+  }
+  it("an edit that picks no table leaves the flag as it was", () => {
+    const list = [walkin, rick];
+    const out = after(edit(list, "rick", { notes: "window" }, { autoOptimizer: false, nowMins: 20 * 60 + 28 }), list, "rick");
+    expect(out.tables).toStrictEqual([]);
+    expect(out._conflict).toBe(true);
+  });
+  it("the belt: the Optimiser-off pass derives the changed booking's flag from its tables, and only its", () => {
+    const placed = Object.assign({}, rick, { tables: ["8"] });
+    const other = mk("o", { time: "20:00", tables: ["5"], _conflict: true });
+    const out = bookingsAfterAction([walkin, placed, other], D, [], "rick", false, false);
+    expect(out.find((b) => b.id === "rick")._conflict).toBe(false);
+    expect(out.find((b) => b.id === "o")._conflict).toBe(true);
+    // Nothing to change: the input comes back, so no caller sees a write.
+    const clean = [walkin, Object.assign({}, placed, { _conflict: false })];
+    expect(bookingsAfterAction(clean, D, [], "rick", false, false)).toBe(clean);
+  });
 });

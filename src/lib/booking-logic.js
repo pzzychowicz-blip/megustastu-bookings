@@ -1946,12 +1946,25 @@ export function bookingsAfterAction(updatedBks,date,blocks,changedId,forceReassi
 function computeAfterAction(synced,date,blocks,changedId,forceReassign,autoOptimizerState){
   // v18.17.0 (I): a save keeps what the Optimiser placed unless that costs a seat.
   if(optimizerActiveFor(date,autoOptimizerState)) return applyOptKeep(synced,date,blocks);
-  // OFF path: preserve everyone's tables
-  if(!changedId||!forceReassign) return synced.map(function(b){return Object.assign({},b);});
+  // OFF path: preserve everyone's tables.
+  // v19.0.1 phase 3: the changed booking's `_conflict` is derived from its
+  // tables on the way out (`flagged`), as `applyOpt` writes it. The OFF
+  // branches returned it untouched, so a booking the reconciler had taken off
+  // its table (`tables: []`, `_conflict: true`) and that was then given one in
+  // the form kept the flag, and was drawn on its table AND in the Unplaced row
+  // (Rick, 2026-12-01, measured from the backup). `applyEdit` now clears it for
+  // a hand-picked set itself; this is the belt, so no writer can leave a placed
+  // booking flagged. Only the changed booking: nobody else's flag is this save's.
+  var flagged=function(b){
+    if(b.id!==changedId||b.date!==date||!isActive(b)) return Object.assign({},b);
+    var c=!(b.tables||[]).length;
+    return b._conflict===c?Object.assign({},b):Object.assign({},b,{_conflict:c});
+  };
+  if(!changedId||!forceReassign) return synced.map(flagged);
   // Find a slot for changedId without touching others
   var target=synced.find(function(b){return b.id===changedId;});
-  if(!target||target.date!==date||!isActive(target)) return synced.map(function(b){return Object.assign({},b);});
-  if(isLocked(target)&&(target.tables||[]).length>0) return synced.map(function(b){return Object.assign({},b);});
+  if(!target||target.date!==date||!isActive(target)) return synced.map(flagged);
+  if(isLocked(target)&&(target.tables||[]).length>0) return synced.map(flagged);
   var tables=findFreeSlot(synced.filter(function(b){return b.id!==changedId;}),date,target.time,target.size||2,target.preference||"auto",target.duration||90,blocks,null,target.preferredTables);
   return synced.map(function(b){
     if(b.id===changedId) return Object.assign({},b,{tables:tables||[],_conflict:!tables||!tables.length});

@@ -43938,3 +43938,22 @@ nothing stored changes shape.
   new booking and any changed date or time are asked as before; name, phone and an unreadable time are still refused.
 - **Tests:** `tests/form-save.test.js` (the early-seated completion, a changed time and date still refused, a day closed since,
   the other refusals) and the new `tests/edit-plan.test.js` (the same save through `applyEdit`, Optimiser on and off).
+
+### Phase 3 — a table picked in the form takes the booking out of Unplaced
+
+- **The evidence (Patryk's PROD backup and its activity log, Rick, Tue 01.12):** the walk-in on table 8 (seated 18:19, 126
+  minutes) ran over Rick's 20:00 start; at 20:01:06 the reconciler re-placed 2 bookings and left Rick with no table and
+  `_conflict: true`; the walk-in was completed at 20:25:46; at 20:28:16, :34 and :59 Rick was saved three times through the
+  booking FORM's table picker ("edited: tables manually set: 8"); Manual assign cleared it at 20:30:04. His history holds no drag.
+- **The fault (reproduced):** `applyEdit`'s `buildNext` wrote the hand-picked tables and copied the stored `_conflict`, and
+  with the Optimiser off `computeAfterAction` returned a locked booking untouched, so Rick had `tables: ["8"]`,
+  `_conflict: true` and `unplacedReason` "conflict": drawn on 8 and in the Unplaced row. With the Optimiser on, `applyOpt`
+  rewrote the flag. Every drop branch, `planAssign` and `planReassign` already wrote `_conflict: false`.
+- **`lib/booking-save.js`:** in the edit's `buildNext`, a hand-picked set writes `_conflict: false`; otherwise the flag stays.
+- **`lib/booking-logic.js` (the belt):** `computeAfterAction`'s three Optimiser-off returns derive the CHANGED booking's flag
+  from its tables (`!tables.length`, what `applyOpt` writes), and only when it differs, so a clean save still returns its
+  input and nobody else's flag is touched.
+- **Tests:** `tests/edit-plan.test.js` runs Rick's save with the Optimiser off and on (out of Unplaced either way), an edit
+  that picks no table (the flag stays) and the belt; the off-path cases were run against the previous code first and failed
+  there (2 of 6).
+
