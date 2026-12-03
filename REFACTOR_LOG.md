@@ -44037,3 +44037,7 @@ The review at high effort over the branch raised two findings, both nits, both f
    Separation between bookings on or off in Settings left the notice and the orange as they were until the next
    booking write. The old memo read no buffer, so this version introduced it. The hook now takes App's scalar
    `turnBuffer` as a dependency, the stand-in for the binding, as `layout` already is for the combos.
+2. **`src/CLAUDE.md` still said `checkInefficent` ignores the buffer.** Its turnaround-buffer section listed it beside
+   `verifyClean` and `findConflicts` as not padding ends, while `booking-logic.js` (the comment above `padEnd`) says it
+   does since phase 1. The line now says so, and why that cannot add a suggestion: a padded end only makes a
+   fewer-table set harder to find free.

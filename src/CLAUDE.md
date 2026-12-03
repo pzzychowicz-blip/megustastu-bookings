@@ -86,7 +86,7 @@ Theme, reduce animations, Plan zoom & pan, lock navigation, split view and plan 
 ### Separation between bookings — the turnaround buffer
 Minutes a table stays unavailable after a party's end; off by default (`TURN_BUFFER` 0).
 - **Pad every END — the stored slot's and the candidate window's — never a start**, so the gap is exactly the buffer in both directions (`bookEnd(b)`, `padEnd(e)`).
-- **Placement only** (Patryk): the placement functions and the UI busy sets (`ManualModal`, `WalkinForm`, `pickedRefusal`). **`verifyClean` / `findConflicts` / `checkInefficent` do NOT use it**, so turning it on never flags or reshuffles a day already booked back-to-back. `getBlockSlots` and `applySeatedShift` are unbuffered.
+- **Placement only** (Patryk): the placement functions and the UI busy sets (`ManualModal`, `WalkinForm`, `pickedRefusal`). **`verifyClean` / `findConflicts` do NOT use it**, so turning it on never flags or reshuffles a day already booked back-to-back. `checkInefficent` does since v19.0.1 (it asks what the optimiser sees), which can only take a Reshuffle suggestion away, never add one, and `useReshuffleSuggest` is keyed on `turnBuffer` for it. `getBlockSlots` and `applySeatedShift` are unbuffered.
 - Drawn as a separate faint tail on the Timeline (not a longer block: `liveBarDur` gates the chips) and a dashed outline in Plan. Both views take a **scalar `turnBuffer` prop**, never the live binding (`React.memo` cannot see one).
 
 ### Optimizer cutoffs
