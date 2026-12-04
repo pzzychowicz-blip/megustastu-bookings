@@ -44041,3 +44041,19 @@ The review at high effort over the branch raised two findings, both nits, both f
    `verifyClean` and `findConflicts` as not padding ends, while `booking-logic.js` (the comment above `padEnd`) says it
    does since phase 1. The line now says so, and why that cannot add a suggestion: a padded end only makes a
    fewer-table set harder to find free.
+
+
+---
+
+## v19.0.2 — the Settings Undo shortcut names all of Settings
+
+**Date:** 2026-12-04 · **Branch:** `fix/v19.0.2-settings-undo-label`
+
+**Why:** found while the staff manual was updated to v19.0.1. The Shortcuts tab listed Ctrl+Z / ⌘Z as "Undo the last
+change in Settings → Layout", the line v18.19.1 wrote when Undo covered Layout only. v18.20.0 extended Undo to every tab
+of Settings (GLOSSARY's Settings Undo pill row says so) and left the label naming the one tab it began on. The manual
+already says "Undo the last change in Settings"; the app now says the same.
+
+**Commit 1** — `src/lib/shortcuts.js`: the `settingsUndo` row's label is "Undo the last change in Settings". The label is
+read by the Shortcuts tab only: the Undo pill's hover title takes the keys from `keyHint("settingsUndo")`, not the label.
+No `SCHEMA` raise, no rules change, nothing stored.
