@@ -372,8 +372,10 @@ export const OWN_SHORTCUT_SECTIONS = [
   ] },
   // v18.19.1: the Settings Undo pill's button, for a keyboard (the pill is
   // outside the dialog's focus trap); useSettingsUndo handles it.
+  // v19.0.2: the label no longer says "→ Layout". v18.20.0 extended Undo to
+  // every tab of Settings and left this line naming the one tab it began on.
   { title: "Settings", rows: [
-    { id: "settingsUndo", caps: ["Ctrl+Z", "⌘Z"], label: "Undo the last change in Settings → Layout" },
+    { id: "settingsUndo", caps: ["Ctrl+Z", "⌘Z"], label: "Undo the last change in Settings" },
   ] },
   { title: "Universal", rows: [
     { id: "close", caps: ["Esc"], label: "Close current window (or clear the List selection)" },

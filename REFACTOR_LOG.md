@@ -44041,3 +44041,31 @@ The review at high effort over the branch raised two findings, both nits, both f
    `verifyClean` and `findConflicts` as not padding ends, while `booking-logic.js` (the comment above `padEnd`) says it
    does since phase 1. The line now says so, and why that cannot add a suggestion: a padded end only makes a
    fewer-table set harder to find free.
+
+
+---
+
+## v19.0.2 — the Settings Undo shortcut names all of Settings
+
+**Date:** 2026-12-04 · **Branch:** `fix/v19.0.2-settings-undo-label`
+
+**Why:** found while the staff manual was updated to v19.0.1. The Shortcuts tab listed Ctrl+Z / ⌘Z as "Undo the last
+change in Settings → Layout", the line v18.19.1 wrote when Undo covered Layout only. v18.20.0 extended Undo to every tab
+of Settings (GLOSSARY's Settings Undo pill row says so) and left the label naming the one tab it began on. The manual
+already says "Undo the last change in Settings"; the app now says the same.
+
+**Commit 1** — `src/lib/shortcuts.js`: the `settingsUndo` row's label is "Undo the last change in Settings". The label is
+read by the Shortcuts tab only: the Undo pill's hover title takes the keys from `keyHint("settingsUndo")`, not the label.
+No `SCHEMA` raise, no rules change, nothing stored.
+
+**Files:** `src/lib/shortcuts.js` (+3 / −1), `src/App.jsx` (version, +1 / −1), this entry. **Behaviour change:** one line of
+text in Settings → Shortcuts. Ctrl+Z / ⌘Z itself is unchanged: `useSettingsUndo` has handled it for the whole dialog, every
+tab, since v18.20.0 (one window listener, `useSettingsUndo.js` 144-152), which is what makes the new wording true.
+
+**Verification.** Gate, after an `npm ci` that brought the worktree's ESLint from 10.14.0 to the lockfile's 10.15.0: main
+entry 566.61 kB, 170.92 kB gz · Tests 5817 passed (5817) · ✖ 63 problems (0 errors, 63 warnings) · style invariants OK.
+Live on DEV (dev server on :5179, headless, the capture profile's session): the app reports build 19.0.2, and the Shortcuts
+tab's Settings section reads "Undo the last change in Settings", with no "→ Layout" anywhere on the tab.
+
+**Review.** `/code-review` at high effort over the branch raised one finding, a nit: this entry had no verification record.
+Fixed by this paragraph and the two above it.
