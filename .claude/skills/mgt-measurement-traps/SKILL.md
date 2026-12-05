@@ -18,6 +18,10 @@ what was measured, in which version and what to do instead, is in `reference.md`
 file, word for word as it stood here: read the row for the trap you are facing
 (`grep -n` its words in `reference.md`) before you measure, not the whole file.
 
+**A new trap goes in two places**: its full row at the end of `reference.md`, and one
+sentence for it at the end of the table below. Never a full row here, or this file grows
+back into the one every load paid for.
+
 | Issue | First sentence (full row: `reference.md`) |
 |---|---|
 | Synthetic input does NOT set the UA `:active` state | Not `element.dispatchEvent`, not CDP `Input.dispatchTouchEvent` / `dispatchMouseEvent`, not `adb shell input`. |
