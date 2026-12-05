@@ -77,16 +77,6 @@ api/                                 serverless functions (v18.0.0 phase 5). **N
 - Never `var` in new code. App.jsx's 380 vars were converted in C3a. (`src/lib/constants.js`
   still uses `var` by design — Phase A left it; convert opportunistically if editing it.)
 
-### JSX, not RC (Phase C3b/C3b.1)
-- All JSX uses literal JSX syntax (`<div>...</div>`), not `React.createElement` or `RC()`.
-- Do **not** add `import React from "react"` — the project uses the automatic JSX runtime via `@vitejs/plugin-react` v6.
-- Import only specific hooks: `import { useState, useEffect } from "react"`.
-
-### Filename rules (Phase D2 post-handover rule — hard)
-- Any file containing JSX must use the `.jsx` extension.
-- Pure-logic hooks/libs use `.js`.
-- Vite/oxc rejects JSX in `.js` files at startup. Verify via `npm run build` for new hooks.
-
 ### One unit per file
 - One hook per file in `src/hooks/`. Filename matches export (`useXxx.{js,jsx}`).
 - One component per file in `src/components/`. PascalCase filename matches export.
