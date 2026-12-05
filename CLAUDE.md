@@ -77,16 +77,6 @@ api/                                 serverless functions (v18.0.0 phase 5). **N
 - Never `var` in new code. App.jsx's 380 vars were converted in C3a. (`src/lib/constants.js`
   still uses `var` by design — Phase A left it; convert opportunistically if editing it.)
 
-### JSX, not RC (Phase C3b/C3b.1)
-- All JSX uses literal JSX syntax (`<div>...</div>`), not `React.createElement` or `RC()`.
-- Do **not** add `import React from "react"` — the project uses the automatic JSX runtime via `@vitejs/plugin-react` v6.
-- Import only specific hooks: `import { useState, useEffect } from "react"`.
-
-### Filename rules (Phase D2 post-handover rule — hard)
-- Any file containing JSX must use the `.jsx` extension.
-- Pure-logic hooks/libs use `.js`.
-- Vite/oxc rejects JSX in `.js` files at startup. Verify via `npm run build` for new hooks.
-
 ### One unit per file
 - One hook per file in `src/hooks/`. Filename matches export (`useXxx.{js,jsx}`).
 - One component per file in `src/components/`. PascalCase filename matches export.
@@ -146,29 +136,10 @@ locally. A shipped worker cannot be withdrawn by deleting it (Gotchas).
 
 ### PIN login (v19.0.0) — each person's sign-in kept on the device
 
-History lines and activity entries are stamped with the signed-in Firebase account, so a
-PIN unlock must really switch the sign-in. A PIN device keeps each enrolled person's in a
-named Firebase app (`mgt-pin-<uid>`) and switches the main app to it with
-`updateCurrentUser`: the session vault, `src/lib/pin-vault.js`. Three rules hold it.
-**A vault app is built from `auth.app.options`, never a config of its own**, or it could
-bypass the DEV/PROD split. **The PIN is kept only as a salted PBKDF2 value in
-localStorage**: never the PIN, and never in the database, where `.read` is
-`auth != null` and 10,000 PINs fall to anyone holding the value. **Signing a vault app out
-revokes nothing**, so a lost tablet means a password change for everyone on it. **It needs a secure
-page** (Web Crypto): the dev server by LAN address is http, so test it on localhost (`adb
-reverse` on the tablet) or the sandbox. **The lock is App's opaque cover over a still-mounted app**, and
-while it is up ONE keydown listener, installed on `window` before the first render
-(`src/lib/lock-keys.js`), holds every key, so nothing inside the lock may rely on a React
-`onKeyDown`. **When it locks by itself is one synced policy**, `settings/admin.pinLock`
-(SCHEMA 7), asked by `useLockTriggers` only while unlocked; offline nothing locks by itself.
-The app-start lock is decided before anybody signs in, so it reads the device's copy
-(`mgt-pin-policy`, written from every read of the node). **A second database connection
-opens only in the vault's `withConnection`**, briefly: a person's own sign-in entry, and
-(manager PIN, `lib/approval.js`, App's `refused`) the approver's line and the one write
-the rules ask of them, Delete booking. An approval covers ONE action and switches nobody. **Somebody removed from People
-is taken off the device by itself** (`src/lib/pin-roster.js`): only a person the device
-has seen in People (`listedAt`) and then reads without has left, so an empty People
-forgets nobody.
+The session vault (`src/lib/pin-vault.js`) and its rules — the vault app's config, where
+the PIN is kept, the lock, the second connection — are in `src/CLAUDE.md`, Architecture
+decisions. Read them before touching PIN login. The one that binds outside `src/`: **the
+PIN is never stored in the database**, only as a salted PBKDF2 value on the device.
 
 ---
 
