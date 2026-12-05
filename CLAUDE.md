@@ -136,29 +136,9 @@ locally. A shipped worker cannot be withdrawn by deleting it (Gotchas).
 
 ### PIN login (v19.0.0) — each person's sign-in kept on the device
 
-History lines and activity entries are stamped with the signed-in Firebase account, so a
-PIN unlock must really switch the sign-in. A PIN device keeps each enrolled person's in a
-named Firebase app (`mgt-pin-<uid>`) and switches the main app to it with
-`updateCurrentUser`: the session vault, `src/lib/pin-vault.js`. Three rules hold it.
-**A vault app is built from `auth.app.options`, never a config of its own**, or it could
-bypass the DEV/PROD split. **The PIN is kept only as a salted PBKDF2 value in
-localStorage**: never the PIN, and never in the database, where `.read` is
-`auth != null` and 10,000 PINs fall to anyone holding the value. **Signing a vault app out
-revokes nothing**, so a lost tablet means a password change for everyone on it. **It needs a secure
-page** (Web Crypto): the dev server by LAN address is http, so test it on localhost (`adb
-reverse` on the tablet) or the sandbox. **The lock is App's opaque cover over a still-mounted app**, and
-while it is up ONE keydown listener, installed on `window` before the first render
-(`src/lib/lock-keys.js`), holds every key, so nothing inside the lock may rely on a React
-`onKeyDown`. **When it locks by itself is one synced policy**, `settings/admin.pinLock`
-(SCHEMA 7), asked by `useLockTriggers` only while unlocked; offline nothing locks by itself.
-The app-start lock is decided before anybody signs in, so it reads the device's copy
-(`mgt-pin-policy`, written from every read of the node). **A second database connection
-opens only in the vault's `withConnection`**, briefly: a person's own sign-in entry, and
-(manager PIN, `lib/approval.js`, App's `refused`) the approver's line and the one write
-the rules ask of them, Delete booking. An approval covers ONE action and switches nobody. **Somebody removed from People
-is taken off the device by itself** (`src/lib/pin-roster.js`): only a person the device
-has seen in People (`listedAt`) and then reads without has left, so an empty People
-forgets nobody.
+The session vault (`src/lib/pin-vault.js`) and its rules — the vault app's config, where
+the PIN is kept, the lock, the second connection — are in `src/CLAUDE.md`, Architecture
+decisions. Read them before touching PIN login.
 
 ---
 
