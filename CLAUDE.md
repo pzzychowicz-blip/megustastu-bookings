@@ -138,7 +138,8 @@ locally. A shipped worker cannot be withdrawn by deleting it (Gotchas).
 
 The session vault (`src/lib/pin-vault.js`) and its rules — the vault app's config, where
 the PIN is kept, the lock, the second connection — are in `src/CLAUDE.md`, Architecture
-decisions. Read them before touching PIN login.
+decisions. Read them before touching PIN login. The one that binds outside `src/`: **the
+PIN is never stored in the database**, only as a salted PBKDF2 value on the device.
 
 ---
 
