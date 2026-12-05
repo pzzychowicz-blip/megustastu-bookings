@@ -12,12 +12,13 @@ tooling. `mgt-workflow`'s rule applies — never assert what you have not measur
 and so does its corollary: check the instrument before believing the measurement.
 
 
-**This is the index.** Each row gives a trap and its rule in one sentence. The full row, with
+**This is the index.** Each row gives a trap and the first sentence of its full row, which
+is not always the whole rule. The full row, with
 what was measured, in which version and what to do instead, is in `reference.md` beside this
 file, word for word as it stood here: read the row for the trap you are facing
 (`grep -n` its words in `reference.md`) before you measure, not the whole file.
 
-| Issue | The rule (full row: `reference.md`) |
+| Issue | First sentence (full row: `reference.md`) |
 |---|---|
 | Synthetic input does NOT set the UA `:active` state | Not `element.dispatchEvent`, not CDP `Input.dispatchTouchEvent` / `dispatchMouseEvent`, not `adb shell input`. |
 | A perf fix aimed at a component that measures as noise | v17.15.1 planned to memoise `notifSections` on v17.15.0's measured 2.886 ms of forced layout — but v17.15.0's own early-return had already removed that, and re-measuring gave **10.9 ms/keystroke with the strip vs 10.4 ms without, and ZERO DOM mutations from it either way**. |
