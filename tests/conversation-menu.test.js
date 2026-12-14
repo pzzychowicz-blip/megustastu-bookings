@@ -138,6 +138,9 @@ describe("how it moves", () => {
     expect(Menu).toContain('animationPlayState: busy ? "running" : "paused"');
     expect(Menu).toContain("<BusyIcon size={IC.chrome} />");
     expect(Wrapper).toContain("<ActionMenu busyIcon={RecheckIcon} {...props} />");
+  });
+  it("a row may carry a spoken name of its own (v19.0.3, the form's History count)", () => {
+    expect(Menu).toContain("aria-label={it.ariaLabel}");
     expect(View).toContain("busy={running}");
   });
 });

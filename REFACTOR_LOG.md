@@ -44115,3 +44115,26 @@ and `above` (the menu hangs from the button's top on `mgt-pop-up-in/out`, origin
 `above` does). `whatsapp/ConversationMenu.jsx` is now a wrapper passing `busyIcon={RecheckIcon}`, so ConversationView
 and InboxPanel are unchanged. `conversation-menu`, `destructive-buttons` and `turn-chevron` tests read the new file;
 the menu test also pins the wrapper and the `above` branch.
+
+**Commit 4 — History and Delete go in the form's ⋯.** Patryk: the form's History icon button and red Delete become
+"…" as in the WhatsApp inbox; he chose History + Delete in it, with Book again staying a green button. The footer's
+left group is now `{moreMenu}{bookAgainBtn}`: `moreMenu` is an `ActionMenu` (commit 3) with `above` and
+`align="left"`, named "More actions for this booking", edit mode only. Rows: **History** (HistoryIcon, only when the
+booking has history, its count a grey badge, the title as before with `keyHint("history")`) and, under the hairline the
+menu draws above a first red row, **Delete booking** (TrashIcon, red, "Delete this booking (asks again first)" →
+`onRequestDelete(editId)`, the same confirm as before). ActionMenu gained one item field, `ariaLabel`, so the History
+row's spoken name keeps the words its button had since v18.0.0 ("History, 1 entry"; the visible "History 1" leads it).
+`mkDangerBtn` left the form's imports. Tests: `keeps-its-side` (the footer string), `a11y` (the count in the name, now
+the row's `ariaLabel`), `destructive-buttons` (the trash mark, now the row's icon), `conversation-menu` (the row's
+`aria-label`). GLOSSARY: the History button's row became the booking form ⋯ menu's, and the conversation menu's row
+names `ActionMenu`.
+
+Live on DEV, an edited booking (Marta Ruiz, one history entry), desktop: the ⋯ is 36px square at the footer's left; the
+menu opens upward on `mgt-pop-up-in`, inside the card (menu 433–649 × 614–715 in a card 401–981 × 41–785), rows read
+"History 1" (name "History, 1 entry", title "… 1 entry (H)") and "Delete booking". With the menu open a real Escape
+closed the menu only, the form stayed and focus went back to the ⋯ (a first reading that showed the form closing was
+taken with the menu already shut by a second click on the same button, so Escape rightly closed the form). History
+opened the Booking history popup; Delete booking raised "Delete booking? You can undo this for 10 seconds.", answered
+Back. At 375×812 the menu stands inside the screen (25–241 × 646–747) above the sheet's footer.
+Gate: the main entry 171.10 → 172.30 kB gz (+1.2 kB, ActionMenu now ships with the form, which is in the startup
+bundle; the lazy inbox chunk keeps only its wrapper), 5822 tests, ✖ 63 problems (0 errors).

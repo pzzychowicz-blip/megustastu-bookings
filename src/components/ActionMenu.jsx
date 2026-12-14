@@ -84,7 +84,9 @@ function RowBadge({ n, fill }) {
 }
 
 // `items`: { id, label, icon, onPick, title, danger, inactive, turning, checked,
-// badge, badgeFill, rule }. `inactive` is a row that is showing a state
+// badge, badgeFill, rule, ariaLabel }. `ariaLabel` (v19.0.3) is for a row whose
+// badge needs words to be heard: the booking form's History says "History, 3
+// entries", its visible words leading. `inactive` is a row that is showing a state
 // ("Checking…"), `aria-disabled` rather than `disabled` because Chrome blurs a
 // focused control that becomes disabled. `checked` (a boolean) makes the row one of
 // a choice (`menuitemradio`), its icon slot the tick. `busy` says the work one of
@@ -195,6 +197,7 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
                   tabIndex={-1}
                   autoFocus={byKey && i === 0}
                   aria-disabled={it.inactive ? "true" : undefined}
+                  aria-label={it.ariaLabel}
                   title={it.title}
                   onClick={function () { pick(it); }}
                   className="mgt-ac-row mgt-nopress"

@@ -31,7 +31,7 @@ describe("modals, forms and Settings (commit 18)", () => {
   it("the booking form's Back and Save, one group at the right", () => {
     // Measured: an edit at 375 and a new booking at 320 put them at the left.
     const src = read("components/BookingFormModal.jsx");
-    expect(src).toContain('<div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{historyBtn}');
+    expect(src).toContain('<div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{moreMenu}{bookAgainBtn}');
     expect(src).toContain('<div style={{display:"flex",gap:8,marginLeft:"auto"}}><button');
   });
   it("Assign and Walk-in: Clear at the right of the selection", () => {

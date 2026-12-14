@@ -287,9 +287,10 @@ describe("live regions (WCAG 4.1.3)", () => {
   });
 
   // v18.0.0 session 8 (item 6). The History button lost its visible text, so the
-  // count reaches a screen reader through the NAME or not at all.
+  // count reaches a screen reader through the NAME or not at all. v19.0.3: it is
+  // a row of the form's ⋯ now, its count a badge, and the row's name keeps the words.
   it("the icon-only History button keeps its count in the name", () => {
-    has(BookingForm, "History name", /aria-label=\{"History, "/,
+    has(BookingForm, "History name", /ariaLabel:"History, "\+entries/,
       "the button is an icon now; a bare \"History\" would drop the one fact " +
       "that says whether it is worth opening");
     has(BookingForm, "History count is pluralised", /"entry":"entries"/,
