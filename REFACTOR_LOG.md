@@ -44105,3 +44105,13 @@ hover and press and never scales, and the input is marked `@no-lift` with that r
 records the rule beside the hover lift's. Live, desktop width, the new form's phone picker: the box 8px from each side
 of the menu (the ring needs 4), resting fill unchanged (`rgba(255, 255, 255, 0.5)`), and under a real hover
 `transform: none` with the tint `rgba(0, 102, 214, 0.12)`.
+
+**Commit 3 — the inbox's ⋯ menu becomes a shared component (no behaviour change).** The menu Patryk asked for in
+the form is `whatsapp/ConversationMenu.jsx`, and the form cannot import it: `tests/inbox-lazy.test.js` fails any file
+outside `components/whatsapp/` that imports from there, because a static import puts the lazy inbox back in the
+startup bundle. So the component moved to `src/components/ActionMenu.jsx` (`git mv`, its history kept), with two props:
+`busyIcon` (the turning mark while `busy`, which was `RecheckIcon` imported from `whatsapp/WaIcons`; none by default)
+and `above` (the menu hangs from the button's top on `mgt-pop-up-in/out`, origin the bottom corner, as CountryPicker's
+`above` does). `whatsapp/ConversationMenu.jsx` is now a wrapper passing `busyIcon={RecheckIcon}`, so ConversationView
+and InboxPanel are unchanged. `conversation-menu`, `destructive-buttons` and `turn-chevron` tests read the new file;
+the menu test also pins the wrapper and the `above` branch.
