@@ -44166,3 +44166,10 @@ bottom) both hold the box 9px from each side of the menu (8px margin and its 1px
 `transform: none`, screenshot taken with the ring drawn whole; at 375×812 "Other code…" the same, the 315px menu inside
 the screen; and Settings → General → Restaurant → Time zone's "Search place or UTC offset" 9px each side, `mgt-ac-row`,
 `--row-bg` the field's own fill. ROADMAP's `CountBadge` entry now names `RowBadge` in `ActionMenu`, where it moved.
+
+**Commit 6 — the earlier link's hover is a button's shape.** Patryk, from the pane: hovering "+ N earlier" drew the
+lift's soft shadow round a square box tight on the words. The button now has `borderRadius: R.pill` and a button's
+inset, `SP.hair` × `SP.base`, taken back by a negative margin of the same, so at rest the words keep their place in line
+with the rows above. Measured on DEV: radius 999px, padding 2px 8px, margin −2px −8px, the row 23px tall like the five
+above it; a real hover gives `:hover` true, `scale(1.08)` and the house shadow on the pill. The lift itself is the
+house's (`.mgt-hover-scale`; a transparent control lifts with its shadow).

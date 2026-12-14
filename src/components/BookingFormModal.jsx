@@ -331,6 +331,10 @@ export function BookingFormModal({
   // phone customer, else the name. Null when the index has no such customer.
   // The words keep the panel's own ink (the title's tone on its tint, both
   // registered), with a chevron, so the line reads as the way on.
+  // Patryk: its hover lift is a button's shape, a pill with a button's inset,
+  // not a box drawn tight round the words. The inset is taken back with a
+  // negative margin, so at rest the words stay in line with the rows above
+  // and the row keeps its height.
   const custCard=(function(){
     if(!custMatch) return null;
     let key=identityKey({phone:form.phone,guestId:form.guestId});
@@ -378,7 +382,7 @@ export function BookingFormModal({
         className="mgt-hover-scale"
         title="Open this guest's card in Settings → Customers"
         onClick={function(){onOpenCustomer(custCard.query,custCard.key);}}
-        style={{display:"inline-flex",alignItems:"center",gap:SP.tight,padding:SP.none,border:"none",background:"transparent",font:"inherit",fontWeight:FW.semi,color:ALERT_TONES[noshow?"warn":"success"].tone,cursor:"pointer"}}>{"+ "+countLabel(histList.length-5,"earlier")}<ChevronRightIcon size={IC.inline} /></button>:"+ "+countLabel(histList.length-5,"earlier")}</AlertRow>:null}
+        style={{display:"inline-flex",alignItems:"center",gap:SP.tight,padding:SP.hair+"px "+SP.base+"px",margin:(-SP.hair)+"px "+(-SP.base)+"px",borderRadius:R.pill,border:"none",background:"transparent",font:"inherit",fontWeight:FW.semi,color:ALERT_TONES[noshow?"warn":"success"].tone,cursor:"pointer"}}>{"+ "+countLabel(histList.length-5,"earlier")}<ChevronRightIcon size={IC.inline} /></button>:"+ "+countLabel(histList.length-5,"earlier")}</AlertRow>:null}
     </AlertPanel>;
   }
   // v17.8.0: ONE Reveal PER PANEL, not one Reveal shared by both. Switching
