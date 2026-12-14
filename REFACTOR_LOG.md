@@ -44185,3 +44185,10 @@ device's Delete customer reached it already. `applyEdit` now refuses with `ERASE
 anonymised and the draft carries a name, phone or notes it no longer has (an anonymised booking whose draft carries
 nothing of the person still saves), and its `replayRefusal` is `editReplayRefusal`, which adds the same refusal when
 the row was anonymised between the dispatch and a replay. Three cases in `tests/edit-plan.test.js`.
+
+*Fix 2 — the blur cap, with Settings over the form.* The phase 5 gate measured form + Settings at four blurs, the cap,
+and its note said nothing else blurred may open with them; but Settings opens its own Overlays (the discard confirm, a
+special day, the activity log), and any of them would have made six. `Overlay` takes `covered`: its scrim and card stop
+blurring (`blurIf`, five declarations, the budget test's count unchanged), since the Overlay above blurs everything
+under it. App passes `covered={showSettings}` to the form. Measured on DEV: the form alone 2 blurs, form + Settings 2
+(4 before), and 2 again once Escape took Settings off. Pinned in `tests/customer-card-jump.test.js`.

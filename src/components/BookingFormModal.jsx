@@ -128,6 +128,7 @@ export function BookingFormModal({
   onOpenPrefPicker, onOpenManualAssign, onOpenHistory, onOpenCustomer, onRequestCancel, onRequestDelete,
   onAddToWaitlist, standingEnabled,
   currency = "€", regularMin = DEFAULT_REGULAR_MIN, // v17.0.0: settings/general
+  covered = false,  // v19.0.3 /code-review: Settings is open over the form (Overlay `covered`)
   onPickCode,       // v18.14.0 (H4): a pinned code tapped in Save's phone refusal
   pinnedCountries,  // v18.1.0: settings/general — the codes pinned to the top of the phone field's list (v18.2.0: no default country any more)
   vouchers, vouchersByCode,       // v18.0.0: the list (for suggestions) + the index
@@ -1103,7 +1104,7 @@ export function BookingFormModal({
 
   // ── The form modal itself ──
   return (
-    <Overlay onClose={function(){onClose();}} footer={footerEl}><AutoHeight><ModalTitle marginBottom={16} background={form.returnOf?"var(--app-success-solid)":"var(--app-new)"}>{editId?"Edit booking":(form.returnOf?"Book again":"New booking")}</ModalTitle>{returnOfBanner}{/* v17.15.2: Reveal-wrapped. It appears and disappears as you change the DATE — the most-used control on this form — and it was the one banner in the modal doing that by hard cut while its three siblings below (regular / no-show / duplicate-phone) had eased since v17.8.0. */}<Reveal show={!!closedBanner}>{closedBanner}</Reveal><Section><div style={{display:"grid",gridTemplateColumns:formCols,gap:12}}><Fld label="Customer name" req={true} invalid={invalidField("name")} describedBy={FORM_ERROR_ID}>{function(fid,reqAttrs){return <div style={{position:"relative"}}><input
+    <Overlay onClose={function(){onClose();}} footer={footerEl} covered={covered}><AutoHeight><ModalTitle marginBottom={16} background={form.returnOf?"var(--app-success-solid)":"var(--app-new)"}>{editId?"Edit booking":(form.returnOf?"Book again":"New booking")}</ModalTitle>{returnOfBanner}{/* v17.15.2: Reveal-wrapped. It appears and disappears as you change the DATE — the most-used control on this form — and it was the one banner in the modal doing that by hard cut while its three siblings below (regular / no-show / duplicate-phone) had eased since v17.8.0. */}<Reveal show={!!closedBanner}>{closedBanner}</Reveal><Section><div style={{display:"grid",gridTemplateColumns:formCols,gap:12}}><Fld label="Customer name" req={true} invalid={invalidField("name")} describedBy={FORM_ERROR_ID}>{function(fid,reqAttrs){return <div style={{position:"relative"}}><input
             id={fid}
             {...reqAttrs}
             value={form.name}

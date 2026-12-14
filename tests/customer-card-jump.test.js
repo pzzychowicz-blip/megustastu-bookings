@@ -14,6 +14,7 @@ const Form = read("components/BookingFormModal.jsx");
 const Panel = read("hooks/useSettingsPanel.js");
 const Settings = read("components/Settings.jsx");
 const Customers = read("components/CustomersSettings.jsx");
+const Atoms = read("components/atoms.jsx");
 
 describe("+ N earlier opens the guest's card", () => {
   it("is a button that hands the card's query and key to onOpenCustomer", () => {
@@ -40,5 +41,15 @@ describe("+ N earlier opens the guest's card", () => {
     expect(Settings).toContain('key={(customerSeek || "") + "|" + (customerSeekKey || "")}');
     expect(Settings).toContain("seekKey={customerSeekKey || null}");
     expect(Customers).toContain("const [openKey, setOpenKey] = useState(seekKey || null);");
+  });
+  it("the form under Settings stops blurring, so a third surface stays inside the four (/code-review)", () => {
+    const App = appCode().replace(/\s+/g, "");
+    expect(App).toContain("covered={showSettings}");
+    expect(Form).toContain("footer={footerEl} covered={covered}>");
+    expect(Atoms).toContain('const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };');
+    // Every blur Overlay declares goes through it.
+    const ov = Atoms.slice(Atoms.indexOf("export function Overlay("), Atoms.indexOf("\nexport function", Atoms.indexOf("export function Overlay(") + 10));
+    expect((ov.match(/backdropFilter: blurIf\(/g) || []).length).toBe(5);
+    expect(ov).not.toMatch(/backdropFilter: "blur/);
   });
 });
