@@ -123,12 +123,28 @@ export function useSettingsPanel({
   // user never typed — and because the tab takes this as its `key`, it also
   // remounted on the stale value each time.
   const [customerSeek,setCustomerSeek]=useState("");
+  // v19.0.3 (Patryk): the customer whose card opens on arrival, by the index's
+  // own key (`c.key`), beside the query that lists them. Cleared with the seek.
+  const [customerSeekKey,setCustomerSeekKey]=useState(null);
   function openCustomerByName(name){
     const n=String(name||"").trim();
     if(!n) return;
     setActivityOpen(null);
     setSettingsTab("customers");
     setCustomerSeek(n);
+    setCustomerSeekKey(null);
+  }
+  // v19.0.3 (Patryk): the booking form's "+ N earlier" opens Settings → Customers
+  // OVER the form, on that guest's card, opened. Settings is mounted after the
+  // form at the same z and ranks above it in MODAL_Z, so Close and Escape take
+  // Settings off and leave the form as it was, draft and all.
+  function openCustomerCard(query,key){
+    const q=String(query||"").trim();
+    if(!q) return;
+    setSettingsTab("customers");
+    setCustomerSeek(q);
+    setCustomerSeekKey(key||null);
+    setShowSettings(true);
   }
   // v18.0.0 session 11: clearing a range. Admin-only on the client because it is
   // admin-only in the rules — asking for a refusal a staff account was never
@@ -197,13 +213,13 @@ export function useSettingsPanel({
   // v17.8.0: Settings keeps its tab reset on BOTH paths — the clean close here and
   // the discard in App's `doDiscard` — because that was part of the close behaviour
   // before the guard, not part of the guard.
-  function closeSettings(){setShowSettings(false);setSettingsTab("general");setCustomerSeek("");endBackupOpen();}
+  function closeSettings(){setShowSettings(false);setSettingsTab("general");setCustomerSeek("");setCustomerSeekKey(null);endBackupOpen();}
   function requestCloseSettings(){if(settingsDirty) setConfirmDiscard("settings");else closeSettings();}
   return {
-    settingsDirty, setSettingsDirty, settingsTab, setSettingsTab, customerSeek,
+    settingsDirty, setSettingsDirty, settingsTab, setSettingsTab, customerSeek, customerSeekKey,
     activityFromDay, activityToDay, setActivityFrom, setActivityTo, activityBadDay, activityBackwards,
     activityRows, activityLoading, activityLoadingMore, activityHasMore, activityLoadOlder,
-    openCustomerByName, activityClearing, activityClearMsg, doClearActivity,
+    openCustomerByName, openCustomerCard, activityClearing, activityClearMsg, doClearActivity,
     doDownloadActivity, doDownloadCrashes, closeSettings, requestCloseSettings,
   };
 }

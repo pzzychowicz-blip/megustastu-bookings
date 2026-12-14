@@ -44138,3 +44138,24 @@ opened the Booking history popup; Delete booking raised "Delete booking? You can
 Back. At 375×812 the menu stands inside the screen (25–241 × 646–747) above the sheet's footer.
 Gate: the main entry 171.10 → 172.30 kB gz (+1.2 kB, ActionMenu now ships with the form, which is in the startup
 bundle; the lazy inbox chunk keeps only its wrapper), 5822 tests, ✖ 63 problems (0 errors).
+
+**Commit 5 — "+ N earlier" opens the guest's card in Settings → Customers.** Patryk: the line under a guest's Past
+bookings (or No-shows) panel, shown past five rows, should forward to the customer's card in Settings → Customers with
+the card revealed; he chose Settings opening OVER the form, Close returning to it unchanged. The line is now a
+`<button type="button" className="mgt-hover-scale">`, same words plus a right chevron, in the panel title's own ink on
+its tint (`ALERT_TONES`, both pairs already registered), titled "Open this guest's card in Settings → Customers". It
+calls `onOpenCustomer(query, key)`: `custCard` takes the customers INDEX's key (`identityKey` of the draft, else the
+entry whose `guestIds` hold the draft's `guestId`, because a guest group is filed under the phone it later took) and the
+query that lists it in the tab's search (the key's digits, else the name); no index entry, no button. App passes
+`openCustomerCard` (`useSettingsPanel.js`, new beside `openCustomerByName`): tab `customers`, the query, the new
+`customerSeekKey`, and `setShowSettings(true)`. Settings keys `CustomersTabContent` on query + key and passes
+`seekKey`, which seeds `openKey`, so the card arrives opened. `closeSettings` clears the key with the query, and
+`openCustomerByName` (the activity log's door) sets it to null. New `tests/customer-card-jump.test.js` (5) holds the
+wiring. GLOSSARY: the earlier link's row.
+
+Live on DEV: Hugo Castillo's booking (10 past visits) with Guests raised to 3 and not saved; the Regular chip's panel
+showed five rows and "+ 5 earlier ›"; the tap opened Settings → Customers over the form, the search box holding
+"34644038762" and Hugo Castillo's card open (Guest tags, 15 bookings). The plan's gate: with the form and Settings both
+open, four `backdrop-filter`s on screen (two `blur(8px)` scrims, two `blur(20px)` cards), the cap and not over it.
+Close left one dialog, Edit booking, with Guests still 3, the panel open and focus on "+ 5 earlier"; Escape from the
+second jump also took Settings off and left the form.

@@ -2031,10 +2031,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // Below `useBackup` for `endBackupOpen`, above `anyDirty` for `settingsDirty`:
   // a hook's arguments are read at the call, and its outputs are not hoisted.
   const {
-    settingsDirty,setSettingsDirty,settingsTab,setSettingsTab,customerSeek,
+    settingsDirty,setSettingsDirty,settingsTab,setSettingsTab,customerSeek,customerSeekKey,
     activityFromDay,activityToDay,setActivityFrom,setActivityTo,activityBadDay,activityBackwards,
     activityRows,activityLoading,activityLoadingMore,activityHasMore,activityLoadOlder,
-    openCustomerByName,activityClearing,activityClearMsg,doClearActivity,
+    openCustomerByName,openCustomerCard,activityClearing,activityClearMsg,doClearActivity,
     doDownloadActivity,doDownloadCrashes,closeSettings,requestCloseSettings,
   }=useSettingsPanel({
     activityOpen,activityRetentionDays,endBackupOpen,isAdmin,refused,
@@ -4844,6 +4844,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               onOpenPrefPicker={function(){setShowPrefPicker(true);}}
               onOpenManualAssign={function(target){setManualTarget(target);}}
               onOpenHistory={function(){setShowHistory(true);}}
+              onOpenCustomer={function(query,key){openCustomerCard(query,key);}}
               onRequestCancel={function(id){setConfirmCancel(id);}}
               onRequestDelete={function(id){requestDelete(id);}}
               onAddToWaitlist={addFormToWaitlist}
@@ -5022,6 +5023,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
             newCrashes={crashes.count}
             moreCrashes={crashes.more}
             customerSeek={customerSeek}
+            customerSeekKey={customerSeekKey}
             activityRetentionDays={activityRetentionDays}
             onSetActivityRetention={settingsUndo.save.activityRetention}
             waRetentionDays={waRetentionDays}

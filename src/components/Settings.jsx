@@ -1635,6 +1635,8 @@ export function SettingsContent({
   // v18.15.0: the crash trail's count, on the Admin tab and its "Open the log".
   newCrashes, moreCrashes,
   customerSeek,
+  // v19.0.3: the customer whose card opens on arrival (the form's "+ N earlier").
+  customerSeekKey,
   activityRetentionDays,
   onSetActivityRetention,
   waRetentionDays,
@@ -1832,7 +1834,7 @@ export function SettingsContent({
     // v16.0.0: customer management (phone-derived index; delete-all-data).
     // v18.5.0: the tag list is edited here too, behind `settingsWrite` (the
     // tab itself is open to every account; the list's rule is not).
-    content = <CustomersTabContent key={customerSeek || ""} seekQuery={customerSeek || ""} bookings={bookings} waitlist={waitlist} onDeleteCustomer={onDeleteCustomer} regularMinDefault={generalSettings ? generalSettings.regularMin : 2}
+    content = <CustomersTabContent key={(customerSeek || "") + "|" + (customerSeekKey || "")} seekQuery={customerSeek || ""} seekKey={customerSeekKey || null} bookings={bookings} waitlist={waitlist} onDeleteCustomer={onDeleteCustomer} regularMinDefault={generalSettings ? generalSettings.regularMin : 2}
       tagList={tagList} onSaveTagList={onSaveTagList} tagError={tagError} onClearTagError={onClearTagError} canEditTags={can("settingsWrite")} onDirty={reportDirty}
       guestTags={guestTags} onSetCustomerTag={onSetCustomerTag} canEditGuestTags={can("bookingEdit")}
       whatsappOn={typeof hasModule === "function" && hasModule("whatsapp")} />;

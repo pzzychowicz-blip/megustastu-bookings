@@ -16,6 +16,8 @@
 //   onOpenPrefPicker                       show PrefPickerModal
 //   onOpenManualAssign(targetIdOrNew)      show ManualModal; "__new__" or editId
 //   onOpenHistory                          show HistoryPopup
+//   onOpenCustomer(query, key)             Settings → Customers over the form, on
+//                                          this guest's card, opened (v19.0.3)
 //   onRequestCancel(bookingId)             show confirm-cancel overlay
 //   onRequestDelete(bookingId)             show the SAME confirm-delete overlay
 //                                          the List's Delete uses (v17.10.0)
@@ -72,12 +74,12 @@ import { keptRefusal, pickedRefusal } from "../lib/booking-save";
 import { WEEKDAY_LONG, formatDay } from "../lib/day";
 import { stepPress } from "../lib/keyboard";
 import { normalizePhone, formatPhone, hasRealPhone, customerIndex, searchCustomers, searchGuestsByName, matchCustomerFor, identityKey, findPhoneOverlaps, regularChipLabel, DEFAULT_REGULAR_MIN } from "../lib/customers";
-import { Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkArea, mkSel, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence } from "./atoms";
+import { ALERT_TONES, Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkArea, mkSel, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence } from "./atoms";
 import { AvailLine } from "./AvailLine";
 import { TimeChip } from "./TimeChip";
 import { AlertPanel, AlertRow } from "./AlertPanel";
 import { NOTIF_GUTTER, NOTIF_PAD_X } from "./NotificationStrip";
-import { AssignIcon, StarIcon, WaitIcon, StatusIcon, NoShowIcon, DoubleCheckIcon, ClashIcon, ClosedIcon, AlertIcon, HistoryIcon, TrashIcon, BookAgainIcon } from "./Icons";
+import { ChevronRightIcon, AssignIcon, StarIcon, WaitIcon, StatusIcon, NoShowIcon, DoubleCheckIcon, ClashIcon, ClosedIcon, AlertIcon, HistoryIcon, TrashIcon, BookAgainIcon } from "./Icons";
 import { useDeferredCompute } from "../hooks/useDeferredCompute";
 import { TablesPreview } from "./TablesPreview";
 import { DurationReset } from "./DurationReset";
@@ -123,7 +125,7 @@ export function BookingFormModal({
   bookings, liveBookings, tableBlocks,
   autoOptimizer, isMobile,
   onSave, onSavePending, onSaveConfirm, onClose, onClearSwap, onBookAgain,
-  onOpenPrefPicker, onOpenManualAssign, onOpenHistory, onRequestCancel, onRequestDelete,
+  onOpenPrefPicker, onOpenManualAssign, onOpenHistory, onOpenCustomer, onRequestCancel, onRequestDelete,
   onAddToWaitlist, standingEnabled,
   currency = "€", regularMin = DEFAULT_REGULAR_MIN, // v17.0.0: settings/general
   onPickCode,       // v18.14.0 (H4): a pinned code tapped in Save's phone refusal
@@ -320,6 +322,27 @@ export function BookingFormModal({
     key="ns" tone="neutral" as="button" size="small" type="button" className="mgt-hover-scale mgt-press"
     title="Show or hide this guest's past no-shows"
     onClick={function(){toggleChipHist("noshow");}}><span>1 no-show</span>{chipMark("noshow")}</OutlineChip>):null;
+  // v19.0.3 (Patryk): "+ N earlier" opens the guest's card in Settings →
+  // Customers, which opens OVER the form and leaves it as it was. The card is
+  // found by the index's own key (`c.key`): the phone key, or for a phone-less
+  // guest the group the index files them under, which may be the phone that
+  // group later took (`guestPhoneAlias`), hence the search by `guestIds`. The
+  // query is what makes the Customers search list them: the key's digits for a
+  // phone customer, else the name. Null when the index has no such customer.
+  // The words keep the panel's own ink (the title's tone on its tint, both
+  // registered), with a chevron, so the line reads as the way on.
+  const custCard=(function(){
+    if(!custMatch) return null;
+    let key=identityKey({phone:form.phone,guestId:form.guestId});
+    if(!key||!custIdx[key]){
+      key=null;
+      if(form.guestId) key=Object.keys(custIdx).find(function(k){return custIdx[k].guestIds.indexOf(form.guestId)>=0;})||null;
+    }
+    if(!key) return null;
+    const c=custIdx[key];
+    const query=c.phone?c.phone.replace(/[^\d]/g,""):String(c.name||"").trim();
+    return query?{key:key,query:query}:null;
+  })();
   // Disclosure panel — the WA pastListBody, on app tokens (suggest family for
   // Regular, warn family for no-shows). Top 5 rows like WA; a muted "+N earlier"
   // tail when there are more. Reveal (below) eases it open/closed; its cached-
@@ -350,7 +373,12 @@ export function BookingFormModal({
       count={histList.length}
       style={{marginTop:8}}>
       {/* v18.2.0 phase 49 (W-3): "Past bookings" are completed visits only, so the status said nothing there; a legacy no-show can carry any status, so that list keeps it. */}{histList.slice(0,5).map(function(b,i){return <AlertRow key={b.id} first={i===0}>{(formatDay(b.date)||"?")+" · "+(b.scheduledTime||b.time)+" · "+guestsLabel(b.size)+(noshow?" · "+b.status:"")}</AlertRow>;})}
-      {histList.length>5?<AlertRow style={{color:S.muted}}>{"+ "+countLabel(histList.length-5,"earlier")}</AlertRow>:null}
+      {histList.length>5?<AlertRow style={{color:S.muted}}>{custCard&&onOpenCustomer?<button
+        type="button"
+        className="mgt-hover-scale"
+        title="Open this guest's card in Settings → Customers"
+        onClick={function(){onOpenCustomer(custCard.query,custCard.key);}}
+        style={{display:"inline-flex",alignItems:"center",gap:SP.tight,padding:SP.none,border:"none",background:"transparent",font:"inherit",fontWeight:FW.semi,color:ALERT_TONES[noshow?"warn":"success"].tone,cursor:"pointer"}}>{"+ "+countLabel(histList.length-5,"earlier")}<ChevronRightIcon size={IC.inline} /></button>:"+ "+countLabel(histList.length-5,"earlier")}</AlertRow>:null}
     </AlertPanel>;
   }
   // v17.8.0: ONE Reveal PER PANEL, not one Reveal shared by both. Switching
