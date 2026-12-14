@@ -44094,3 +44094,14 @@ Verified live on DEV (worktree dev server, a synthetic paste into the new form's
 "600123456" with the picker on Spain +34; "600 123 456" with non-breaking spaces left "600123456" and no country;
 "(0044) 7700-900123" left "7700900123" on the United Kingdom +44; "1 2 3" pasted at the 3rd character of "600999" gave
 "600123999" with the caret at 6.
+
+**Commit 2 — the country search box stays inside its menu.** Patryk's screenshot was the phone refusal's "Other code…"
+list, a recurring one. Measured on DEV: the search box sits in an 8px margin (`padding: SP.base`) inside a menu that is
+`overflow: hidden`, and it carried `mgt-hover-scale`, whose `scale(1.08)` grows a 219–288px box by 9–12px a side, so the
+lifted box and its focus ring were cut by the menu's edge. Patryk chose the tint over a wider margin: the box takes
+`menuSearchBox()` (new in `atoms.jsx`), mkInp's look with its fill handed to `.mgt-ac-row` as `--row-bg`, so it tints on
+hover and press and never scales, and the input is marked `@no-lift` with that reason (Rule 10). `TimeZonePicker`'s
+"Search place or UTC offset" box is the same component shape with the same defect, and takes the same fix. DESIGN.md
+records the rule beside the hover lift's. Live, desktop width, the new form's phone picker: the box 8px from each side
+of the menu (the ring needs 4), resting fill unchanged (`rgba(255, 255, 255, 0.5)`), and under a real hover
+`transform: none` with the tint `rgba(0, 102, 214, 0.12)`.

@@ -37,7 +37,7 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { S, T, FW, SP, IC, EXIT_MS } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
-import { mkInp, SEL_CHEVRON_INSET, TurnChevron } from "./atoms";
+import { mkInp, menuSearchBox, SEL_CHEVRON_INSET, TurnChevron } from "./atoms";
 import { CheckIcon } from "./Icons";
 import { useAcRow, AC_MENU, AC_ROW } from "../hooks/useAcRow";
 import { useMenuRoom } from "../hooks/useMenuRoom";
@@ -194,8 +194,9 @@ export function CountryPicker({ iso, onPick, pinned, exclude, ariaLabel = "Count
         <div ref={menuRef} key={opens} className={open ? pop.in : pop.out} inert={!open} style={Object.assign({}, AC_MENU, { transformOrigin: pop.origin, display: "flex", flexDirection: "column", overflowY: "hidden", maxHeight: MENU_TALL }, above ? MENU_UP : null)}>
           <div style={Object.assign({ padding: SP.base, flexShrink: 0 }, above ? { borderTop: SEARCH_EDGE } : { borderBottom: SEARCH_EDGE })}>
             <input
+              /* @no-lift a field inside a menu that clips its edge: the lift stuck out of it, so it takes the row tint (menuSearchBox, atoms) */
               autoFocus
-              className="mgt-hover-scale"
+              className="mgt-ac-row"
               value={q}
               onChange={function (e) { setQ(e.target.value); setActive(0); }}
               onKeyDown={onKey}
@@ -213,7 +214,7 @@ export function CountryPicker({ iso, onPick, pinned, exclude, ariaLabel = "Count
               aria-controls={listId}
               aria-autocomplete="list"
               aria-activedescendant={rows[active] ? optId(active) : undefined}
-              style={mkInp()}
+              style={menuSearchBox()}
             />
           </div>
           <div ref={listRef} id={listId} role="listbox" aria-label="Countries" style={{ overflowY: "auto", overscrollBehavior: "contain", flex: 1, minHeight: 0 }}>

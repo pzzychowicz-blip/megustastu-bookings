@@ -22,7 +22,7 @@
 import { useState, useRef, useEffect, useId, useMemo } from "react";
 import { S, T, FW, SP, IC, EXIT_MS } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
-import { mkInp, SEL_CHEVRON_INSET, TurnChevron } from "./atoms";
+import { mkInp, menuSearchBox, SEL_CHEVRON_INSET, TurnChevron } from "./atoms";
 import { CheckIcon } from "./Icons";
 import { acRowHandlersFor, AC_MENU, AC_ROW } from "../hooks/useAcRow";
 import { useMenuRoom } from "../hooks/useMenuRoom";
@@ -143,8 +143,9 @@ export function TimeZonePicker({ value, onPick, ariaLabel = "Time zone", style }
         <div ref={menuRef} key={opens} className={open ? "mgt-pop-in" : "mgt-pop-out"} inert={!open} style={Object.assign({}, AC_MENU, { transformOrigin: "top left", display: "flex", flexDirection: "column", overflowY: "hidden", maxHeight: MENU_TALL })}>
           <div style={{ padding: SP.base, borderBottom: "1px solid var(--border-soft)", flexShrink: 0 }}>
             <input
+              /* @no-lift a field inside a menu that clips its edge: the lift stuck out of it, so it takes the row tint (menuSearchBox, atoms) */
               autoFocus
-              className="mgt-hover-scale"
+              className="mgt-ac-row"
               value={q}
               onChange={function (e) { setQ(e.target.value); setActive(0); }}
               onKeyDown={onKey}
@@ -159,7 +160,7 @@ export function TimeZonePicker({ value, onPick, ariaLabel = "Time zone", style }
               aria-controls={listId}
               aria-autocomplete="list"
               aria-activedescendant={rows[active] ? optId(active) : undefined}
-              style={mkInp()}
+              style={menuSearchBox()}
             />
           </div>
           <div ref={listRef} id={listId} role="listbox" aria-label="Time zones"

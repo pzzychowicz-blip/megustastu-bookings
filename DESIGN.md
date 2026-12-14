@@ -1372,6 +1372,14 @@ explaining why is usually the one to read.
   `<button>` even with `display:flex`, because it keeps its shrink-to-fit
   intrinsic sizing — the header collapsed to its text, 213px instead of 337.
   `calc(100% + 20px)` + `border-box` is the spelling that holds.
+- **A field inside a menu that clips takes the tint, not the lift (v19.0.3).** The
+  search box at the top of CountryPicker's and TimeZonePicker's menu sits in an
+  8px margin inside a menu that is `overflow: hidden`, and the lift grows a box
+  that wide by 9–12px a side: its edge and its focus ring were cut by the menu's
+  (Patryk saw it in the phone refusal's "Other code…"). Both boxes take
+  `menuSearchBox()` (atoms): mkInp's look with its fill as `--row-bg`, so
+  `.mgt-ac-row` tints it on hover and press, marked `@no-lift` with that reason.
+  The ring's 4px fits the margin. The same answer `SearchField` gave its pill.
 - **The third affordance: `.mgt-glyph`, for SVG (v17.9.1).** Floor-plan tables can
   take neither of the other two — `.mgt-hover-scale` sets a CSS `transform`, which
   **REPLACES an element's `transform` presentation attribute**, so `TableGlyph`'s

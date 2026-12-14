@@ -88,6 +88,18 @@ export function mkInp() {
   };
 }
 
+// v19.0.3 (Patryk): the search box at the top of a picker's menu (CountryPicker,
+// TimeZonePicker). A field, so mkInp's look, but its fill arrives as `--row-bg`
+// for `.mgt-ac-row`, which tints it on hover and press instead of the hover
+// lift. The menu is `overflow: hidden` round an 8px margin, and the lift grew
+// the box 9-12px a side, so its edge and its focus ring were cut by the menu's
+// (the overflow:hidden-around-a-lift trap, src/CLAUDE.md). The tint stays
+// inside the box, and the 4px the ring needs fits in the margin.
+export function menuSearchBox() {
+  const base = mkInp();
+  return Object.assign({}, base, { background: undefined, "--row-bg": base.background });
+}
+
 // Multi-line variant of mkInp (v17.7.0). All three textareas in the app — the
 // booking form's Notes, the walk-in Notes, the reminder Text — were
 // `{...mkInp(), resize:"vertical"}` copy-pasted; this is that shape, once.
