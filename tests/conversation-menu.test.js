@@ -133,9 +133,11 @@ describe("how it moves", () => {
     expect(Menu).toContain('pointerEvents: open ? "auto" : "none"');
   });
   it("the ⋯ turns while the work runs, and the two marks cross-fade", () => {
-    expect(Menu).toContain("opacity: busy ? 0 : 1");
-    expect(Menu).toContain("opacity: busy ? 1 : 0");
-    expect(Menu).toContain('animationPlayState: busy ? "running" : "paused"');
+    // The swap happens only when there is a mark to swap to (/code-review).
+    expect(Menu).toContain("const swapped = busy && !!BusyIcon;");
+    expect(Menu).toContain("opacity: swapped ? 0 : 1");
+    expect(Menu).toContain("opacity: swapped ? 1 : 0");
+    expect(Menu).toContain('animationPlayState: swapped ? "running" : "paused"');
     expect(Menu).toContain("<BusyIcon size={IC.chrome} />");
     expect(Wrapper).toContain("<ActionMenu busyIcon={RecheckIcon} {...props} />");
   });

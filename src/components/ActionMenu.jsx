@@ -96,6 +96,10 @@ function RowBadge({ n, fill }) {
 // of `open` (v18.18.0), so the content can show the menu's state: the mark's
 // chevron turns as the menu opens and back as it closes.
 export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, trigger = null, triggerStyle = null, label = "More actions", align = "right", above = false }) {
+  // /code-review: the ⋯ gives way only to a mark that replaces it. `busy` with no
+  // `busyIcon` faded the ⋯ out over nothing and left an empty button titled
+  // "Checking…"; now it stays the ⋯.
+  const swapped = busy && !!BusyIcon;
   const [open, setOpen] = useState(false);
   const [byKey, setByKey] = useState(false);
   const rootRef = useRef(null);
@@ -153,7 +157,7 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
         aria-label={trigger ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={busy ? "Checking…" : label}
+        title={swapped ? "Checking…" : label}
         className="mgt-hover-scale mgt-press"
         style={trigger ? triggerStyle : mkBtn({ background: BTN.quiet, width: H.chrome, height: H.chrome, minHeight: H.chrome, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 })}
       >
@@ -162,8 +166,8 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
              stays mounted and paused, which costs nothing at opacity 0, and a fade
              reverses from where it is if the answer comes back quickly. */
           <span aria-hidden="true" style={{ display: "grid" }}>
-            <span style={{ gridArea: "1 / 1", display: "flex", opacity: busy ? 0 : 1, transition: "opacity " + M.move }}><MoreIcon size={IC.chrome} /></span>
-            {BusyIcon ? <span style={{ gridArea: "1 / 1", display: "flex", opacity: busy ? 1 : 0, transition: "opacity " + M.move, ...TURNING, animationPlayState: busy ? "running" : "paused" }}><BusyIcon size={IC.chrome} /></span> : null}
+            <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 0 : 1, transition: "opacity " + M.move }}><MoreIcon size={IC.chrome} /></span>
+            {BusyIcon ? <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 1 : 0, transition: "opacity " + M.move, ...TURNING, animationPlayState: swapped ? "running" : "paused" }}><BusyIcon size={IC.chrome} /></span> : null}
           </span>
         )}
       </button>

@@ -44192,3 +44192,9 @@ special day, the activity log), and any of them would have made six. `Overlay` t
 blurring (`blurIf`, five declarations, the budget test's count unchanged), since the Overlay above blurs everything
 under it. App passes `covered={showSettings}` to the form. Measured on DEV: the form alone 2 blurs, form + Settings 2
 (4 before), and 2 again once Escape took Settings off. Pinned in `tests/customer-card-jump.test.js`.
+
+*Fix 3 — `busy` with no busy mark.* Moving the menu made its busy mark a prop (`busyIcon`, null by default), but the ⋯
+still faded out on `busy` alone, so an `ActionMenu` given `busy` and no mark drew an empty button titled "Checking…".
+Nobody does that today (the inbox passes its Re-check arrow), and the form passes neither. `swapped = busy &&
+!!BusyIcon` now drives the ⋯'s fade, the mark's and the title; the inbox's behaviour is unchanged.
+`tests/conversation-menu.test.js` pins it.
