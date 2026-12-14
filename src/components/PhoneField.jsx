@@ -63,8 +63,9 @@
 import { useState, useRef } from "react";
 import { SP } from "../lib/constants";
 import { mkInp } from "./atoms";
+import { afterFrame } from "../lib/after-frame";
 import { CountryPicker } from "./CountryPicker";
-import { splitPhone, joinPhone, dialOf, withTypedCode, numberCleared } from "../lib/phone-countries";
+import { splitPhone, joinPhone, dialOf, withTypedCode, numberCleared, cleanPastedPhone } from "../lib/phone-countries";
 
 export function PhoneField({ value, onChange, pinned, inputProps, children, placeholder = "600 000 000" }) {
   const [chosen, setChosen] = useState(null);
@@ -131,6 +132,31 @@ export function PhoneField({ value, onChange, pinned, inputProps, children, plac
     if (numberCleared(national, s)) forgetFound();
     onChange(next);
   }
+  // v19.0.3 (Patryk): a PASTED number loses its gaps (`cleanPastedPhone`). The
+  // cleaned text is put where the paste would have gone, over any selection,
+  // and goes through `onNumber` exactly as typing does, so "+34 600 123 456"
+  // still moves the picker to Spain and keeps "600123456" in the box. Text with
+  // no digit is left to the browser. The caret goes after what was pasted one
+  // frame on, once React has written the controlled value.
+  function onBoxPaste(e) {
+    const got = e.clipboardData ? e.clipboardData.getData("text") : "";
+    if (!/\d/.test(got)) return;
+    e.preventDefault();
+    const box = e.currentTarget;
+    const now = String(box.value || "");
+    const from = box.selectionStart == null ? now.length : box.selectionStart;
+    const to = box.selectionEnd == null ? from : box.selectionEnd;
+    const add = cleanPastedPhone(got);
+    onNumber({ target: { value: now.slice(0, from) + add + now.slice(to) } });
+    afterFrame(function () {
+      // Counted from the END: the text after the paste is unchanged, while
+      // what came before it may now be shorter (a pasted "+34" moves into the
+      // picker), so the caret stands where that tail begins.
+      const held = String(box.value || "").length;
+      const at = Math.max(0, held - (now.length - to));
+      if (document.activeElement === box && box.setSelectionRange) box.setSelectionRange(at, at);
+    }, 0);
+  }
   function onBoxBlur(e) {
     if (typedRef.current) {
       typedRef.current = false;
@@ -163,6 +189,7 @@ export function PhoneField({ value, onChange, pinned, inputProps, children, plac
         className="mgt-hover-scale"
         {...boxProps}
         onBlur={onBoxBlur}
+        onPaste={onBoxPaste}
         style={Object.assign({}, mkInp(), { flex: 1, minWidth: 0 })}
       />
       {children}

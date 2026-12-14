@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   COUNTRIES, countryByIso, splitPhone, joinPhone, dialLabel, cleanPinned,
   matchesCountry, flagOf, DEFAULT_PINNED, phoneHasCode, withTypedCode, numberCleared, pinnedCodes, codeColumns,
+  cleanPastedPhone,
 } from "../src/lib/phone-countries";
 import * as phoneLib from "../src/lib/phone-countries";
 import { normalizePhone } from "../src/lib/customers";
@@ -535,3 +536,31 @@ describe("pinnedCodes", () => {
   });
 });
 
+
+describe("cleanPastedPhone — a pasted number loses its gaps (v19.0.3)", () => {
+  it("takes out spaces, the non-breaking kinds and the usual separators", () => {
+    expect(cleanPastedPhone("600 123 456")).toBe("600123456");
+    expect(cleanPastedPhone("600\u00A0123\u202F456")).toBe("600123456");
+    expect(cleanPastedPhone("600-123.456")).toBe("600123456");
+    expect(cleanPastedPhone("(0044) 7700-900123")).toBe("00447700900123");
+    expect(cleanPastedPhone(" 600/123 456 ")).toBe("600123456");
+  });
+  it("keeps the leading plus, so the code still names the country", () => {
+    expect(cleanPastedPhone("+34 600 123 456")).toBe("+34600123456");
+    expect(cleanPastedPhone("(+34) 600-123-456")).toBe("+34600123456");
+    const sp = splitPhone(cleanPastedPhone("+34 600 123 456"), null);
+    expect(sp.iso).toBe("ES");
+    expect(sp.national).toBe("600123456");
+  });
+  it("hands back text with no digit untouched, and survives null", () => {
+    expect(cleanPastedPhone("call me")).toBe("call me");
+    expect(cleanPastedPhone("")).toBe("");
+    expect(cleanPastedPhone(null)).toBe("");
+  });
+  it("is what the number box calls on a paste, and only there", () => {
+    const field = read("src", "components", "PhoneField.jsx");
+    expect(field).toContain("onPaste={onBoxPaste}");
+    expect(field.match(/cleanPastedPhone\(/g)).toHaveLength(1);
+    expect(field).toMatch(/function onBoxPaste\(e\) \{[\s\S]*?onNumber\(\{ target: \{ value: /);
+  });
+});

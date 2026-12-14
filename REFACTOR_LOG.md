@@ -44069,3 +44069,28 @@ tab's Settings section reads "Undo the last change in Settings", with no "→ La
 
 **Review.** `/code-review` at high effort over the branch raised one finding, a nit: this entry had no verification record.
 Fixed by this paragraph and the two above it.
+
+
+---
+
+## v19.0.3 — four booking-form fixes from service
+
+**Date:** 2026-12-14 · **Branch:** `fix/v19.0.3-form-polish`
+
+**Why:** Patryk's list from service, four small things in the booking form. Each is its own commit below, and the
+decisions he made before the work started are recorded with each.
+
+**Commit 1 — a pasted number loses its gaps.** A number copied from a message, a contact card or an email arrived in
+the phone box with its spaces ("600 123 456") and the booking kept them, while every place the app shows a phone writes
+the code, one space and the digits (`formatPhone`, v18.2.0 phase 50). `cleanPastedPhone(text)` (`lib/phone-countries.js`)
+takes out every kind of space (U+00A0 and the thin spaces a copied number often carries, named in the class) and the
+separators people group digits with, `- . ( ) /`, and keeps a leading `+`; text with no digit comes back untouched.
+`PhoneField`'s number box calls it from `onPaste` only (Patryk: a paste, not typing; a typed space stays), splices the
+result into the box at the selection and sends it through the same `onNumber` path typing takes, so "+34 600 123 456"
+still moves the picker to Spain and leaves "600123456" in the box. The caret goes where the text after the paste begins,
+one frame on (`afterFrame`), counted from the end because a pasted code moves into the picker. Nothing stored changes
+shape: no `SCHEMA` raise, no rules change. `tests/phone-countries.test.js` +4.
+Verified live on DEV (worktree dev server, a synthetic paste into the new form's number box): "+34 600 123 456" left
+"600123456" with the picker on Spain +34; "600 123 456" with non-breaking spaces left "600123456" and no country;
+"(0044) 7700-900123" left "7700900123" on the United Kingdom +44; "1 2 3" pasted at the 3rd character of "600999" gave
+"600123999" with the caret at 6.
