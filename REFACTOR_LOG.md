@@ -44159,3 +44159,10 @@ showed five rows and "+ 5 earlier ›"; the tap opened Settings → Customers ov
 open, four `backdrop-filter`s on screen (two `blur(8px)` scrims, two `blur(20px)` cards), the cap and not over it.
 Close left one dialog, Edit booking, with Guests still 3, the panel open and focus on "+ 5 earlier"; Escape from the
 second jump also took Settings off and left the form.
+
+**Verification across sizes (commit 2, after the rest landed).** With the five commits in, the search boxes again: at
+998×507, the phone row's picker (`mgt-pop-in`) and the refusal's "Other code…" (`mgt-pop-up-in`, search box at its
+bottom) both hold the box 9px from each side of the menu (8px margin and its 1px border; the focus ring needs 4) with
+`transform: none`, screenshot taken with the ring drawn whole; at 375×812 "Other code…" the same, the 315px menu inside
+the screen; and Settings → General → Restaurant → Time zone's "Search place or UTC offset" 9px each side, `mgt-ac-row`,
+`--row-bg` the field's own fill. ROADMAP's `CountBadge` entry now names `RowBadge` in `ActionMenu`, where it moved.
