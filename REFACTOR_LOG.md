@@ -44173,3 +44173,15 @@ inset, `SP.hair` × `SP.base`, taken back by a negative margin of the same, so a
 with the rows above. Measured on DEV: radius 999px, padding 2px 8px, margin −2px −8px, the row 23px tall like the five
 above it; a real hover gives `:hover` true, `scale(1.08)` and the house shadow on the pill. The lift itself is the
 house's (`.mgt-hover-scale`; a transparent control lifts with its shadow).
+
+**/code-review (ship run).** Four angles over the branch; what each found and what became of it:
+
+*Fix 1 — an erased guest's data could be saved back from the form.* "+ N earlier" opens Settings → Customers over the
+form, and Delete customer there anonymises every booking of that guest, the one the form is editing included. The form
+under it kept the name, phone and notes, and `applyEdit` writes those from the draft
+(`Object.assign({}, b, {name: f.name, phone: cleanPhone, …notes})`), so Save put the erased data back on a row still
+marked `anonymized`. New in this version from one device (Settings could not be opened over the form before); another
+device's Delete customer reached it already. `applyEdit` now refuses with `ERASED_REFUSAL` when the stored row is
+anonymised and the draft carries a name, phone or notes it no longer has (an anonymised booking whose draft carries
+nothing of the person still saves), and its `replayRefusal` is `editReplayRefusal`, which adds the same refusal when
+the row was anonymised between the dispatch and a replay. Three cases in `tests/edit-plan.test.js`.

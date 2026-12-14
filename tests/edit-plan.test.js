@@ -3,7 +3,8 @@
 // writes. Dates are derived from today: "Optimiser off" only means anything for
 // today (`optimizerActiveFor`).
 import { describe, it, expect } from "vitest";
-import { applyEdit, draftRefusal } from "../src/lib/booking-save.js";
+import { applyEdit, draftRefusal, ERASED_REFUSAL } from "../src/lib/booking-save.js";
+import { anonymizeBooking } from "../src/lib/customers.js";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { todayStr } from "../src/lib/day.js";
 import { unplacedReason } from "../src/lib/unplaced.js";
@@ -73,5 +74,35 @@ describe("a table picked in the form takes the booking out of Unplaced (v19.0.1 
     // Nothing to change: the input comes back, so no caller sees a write.
     const clean = [walkin, Object.assign({}, placed, { _conflict: false })];
     expect(bookingsAfterAction(clean, D, [], "rick", false, false)).toBe(clean);
+  });
+});
+
+// v19.0.3 /code-review: "+ N earlier" opens Settings → Customers over the form,
+// where Delete customer anonymises the booking the form is editing. The draft
+// still holds the name, phone and notes, and a Save wrote them back.
+describe("an erased guest's data is not saved back from an open form (v19.0.3)", () => {
+  const live = mk("e", { name: "Hugo Castillo", phone: "+34 644038762", notes: "window seat" });
+  const draft = draftFromBooking(live);
+  const erased = anonymizeBooking(live);
+  const run = (list, change) => applyEdit({
+    list, live: list, id: "e", draft: Object.assign({}, draft, change),
+    blocks: [], swap: null, autoOptimizer: true, today: D, nowMins: 13 * 60, phonePrefix: "", getUser: () => "t", tagList: [],
+  });
+  it("Save is refused once the row is anonymised", () => {
+    expect(erased.anonymized).toBe(true);
+    const plan = run([erased], { size: 3 });
+    expect(plan.refusal && plan.refusal.message).toBe(ERASED_REFUSAL);
+  });
+  it("an anonymised booking whose draft carries nothing of the person still saves", () => {
+    const plan = run([erased], Object.assign(draftFromBooking(erased), { status: "completed" }));
+    expect(plan.refusal).toBeFalsy();
+    expect(after(plan, [erased], "e").name).toBe(erased.name);
+  });
+  it("a replay after another device's Delete customer is refused", () => {
+    const plan = run([live], { size: 3 });
+    expect(plan.refusal).toBeFalsy();
+    expect(plan.replayRefusal([live])).toBe(null);
+    expect(plan.replayRefusal([erased])).toMatch(/data was removed/);
+    expect(plan.replayRefusal([])).toMatch(/deleted/);
   });
 });

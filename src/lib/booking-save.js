@@ -226,6 +226,35 @@ export function goneRefusal(id,list){
   return function(prev){return (prev||[]).some(function(x){return x.id===id;})?null:message;};
 }
 
+// v19.0.3 /code-review: the guest's data was removed while this form was open.
+// "+ N earlier" opens Settings → Customers OVER the form, where Delete customer
+// anonymises every booking of theirs, this one included, and the form under it
+// still holds the name, phone and notes. `applyEdit` writes those from the
+// draft, so a Save would have put an erased guest's data back. Refused when
+// the stored row is anonymised and the draft carries anything it no longer
+// has; an anonymised booking whose draft carries nothing of the person (its
+// status, say) still saves. Another device's Delete customer reaches the same
+// refusal at the replay (`editReplayRefusal`).
+export const ERASED_REFUSAL="This guest's data was removed (Delete customer), so this booking can't be saved from the form. Close it: the booking stays, anonymised.";
+function bringsBack(row,f,cleanPhone){
+  return String(f.name||"")!==String(row.name||"")
+    ||String(cleanPhone||"")!==String(row.phone||"")
+    ||String(f.notes||"").trim()!==String(row.notes||"").trim();
+}
+// The edit's `replayRefusal`: `goneRefusal`, and the same refusal when the row
+// was anonymised between the dispatch and a replay.
+export function editReplayRefusal(id,list,draft,cleanPhone){
+  const gone=goneRefusal(id,list);
+  const was=(list||[]).find(function(x){return x.id===id;});
+  return function(prev){
+    const g=gone(prev);
+    if(g) return g;
+    const row=(prev||[]).find(function(x){return x.id===id;});
+    if(row&&row.anonymized&&!(was&&was.anonymized)&&bringsBack(row,draft,cleanPhone)) return "The change was not saved: this guest's data was removed.";
+    return null;
+  };
+}
+
 function refuse(message,field){return {refusal:field?{message:message,field:field}:{message:message}};}
 
 // ── applyEdit: the edit form's Save, as a plan ───────────────────────────────
@@ -278,6 +307,7 @@ export function applyEdit(input){
   // none of them is about a booking that exists; the form stays open, so what
   // was typed can still be read and booked again.
   if(!orig) return refuse(DELETED_REFUSAL);
+  if(orig.anonymized&&bringsBack(orig,f,cleanPhone)) return refuse(ERASED_REFUSAL);
   const w=editWindow(orig,f);
   const size=w.size,planChanged=w.planChanged,needsR=w.needsR,unseat=w.unseat,recheck=w.recheck;
   // v14: detect confirmed→seated transition here. Only auto-shift time if
@@ -588,7 +618,7 @@ export function applyEdit(input){
     // it, so a tag tapped in the same save is on the note. Only when seating.
     seatNote:seatNoteFor(orig&&orig.status,f.status,edited,(f.status==="seated"&&edited&&!(orig&&orig.status==="seated"))?bookingTags(edited,guestTagMap(fin),input.tagList):null),
     // v18.4.6: what a REPLAY of this edit asks first (see `goneRefusal`).
-    replayRefusal:goneRefusal(editId,bookings),
+    replayRefusal:editReplayRefusal(editId,bookings,f,cleanPhone),
   };
 }
 
