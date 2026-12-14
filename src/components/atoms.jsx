@@ -88,6 +88,18 @@ export function mkInp() {
   };
 }
 
+// v19.0.3 (Patryk): the search box at the top of a picker's menu (CountryPicker,
+// TimeZonePicker). A field, so mkInp's look, but its fill arrives as `--row-bg`
+// for `.mgt-ac-row`, which tints it on hover and press instead of the hover
+// lift. The menu is `overflow: hidden` round an 8px margin, and the lift grew
+// the box 9-12px a side, so its edge and its focus ring were cut by the menu's
+// (the overflow:hidden-around-a-lift trap, src/CLAUDE.md). The tint stays
+// inside the box, and the 4px the ring needs fits in the margin.
+export function menuSearchBox() {
+  const base = mkInp();
+  return Object.assign({}, base, { background: undefined, "--row-bg": base.background });
+}
+
 // Multi-line variant of mkInp (v17.7.0). All three textareas in the app — the
 // booking form's Notes, the walk-in Notes, the reminder Text — were
 // `{...mkInp(), resize:"vertical"}` copy-pasted; this is that shape, once.
@@ -512,7 +524,14 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // centred card already sits at its 90dvh ceiling, so the tallest tabs do not
 // move at all and the shorter ones stop moving; only the bottom edge follows
 // the content. The phone sheet is full-screen and has no top to move.
-export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, footerYields }) {
+// v19.0.3 /code-review: `covered` — another Overlay stands over this one (the
+// booking form under Settings, opened by its "+ N earlier"). Its scrim and card
+// stop blurring: the Overlay above blurs everything under it anyway, and a
+// third surface opened over Settings (the discard confirm, a special day, the
+// activity log) would otherwise make six blurs against the tablet's four
+// (root CLAUDE.md, tests/blur-budget.test.js).
+export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, footerYields, covered = false }) {
+  const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
   const mob = typeof window !== "undefined" && window.innerWidth < 600;
   const scrollRef = useRef(null);
   const scrollApi = useRef({ scrollToTop: function () { if (scrollRef.current) scrollRef.current.scrollTop = 0; } });
@@ -617,7 +636,7 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
     return (
       <div
         className={scrimCls}
-        style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
+        style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
         <div
@@ -626,8 +645,8 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
           className={mob ? sheetCls : cardCls}
           style={{
             background: panel.background || "var(--bg-sheet)",
-            backdropFilter: "blur(" + (panel.blur || 16) + "px)",
-            WebkitBackdropFilter: "blur(" + (panel.blur || 16) + "px)",
+            backdropFilter: blurIf(panel.blur || 16),
+            WebkitBackdropFilter: blurIf(panel.blur || 16),
             borderRadius: mob ? 0 : R.sheet,
             border: "1px solid var(--border-sheet)",
             width: "100%",
@@ -706,18 +725,18 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
   return wrap(
     <div
       className={scrimCls}
-      style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
+      style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       {footer ? (
-        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
+        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
           <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "24px", boxSizing: "border-box" }}>
             {children}
           </div>
           {footerYields ? <Reveal show={!tight} speed="shift" style={{ flexShrink: 0 }}>{cardFoot}</Reveal> : cardFoot}
         </div>
       ) : (
-        <div ref={(n) => { scrollRef.current = n; dialogRef.current = n; }} {...dialogProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", borderRadius: R.sheet, border: "1px solid var(--border-sheet)", padding: "24px", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
+        <div ref={(n) => { scrollRef.current = n; dialogRef.current = n; }} {...dialogProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", padding: "24px", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
           {children}
         </div>
       )}

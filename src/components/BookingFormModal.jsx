@@ -16,6 +16,8 @@
 //   onOpenPrefPicker                       show PrefPickerModal
 //   onOpenManualAssign(targetIdOrNew)      show ManualModal; "__new__" or editId
 //   onOpenHistory                          show HistoryPopup
+//   onOpenCustomer(query, key)             Settings → Customers over the form, on
+//                                          this guest's card, opened (v19.0.3)
 //   onRequestCancel(bookingId)             show confirm-cancel overlay
 //   onRequestDelete(bookingId)             show the SAME confirm-delete overlay
 //                                          the List's Delete uses (v17.10.0)
@@ -72,12 +74,12 @@ import { keptRefusal, pickedRefusal } from "../lib/booking-save";
 import { WEEKDAY_LONG, formatDay } from "../lib/day";
 import { stepPress } from "../lib/keyboard";
 import { normalizePhone, formatPhone, hasRealPhone, customerIndex, searchCustomers, searchGuestsByName, matchCustomerFor, identityKey, findPhoneOverlaps, regularChipLabel, DEFAULT_REGULAR_MIN } from "../lib/customers";
-import { Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkArea, mkSel, mkBtn, mkSolidBtn, mkDangerBtn, AutoHeight, Reveal, Presence } from "./atoms";
+import { ALERT_TONES, Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkArea, mkSel, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence } from "./atoms";
 import { AvailLine } from "./AvailLine";
 import { TimeChip } from "./TimeChip";
 import { AlertPanel, AlertRow } from "./AlertPanel";
 import { NOTIF_GUTTER, NOTIF_PAD_X } from "./NotificationStrip";
-import { AssignIcon, StarIcon, WaitIcon, StatusIcon, NoShowIcon, DoubleCheckIcon, ClashIcon, ClosedIcon, AlertIcon, HistoryIcon, TrashIcon, BookAgainIcon } from "./Icons";
+import { ChevronRightIcon, AssignIcon, StarIcon, WaitIcon, StatusIcon, NoShowIcon, DoubleCheckIcon, ClashIcon, ClosedIcon, AlertIcon, HistoryIcon, TrashIcon, BookAgainIcon } from "./Icons";
 import { useDeferredCompute } from "../hooks/useDeferredCompute";
 import { TablesPreview } from "./TablesPreview";
 import { DurationReset } from "./DurationReset";
@@ -86,6 +88,7 @@ import { useAcRow, AC_ROW } from "../hooks/useAcRow";
 import { AcMenu } from "./AcMenu";
 import { VoucherPicker } from "./VoucherPicker";
 import { PhoneField } from "./PhoneField";
+import { ActionMenu } from "./ActionMenu";
 // v18.18.0: the phone refusal's "Other code…".
 import { CountryPicker } from "./CountryPicker";
 // v18.0.0 session 8 (item 2b): a recognised guest's own open vouchers, plus the
@@ -122,9 +125,10 @@ export function BookingFormModal({
   bookings, liveBookings, tableBlocks,
   autoOptimizer, isMobile,
   onSave, onSavePending, onSaveConfirm, onClose, onClearSwap, onBookAgain,
-  onOpenPrefPicker, onOpenManualAssign, onOpenHistory, onRequestCancel, onRequestDelete,
+  onOpenPrefPicker, onOpenManualAssign, onOpenHistory, onOpenCustomer, onRequestCancel, onRequestDelete,
   onAddToWaitlist, standingEnabled,
   currency = "€", regularMin = DEFAULT_REGULAR_MIN, // v17.0.0: settings/general
+  covered = false,  // v19.0.3 /code-review: Settings is open over the form (Overlay `covered`)
   onPickCode,       // v18.14.0 (H4): a pinned code tapped in Save's phone refusal
   pinnedCountries,  // v18.1.0: settings/general — the codes pinned to the top of the phone field's list (v18.2.0: no default country any more)
   vouchers, vouchersByCode,       // v18.0.0: the list (for suggestions) + the index
@@ -319,6 +323,31 @@ export function BookingFormModal({
     key="ns" tone="neutral" as="button" size="small" type="button" className="mgt-hover-scale mgt-press"
     title="Show or hide this guest's past no-shows"
     onClick={function(){toggleChipHist("noshow");}}><span>1 no-show</span>{chipMark("noshow")}</OutlineChip>):null;
+  // v19.0.3 (Patryk): "+ N earlier" opens the guest's card in Settings →
+  // Customers, which opens OVER the form and leaves it as it was. The card is
+  // found by the index's own key (`c.key`): the phone key, or for a phone-less
+  // guest the group the index files them under, which may be the phone that
+  // group later took (`guestPhoneAlias`), hence the search by `guestIds`. The
+  // query is what makes the Customers search list them: the key's digits for a
+  // phone customer, else the name. Null when the index has no such customer.
+  // The words keep the panel's own ink (the title's tone on its tint, both
+  // registered), with a chevron, so the line reads as the way on.
+  // Patryk: its hover lift is a button's shape, a pill with a button's inset,
+  // not a box drawn tight round the words. The inset is taken back with a
+  // negative margin, so at rest the words stay in line with the rows above
+  // and the row keeps its height.
+  const custCard=(function(){
+    if(!custMatch) return null;
+    let key=identityKey({phone:form.phone,guestId:form.guestId});
+    if(!key||!custIdx[key]){
+      key=null;
+      if(form.guestId) key=Object.keys(custIdx).find(function(k){return custIdx[k].guestIds.indexOf(form.guestId)>=0;})||null;
+    }
+    if(!key) return null;
+    const c=custIdx[key];
+    const query=c.phone?c.phone.replace(/[^\d]/g,""):String(c.name||"").trim();
+    return query?{key:key,query:query}:null;
+  })();
   // Disclosure panel — the WA pastListBody, on app tokens (suggest family for
   // Regular, warn family for no-shows). Top 5 rows like WA; a muted "+N earlier"
   // tail when there are more. Reveal (below) eases it open/closed; its cached-
@@ -349,7 +378,12 @@ export function BookingFormModal({
       count={histList.length}
       style={{marginTop:8}}>
       {/* v18.2.0 phase 49 (W-3): "Past bookings" are completed visits only, so the status said nothing there; a legacy no-show can carry any status, so that list keeps it. */}{histList.slice(0,5).map(function(b,i){return <AlertRow key={b.id} first={i===0}>{(formatDay(b.date)||"?")+" · "+(b.scheduledTime||b.time)+" · "+guestsLabel(b.size)+(noshow?" · "+b.status:"")}</AlertRow>;})}
-      {histList.length>5?<AlertRow style={{color:S.muted}}>{"+ "+countLabel(histList.length-5,"earlier")}</AlertRow>:null}
+      {histList.length>5?<AlertRow style={{color:S.muted}}>{custCard&&onOpenCustomer?<button
+        type="button"
+        className="mgt-hover-scale"
+        title="Open this guest's card in Settings → Customers"
+        onClick={function(){onOpenCustomer(custCard.query,custCard.key);}}
+        style={{display:"inline-flex",alignItems:"center",gap:SP.tight,padding:SP.hair+"px "+SP.base+"px",margin:(-SP.hair)+"px "+(-SP.base)+"px",borderRadius:R.pill,border:"none",background:"transparent",font:"inherit",fontWeight:FW.semi,color:ALERT_TONES[noshow?"warn":"success"].tone,cursor:"pointer"}}>{"+ "+countLabel(histList.length-5,"earlier")}<ChevronRightIcon size={IC.inline} /></button>:"+ "+countLabel(histList.length-5,"earlier")}</AlertRow>:null}
     </AlertPanel>;
   }
   // v17.8.0: ONE Reveal PER PANEL, not one Reveal shared by both. Switching
@@ -861,50 +895,37 @@ export function BookingFormModal({
           onClick={function(){flashStatus(s);if(s==="cancelled"){onRequestCancel(editId);return;}setForm(function(f){return Object.assign({},f,{status:s});});}}><StatusIcon status={s} size={IC.control} />{s}</button>:null}</RowSlot>
       );})}</div></Section>:null;
 
-  // v18.0.0 session 8 (item 6): icon-only. It was the words "History (4)" and
-  // took the width of three controls in a footer that also holds Book again and
-  // Delete. The COUNT is not dropped — it moves into the accessible name and the
-  // tooltip, because it is the reason to press the button: "History, 1 entry"
-  // and "History, 12 entries" are different propositions.
-  //
-  // A SQUARE at `H.chrome`, and NOT the `H.control` the plan named: the two
-  // buttons beside it are `minHeight: 36`, which is `H.chrome`, so a 40px square
-  // would stand taller than its own row. Match the row.
-  const historyBtn=(function(){
+  // v19.0.3 (Patryk): History and Delete live in one ⋯, "as the one which
+  // exists in the WhatsApp inbox" (ActionMenu, the inbox's own menu, shared).
+  // Book again stays a button beside it. The menu opens UPWARD from the footer's
+  // left (`above`, `align="left"`): nothing is under the footer but the card's
+  // edge. History is a row only when the booking has history, its count a grey
+  // badge and, in the spoken name, words ("History, 1 entry"), as the icon
+  // button's name carried it since v18.0.0. Delete is the red row under a
+  // hairline, raising the SAME confirm as the List's Delete (App's confirmDel),
+  // and ActionMenu hands focus back to the ⋯ before it runs, so the confirm's
+  // `inert` does not strand it. Edit mode only: a new booking has neither.
+  const moreMenu=(function(){
     if(!editId) return null;
     const cur=bookings.find(function(b){return b.id===editId;});
-    if(!cur||!cur.history||!cur.history.length) return null;
-    const n=cur.history.length;
-    return (
-      <button
-        onClick={function(){onOpenHistory();}}
-        className="mgt-hover-scale"
-        aria-label={"History, "+n+" "+(n===1?"entry":"entries")}
-        title={"Show who changed this booking and when, "+n+" "+(n===1?"entry":"entries")+keyHint("history")}
-        style={mkBtn({background:BTN.quiet,padding:SP.none,minHeight:H.chrome,width:H.chrome,display:"inline-flex",alignItems:"center",justifyContent:"center"})}><HistoryIcon size={IC.chrome} /></button>
-    );
+    const n=cur&&cur.history?cur.history.length:0;
+    const items=[];
+    if(n){
+      const entries=n+" "+(n===1?"entry":"entries");
+      items.push({id:"history",label:"History",icon:HistoryIcon,badge:n,
+        ariaLabel:"History, "+entries,
+        title:"Show who changed this booking and when, "+entries+keyHint("history"),
+        onPick:function(){onOpenHistory();}});
+    }
+    items.push({id:"delete",label:"Delete booking",icon:TrashIcon,danger:true,
+      title:"Delete this booking (asks again first)",
+      onPick:function(){onRequestDelete(editId);}});
+    return <ActionMenu items={items} above align="left" label="More actions for this booking" />;
   })();
   // v14: Book Again button — visible only in Edit Booking modal when status is
   // seated or completed. One tap closes the edit modal and opens a new-booking
   // form pre-filled with this customer's details (name, phone, size, preference,
   // preferred tables, original time). Staff must still pick a date.
-  // v17.10.0: Delete, in the form. It existed only on the List card, so deleting
-  // a booking you had open meant closing the form, finding the card again and
-  // deleting from there — and in Timeline or Plan there was no route to it at
-  // all without switching view. Edit mode only: there is nothing to delete on a
-  // new booking.
-  //
-  // It raises the SAME confirm overlay the List's Delete raises (App's
-  // confirmDel) rather than a second dialog of its own — one armed confirm for
-  // one irreversible action, and Firebase's free plan has no backups. App closes
-  // the form on the delete path.
-  const deleteBtn=editId?(
-    <button
-      onClick={function(){onRequestDelete(editId);}}
-      title="Delete this booking (asks again first)"
-      className="mgt-hover-scale mgt-press"
-      style={mkDangerBtn({fontSize: T.body,padding:"8px 16px",minHeight:36})}><TrashIcon size={IC.control} />Delete</button>
-  ):null;
   const bookAgainBtn=(function(){
     if(!editId) return null;
     const cur=bookings.find(function(b){return b.id===editId;});
@@ -1020,7 +1041,7 @@ export function BookingFormModal({
           refusal yields to Save's, which is the same sentence: two panes saying
           one thing read as a fault. */}
       <div role="status"><Reveal show={lineShown&&!(lineAvail.refusal&&lineAvail.refusal===error)}>{availLine}</Reveal></div>
-      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{historyBtn}{bookAgainBtn}{deleteBtn}{(function(){
+      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{moreMenu}{bookAgainBtn}{(function(){
         if(editId) return null;
         const canSave=!!form.date;
         return (
@@ -1083,7 +1104,7 @@ export function BookingFormModal({
 
   // ── The form modal itself ──
   return (
-    <Overlay onClose={function(){onClose();}} footer={footerEl}><AutoHeight><ModalTitle marginBottom={16} background={form.returnOf?"var(--app-success-solid)":"var(--app-new)"}>{editId?"Edit booking":(form.returnOf?"Book again":"New booking")}</ModalTitle>{returnOfBanner}{/* v17.15.2: Reveal-wrapped. It appears and disappears as you change the DATE — the most-used control on this form — and it was the one banner in the modal doing that by hard cut while its three siblings below (regular / no-show / duplicate-phone) had eased since v17.8.0. */}<Reveal show={!!closedBanner}>{closedBanner}</Reveal><Section><div style={{display:"grid",gridTemplateColumns:formCols,gap:12}}><Fld label="Customer name" req={true} invalid={invalidField("name")} describedBy={FORM_ERROR_ID}>{function(fid,reqAttrs){return <div style={{position:"relative"}}><input
+    <Overlay onClose={function(){onClose();}} footer={footerEl} covered={covered}><AutoHeight><ModalTitle marginBottom={16} background={form.returnOf?"var(--app-success-solid)":"var(--app-new)"}>{editId?"Edit booking":(form.returnOf?"Book again":"New booking")}</ModalTitle>{returnOfBanner}{/* v17.15.2: Reveal-wrapped. It appears and disappears as you change the DATE — the most-used control on this form — and it was the one banner in the modal doing that by hard cut while its three siblings below (regular / no-show / duplicate-phone) had eased since v17.8.0. */}<Reveal show={!!closedBanner}>{closedBanner}</Reveal><Section><div style={{display:"grid",gridTemplateColumns:formCols,gap:12}}><Fld label="Customer name" req={true} invalid={invalidField("name")} describedBy={FORM_ERROR_ID}>{function(fid,reqAttrs){return <div style={{position:"relative"}}><input
             id={fid}
             {...reqAttrs}
             value={form.name}

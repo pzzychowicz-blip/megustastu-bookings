@@ -788,7 +788,7 @@ explaining why is usually the one to read.
   that card's covers 14px (x 222 against 208, measured).
 - Every modal uses the **`Overlay` atom** (owns blur + mobile-sheet / desktop-card branching).
 - **Popovers/dialogs use the opaque sheet token**, not the translucent card token (a card token at ~0.45 opacity reads see-through for a dialog).
-- ≤4 simultaneous `backdrop-filter: blur()` (see perf gotcha above). **The view cards spend none (v18.3.0):** Timeline's and Plan's card sit over the flat `--bg-app`, where a blur changes at most 1/255 (measured, both themes), so they are unblurred. The worst stack is then Split View + booking form + discard confirm, at 4: two modals, a scrim and a card each. It was 6.
+- ≤4 simultaneous `backdrop-filter: blur()` (see perf gotcha above). **The view cards spend none (v18.3.0):** Timeline's and Plan's card sit over the flat `--bg-app`, where a blur changes at most 1/255 (measured, both themes), so they are unblurred. The worst stack is then Split View + booking form + discard confirm, at 4: two modals, a scrim and a card each. It was 6. **A modal opened over another modal makes the one under it `covered` (v19.0.3)**: its scrim and card stop blurring, since the one above blurs everything under it. The booking form under Settings (its "+ N earlier") is the case, so Settings and whatever it opens over itself still keep to 4.
 - **Keyboard focus is a designed state (v17.8.0).** One `:focus-visible` rule in
   `src/index.css` + a `--focus-ring` token per theme. Before this the app had NO
   focus rule at all and a focused button computed `outline: none` — in the one
@@ -1372,6 +1372,14 @@ explaining why is usually the one to read.
   `<button>` even with `display:flex`, because it keeps its shrink-to-fit
   intrinsic sizing — the header collapsed to its text, 213px instead of 337.
   `calc(100% + 20px)` + `border-box` is the spelling that holds.
+- **A field inside a menu that clips takes the tint, not the lift (v19.0.3).** The
+  search box at the top of CountryPicker's and TimeZonePicker's menu sits in an
+  8px margin inside a menu that is `overflow: hidden`, and the lift grows a box
+  that wide by 9–12px a side: its edge and its focus ring were cut by the menu's
+  (Patryk saw it in the phone refusal's "Other code…"). Both boxes take
+  `menuSearchBox()` (atoms): mkInp's look with its fill as `--row-bg`, so
+  `.mgt-ac-row` tints it on hover and press, marked `@no-lift` with that reason.
+  The ring's 4px fits the margin. The same answer `SearchField` gave its pill.
 - **The third affordance: `.mgt-glyph`, for SVG (v17.9.1).** Floor-plan tables can
   take neither of the other two — `.mgt-hover-scale` sets a CSS `transform`, which
   **REPLACES an element's `transform` presentation attribute**, so `TableGlyph`'s

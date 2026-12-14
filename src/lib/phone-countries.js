@@ -228,6 +228,25 @@ export function joinPhone(iso, national) {
   return c ? dialLabel(c) + " " + n : n;
 }
 
+// ── cleanPastedPhone (v19.0.3) ───────────────────────────────────────────────
+// What a PASTE into the number box keeps. Patryk: a number copied from a
+// message, a contact card or an email arrives with its gaps ("600 123 456",
+// "+34 600 123 456", "(0044) 7700-900123"), and the booking kept them. The
+// house format on screen is code, one space, the digits (`formatPhone`), so
+// the gaps were never wanted. Taken out: every kind of space (a copied number
+// often carries U+00A0 or a thin space, which `\s` alone does not promise
+// across engines, so they are named), and the separators people group digits
+// with: - . ( ) /. A leading "+" stays, since it is what names the country.
+// Text with no digit at all is handed back untouched: it is not a number, and
+// the box keeps such text as typed (`PhoneField`'s `onNumber`).
+// Only a paste goes through this: a space somebody TYPES stays, as it always has.
+const PASTE_GAPS = /[\s\u00A0\u1680\u2000-\u200B\u2028\u2029\u202F\u205F\u3000\uFEFF\-.()/]/g;
+export function cleanPastedPhone(text) {
+  const s = text == null ? "" : String(text);
+  if (!/\d/.test(s)) return s;
+  return s.replace(PASTE_GAPS, "");
+}
+
 // ── numberCleared (v18.2.0 phase 52) ─────────────────────────────────────────
 // Did an edit of the number box CLEAR a number — digits before it, none after?
 // `PhoneField` forgets a country it found in the digits only then (phase 20).

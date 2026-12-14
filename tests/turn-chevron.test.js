@@ -49,7 +49,7 @@ describe("a list's chevron", () => {
     });
   });
   it("on the mark, reads the menu's own state: the menu's trigger may be a function of `open`", () => {
-    expect(src("whatsapp/ConversationMenu")).toContain('{trigger ? (typeof trigger === "function" ? trigger(open) : trigger) : (');
+    expect(src("ActionMenu")).toContain('{trigger ? (typeof trigger === "function" ? trigger(open) : trigger) : (');
     expect(src("whatsapp/InboxPanel")).toContain("trigger={(open) => (");
   });
   it("on a picker that opens upward, starts pointing up and turns down", () => {

@@ -44069,3 +44069,136 @@ tab's Settings section reads "Undo the last change in Settings", with no "→ La
 
 **Review.** `/code-review` at high effort over the branch raised one finding, a nit: this entry had no verification record.
 Fixed by this paragraph and the two above it.
+
+
+---
+
+## v19.0.3 — four booking-form fixes from service
+
+**Date:** 2026-12-14 · **Branch:** `fix/v19.0.3-form-polish`
+
+**Why:** Patryk's list from service, four small things in the booking form. Each is its own commit below, and the
+decisions he made before the work started are recorded with each.
+
+**Commit 1 — a pasted number loses its gaps.** A number copied from a message, a contact card or an email arrived in
+the phone box with its spaces ("600 123 456") and the booking kept them, while every place the app shows a phone writes
+the code, one space and the digits (`formatPhone`, v18.2.0 phase 50). `cleanPastedPhone(text)` (`lib/phone-countries.js`)
+takes out every kind of space (U+00A0 and the thin spaces a copied number often carries, named in the class) and the
+separators people group digits with, `- . ( ) /`, and keeps a leading `+`; text with no digit comes back untouched.
+`PhoneField`'s number box calls it from `onPaste` only (Patryk: a paste, not typing; a typed space stays), splices the
+result into the box at the selection and sends it through the same `onNumber` path typing takes, so "+34 600 123 456"
+still moves the picker to Spain and leaves "600123456" in the box. The caret goes where the text after the paste begins,
+one frame on (`afterFrame`), counted from the end because a pasted code moves into the picker. Nothing stored changes
+shape: no `SCHEMA` raise, no rules change. `tests/phone-countries.test.js` +4.
+Verified live on DEV (worktree dev server, a synthetic paste into the new form's number box): "+34 600 123 456" left
+"600123456" with the picker on Spain +34; "600 123 456" with non-breaking spaces left "600123456" and no country;
+"(0044) 7700-900123" left "7700900123" on the United Kingdom +44; "1 2 3" pasted at the 3rd character of "600999" gave
+"600123999" with the caret at 6.
+
+**Commit 2 — the country search box stays inside its menu.** Patryk's screenshot was the phone refusal's "Other code…"
+list, a recurring one. Measured on DEV: the search box sits in an 8px margin (`padding: SP.base`) inside a menu that is
+`overflow: hidden`, and it carried `mgt-hover-scale`, whose `scale(1.08)` grows a 219–288px box by 9–12px a side, so the
+lifted box and its focus ring were cut by the menu's edge. Patryk chose the tint over a wider margin: the box takes
+`menuSearchBox()` (new in `atoms.jsx`), mkInp's look with its fill handed to `.mgt-ac-row` as `--row-bg`, so it tints on
+hover and press and never scales, and the input is marked `@no-lift` with that reason (Rule 10). `TimeZonePicker`'s
+"Search place or UTC offset" box is the same component shape with the same defect, and takes the same fix. DESIGN.md
+records the rule beside the hover lift's. Live, desktop width, the new form's phone picker: the box 8px from each side
+of the menu (the ring needs 4), resting fill unchanged (`rgba(255, 255, 255, 0.5)`), and under a real hover
+`transform: none` with the tint `rgba(0, 102, 214, 0.12)`.
+
+**Commit 3 — the inbox's ⋯ menu becomes a shared component (no behaviour change).** The menu Patryk asked for in
+the form is `whatsapp/ConversationMenu.jsx`, and the form cannot import it: `tests/inbox-lazy.test.js` fails any file
+outside `components/whatsapp/` that imports from there, because a static import puts the lazy inbox back in the
+startup bundle. So the component moved to `src/components/ActionMenu.jsx` (`git mv`, its history kept), with two props:
+`busyIcon` (the turning mark while `busy`, which was `RecheckIcon` imported from `whatsapp/WaIcons`; none by default)
+and `above` (the menu hangs from the button's top on `mgt-pop-up-in/out`, origin the bottom corner, as CountryPicker's
+`above` does). `whatsapp/ConversationMenu.jsx` is now a wrapper passing `busyIcon={RecheckIcon}`, so ConversationView
+and InboxPanel are unchanged. `conversation-menu`, `destructive-buttons` and `turn-chevron` tests read the new file;
+the menu test also pins the wrapper and the `above` branch.
+
+**Commit 4 — History and Delete go in the form's ⋯.** Patryk: the form's History icon button and red Delete become
+"…" as in the WhatsApp inbox; he chose History + Delete in it, with Book again staying a green button. The footer's
+left group is now `{moreMenu}{bookAgainBtn}`: `moreMenu` is an `ActionMenu` (commit 3) with `above` and
+`align="left"`, named "More actions for this booking", edit mode only. Rows: **History** (HistoryIcon, only when the
+booking has history, its count a grey badge, the title as before with `keyHint("history")`) and, under the hairline the
+menu draws above a first red row, **Delete booking** (TrashIcon, red, "Delete this booking (asks again first)" →
+`onRequestDelete(editId)`, the same confirm as before). ActionMenu gained one item field, `ariaLabel`, so the History
+row's spoken name keeps the words its button had since v18.0.0 ("History, 1 entry"; the visible "History 1" leads it).
+`mkDangerBtn` left the form's imports. Tests: `keeps-its-side` (the footer string), `a11y` (the count in the name, now
+the row's `ariaLabel`), `destructive-buttons` (the trash mark, now the row's icon), `conversation-menu` (the row's
+`aria-label`). GLOSSARY: the History button's row became the booking form ⋯ menu's, and the conversation menu's row
+names `ActionMenu`.
+
+Live on DEV, an edited booking (Marta Ruiz, one history entry), desktop: the ⋯ is 36px square at the footer's left; the
+menu opens upward on `mgt-pop-up-in`, inside the card (menu 433–649 × 614–715 in a card 401–981 × 41–785), rows read
+"History 1" (name "History, 1 entry", title "… 1 entry (H)") and "Delete booking". With the menu open a real Escape
+closed the menu only, the form stayed and focus went back to the ⋯ (a first reading that showed the form closing was
+taken with the menu already shut by a second click on the same button, so Escape rightly closed the form). History
+opened the Booking history popup; Delete booking raised "Delete booking? You can undo this for 10 seconds.", answered
+Back. At 375×812 the menu stands inside the screen (25–241 × 646–747) above the sheet's footer.
+Gate: the main entry 171.10 → 172.30 kB gz (+1.2 kB, ActionMenu now ships with the form, which is in the startup
+bundle; the lazy inbox chunk keeps only its wrapper), 5822 tests, ✖ 63 problems (0 errors).
+
+**Commit 5 — "+ N earlier" opens the guest's card in Settings → Customers.** Patryk: the line under a guest's Past
+bookings (or No-shows) panel, shown past five rows, should forward to the customer's card in Settings → Customers with
+the card revealed; he chose Settings opening OVER the form, Close returning to it unchanged. The line is now a
+`<button type="button" className="mgt-hover-scale">`, same words plus a right chevron, in the panel title's own ink on
+its tint (`ALERT_TONES`, both pairs already registered), titled "Open this guest's card in Settings → Customers". It
+calls `onOpenCustomer(query, key)`: `custCard` takes the customers INDEX's key (`identityKey` of the draft, else the
+entry whose `guestIds` hold the draft's `guestId`, because a guest group is filed under the phone it later took) and the
+query that lists it in the tab's search (the key's digits, else the name); no index entry, no button. App passes
+`openCustomerCard` (`useSettingsPanel.js`, new beside `openCustomerByName`): tab `customers`, the query, the new
+`customerSeekKey`, and `setShowSettings(true)`. Settings keys `CustomersTabContent` on query + key and passes
+`seekKey`, which seeds `openKey`, so the card arrives opened. `closeSettings` clears the key with the query, and
+`openCustomerByName` (the activity log's door) sets it to null. New `tests/customer-card-jump.test.js` (5) holds the
+wiring. GLOSSARY: the earlier link's row.
+
+Live on DEV: Hugo Castillo's booking (10 past visits) with Guests raised to 3 and not saved; the Regular chip's panel
+showed five rows and "+ 5 earlier ›"; the tap opened Settings → Customers over the form, the search box holding
+"34644038762" and Hugo Castillo's card open (Guest tags, 15 bookings). The plan's gate: with the form and Settings both
+open, four `backdrop-filter`s on screen (two `blur(8px)` scrims, two `blur(20px)` cards), the cap and not over it.
+Close left one dialog, Edit booking, with Guests still 3, the panel open and focus on "+ 5 earlier"; Escape from the
+second jump also took Settings off and left the form.
+
+**Verification across sizes (commit 2, after the rest landed).** With the five commits in, the search boxes again: at
+998×507, the phone row's picker (`mgt-pop-in`) and the refusal's "Other code…" (`mgt-pop-up-in`, search box at its
+bottom) both hold the box 9px from each side of the menu (8px margin and its 1px border; the focus ring needs 4) with
+`transform: none`, screenshot taken with the ring drawn whole; at 375×812 "Other code…" the same, the 315px menu inside
+the screen; and Settings → General → Restaurant → Time zone's "Search place or UTC offset" 9px each side, `mgt-ac-row`,
+`--row-bg` the field's own fill. ROADMAP's `CountBadge` entry now names `RowBadge` in `ActionMenu`, where it moved.
+
+**Commit 6 — the earlier link's hover is a button's shape.** Patryk, from the pane: hovering "+ N earlier" drew the
+lift's soft shadow round a square box tight on the words. The button now has `borderRadius: R.pill` and a button's
+inset, `SP.hair` × `SP.base`, taken back by a negative margin of the same, so at rest the words keep their place in line
+with the rows above. Measured on DEV: radius 999px, padding 2px 8px, margin −2px −8px, the row 23px tall like the five
+above it; a real hover gives `:hover` true, `scale(1.08)` and the house shadow on the pill. The lift itself is the
+house's (`.mgt-hover-scale`; a transparent control lifts with its shadow).
+
+**/code-review (ship run).** Four angles over the branch; what each found and what became of it:
+
+*Fix 1 — an erased guest's data could be saved back from the form.* "+ N earlier" opens Settings → Customers over the
+form, and Delete customer there anonymises every booking of that guest, the one the form is editing included. The form
+under it kept the name, phone and notes, and `applyEdit` writes those from the draft
+(`Object.assign({}, b, {name: f.name, phone: cleanPhone, …notes})`), so Save put the erased data back on a row still
+marked `anonymized`. New in this version from one device (Settings could not be opened over the form before); another
+device's Delete customer reached it already. `applyEdit` now refuses with `ERASED_REFUSAL` when the stored row is
+anonymised and the draft carries a name, phone or notes it no longer has (an anonymised booking whose draft carries
+nothing of the person still saves), and its `replayRefusal` is `editReplayRefusal`, which adds the same refusal when
+the row was anonymised between the dispatch and a replay. Three cases in `tests/edit-plan.test.js`.
+
+*Fix 2 — the blur cap, with Settings over the form.* The phase 5 gate measured form + Settings at four blurs, the cap,
+and its note said nothing else blurred may open with them; but Settings opens its own Overlays (the discard confirm, a
+special day, the activity log), and any of them would have made six. `Overlay` takes `covered`: its scrim and card stop
+blurring (`blurIf`, five declarations, the budget test's count unchanged), since the Overlay above blurs everything
+under it. App passes `covered={showSettings}` to the form. Measured on DEV: the form alone 2 blurs, form + Settings 2
+(4 before), and 2 again once Escape took Settings off. Pinned in `tests/customer-card-jump.test.js`.
+
+*Fix 3 — `busy` with no busy mark.* Moving the menu made its busy mark a prop (`busyIcon`, null by default), but the ⋯
+still faded out on `busy` alone, so an `ActionMenu` given `busy` and no mark drew an empty button titled "Checking…".
+Nobody does that today (the inbox passes its Re-check arrow), and the form passes neither. `swapped = busy &&
+!!BusyIcon` now drives the ⋯'s fade, the mark's and the title; the inbox's behaviour is unchanged.
+`tests/conversation-menu.test.js` pins it.
+
+*Gate after the fixes (ship run):* main entry 572.79 kB / **172.75 kB gz** (172.61 before the review fixes),
+**5831 tests**, lint ✖ 63 (0 errors), check:style OK. No rules, schema or persisted-node
+change, so no `test:rules` run and no PROD console step.

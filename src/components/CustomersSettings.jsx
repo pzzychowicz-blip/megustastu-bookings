@@ -67,9 +67,12 @@ const GUESTS_COL = 58;
 // (`onSetCustomerTag(key, "+id" | "-id", name)`, App's `saveCustomerTag`; the name is for Settings' Undo pill), and the
 // chips are disabled for an account that may not edit bookings
 // (`canEditGuestTags`): a guest's tags live on their bookings.
-export function CustomersTabContent({ bookings, waitlist, onDeleteCustomer, regularMinDefault = 2, seekQuery = "", tagList, onSaveTagList, tagError, onClearTagError, canEditTags = false, onDirty, guestTags = null, onSetCustomerTag, canEditGuestTags = false, whatsappOn = false }) {
+export function CustomersTabContent({ bookings, waitlist, onDeleteCustomer, regularMinDefault = 2, seekQuery = "", seekKey = null, tagList, onSaveTagList, tagError, onClearTagError, canEditTags = false, onDirty, guestTags = null, onSetCustomerTag, canEditGuestTags = false, whatsappOn = false }) {
   const [query, setQuery] = useState(seekQuery || "");
-  const [openKey, setOpenKey] = useState(null);   // expanded customer
+  // v19.0.3: `seekKey` arrives from the booking form's "+ N earlier" (Patryk:
+  // "open revealed customer's window"), so that card starts expanded. The tab is
+  // keyed on query and key, so a new jump remounts it and the seed is read again.
+  const [openKey, setOpenKey] = useState(seekKey || null);   // expanded customer
   const [armedKey, setArmedKey] = useState(null); // delete armed for this key
   const [filter, setFilter] = useState("all");    // v16.3.0: all | regulars | noshows · v18.5.1: "tag:<id>"
   // v16.3.0 follow-up (Patryk): "Regular" threshold — minimum completed visits

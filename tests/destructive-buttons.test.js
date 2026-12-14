@@ -271,7 +271,8 @@ describe("phase 62 — one red for every destructive control, and the trash mark
   it("every Delete and Remove carries the trash mark before its word", () => {
     const sites = [
       ["components/whatsapp/TemplatesEditor.jsx", /<TrashIcon size=\{IC\.inline\} \/>\{armed \? "Confirm — delete" : "Delete"\}/],
-      ["components/BookingFormModal.jsx", /style=\{mkDangerBtn\(\{fontSize: T\.body,padding:"8px 16px",minHeight:36\}\)\}><TrashIcon size=\{IC\.control\} \/>Delete<\/button>/],
+      // v19.0.3: the form's Delete is a red row of its ⋯ (ActionMenu), the trash mark its icon.
+      ["components/BookingFormModal.jsx", /\{id:"delete",label:"Delete booking",icon:TrashIcon,danger:true,/],
       ["components/QuickStatusPopup.jsx", /<TrashIcon size=\{IC\.control\} \/>Delete\s*<\/button>/],
       ["components/CustomersSettings.jsx", /<TrashIcon size=\{IC\.control\} \/>\{armed \? "Confirm — delete" : "Delete customer & all data"\}/],
       ["components/FloorPlanEditor.jsx", /<TrashIcon size=\{IC\.control\} \/>Delete door<\/button>/],
@@ -279,7 +280,7 @@ describe("phase 62 — one red for every destructive control, and the trash mark
       ["components/LayoutSettings.jsx", /<TrashIcon size=\{IC\.control\} \/>\{orph > 0 \? "Remove anyway" : "Remove"\}/],
       // v18.14.0 (correction 6): a row of the ⋯ menu, which draws the row's icon before its word.
       ["components/whatsapp/ConversationView.jsx", /delete: \{ label: "Delete", icon: TrashIcon, danger: true,/],
-      ["components/whatsapp/ConversationMenu.jsx", /<Icon size=\{IC\.control\} \/><\/span>\}?\s*\{it\.label\}/],
+      ["components/ActionMenu.jsx", /<Icon size=\{IC\.control\} \/><\/span>\}?\s*\{it\.label\}/],
       ["components/whatsapp/InboxPanel.jsx", /<TrashIcon size=\{IC\.inline\} \/>Delete<\/button>/],
       ["components/whatsapp/InboxPanel.jsx", /style=\{mkDangerBtn\(\)\}><TrashIcon size=\{IC\.control\} \/>Delete \{selected\.size\}<\/button>/],
     ];

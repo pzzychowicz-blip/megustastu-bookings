@@ -14,7 +14,10 @@ import { activatesItself, nextMenuIndex } from "../src/lib/keyboard.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const read = (rel) => stripComments(readFileSync(join(SRC, rel), "utf8")).join("\n");
-const Menu = read("components/whatsapp/ConversationMenu.jsx");
+const Menu = read("components/ActionMenu.jsx");
+// v19.0.3: the menu moved to components/ActionMenu.jsx (the booking form uses it
+// too); the inbox's file is a wrapper giving it the Re-check arrow.
+const Wrapper = read("components/whatsapp/ConversationMenu.jsx");
 const View = read("components/whatsapp/ConversationView.jsx");
 const Inbox = read("components/whatsapp/InboxPanel.jsx");
 
@@ -119,9 +122,10 @@ describe("how it closes", () => {
 
 describe("how it moves", () => {
   it("from the corner under the ⋯, in and out, with nothing behind it dimmed", () => {
-    expect(Menu).toContain('inClass="mgt-pop-in"');
-    expect(Menu).toContain('outClass="mgt-pop-out"');
-    expect(Menu).toContain('transformOrigin: align === "left" ? "top left" : "top right"');
+    expect(Menu).toContain('inClass={above ? "mgt-pop-up-in" : "mgt-pop-in"}');
+    expect(Menu).toContain('outClass={above ? "mgt-pop-up-out" : "mgt-pop-out"}');
+    expect(Menu).toContain('transformOrigin: (above ? "bottom " : "top ") + (align === "left" ? "left" : "right")');
+    expect(Menu).toContain('above = false');
     expect(Menu).toContain('align = "right"');
     expect(Menu).not.toMatch(/PopupShell|scrim/i);
   });
@@ -129,9 +133,16 @@ describe("how it moves", () => {
     expect(Menu).toContain('pointerEvents: open ? "auto" : "none"');
   });
   it("the ⋯ turns while the work runs, and the two marks cross-fade", () => {
-    expect(Menu).toContain("opacity: busy ? 0 : 1");
-    expect(Menu).toContain("opacity: busy ? 1 : 0");
-    expect(Menu).toContain('animationPlayState: busy ? "running" : "paused"');
+    // The swap happens only when there is a mark to swap to (/code-review).
+    expect(Menu).toContain("const swapped = busy && !!BusyIcon;");
+    expect(Menu).toContain("opacity: swapped ? 0 : 1");
+    expect(Menu).toContain("opacity: swapped ? 1 : 0");
+    expect(Menu).toContain('animationPlayState: swapped ? "running" : "paused"');
+    expect(Menu).toContain("<BusyIcon size={IC.chrome} />");
+    expect(Wrapper).toContain("<ActionMenu busyIcon={RecheckIcon} {...props} />");
+  });
+  it("a row may carry a spoken name of its own (v19.0.3, the form's History count)", () => {
+    expect(Menu).toContain("aria-label={it.ariaLabel}");
     expect(View).toContain("busy={running}");
   });
 });
