@@ -44198,3 +44198,7 @@ still faded out on `busy` alone, so an `ActionMenu` given `busy` and no mark dre
 Nobody does that today (the inbox passes its Re-check arrow), and the form passes neither. `swapped = busy &&
 !!BusyIcon` now drives the ⋯'s fade, the mark's and the title; the inbox's behaviour is unchanged.
 `tests/conversation-menu.test.js` pins it.
+
+*Gate after the fixes (ship run):* main entry 572.79 kB / **172.75 kB gz** (172.61 before the review fixes),
+**5831 tests**, lint ✖ 63 (0 errors), check:style OK. No rules, schema or persisted-node
+change, so no `test:rules` run and no PROD console step.
