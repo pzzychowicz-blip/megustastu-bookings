@@ -110,7 +110,7 @@ describe("a phone has none, upright or turned", () => {
 describe("it is this device's, and joins the one fixed shell", () => {
   const hook = code("hooks/useShellPrefs.js");
   it("pins through shellFixed, never a second layout", () => {
-    expect(hook).toContain("const shellFixed = navLocked || !!split || fitHeightOn(view);");
+    expect(hook).toContain("const shellFixed = navLocked || !!split || !!full || fitHeightOn(view);");
   });
   it("has a switch for each of the three views", () => {
     expect(hook).toMatch(/const FIT_H_KEYS=\{on:"[\w-]+",timeline:"[\w-]+",plan:"[\w-]+",list:"[\w-]+"\};/);

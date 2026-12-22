@@ -287,7 +287,7 @@ export function readTlSettings(){
 }
 
 export function useShellPrefs({
-  bookingsReady, flashRefusal, isMobile, prefsLoaded, saveUserPrefs,
+  bookingsReady, flashRefusal, full, isMobile, prefsLoaded, saveUserPrefs,
   setSplitMenuFor, setTimelineZoom, setView, userPrefs, view, winW,
 }) {
   // v17.10.1: per-device offline shell (see lib/serviceWorker.js). Default ON,
@@ -642,7 +642,7 @@ export function useShellPrefs({
   // split pins the nav whether or not "Lock navigation" is on.
   // v19.1.0: and so does Fit height, for the view it is on for: content can only fit
   // a region with a definite height. Lock navigation keeps deciding for the rest.
-  const shellFixed = navLocked || !!split || fitHeightOn(view);
+  const shellFixed = navLocked || !!split || !!full || fitHeightOn(view);
   // Body must stop scrolling in that mode or the page gets a second scrollbar
   // outside the fixed shell. Separate from BookingApp's mount-once effect (which
   // establishes the baseline) because that effect is declared long before

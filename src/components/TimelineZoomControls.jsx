@@ -22,7 +22,7 @@ function zoomLevel(zoom) { return zoom + "x"; }
 // thumb pressing it: correction 26's reason for Follow's fixed width.
 const LEVEL = { display: "inline-block", minWidth: "4ch", textAlign: "center", fontVariantNumeric: "tabular-nums", whiteSpace: "pre" };
 
-export function TimelineZoomControls({ zoom, setZoom, maxZoom, followZoom, followNow, setFollowNow, isToday }) {
+export function TimelineZoomControls({ zoom, setZoom, maxZoom, followZoom, followNow, setFollowNow, isToday, terse = false }) {
   // Follow-now button: today only. Phase C1 — label flips between "Following"
   // and "Follow" so screen-readers and quick visual scans get the state from
   // the text, not just the background colour. Background still flips for
@@ -94,8 +94,8 @@ export function TimelineZoomControls({ zoom, setZoom, maxZoom, followZoom, follo
             span would overwrite that cache with empty text and the collapse would
             animate a blank box (the text snapping away instead of easing out). */}
         <span style={LEVEL}>{zoomLevel(zoom)}</span>
-        <Reveal horizontal show={zoom !== 1}>
-          {zoom !== 1 ? <span style={{ whiteSpace: "pre" }}> · Whole day</span> : null}
+        <Reveal horizontal show={zoom !== 1 && !terse}>
+          {zoom !== 1 && !terse ? <span style={{ whiteSpace: "pre" }}> · Whole day</span> : null}
         </Reveal>
       </button>
       <button

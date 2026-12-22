@@ -1,0 +1,141 @@
+// tests/full-card.test.js — v19.1.0: the card that fills the screen. The hook is run by
+// hand against a fake document: what matters is who takes the card down, and when.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { stripComments } from "../scripts/strip-comments.mjs";
+import { appCode } from "./app-source.js";
+import { SHORTCUT_LAYERS } from "../src/lib/shortcuts.js";
+
+const code = (p) => stripComments(readFileSync(new URL("../src/" + p, import.meta.url), "utf8")).join("\n");
+const flat = (t) => t.replace(/\s+/g, " ");
+
+// A small React: state cells by call order, effects run after each render.
+const h = vi.hoisted(() => ({ cells: [], i: 0, fx: [], dirty: false }));
+vi.mock("react", async (orig) => {
+  const cell = (init) => { const k = h.i++; if (!(k in h.cells)) h.cells[k] = init(); return k; };
+  const eff = (fn, deps) => {
+    const k = cell(() => ({ deps: null }));
+    const old = h.cells[k].deps;
+    if (!old || !deps || deps.some((d, n) => !Object.is(d, old[n]))) { h.cells[k].deps = deps || []; h.fx.push(fn); }
+  };
+  return Object.assign({}, await orig(), {
+    useState: (v) => { const k = cell(() => (typeof v === "function" ? v() : v)); return [h.cells[k], (n) => { h.cells[k] = typeof n === "function" ? n(h.cells[k]) : n; }]; },
+    useRef: (v) => h.cells[cell(() => ({ current: v }))],
+    useEffect: eff, useLayoutEffect: eff,
+  });
+});
+const { useFullCard: runHook } = await import("../src/hooks/useFullCard.js");
+
+let doc, on;
+const render = (busy = false) => { h.i = 0; h.fx = []; const r = runHook({ busy }); h.fx.forEach((f) => f()); return r; };
+beforeEach(() => {
+  h.cells = []; on = {};
+  doc = {
+    fullscreenElement: null,
+    addEventListener: (n, f) => { on[n] = f; }, removeEventListener: () => {},
+    exitFullscreen: vi.fn(() => { doc.fullscreenElement = null; return Promise.resolve(); }),
+    documentElement: { dataset: {}, requestFullscreen: vi.fn(() => { doc.fullscreenElement = doc.documentElement; return Promise.resolve(); }) },
+  };
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", {});
+});
+afterEach(() => vi.unstubAllGlobals());
+const leftByBrowser = () => { doc.fullscreenElement = null; on.fullscreenchange(); };
+
+describe("the full-screen card", () => {
+  it("asks the browser to hide its bars, and gives them back", () => {
+    render().setFullCard(true);
+    expect(render().full).toBe(true);
+    expect(doc.documentElement.requestFullscreen).toHaveBeenCalledWith({ navigationUI: "hide" });
+    render().setFullCard(false);
+    expect(render().full).toBe(false);
+    expect(doc.exitFullscreen).toHaveBeenCalledTimes(1);
+  });
+  it("fills the app's window where the browser has no full screen (an iPhone)", () => {
+    delete doc.documentElement.requestFullscreen;
+    render().setFullCard(true);
+    expect(render().full).toBe(true);
+    render().setFullCard(false);
+    expect(render().full).toBe(false);
+    expect(doc.exitFullscreen).not.toHaveBeenCalled();
+  });
+  it("stays when the browser refuses", async () => {
+    doc.documentElement.requestFullscreen = vi.fn(() => Promise.reject(new Error("no")));
+    render().setFullCard(true);
+    await Promise.resolve(); await Promise.resolve();
+    expect(render().full).toBe(true);
+  });
+  it("goes when the browser's own Escape or Back leaves, with nothing open", () => {
+    render().setFullCard(true); render();
+    leftByBrowser();
+    expect(render().full).toBe(false);
+  });
+  it("stays when they were pressed with a window open over it", () => {
+    render().setFullCard(true); render(true);
+    leftByBrowser();
+    expect(render(true).full).toBe(true);
+  });
+  it("leaves alone a browser that was full screen before", () => {
+    doc.fullscreenElement = doc.documentElement;
+    render().setFullCard(true); render();
+    expect(doc.documentElement.requestFullscreen).not.toHaveBeenCalled();
+    render().setFullCard(false);
+    expect(doc.exitFullscreen).not.toHaveBeenCalled();
+  });
+  it("folds the notices away on the way in", () => {
+    const a = render(); a.setNotesOpen(true); a.setFullCard(true);
+    expect(render().notesOpen).toBe(false);
+  });
+});
+
+describe("its key", () => {
+  const answers = (shift) => {
+    const layers = SHORTCUT_LAYERS.filter((l) => l.name === "global" || l.name === "timeline");
+    for (const l of layers) for (const r of l.rows) if (r.keys.includes("f") && (!r.shift || shift)) return r.id;
+    return null;
+  };
+  it("is asked before the Timeline's F, which does not look at Shift", () => {
+    const names = SHORTCUT_LAYERS.map((l) => l.name);
+    expect(names.indexOf("global")).toBeLessThan(names.indexOf("timeline"));
+    const row = SHORTCUT_LAYERS.find((l) => l.name === "global").rows.find((r) => r.id === "fullCard");
+    expect(row).toMatchObject({ keys: ["f"], shift: true });
+  });
+  it("answers Shift+F, and leaves a plain F to Follow", () => {
+    expect(answers(true)).toBe("fullCard");
+    expect(answers(false)).toBe("follow");
+  });
+});
+
+describe("how it is wired", () => {
+  const app = flat(appCode());
+  it("puts a split aside and shows the focused pane", () => {
+    expect(app).toContain("const activeView=storedSplit?storedSplit[focusedPane]:view; const split=full?null:storedSplit;");
+    expect(app).toContain("const mainView=viewEl[activeView];");
+  });
+  it("keeps the phone's bottom bar, which lives in the hidden header", () => {
+    expect(app).toContain('const HEADER_AWAY={position:"absolute",visibility:"hidden",height:0,overflow:"hidden"};');
+    expect(app).toMatch(/const MOBILE_BAR=\{ position:"fixed",[^}]*visibility:"visible"/);
+  });
+  it("keeps the rows set in full screen apart from the normal view's", () => {
+    expect(app).toContain("rowSize={full?rowSize.full:rowSize.normal}");
+    expect(app).toContain('onSetRowSize(R.current.full?"full":"normal",px)');
+  });
+  it("counts the notices in the bar, never in App's render", () => {
+    expect(app).not.toMatch(/notifSections\.reduce/);
+    expect(code("components/FullBar.jsx")).toContain("sections.reduce(");
+  });
+  it("gives every card its button, last on its own controls", () => {
+    for (const [f, v] of [["TimelineView", "timeline"], ["ListView", "list"], ["PlanView", "plan"]]) {
+      expect(code("components/" + f + ".jsx")).toContain('<FullCardButton onPress={(k) => onFull("' + v + '", k)} />');
+    }
+  });
+  it("puts a phone's button on the date row, never on a card, where it took a line", () => {
+    expect(app).toContain("const dateFull=isMobile&&!full; const onFull=full||headFull||dateFull?null:VA.onFull;");
+  });
+  it("drops the legends, and their height from the fit", () => {
+    for (const f of ["useRowFit", "usePlanFit"]) {
+      expect(code("hooks/" + f + ".js")).toContain("keyH: noKey ? 0 : keyH");
+      expect(code("hooks/" + f + ".js")).toContain("showKey: !noKey && (");
+    }
+  });
+});

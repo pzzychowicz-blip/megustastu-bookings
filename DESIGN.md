@@ -2091,6 +2091,16 @@ column drags them, and Fit goes back. Kept on the device, and apart for full scr
 **What nobody asked for resizes the rows, what somebody opened does not**: a notice does, once it has finished folding,
 on `M.shift`; the Summary does not. **The rows never move under a finger.**
 
+### The full-screen card (v19.1.0, Patryk)
+
+An expand button makes one card the whole screen, and the same button, Escape or a tablet's Back puts it back (⇧F both
+ways). What stays is one thin bar of `H.chrome` controls: day, the Timeline's own, a bell and a chat mark with their
+counts, Walk-in, + New, the way out. The bell and the chat mark are there only with something waiting, and the notices
+open under the bar on the bell's tap. No legend and no hint, whatever the height. It is another page rather than a move,
+so it fades in on `M.dur.move` in both directions, as a day change does. **The button takes no line of its own where it
+can be helped**: a card's last control, the header's on the compact layout, the date row's on a phone. The List has no
+toolbar, so there it ends the tag chips' row.
+
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)
 the shell gives its height to the grid. The tablet on the pass is 998 × 507 with

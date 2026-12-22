@@ -44287,3 +44287,23 @@ double-clicked; kept on the device, apart for full screen. The buttons are not o
 at 1087px through every press (measured at 1180x820). A mouse drag of 81px took 13 rows from 33 to 28 and stored it.
 
 *Gate (commit 6):* main entry 585.65 kB / 177.28 kB gz, 5866 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 7 — a card can fill the screen.** The expand button (`FullCardButton`), ⇧F, and a thin bar (`FullBar`) in place
+of the header: day, Follow, zoom, row height, notices, WhatsApp when something waits, Walk-in, + New, the way out.
+`useFullCard` holds it and asks the browser to hide its own bars; an iPhone cannot, and the card fills the app's window
+there. A split is put aside while a card is full and comes back after it. Escape and Android's Back are the browser's
+first: with a window open over the card that press leaves the card where it is.
+
+Departure from the plan, for height: on a phone the button is on the date row, not on the card. In the Timeline's
+toolbar it wrapped to a line of its own, and the List has no toolbar to put it in.
+
+A trap: adding up the notices in App's render (`notifSections.reduce`) made the React Compiler give up on `BookingApp`,
+20 errors; each new line was linted alone to find it. `FullBar` adds them up.
+
+Measured on DEV: 998x507 13 of 13 tables at 32px (9 to 11 in the normal view), the bar one line of 36; 1180x820 13 at
+52px, 44 with the notices open; 1366x1024 13 at 68; a phone 13 at 44 under three lines of bar. Rows set by hand in full
+screen (64) left the normal view's 40 alone. In real Chromium the browser's full screen came and went with the card, and
+stayed out of the way of an open window; the fade played 0 to 1 in 250ms both ways. A real tablet and iPhone are still
+to be tried.
+
+*Gate (commit 7):* main entry 592.38 kB / 179.22 kB gz, 5882 tests, lint ✖ 63 (0 errors), check:style OK.

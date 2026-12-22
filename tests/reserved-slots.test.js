@@ -24,7 +24,7 @@ describe("a control that changes width keeps its widest", () => {
     const zoom = read("TimelineZoomControls.jsx");
     expect(zoom).toContain('const LEVEL = { display: "inline-block", minWidth: "4ch", textAlign: "center", fontVariantNumeric: "tabular-nums", whiteSpace: "pre" };');
     expect(zoom).toContain("<span style={LEVEL}>{zoomLevel(zoom)}</span>");
-    expect(zoom).toMatch(/<Reveal horizontal show=\{zoom !== 1\}>\s*\{zoom !== 1 \? <span style=\{\{ whiteSpace: "pre" \}\}> · Whole day<\/span> : null\}/);
+    expect(zoom).toMatch(/<Reveal horizontal show=\{zoom !== 1 && !terse\}>\s*\{zoom !== 1 && !terse \? <span style=\{\{ whiteSpace: "pre" \}\}> · Whole day<\/span> : null\}/);
   });
   it("a template's buttons reserve the armed width, and grow leftwards inside it", () => {
     const editor = read("whatsapp/TemplatesEditor.jsx");

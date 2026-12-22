@@ -7,10 +7,10 @@ import { useCallback } from "react";
 import { planFit } from "../lib/row-fit";
 import { useFitRoom } from "./useFitRoom";
 
-export function usePlanFit({ on, roomW, roomH, cardRef, wrapRef, keyBoxRef, keyRef, layout }) {
+export function usePlanFit({ on, roomW, roomH, noKey, cardRef, wrapRef, keyBoxRef, keyRef, layout }) {
   const answer = useCallback(function (room, keyH, wrap) {
-    return planFit({ room: room, wrapW: wrap.clientWidth, roomW: roomW, roomH: roomH, keyH: keyH });
-  }, [roomW, roomH]);
+    return planFit({ room: room, wrapW: wrap.clientWidth, roomW: roomW, roomH: roomH, keyH: noKey ? 0 : keyH });
+  }, [roomW, roomH, noKey]);
   const { fit, still } = useFitRoom({ on, answer, cardRef, boxRef: wrapRef, frameRef: wrapRef, keyBoxRef, keyRef, layout });
-  return { width: fit ? fit.width : null, ink: fit ? fit.ink : 1, showKey: fit ? fit.showKey : true, still: still };
+  return { width: fit ? fit.width : null, ink: fit ? fit.ink : 1, showKey: !noKey && (fit ? fit.showKey : true), still: still };
 }

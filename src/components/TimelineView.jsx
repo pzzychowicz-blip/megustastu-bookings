@@ -38,6 +38,7 @@
 //     colour alone to convey state.
 
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useImperativeHandle, memo, Fragment } from "react";
+import { createPortal } from "react-dom";
 import {
   OPEN, GRID_CLOSE, QUARTER_HOURS,
   ROW_H, LABEL_W, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
@@ -51,6 +52,7 @@ import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES } from 
 import { TimelineZoomControls } from "./TimelineZoomControls";
 import { TimelineRowControls } from "./TimelineRowControls"; // v19.1.0
 import { RowEdge } from "./RowEdge"; // v19.1.0
+import { FullCardButton } from "./FullCardButton"; // v19.1.0
 import { OptimiserControls } from "./OptimiserControls";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { useEnterLeave } from "../hooks/useEnterLeave";
@@ -1935,6 +1937,8 @@ export const TimelineView = memo(function TimelineView({
   // v18.14.0 (H7): App draws this card's toolbar elsewhere (lib/compact-shell.js).
   toolbarFolded = false,
   rowSize = null, onRowSize, showRowBtns = false,   // v19.1.0
+  // v19.1.0: `full` is the full-screen card, whose controls draw in the bar's slot.
+  full = false, barSlot = null, onFull = null,
   // v19.1.0: Fit height, this device's (hooks/useRowFit.js), and its smallest row.
   // Scalars, so the memo holds.
   fitRows = false, minRow = FIT_ROW_MIN.def,
@@ -2322,7 +2326,7 @@ export const TimelineView = memo(function TimelineView({
   const handRow = dragRow != null ? dragRow : rowSize;
   const rowCount = TIMELINE_TABLES.length + unplacedLanes.length;
   const { rowH, showKey, still } = useRowFit({
-    on: fitRows, rows: rowCount, hand: handRow,
+    on: fitRows, rows: rowCount, hand: handRow, noKey: full,
     gap: unplacedLanes.length ? UNPLACED_GAP : 0, base: textSz.rowH, min: minRow,
     cardRef, rowsRef, gridRef: scrollRef, keyBoxRef, keyRef, layout: toolbarFolded
   });
@@ -3041,7 +3045,7 @@ export const TimelineView = memo(function TimelineView({
   // this card: Follow and zoom for App's header, Optimiser for the Summary.
   // `toolbarFolded` is App's, and the state they drive was App's already.
   const zoomBtns = (
-    <TimelineZoomControls
+    <TimelineZoomControls terse={full}
       zoom={zoom} setZoom={setZoom} maxZoom={maxZoom} followZoom={followZoom}
       followNow={followNow} setFollowNow={setFollowNow} isToday={isToday} />
   );
@@ -3127,6 +3131,7 @@ export const TimelineView = memo(function TimelineView({
       padding: toolbarFolded ? "4px 12px" : "10px 12px",
       boxShadow: "var(--shadow-soft)"
     }}>
+      {barSlot ? createPortal(<>{zoomBtns}{rowBtns}</>, barSlot) : null}
       {toolbarFolded ? null : (
         <div style={{
           display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -3135,7 +3140,7 @@ export const TimelineView = memo(function TimelineView({
           {optBtns || <div />}
           {/* v18.14.2 (Patryk): on a phone this wraps to a line of its own, where
               `space-between` has nothing to spread it against and leaves it left. */}
-          <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>{zoomBtns}{rowBtns}</div>
+          <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>{zoomBtns}{rowBtns}{onFull ? <FullCardButton onPress={(k) => onFull("timeline", k)} /> : null}</div>
         </div>
       )}
       {/* v17.8.0: the "Closed this day" notice that used to sit here moved to

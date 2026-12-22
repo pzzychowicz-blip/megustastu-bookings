@@ -110,6 +110,31 @@ export function GripIcon(props) {
 
 // v19.1.0: the Timeline's row height. Two rules and the arrow between them, so it is
 // not the zoom beside it. Judged rasterised at IC.inline.
+export function ExpandIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M14.5 4H20v5.5M20 4l-6.5 6.5M9.5 20H4v-5.5M4 20l6.5-6.5" />
+    </Svg>
+  );
+}
+
+export function ShrinkIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M19 10.5h-5.5V5M13.5 10.5L20 4M5 13.5h5.5V19M10.5 13.5L4 20" />
+    </Svg>
+  );
+}
+
+// The full-screen bar's WhatsApp mark: there is no room there for the word.
+export function ChatIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M12 4a8 8 0 0 0-6.9 12L4 20l4-1.1A8 8 0 1 0 12 4z" />
+    </Svg>
+  );
+}
+
 export function RowHeightIcon(props) {
   return (
     <Svg {...props}>

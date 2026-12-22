@@ -37,6 +37,7 @@
 //
 // Blur budget: no backdrop-filter here — popovers use the opaque popup tokens.
 
+import { FullCardButton } from "./FullCardButton";
 import { useState, useRef, useEffect, memo } from "react";
 import { BTN, S, BLOCK_BG, BLOCK_INK, hoursFor, GRID_CLOSE, R, M, T, FW, IC, RIM_SOLID, exitHold } from "../lib/constants";
 import { toMins, toTime, getBlockSlots, statusOrder, getDur, describeBooking, guestsLabel, firstStartOf, countLabel } from "../lib/booking-logic";
@@ -169,7 +170,8 @@ export const PlanView = memo(function PlanView({
   // Both scalars, for the React.memo reason above.
   showAvail = true, walkinSize = 2,
   // v19.1.0: Fit height, this device's: the floor shrinks until the whole room shows.
-  fitRoom = false
+  fitRoom = false,
+  full = false, onFull = null   // v19.1.0: the full-screen card
 }) {
   const fp = (layout && layout.floorPlan) || { room: { w: 900, h: 600 }, tables: {}, walls: [], doors: [] };
   const tables = (layout && Array.isArray(layout.tables)) ? layout.tables : [];
@@ -413,7 +415,7 @@ export const PlanView = memo(function PlanView({
   const keyBoxRef = useRef(null);
   const keyRef = useRef(null);
   const { width: floorW, ink, showKey, still } = usePlanFit({
-    on: fitRoom, roomW: fp.room.w, roomH: fp.room.h, cardRef, wrapRef, keyBoxRef, keyRef, layout: h.closed
+    on: fitRoom, noKey: full, roomW: fp.room.w, roomH: fp.room.h, cardRef, wrapRef, keyBoxRef, keyRef, layout: h.closed
   });
   const panRef = useRef(null);        // {x,y,tx,ty} while background-dragging
   const pinchRef = useRef(null);      // {d0,k0,wx,wy} while two-pointer pinching, + {k,m} once it moves
@@ -796,7 +798,7 @@ export const PlanView = memo(function PlanView({
           padding: "2px 10px", borderRadius: R.pill, whiteSpace: "nowrap",
           boxShadow: "var(--shadow-btn)",
         }}>{toTime(slider)}</span>
-        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>{legend}</span>
+        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>{legend}{onFull ? <FullCardButton onPress={(k) => onFull("plan", k)} /> : null}</span>
       </div>
       {h.closed ? null : (
         <TimeAxis
