@@ -2145,6 +2145,8 @@ the first table row from 253px down to 162, which is 5 tables on opening instead
 - **What moves, on a lone Timeline only** (`toolbarFolded`): Follow and zoom into the
   header, first among its controls, right before Timeline / List / Plan (v18.18.0; after
   the name until then, which put them on the opposite side from every larger screen).
+  There the reset button is "2x" and not "2x · Whole day" (`terse`, v19.1.0): beside WhatsApp's
+  button the words wrapped the header, and a zoom moved the Timeline 44px.
   They ride a horizontal `Reveal` held to its `end`, so they leave and return with the
   view and stay still while their left edge folds. Where the controls take a line of
   their own (today, at 998 × 507) Follow and zoom lead that line, and the switcher

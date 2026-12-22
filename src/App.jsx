@@ -4624,7 +4624,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               buttons stay put and the edge wipes them (atoms.jsx, Reveal). The
               `flexShrink: 0` box keeps the fold from squeezing them first: without
               it "· Whole day" (a Reveal, minimum width 0) gave up its 68px and "−"
-              slid 69px right, measured at 998 x 507. */}<Reveal horizontal end speed="move" show={toolbarFolded}>{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls zoom={timelineZoom} setZoom={VA.onSetZoom} maxZoom={tlSettings.maxZoom} followZoom={tlSettings.followZoom} followNow={followNow} setFollowNow={setFollowNow} isToday={viewDate===todayStr()} /></div>:null}</Reveal>{headFull?<FullCardButton onPress={function(k){setFullCard(true,k);}} />:null}<ViewSwitcher
+              slid 69px right, measured at 998 x 507. `terse` (v19.1.0) leaves those
+              words out here: with WhatsApp's button in the row they wrapped it, and a
+              zoom moved the Timeline 44px. */}<Reveal horizontal end speed="move" show={toolbarFolded}>{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls terse zoom={timelineZoom} setZoom={VA.onSetZoom} maxZoom={tlSettings.maxZoom} followZoom={tlSettings.followZoom} followNow={followNow} setFollowNow={setFollowNow} isToday={viewDate===todayStr()} /></div>:null}</Reveal>{headFull?<FullCardButton onPress={function(k){setFullCard(true,k);}} />:null}<ViewSwitcher
               view={view}
               split={split}
               focusedPane={focusedPane}

@@ -96,7 +96,8 @@ describe("the toolbar has one home at a time", () => {
     expect(group).toContain('<Reveal horizontal end speed="move" show={toolbarFolded}>');
     // The box that keeps the fold from squeezing "· Whole day" first (measured:
     // without it "−" slid 69px while "+" held).
-    expect(group).toContain("{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls ");
+    // `terse` (v19.1.0, the review, A5): beside WhatsApp's button the words wrapped the row.
+    expect(group).toContain("{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls terse ");
     expect(App).not.toContain('show={toolbarFolded} style={{marginRight:"auto"}}');
   });
   // The group's LEFT edge is the one that folds there, so the Reveal holds its

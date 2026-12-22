@@ -44517,3 +44517,10 @@ the first frame drawn, no `height` transition runs, and the fade plays as before
 Not measured: the tablet's own bars leaving, which only the device shows.
 
 *Gate (commit 27):* main entry 597.80 kB / 181.00 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 28 — zooming no longer moves the page on the tablet (the review, A5; Patryk).** With WhatsApp on, "2x · Whole day" was 119px where
+"1x" is 51, so the compact header wrapped and the Timeline dropped 44px, from under the finger on "+". The header's reset button is the
+number alone, as the full-screen bar's is; the card's own toolbar keeps the words. The button's name for a screen reader still says them.
+Measured at 998x507 and 1280x600 with WhatsApp on, today and tomorrow, 1x to 4.5x: 51px at every step, the page's top at 108.
+
+*Gate (commit 28):* main entry 597.80 kB / 180.99 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.
