@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { isCompact, COMPACT_HEIGHT } from "../src/lib/compact-shell";
+import { SP } from "../src/lib/constants.js";
 
 const read = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
 
@@ -38,6 +39,23 @@ describe("the installed app's top strip covers padding, never the header", () =>
     expect(phone).toBeGreaterThanOrEqual(strip);
     expect(compact).toBeGreaterThanOrEqual(strip);
     expect(roomy).toBeGreaterThanOrEqual(strip);
+  });
+
+  // v19.1.0: iOS colours the strip round the camera from a thin fixed box at the top
+  // edge. A window as tall as the screen is not one, so a phone's window brings its own.
+  it("a phone's window has one too, in its own colour, over padding", () => {
+    const rule = css.match(/\n\.mgt-sheet-edge \{([^}]*)\}/)[1];
+    const tall = Number(rule.match(/height: (\d+)px/)[1]);
+    expect(tall).toBeGreaterThanOrEqual(12);
+    expect(rule).toMatch(/position: fixed;\s*top: 0;\s*left: 0;\s*right: 0;/);
+    expect(rule).not.toMatch(/pointer-events/);
+    const atoms = read("components/atoms.jsx");
+    // The footed sheet and the footless one, each in the fill it is painted with.
+    expect(atoms.match(/\{sheetEdge\("var\(--bg-sheet-mobile\)"\)\}/g)).toHaveLength(2);
+    expect(atoms.match(/zIndex: 200, background: "var\(--bg-sheet-mobile\)"/g)).toHaveLength(2);
+    expect(atoms).toContain('paddingTop: "max(16px, env(safe-area-inset-top))"');
+    expect(atoms).toContain("const pad = mob ? SP.wide : SP.gutter;");
+    expect(SP.wide).toBeGreaterThanOrEqual(tall);
   });
 
   // v19.1.0: the count on the cog stands 6px over its button, so it is what the strip cut.

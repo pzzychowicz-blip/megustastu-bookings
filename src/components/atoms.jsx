@@ -642,6 +642,11 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     );
   }
 
+  // v19.1.0: a phone's window has a strip of its own at the screen's top edge, in its
+  // own colour (index.css, .mgt-sheet-edge): iOS colours the strip round the camera
+  // from a thin fixed box there, and never from one as tall as the screen.
+  const sheetEdge = (background) => <div className="mgt-sheet-edge" aria-hidden="true" style={{ background }} />;
+
   // One provider around every branch, so a child can reset the scroll port that
   // actually mounted without knowing which of the four it is.
   const wrap = (el) => (
@@ -707,6 +712,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     if (footer) {
       return wrap(
         <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
+          {sheetEdge("var(--bg-sheet-mobile)")}
           {headEl({ paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))" }, "env(safe-area-inset-top)")}
           <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: header ? SP.roomy : "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", boxSizing: "border-box" }}>
             {children}
@@ -722,6 +728,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     // background under it (covered edge to edge, so nothing changes at rest).
     return wrap(
       <div ref={dialogRef} {...dialogProps} className={sheetCls} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var(--bg-sheet-mobile)" }}>
+        {sheetEdge("var(--bg-sheet-mobile)")}
         <div ref={scrollRef} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: kb.bottom, background: "var(--bg-sheet-mobile)", overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
           <div style={{ minHeight: "100%", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", paddingBottom: "max(80px, calc(40px + env(safe-area-inset-bottom)))",   /* @canvas */ boxSizing: "border-box" }}>
             {children}

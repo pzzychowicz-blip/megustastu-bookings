@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { toastBox, toastPlace } from "../src/lib/toast-box.js";
+import { toastBox, toastPlace, EDGE_CLEAR } from "../src/lib/toast-box.js";
 import { appCode } from "./app-source.js";
 
 const read = (rel) => stripComments(readFileSync(new URL("../src/" + rel, import.meta.url), "utf8")).join("\n");
@@ -153,6 +153,12 @@ describe("where the pill stands", () => {
   it("at its box, as it always did", () => {
     expect(toastPlace(box, 90)).toEqual({ top: 151, left: 12, width: 1000, alignItems: "flex-start", padding: "6px 12px 0" });
     expect(toastPlace({ ...box, low: false, width: 0 }, 90).width).toBe("100%");
+    // v19.1.0: at 0 it hid `.mgt-edge` from iOS, and the strip round the camera kept
+    // the old theme's colour. The box it waits in before any message is the case.
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    expect(EDGE_CLEAR).toBeGreaterThanOrEqual(Number(css.match(/:root \{ --edge-h: ([1-9]\d*)px; \}/)[1]));
+    expect(toastPlace({ top: 0, left: 0, width: 0 }, 0).top).toBe(EDGE_CLEAR);
+    expect(toastPlace(toastBox({ top: -340, left: 0, width: 400 }, 400), 0).top).toBe(EDGE_CLEAR);
   });
   it("over a sheet, at the bottom above the room, over the whole width", () => {
     expect(toastPlace({ ...box, low: true }, 69)).toEqual({ left: 0, right: 0, bottom: 69, alignItems: "flex-end", padding: "0 12px 8px" });

@@ -26,7 +26,14 @@ export function toastBox(rect, viewportWidth) {
 // Raised over a phone's sheet (`low`), at the bottom of the screen instead, above
 // the `room` the sheet keeps pinned there (lib/sheet-room.js): the box is the
 // view's, under the sheet, and the pill lay over the form's own fields.
+//
+// v19.1.0: never at the screen's top edge. An iPhone colours the strip round the
+// camera from the fixed box it finds there. This layer waited at 0, as wide as the
+// screen and with no colour of its own, so iOS found it in place of `.mgt-edge`, kept
+// the last colour it had, and a change of theme left the strip in the old one until
+// the app was restarted (measured, iOS 27.3).
+export const EDGE_CLEAR = 12;
 export function toastPlace(box, room) {
   if (box.low) return { left: 0, right: 0, bottom: room, alignItems: "flex-end", padding: "0 12px 8px" };
-  return { top: box.top, left: box.left, width: box.width || "100%", alignItems: "flex-start", padding: "6px 12px 0" };
+  return { top: Math.max(EDGE_CLEAR, box.top), left: box.left, width: box.width || "100%", alignItems: "flex-start", padding: "6px 12px 0" };
 }

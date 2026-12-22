@@ -44314,3 +44314,21 @@ has no strip). `.mgt-top-row`, on the header and on the full-screen bar, brings 
 full-screen button is centred on the date beside it, 3px lower than commit 7 had it.
 
 *Gate (commit 8):* main entry 592.45 kB / 179.25 kB gz, 5883 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 9 — an iPhone's top strip follows the theme.** Patryk's iPhone 18 Pro Max, installed app: after Dark mode was
+switched in Settings the strip round the camera stayed in the old theme, until a restart. The plan's fix (`.mgt-edge` above
+the window) had worked on the login screen and failed signed in. What was wrong, found by hiding one layer at a time in the
+signed-in app: iOS colours that strip from a thin fixed box at the top edge, and two of ours stood in front of it.
+- **The refusal toast's layer** waited at `top: 0`, as wide as the screen and transparent, all the time. iOS found it, could
+  read no colour and kept the last one. `toastPlace` keeps it 12px down (`EDGE_CLEAR`). This alone put the strip right when
+  Settings closed.
+- **A phone's window** is a box as tall as the screen, which iOS does not take a colour from once it is up. `Overlay` draws a
+  12px strip of its own (`.mgt-sheet-edge`) in the window's fill, over padding, so the strip also matches the window while it is
+  open. At 6px it did not work.
+
+Measured from screenshots on the iPhone 18 Pro Simulator (iOS 27.3), signed in, through the real switch, three flips each: the
+strip was the window's colour to the digit with Settings open and the page's after it closed, installed and in Safari, where
+the bar at the bottom follows too. Before: neither, in either. The WhatsApp inbox has no strip (its title bar starts 10px down);
+the theme cannot be changed there by hand, and it is right again on closing.
+
+*Gate (commit 9):* main entry 592.46 kB / 179.25 kB gz, 5884 tests, lint ✖ 63 (0 errors), check:style OK.

@@ -1964,6 +1964,20 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
      modal layer (the Overlay scrim is 200, the skip link 200): with a scrim
      up, the scrim is what the probe finds, which is also a plain colour. */
 .mgt-edge { display: none; }
+/* v19.1.0: the same strip for a phone's window (Overlay), in the window's colour. With
+   the window's own full-screen box at the edge iOS kept the colour it had, so a change
+   of theme made in Settings left the strip round the camera in the old one until the
+   app was restarted (iPhone 18 Pro Simulator, iOS 27.3). 12px works and 6px does not.
+   In a browser tab too: Safari does the same with its own bars. It lies over the
+   window's top padding, so no phone window's may be under its 12px. */
+.mgt-sheet-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 2;
+}
 /* v19.0.0: how much of the top of the PAGE the strip covers, for what sticks there
    while the page itself is what scrolls: with Lock navigation off, half of the
    Timeline's hour labels were under it. A shell that scrolls inside `main` starts
