@@ -2108,6 +2108,15 @@ so it fades in on `M.dur.move` in both directions, as a day change does. **The b
 can be helped**: a card's last control, the header's on the compact layout, the date row's on a phone. The List has no
 toolbar, so there it ends the tag chips' row.
 
+### The strip round an iPhone's camera (v19.1.0)
+
+iOS gives it the colour of a THIN fixed box at the screen's top edge, and where it can read none it keeps the last one
+until the app restarts. `.mgt-edge` is that box for the page. **A phone's window brings its own** (`.mgt-sheet-edge`, 12px
+in the window's fill, over padding that is there anyway), because a box as tall as the screen gives no colour; at 6px it did
+not work. **Nothing as wide as the screen and transparent waits at the top edge**: the refusal toast's layer did, and hid the
+real one, so it rests 12px down (`EDGE_CLEAR`). So a new full-screen surface on a phone brings a strip, and its top padding is
+never under 12px. The WhatsApp inbox has none, since its title bar starts 10px down.
+
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)
 the shell gives its height to the grid. The tablet on the pass is 998 × 507 with

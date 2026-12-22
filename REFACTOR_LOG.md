@@ -44370,3 +44370,5 @@ views; the menu lies over the card; Escape and a tap outside close it and leave 
 beside the way out and adds no line. The browser's own Escape is tested against the fake document only.
 
 *Gate (commit 12):* main entry 594.76 kB / 180.27 kB gz, 5889 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 13 — DESIGN.md says how the iPhone's top strip works.** The passage commit 9 owed. Docs only.
