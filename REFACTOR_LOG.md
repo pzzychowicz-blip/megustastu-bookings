@@ -44543,3 +44543,10 @@ not dropped. Checked on the tablet with real touch: held still while the notices
 6+7 (no write); carried two rows, 1 to 3; carried through the edge scroll, it lands on the row it was drawn over.
 
 *Gate (commit 31):* main entry 597.97 kB / 181.12 kB gz, 5938 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 32 — a refused load is put right by a restart, not by Reload (/code-review).** Commit 1's Reload attaches the bookings and the table
+blocks again. A refusal cancels every listener of the app (root `.read` is one rule), so after it the bookings came back over the default
+hours, tables, roles and waitlist, and the next save would have seated by them. When the server refused the read the row now offers Reload
+app alone, which is what `main` does. Asking in place stays for a server that answers nothing, where no listener is lost.
+
+*Gate (commit 32):* main entry 597.99 kB / 181.14 kB gz, 5939 tests, lint ✖ 63 (0 errors), check:style OK.

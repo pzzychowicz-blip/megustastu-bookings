@@ -2,8 +2,14 @@
 // v19.1.0 (Patryk): the "Couldn't load bookings" section's one row. Its Reload used
 // to restart the page with nothing on screen to say so. It now asks the server
 // again IN PLACE (`onRetry`, usePersistence's retryLoad), the button turning into
-// "Reloading bookings…" with a turning mark, and only when nothing came back does
+// "Reloading bookings…" with a pulsing mark, and only when nothing came back does
 // it offer the restart, which says "Restarting…" until the page goes.
+//
+// A read the server REFUSED is never asked again in place (/code-review): the refusal
+// cancels every listener at once, since root `.read` is one rule, and `retryLoad`
+// brings back the bookings and the table blocks alone. The hours, the tables and the
+// roles would stay on the app's defaults under bookings that look right, and the next
+// save would seat by them. The restart attaches them all.
 //
 // Props:
 //   readError    — {path, code} | null, the listener the server refused
@@ -28,6 +34,7 @@ const BUTTON = { fontSize: T.body, padding: "4px 12px", minHeight: 32 };
 export function LoadFailedRow({ readError, hasConnected, retry, onRetry }) {
   const [restarting, setRestarting] = useState(false);
   const asking = retry === "asking";
+  const refused = !!readError;
   function restart() {
     if (restarting) return;
     setRestarting(true);
@@ -40,23 +47,25 @@ export function LoadFailedRow({ readError, hasConnected, retry, onRetry }) {
         {(retry === "failed" ? "Tried again, still nothing. " : "") + reason(readError, hasConnected)}
       </span>
       <span style={{ display: "flex", flexWrap: "wrap", gap: SP.base }}>
-        <button
-          type="button"
-          onClick={onRetry}
-          aria-disabled={asking || undefined}
-          title={asking ? "Asking the server for the bookings" : "Ask the server for the bookings again"}
-          className="mgt-hover-scale mgt-press"
-          style={mkBtn({ ...BUTTON, background: BTN.today })}>
-          {asking ? <><BusyMark />Reloading bookings…</> : retry === "failed" ? "Try again" : "Reload"}
-        </button>
-        {retry === "failed" ? (
+        {refused ? null : (
+          <button
+            type="button"
+            onClick={onRetry}
+            aria-disabled={asking || undefined}
+            title={asking ? "Asking the server for the bookings" : "Ask the server for the bookings again"}
+            className="mgt-hover-scale mgt-press"
+            style={mkBtn({ ...BUTTON, background: BTN.today })}>
+            {asking ? <><BusyMark />Reloading bookings…</> : retry === "failed" ? "Try again" : "Reload"}
+          </button>
+        )}
+        {refused || retry === "failed" ? (
           <button
             type="button"
             onClick={restart}
             aria-disabled={restarting || undefined}
             title="Close the app and open it again from the start"
             className="mgt-hover-scale mgt-press"
-            style={mkBtn({ ...BUTTON, background: BTN.quiet })}>
+            style={mkBtn({ ...BUTTON, background: refused ? BTN.today : BTN.quiet })}>
             {restarting ? <><BusyMark />Restarting…</> : "Reload app"}
           </button>
         ) : null}

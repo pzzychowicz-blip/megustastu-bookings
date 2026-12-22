@@ -3,11 +3,14 @@
 // wiring is read from source (the suite has no DOM tests). Measured live on DEV with
 // the first reads held back: REFACTOR_LOG v19.1.0.
 import { describe, it, expect } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { askAfter, ASK_MS } from "../src/hooks/useAskAgain.js";
 import { appBannerSections } from "../src/components/AppBanners.jsx";
+import { LoadFailedRow } from "../src/components/LoadFailedRow.jsx";
 
 const read = (rel) => stripComments(readFileSync(new URL("../src/" + rel, import.meta.url), "utf8")).join("\n");
 const APP = appCode();
@@ -41,9 +44,20 @@ describe("Reload asks again in place", () => {
     expect(ROW).toContain("<BusyMark />Reloading bookings…");
     expect(ROW).toContain("<BusyMark />Restarting…");
     expect(ROW.match(/location\.reload/g)).toHaveLength(1);
-    expect(ROW).toMatch(/retry === "failed" \? \(\s*<button[\s\S]*?onClick=\{restart\}/);
+    expect(ROW).toMatch(/refused \|\| retry === "failed" \? \(\s*<button[\s\S]*?onClick=\{restart\}/);
     expect(APP).toContain('reloading={loadRetry==="asking"}');
     expect(read("components/AppBanners.jsx")).not.toContain("location.reload");
+  });
+  it("after a refusal offers the restart alone, since only that brings every listener back", () => {
+    // Root .read is one rule, so a refusal cancels them all; asking again in place
+    // brought the bookings back over the default hours, tables and roles.
+    const row = (props) => renderToStaticMarkup(createElement(LoadFailedRow, { hasConnected: true, onRetry: () => {}, ...props }));
+    const names = (html) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+    const readError = { path: "bookings", code: "PERMISSION_DENIED" };
+    for (const retry of [null, "asking", "failed"]) expect(names(row({ readError, retry })), String(retry)).toEqual(["Reload app"]);
+    expect(names(row({ readError: null, retry: null }))).toEqual(["Reload"]);
+    expect(names(row({ readError: null, retry: "asking" }))).toEqual(["Reloading bookings…"]);
+    expect(names(row({ readError: null, retry: "failed" }))).toEqual(["Try again", "Reload app"]);
   });
   it("does not call the connection it dropped itself an outage", () => {
     const at = (loadRetry) => appBannerSections({ isOnline: false, loadFailed: true, loadRetry }).map((s) => s.id);

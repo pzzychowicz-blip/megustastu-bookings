@@ -940,7 +940,9 @@ export function usePersistence({ autoOptimizer, nowMins }){
     forceReconnect();
   }
   // `loadAttempt` attaches the bookings and blocks listeners again, because a
-  // listener the server CANCELLED is gone and no reconnect brings it back.
+  // listener the server CANCELLED is gone and no reconnect brings it back. Only these
+  // two, so LoadFailedRow offers no in-place ask once a read has been REFUSED: that
+  // cancels every listener of the app, and only a restart attaches the others.
   function retryLoad(){
     askLoad.start(function(){
       setReadError(null);
