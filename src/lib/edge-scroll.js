@@ -118,3 +118,18 @@ export function rowProbeY(clientY, rulerBottom, gridTop) {
   if (rulerBottom == null || !(rulerBottom > gridTop + 1)) return clientY;
   return Math.max(clientY, rulerBottom);
 }
+
+// ── Where a table drag is (v19.1.0, /code-review) ───────────────────────────
+// The y its block is drawn at: the finger's, plus whatever the rows have moved by since
+// the press for a reason of their own. `row0` and `rowNow` are the top of the block's own
+// row at the press and now, and `scrolled` what the drag's edge scroll has done, which
+// moved the rows too and is the finger's own doing. So a finger that never moved is on
+// the row it pressed, however far that row has slid.
+export function dropY(y, row0, rowNow, scrolled) {
+  return y + (rowNow - row0) + scrolled;
+}
+// A block's row, which a block's own lift does not move.
+export function rowTopOf(block) {
+  const row = block && block.parentElement;
+  return row ? row.getBoundingClientRect().top : 0;
+}

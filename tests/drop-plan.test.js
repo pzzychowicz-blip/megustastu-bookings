@@ -527,7 +527,7 @@ describe("TimelineView asks once per row", () => {
   it("keeps hover in two plain values, because a block reports every frame", () => {
     expect(View).toContain("setDragHover(table);");
     expect(View).toContain("setDragOver(table == null || table === home ? null : id);");
-    expect((View.match(/setDragHover\(tableAtY\([a-z.]+lastY\), b\.id, homeTable, [a-z.]+lastY\)/g) || []).length).toBe(2);
+    expect((View.match(/setDragHover\(rowUnder\(dd?, dd?\.lastY\), b\.id, homeTable, dd?\.lastY\)/g) || []).length).toBe(2);
     expect((View.match(/setDragHover=\{hoverRow\}/g) || []).length).toBe(2);
   });
   it("tints only the hovered row, and the tint eases both ways", () => {

@@ -69,7 +69,7 @@ import { visibleRail, twoLineBlock } from "../lib/block-layout";
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
-import { edgeVelocity, edgeStep, scrollParentY, scrollBounds, scrollBoundsX, rowProbeY } from "../lib/edge-scroll";
+import { edgeVelocity, edgeStep, scrollParentY, scrollBounds, scrollBoundsX, rowProbeY, dropY, rowTopOf } from "../lib/edge-scroll";
 import { afterFrame, everyFrame, pageHidden } from "../lib/after-frame";
 import { CELL_MINS, cellAt, cellOffer, dragAxis, draggedStart } from "../lib/cell-offer";
 
@@ -619,6 +619,14 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   function dragDyOf(d) {
     return d.lastY - d.y0 + (d.sc ? d.sc.scrollTop - d.s0 : 0);
   }
+  // v19.1.0 (/code-review): the row a drag is over is the one its block is DRAWN over.
+  // It was the one under the finger, and a notice opening above the grid during the
+  // hold slides another row under a finger that never moved: letting go then seated
+  // the party there (measured on the tablet, table 3 to 2). The hover asks this too,
+  // so the row that lights is the row the release takes.
+  function rowUnder(d, y) {
+    return tableAtY(dropY(y, d.row0, rowTopOf(d.el), d.sc ? d.sc.scrollTop - d.s0 : 0));
+  }
   // v18.3.1 (A5): one frame of the edge scroll. Runs while an armed drag's
   // finger is inside the band at the scrollport's top or bottom edge (the
   // ROADMAP entry: an armed drag blocks the page's own scroll, so i3/i4 on the
@@ -655,7 +663,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
         // the rows are moving under it, so this is a table drag from here on.
         if (!d.axis) d.axis = "y";
         setDragDy(dragDyOf(d));
-        if (setDragHover) setDragHover(tableAtY(d.lastY), b.id, homeTable, d.lastY);
+        if (setDragHover) setDragHover(rowUnder(d, d.lastY), b.id, homeTable, d.lastY);
       }
     }
     edgeRafRef.current = requestAnimationFrame(edgeFrame);
@@ -770,7 +778,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     didLong.current = false;
     if (!onDropOnTable || !tableAtY) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    dragRef.current = { y0: e.clientY, x0: e.clientX, pid: e.pointerId, el: e.currentTarget, active: false, axis: null };
+    dragRef.current = { y0: e.clientY, x0: e.clientX, row0: rowTopOf(e.currentTarget), pid: e.pointerId, el: e.currentTarget, active: false, axis: null };
     if (e.pointerType !== "mouse") {
       clearTimeout(dragHoldTimer.current);
       // v18.17.0 (H): how long the hold is, is this device's choice, read as the
@@ -828,7 +836,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
       if (dd.axis === "x") { stepX(dd); return; }
       if (dd.axis !== "y") return;
       setDragDy(dragDyOf(dd));
-      if (setDragHover) setDragHover(tableAtY(dd.lastY), b.id, homeTable, dd.lastY);
+      if (setDragHover) setDragHover(rowUnder(dd, dd.lastY), b.id, homeTable, dd.lastY);
     });
   }
   function endDrag(e, commit) {
@@ -851,8 +859,10 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     // makes the block's resting state independent of whether the drop succeeds.
     // The target is READ before the clear (it measures live row geometry, which
     // the pending setState has not touched yet) and USED after it.
+    // v19.1.0 (/code-review): only a block that was carried somewhere is dropped. One
+    // with no axis, or drawn on its own row still (`dragDyOf` 0), goes home.
     const timeDrag = !!d && d.axis === "x";
-    const target = d && d.active && commit && !timeDrag ? tableAtY(e.clientY) : null;
+    const target = d && d.active && commit && d.axis === "y" && dragDyOf(d) ? rowUnder(d, e.clientY) : null;
     // v18.16.0: a time drag's answer, read before the clear for the same reason:
     // the start the finger reached, at the release point itself.
     if (timeDrag && commit && Number.isFinite(e.clientX)) d.lastX = e.clientX;

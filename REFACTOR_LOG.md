@@ -44535,3 +44535,11 @@ less, the walk-in the same. The booking form's preferred tables draw their own c
 
 **Commit 30 — what the review of 2026-12-22 left goes on the ROADMAP.** The four small texts under the contrast limit, the Settings
 undo labels loaded at every start, four small things, and the notes files' trim as a docs PR of its own (Patryk). No code.
+
+**Commit 31 — letting go without moving never moves a booking (/code-review, on `main` too).** The release dropped on the table under the
+FINGER. When a notice opened above the grid during the hold, the rows slid and the finger stood over another one: 3 to 2, 2 to 1 and 5 to 4
+on the tablet. The hover, its hint and the release now ask `rowUnder`, the row the block is drawn over, and a block still on its own row is
+not dropped. Checked on the tablet with real touch: held still while the notices opened 202px, the finger over table 1, the booking stays on
+6+7 (no write); carried two rows, 1 to 3; carried through the edge scroll, it lands on the row it was drawn over.
+
+*Gate (commit 31):* main entry 597.97 kB / 181.12 kB gz, 5938 tests, lint ✖ 63 (0 errors), check:style OK.

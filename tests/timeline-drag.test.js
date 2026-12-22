@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { EDGE_BAND, EDGE_MAX_SPEED, edgeVelocity, edgeStep, rowProbeY, scrollBoundsX } from "../src/lib/edge-scroll.js";
+import { EDGE_BAND, EDGE_MAX_SPEED, dropY, edgeVelocity, edgeStep, rowProbeY, scrollBoundsX } from "../src/lib/edge-scroll.js";
 
 const Timeline = stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"), "utf8")).join("\n");
 
@@ -205,7 +205,7 @@ describe("the time drag", () => {
     expect(send).toBeGreaterThan(clear);
     expect(end.indexOf("if (setDragHover) setDragHover(null);")).toBeLessThan(send);
     expect(end).toMatch(/if \(newStart != null && newStart !== toMins\(b\.time\)\) \{\s+pulse\(\);\s+try \{ onRetime\(b\.id, toTime\(newStart\)\); \}\s+catch/);
-    expect(end, "a time drag never drops on a row").toContain("const target = d && d.active && commit && !timeDrag ? tableAtY(e.clientY) : null;");
+    expect(end, "a time drag never drops on a row").toContain('const target = d && d.active && commit && d.axis === "y" && dragDyOf(d) ? rowUnder(d, e.clientY) : null;');
     expect(end, "a cancelled drag sends nothing").toContain("const newStart = timeDrag && d.active && commit ? dragStartOf(d) : null;");
   });
   it("the lift is one state for both drags, and a time drag glides between quarters", () => {
@@ -266,8 +266,35 @@ describe("Escape puts a lifted block back", () => {
     expect(arm).toContain("d.el.releasePointerCapture(d.pid);");
     expect(arm).toContain("endDrag(null, false);");
     const end = Timeline.slice(Timeline.indexOf("function endDrag("), Timeline.indexOf("const handlers = leaving"));
-    expect(end, "no event is read unless the drag commits").toContain("const target = d && d.active && commit && !timeDrag ? tableAtY(e.clientY) : null;");
+    expect(end, "no event is read unless the drag commits").toContain('const target = d && d.active && commit && d.axis === "y" && dragDyOf(d) ? rowUnder(d, e.clientY) : null;');
     expect(end).toContain("if (timeDrag && commit && Number.isFinite(e.clientX)) d.lastX = e.clientX;");
   });
 });
 
+// ── v19.1.0 (/code-review): a drop lands where its block is drawn ────────────
+// Rows of 40px from `top`; the block was picked up on row 2 (y 80 to 120), at y 95.
+describe("a table drag lands on the row its block is drawn over", () => {
+  const rowAt = (y, top) => Math.floor((y - top) / 40);
+  it("a finger held still stays on its row, whatever opens above the grid", () => {
+    // Measured on the tablet: the notices opened during the hold, the rows slid down
+    // under a still finger, and letting go seated the party one table up.
+    for (const slid of [-48, 0, 13, 48, 120]) {
+      const y = dropY(95, 80, 80 + slid, 0);
+      expect(rowAt(y, slid), "slid " + slid).toBe(2);
+    }
+    expect(rowAt(95, 48), "the finger alone says the row above").toBe(1);
+  });
+  it("one carried away lands as many rows on as it was carried", () => {
+    expect(rowAt(dropY(95 + 80, 80, 80, 0), 0)).toBe(4);
+    expect(rowAt(dropY(95 + 80, 80, 80 + 48, 0), 48), "and the slide changes nothing").toBe(4);
+  });
+  it("the edge scroll is the finger's own doing, so it counts as travel", () => {
+    // Scrolled 200px: the rows' top is 200 higher, and the finger is over row 7.
+    expect(rowAt(dropY(95, 80, 80 - 200, 200), -200)).toBe(7);
+  });
+  it("the row that lights is the row the release takes, and a block at home is not dropped", () => {
+    expect(Timeline).toMatch(/function rowUnder\(d, y\) \{\s+return tableAtY\(dropY\(y, d\.row0, rowTopOf\(d\.el\), d\.sc \? d\.sc\.scrollTop - d\.s0 : 0\)\);\s+\}/);
+    expect(Timeline.match(/tableAtY\(/g), "nothing asks for the finger's row by itself").toHaveLength(1);
+    expect(Timeline).toContain("row0: rowTopOf(e.currentTarget)");
+  });
+});
