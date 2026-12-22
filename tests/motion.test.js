@@ -205,10 +205,27 @@ describe("exit holds outlast their animations", () => {
     const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
     const overlay = atoms.slice(atoms.indexOf("export function Overlay("), atoms.indexOf("function WaitPill("));
     expect(overlay, "a phone's sheet keeps them: + New stands under Save").toContain('const tapsPass = leaving && !mob ? "none" : undefined;');
-    expect(overlay.match(/style=\{\{ pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var\(--scrim\)"/g) || []).toHaveLength(2);
+    expect(overlay.match(/style=\{\{ \.\.\.scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var\(--scrim\)"/g) || []).toHaveLength(2);
     expect(atoms, "a window opened again mid-exit holds nothing of the last").toContain("if (shown !== show) { setShown(show); if (show && render) setTurn(turn + 1); }");
     expect(atoms).toContain("<PresenceContext.Provider key={turn} value={{ leaving: leaving && !show,");
     expect(atoms, "the leaving one does not take focus back from it").toContain("if (at && at !== document.body && !(el && el.contains(at))) return;");
+  });
+
+  // v19.1.0 (the review, A6): the exits began at full view, so a window closed while it was
+  // arriving jumped there first (0.80 to 1). Overlay reads what is drawn and hands it over.
+  it("a window's exit starts from what is drawn", () => {
+    const css = readFileSync(join(ROOT, "src/index.css"), "utf8");
+    expect(css).toContain("@keyframes mgt-scrim-out { from { opacity: var(--from-o, 1); }");
+    expect(css).toContain("@keyframes mgt-card-out  { from { opacity: var(--from-o, 1); transform: var(--from-t, none); }");
+    expect(css).toContain("@keyframes mgt-sheet-out { from { transform: var(--from-t, translateY(0)); }");
+    for (const v of ["--from-o", "--from-t"]) expect(css, v + " must not reach a window inside a leaving one").toContain("@property " + v + ' { syntax: "*"; inherits: false; }');
+    const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
+    const overlay = atoms.slice(atoms.indexOf("export function Overlay("), atoms.indexOf("function WaitPill("));
+    expect(overlay).toContain("if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current) });");
+    expect(overlay, "the exit class waits for it").toContain("const out = leaving && !!from;");
+    for (const c of ["sheet", "scrim", "card"]) expect(overlay).toContain('out ? "mgt-' + c + '-out" : "mgt-' + c + '-in"');
+    expect(overlay.match(/\.\.\.cardFrom/g), "the panel, both sheets, both cards").toHaveLength(5);
+    expect(overlay, "one never drawn leaves unseen").toContain("const unseen = !drawn && (!!waiting || leaving);");
   });
 
   // /review-animations: a popup closed by a PICK hands off to its result (the

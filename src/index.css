@@ -1290,12 +1290,17 @@ html[data-holding] * {
    v17.8.0: these were `linear`, the one curve that reads as nothing
    physical — a sheet sliding up at a constant speed has no mass. In and
    out now take the two direction curves like everything else. */
+/* v19.1.0 (the review, A6): an exit starts from what is drawn, which Overlay hands over
+   as these two. Unset (every other user of the pair), it starts from full view.
+   Not inherited, or a window inside a leaving one would start from its numbers. */
+@property --from-o { syntax: "*"; inherits: false; }
+@property --from-t { syntax: "*"; inherits: false; }
 @keyframes mgt-scrim-in  { from { opacity: 0; } to { opacity: 1; } }
-@keyframes mgt-scrim-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mgt-scrim-out { from { opacity: var(--from-o, 1); } to { opacity: 0; } }
 @keyframes mgt-card-in   { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
-@keyframes mgt-card-out  { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes mgt-card-out  { from { opacity: var(--from-o, 1); transform: var(--from-t, none); } to { opacity: 0; transform: translateY(8px) scale(.97); } }
 @keyframes mgt-sheet-in  { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes mgt-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@keyframes mgt-sheet-out { from { transform: var(--from-t, translateY(0)); } to { transform: translateY(100%); } }
 .mgt-scrim-in  { animation: mgt-scrim-in var(--t-move) var(--ease-out) both; }
 .mgt-scrim-out { animation: mgt-scrim-out var(--t-move) var(--ease-in) both; }
 .mgt-card-in   { animation: mgt-card-in var(--t-move) var(--ease-out) both; }

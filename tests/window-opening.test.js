@@ -38,8 +38,8 @@ describe("Overlay's `waiting`", () => {
     expect(ov.match(/\.\.\.unseenCard/g), "the phone's sheet and the card").toHaveLength(2);
   });
   it("is an opening only: once drawn, a window never goes back to waiting", () => {
-    expect(ov).toContain("if (!waiting && !drawn) setDrawn(true);");
-    expect(ov).toContain("const unseen = !!waiting && !drawn;");
+    expect(ov).toContain("if (!waiting && !drawn && !leaving) setDrawn(true);");
+    expect(ov).toContain("const unseen = !drawn && (!!waiting || leaving);");
     expect(ov).not.toContain("setDrawn(false)");
   });
   it("a click on the dimmed page does not close a window nobody has seen", () => {

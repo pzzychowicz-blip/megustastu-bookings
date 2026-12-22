@@ -2724,7 +2724,9 @@ after, it went from the ~1.69× on screen to 1.95×, one notch).
   whole exit, 0 to 260ms. **A phone's sheet still takes them**: it covers the
   page as it slides, and "+ New" stands under Save, so a double tap would press
   what nobody can see. The quick-status card closes after every status change
-  during service. Measured in v18.3.0: a click 80ms into the exit
+  during service. **A window's exit starts from what is drawn** (v19.1.0,
+  `drawnNow` → `--from-o` / `--from-t`): the keyframes began at full view, so
+  one closed while still arriving jumped there before it faded. Measured in v18.3.0: a click 80ms into the exit
   opens the block underneath; with the scrim forced back to `pointer-events:
   auto`, the same click is swallowed. The popups' buttons also refuse while
   `leaving`, and the ⋯ card's focus goes back to ⋯ as the exit starts.

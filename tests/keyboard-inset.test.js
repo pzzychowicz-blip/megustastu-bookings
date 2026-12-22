@@ -164,7 +164,7 @@ describe("N1: every Overlay branch takes the inset as padding", () => {
     // The no-footer sheet: its scroller is absolutely placed (padding cannot
     // move it), so the scroller is inset and the sheet paints under it.
     expect(Overlay).toContain('position: "absolute", top: 0, left: 0, right: 0, bottom: kb.bottom');
-    expect(Overlay).toMatch(/className=\{sheetCls\} style=\{\{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var\(--bg-sheet-mobile\)" \}\}/);
+    expect(Overlay).toMatch(/className=\{sheetCls\} style=\{\{ \.\.\.cardFrom, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var\(--bg-sheet-mobile\)" \}\}/);
     // The scrims pad, so a card centres in what is visible.
     expect(Overlay).toContain("paddingBottom: SP.wide + kb.bottom");
     expect(Overlay).toContain("paddingBottom: scrimPad + (mob ? 0 : kb.bottom)");

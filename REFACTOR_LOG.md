@@ -44491,3 +44491,12 @@ picker would have kept the last booking's picks: `ModalPresence` now gives each 
 take focus back from the one that opened meanwhile.
 
 *Gate (commit 24):* main entry 597.60 kB / 180.94 kB gz, 5931 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 25 — a window closed while it is still arriving leaves from where it was (the review, A6; Patryk).** The exit keyframes began at
+full view, so it jumped there first: 0.80 to 1 and 0.91 to 1, and Find a booking, closed before it was drawn, appeared whole.
+`Overlay` keeps the entrance class for the one render that reads what is drawn (`drawnNow`) and hands it to the exit as `--from-o` and
+`--from-t`. A booking form closed before its first answer is never drawn at all.
+Measured frame by frame, closed 0, 40, 90, 160 and 600ms after the press, at 998x507 and 375x812, in Find, Waitlist, New, Walk-in and
+the inbox: opacity never rises and the sheet's place never jumps. The exit takes the 240ms it took.
+
+*Gate (commit 25):* main entry 597.60 kB / 180.94 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.

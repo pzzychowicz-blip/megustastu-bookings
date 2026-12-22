@@ -552,6 +552,16 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // show, e.g. "Checking the tables…". The page dims at once and the card waits, laid out but
 // not drawn, so it opens at the size it keeps; null (or a prop never passed) draws it. It is
 // for a FOOTED window's OPENING: once drawn, a window never goes back to waiting.
+// v19.1.0 (the review, A6): what the exit starts from. The keyframes began at a window in
+// full view, so one closed while it was still arriving jumped there first (0.80 to 1,
+// and Find closed before it was drawn appeared whole). So the entrance class stays for the
+// one render that reads what is drawn, and the exit class comes with it, before a paint.
+function drawnNow(el) {
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  return { "--from-o": cs.opacity, "--from-t": cs.transform };
+}
+
 export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
   const mob = typeof window !== "undefined" && window.innerWidth < 600;
@@ -562,14 +572,24 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // = slide-up/down sheet; desktop = scrim fade + card fade/scale. See index.html.
   const { leaving } = useModalPresence();
   const [drawn, setDrawn] = useState(!waiting);
-  if (!waiting && !drawn) setDrawn(true);
+  if (!waiting && !drawn && !leaving) setDrawn(true);
   // Not drawn yet: no entrance class, and none of the exit's either when it is closed
   // meanwhile, because the exit starts from a card in full view. Opacity, not
   // `visibility`: the dialog takes the focus as it mounts.
-  const unseen = !!waiting && !drawn;
-  const sheetCls = unseen ? undefined : leaving ? "mgt-sheet-out" : "mgt-sheet-in";
-  const scrimCls = leaving ? "mgt-scrim-out" : "mgt-scrim-in";
-  const cardCls = unseen ? undefined : leaving ? "mgt-card-out" : "mgt-card-in";
+  // An answer that lands while it leaves draws nothing either.
+  const unseen = !drawn && (!!waiting || leaving);
+  const scrimRef = useRef(null);
+  const dialogRef = useRef(null);
+  const [from, setFrom] = useState(null);
+  useLayoutEffect(function () {
+    if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current) });
+  }, [leaving]);
+  const out = leaving && !!from;
+  const scrimFrom = out ? from.scrim : null;
+  const cardFrom = out ? from.card : null;
+  const sheetCls = unseen ? undefined : out ? "mgt-sheet-out" : "mgt-sheet-in";
+  const scrimCls = out ? "mgt-scrim-out" : "mgt-scrim-in";
+  const cardCls = unseen ? undefined : out ? "mgt-card-out" : "mgt-card-in";
   const unseenCard = unseen ? { opacity: 0, pointerEvents: "none" } : null;
   // v19.1.0 (the review, A1): a leaving card lets taps through to the page, as PopupShell
   // does: its scrim took every tap for the 240ms of the exit. A phone's sheet still takes
@@ -647,7 +667,6 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // ── v17.9.1 (audit P1): dialog semantics ───────────────────────────────────
   // The behaviour lives in useDialog (above), so the WA inbox panel — which is
   // not an Overlay — can take the identical contract.
-  const dialogRef = useRef(null);
   const dialogProps = useDialog(dialogRef);
 
   // The pinned header (`header`, above). `side` and the top insets are the phone's
@@ -693,8 +712,9 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     const scrimPad = mob ? 0 : SP.gutter;
     return (
       <div
+        ref={scrimRef}
         className={scrimCls}
-        style={{ pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
+        style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
         <PanelFrame
@@ -707,6 +727,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
           cardProps={dialogProps}
           cardClass={mob ? sheetCls : cardCls}
           cardStyle={{
+            ...cardFrom,
             background: panel.background || "var(--bg-sheet)",
             backdropFilter: blurIf(panel.blur || 16),
             WebkitBackdropFilter: blurIf(panel.blur || 16),
@@ -742,7 +763,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
         <>
         {/* A sheet has no scrim, so one stands in for it until it has slid over it. */}
         <Presence show={unseen && !leaving} inClass="mgt-scrim-in" outClass="mgt-scrim-out" style={{ position: "fixed", inset: 0, zIndex: 200, background: "var(--scrim)" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
-        <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ ...unseenCard, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
+        <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ ...cardFrom, ...unseenCard, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
           {sheetEdge("var(--bg-sheet-mobile)")}
           {headEl({ paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))" }, "env(safe-area-inset-top)")}
           <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: header ? SP.roomy : "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", boxSizing: "border-box" }}>
@@ -759,7 +780,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     // so the keyboard insets the scroller itself and the sheet paints the same
     // background under it (covered edge to edge, so nothing changes at rest).
     return wrap(
-      <div ref={dialogRef} {...dialogProps} className={sheetCls} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var(--bg-sheet-mobile)" }}>
+      <div ref={dialogRef} {...dialogProps} className={sheetCls} style={{ ...cardFrom, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var(--bg-sheet-mobile)" }}>
         {sheetEdge("var(--bg-sheet-mobile)")}
         <div ref={scrollRef} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: kb.bottom, background: "var(--bg-sheet-mobile)", overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
           <div style={{ minHeight: "100%", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", paddingBottom: "max(80px, calc(40px + env(safe-area-inset-bottom)))",   /* @canvas */ boxSizing: "border-box" }}>
@@ -790,13 +811,14 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   const cardMaxH = kb.bottom ? (top ? "calc(100% - " + TOP_ANCHOR + ")" : "100%") : "90dvh";
   return wrap(
     <div
+      ref={scrimRef}
       className={scrimCls}
-      style={{ pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
+      style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
       onClick={(e) => { if (e.target === e.currentTarget && !unseen) onClose(); }}
     >
       <Presence show={unseen} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
       {footer ? (
-        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ ...unseenCard, background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
+        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ ...cardFrom, ...unseenCard, background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
           {headEl({ paddingLeft: SP.section, paddingRight: SP.section }, 0)}
           <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "24px", paddingTop: header ? SP.gutter : SP.section, boxSizing: "border-box" }}>
             {children}
@@ -804,7 +826,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
           {footerYields ? <Reveal show={!tight} speed="shift" style={{ flexShrink: 0 }}>{cardFoot}</Reveal> : cardFoot}
         </div>
       ) : (
-        <div ref={(n) => { scrollRef.current = n; dialogRef.current = n; }} {...dialogProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", padding: "24px", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
+        <div ref={(n) => { scrollRef.current = n; dialogRef.current = n; }} {...dialogProps} className={cardCls} style={{ ...cardFrom, background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", padding: "24px", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
           {children}
         </div>
       )}
