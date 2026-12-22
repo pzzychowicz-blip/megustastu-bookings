@@ -2028,5 +2028,6 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
 }
 
 /* v19.1.0: a view that has just been measured is drawn at its size, not eased to it
-   (hooks/useRowFit.js). The class is gone two frames later. */
+   (hooks/useFitRoom.js, gone two frames later), and so is the whole page while a card
+   goes to full screen and back (hooks/useFullCard.js). */
 .mgt-still, .mgt-still * { transition: none !important; }

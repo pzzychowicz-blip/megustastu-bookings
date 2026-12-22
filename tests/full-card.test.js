@@ -181,6 +181,15 @@ describe("how it is wired", () => {
     expect(app).toContain("const titleFull=isMobile&&!full;");
     expect(app).toMatch(/\{titleFull\?<FullCardButton [^>]*\/>:null\}\{connStatus\}/);
   });
+  it("is one motion: everything is drawn at its new size and the page fades (the review, A3)", () => {
+    const hook = code("hooks/useFullCard.js");
+    expect(hook, "both ways, before the paint").toMatch(/was\.current = full;\s*const el = shellRef\.current;\s*if \(!el\) return;\s*holdStill\(\);/);
+    expect(hook, "a tablet's own bars change the size a moment later").toMatch(/function changed\(\) \{\s*holdStill\(\);/);
+    expect(app, "a className of React's would wipe the class").toMatch(/<div\s*ref=\{shellRef\}\s*style=/);
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    expect(css).toContain(".mgt-still, .mgt-still * { transition: none !important; }");
+  });
+
   it("drops the legends, and their height from the fit", () => {
     for (const f of ["useRowFit", "usePlanFit"]) {
       expect(code("hooks/" + f + ".js")).toContain("keyH: noKey ? 0 : keyH");

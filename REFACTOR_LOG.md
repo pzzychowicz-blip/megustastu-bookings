@@ -44509,3 +44509,11 @@ What it costs: on a special day with a name, the line under the title can wrap w
 at 375 and under), 14px. A normal day's line has room everywhere.
 
 *Gate (commit 26):* main entry 597.57 kB / 180.92 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 27 — going full screen is one motion (the review, A3; Patryk).** The page faded for 240ms while 34 row boxes eased to their new
+height for 385, both ways. The shell now holds `mgt-still` for 600ms from the press, and again from `fullscreenchange`, because a
+tablet's own bars go a moment later. Measured at 998x507 and 375x812 on the Timeline and the Plan, twice each way: the size is final in
+the first frame drawn, no `height` transition runs, and the fade plays as before.
+Not measured: the tablet's own bars leaving, which only the device shows.
+
+*Gate (commit 27):* main entry 597.80 kB / 181.00 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.

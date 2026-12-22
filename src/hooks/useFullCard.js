@@ -10,8 +10,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { M } from "../lib/constants";
-import { pageHidden } from "../lib/after-frame";
+import { afterFrame, pageHidden } from "../lib/after-frame";
 import { reduceMotionOn } from "../lib/reduce-motion";
+
+// How long everything under the shell is drawn at its size and not eased to it, from the
+// press and again from the browser's own change of size, which a tablet makes a moment later.
+const STILL_MS = 600;
 
 export function useFullCard({ busy }) {
   const [full, setFull] = useState(false);
@@ -22,8 +26,20 @@ export function useFullCard({ busy }) {
   const asked = useRef(false);   // this hook put the browser in full screen
   const byKey = useRef(false);
   const was = useRef(false);
+  const release = useRef(null);  // calls off the wait that lets the shell ease again
 
   useEffect(function () { busyRef.current = busy; }, [busy]);
+
+  // One change is one motion, the fade (the review, A3): the rows are drawn at the height
+  // the new page gives them. They eased to it for 385ms under a fade of 240. The class is
+  // set by hand because the shell takes no className of React's, which would wipe it.
+  function holdStill() {
+    const el = shellRef.current;
+    if (!el) return;
+    if (release.current) release.current();
+    el.classList.add("mgt-still");
+    release.current = afterFrame(function () { release.current = null; el.classList.remove("mgt-still"); }, STILL_MS);
+  }
 
   function setFullCard(on, fromKey) {
     byKey.current = !!fromKey;
@@ -46,6 +62,7 @@ export function useFullCard({ busy }) {
 
   useEffect(function () {
     function changed() {
+      holdStill();
       if (document.fullscreenElement || !asked.current) return;
       asked.current = false;
       if (busyRef.current || document.querySelector('[role="menu"]')) return;
@@ -55,6 +72,7 @@ export function useFullCard({ busy }) {
     document.addEventListener("fullscreenchange", changed);
     return function () {
       document.removeEventListener("fullscreenchange", changed);
+      if (release.current) release.current();
       // Somebody else took the device, or signed out: the bars come back with them.
       if (asked.current && document.fullscreenElement) {
         asked.current = false;
@@ -71,6 +89,7 @@ export function useFullCard({ busy }) {
     was.current = full;
     const el = shellRef.current;
     if (!el) return;
+    holdStill();
     if (byKey.current) {
       byKey.current = false;
       const btn = el.querySelector(full ? "[data-full='exit']" : "[data-full='enter']");
