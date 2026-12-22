@@ -24,7 +24,7 @@ import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
 import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
-import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, StatusIcon } from "./Icons";
+import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, SpinnerIcon, StatusIcon } from "./Icons";
 
 // ── Style-builder helpers ─────────────────────────────────────────────────────
 // Return inline-style objects. Used wherever an `<input>` or `<button>` needs
@@ -2112,6 +2112,21 @@ export function ToastPill({ tone, busy, style, children }) {
         style={{ width: 8, height: 8, borderRadius: "50%", background: tone, flexShrink: 0 }} />
       <span style={{ minWidth: 0 }}>{children}</span>
     </div>
+  );
+}
+
+// ── BusyMark — the turning mark beside words that say what is awaited (v19.1.0) ─
+// "Reloading bookings…", "Reconnecting…". The WORDS carry the state, since Reduce
+// animations stops the turn; the mark is what says the press was taken. The spin is
+// a LOOP: nothing arrives and nothing leaves, so neither direction curve describes
+// it and it keeps `linear`, a documented exception alongside .mgt-dot-pulse.
+// `TURNING` is ActionMenu's too (the inbox's Re-check).
+export const TURNING = { animation: "mgt-spin 900ms linear infinite" /* @motion */ };
+export function BusyMark({ size = IC.control }) {
+  return (
+    <span aria-hidden="true" style={{ display: "inline-flex", verticalAlign: "-2px", marginRight: SP.snug, ...TURNING }}>
+      <SpinnerIcon size={size} />
+    </span>
   );
 }
 

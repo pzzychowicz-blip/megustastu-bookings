@@ -27,7 +27,7 @@ import { useState, useRef, useEffect } from "react";
 // which is why that node needed a grant of its own when the root one went. An
 // audit of what writes Firebase starts from the four call sites named in
 // `database.rules.README.md`, never from this import.
-import { ref, onValue, get, update, goOnline } from "firebase/database";
+import { ref, onValue, get, update, goOnline, goOffline } from "firebase/database";
 import { db } from "../firebase";
 import { sanitizeAll, sanitizeBlocks, toMins, bookingsAfterAction, histEntry, pastCloseMins, seatedElapsed } from "../lib/booking-logic";
 import { attachRev, writeWithRev } from "../lib/revGuard";
@@ -48,6 +48,7 @@ import {
   isStaleGap, replayOutcome, tellDiscarded, describeWrite, STALE_GAP_MS, MAX_RETRIES,
 } from "../lib/write-path";
 import { todayStr } from "../lib/day";
+import { useAskAgain } from "./useAskAgain";
 
 // v17.10.1: how long `.info/connected` may stay false, with the page in the
 // FOREGROUND, before we reset the SDK's reconnect backoff ourselves.
@@ -150,6 +151,11 @@ export function usePersistence({ autoOptimizer, nowMins }){
   const [isOnline, setIsOnline] = useState(true);
   const [reconnectShown, setReconnectShown] = useState(false);
   const hasConnectedRef=useRef(false);
+  // v19.1.0 (Patryk): what the two buttons that ask the server again are waiting
+  // for. `retryLoad` and `reconnectNow`, below, start them.
+  const askLoad=useAskAgain({answered:bookingsReady,refused:!!readError&&readError.path==="bookings"});
+  const askConnect=useAskAgain({answered:isOnline&&hasConnected});
+  const [loadAttempt, setLoadAttempt] = useState(0);
   // ── v15.2.0: Freshness / resync gate ────────────────────────────────────────
   // A THIRD write-guard dimension after "loaded" and "non-empty": STALENESS.
   // A tab that was asleep/frozen holds an old snapshot; on wake the clock tick
@@ -798,8 +804,8 @@ export function usePersistence({ autoOptimizer, nowMins }){
       drainPending();
     },dbError("bookings"));
     return unsub;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- attached once: drainPending reads only refs and setters (the note above)
-  },[]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- attached once, and again only for retryLoad: drainPending reads only refs and setters (the note above)
+  },[loadAttempt]);
   useEffect(function(){
     const unsub=onValue(ref(db,"tableBlocks"),function(snap){
       const val=snap.val();
@@ -814,7 +820,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
       clearStale(); // v15.2.0: a live server snapshot proves the local data is current
     },dbError("tableBlocks"));
     return unsub;
-  },[]);
+  },[loadAttempt]);
   // v16.0.0: keep the tableBlocks revision-CAS ref anchored to the server value
   // (also re-anchors after a rejected write's rollback echo).
   useEffect(function(){ return attachRev("tableBlocks",blocksRevRef); },[]);
@@ -865,6 +871,9 @@ export function usePersistence({ autoOptimizer, nowMins }){
         }
         // Reconnect after a real outage.
         setIsOnline(true);
+        // v19.1.0: not before the first bookings have arrived. `retryLoad` drops the
+        // connection on purpose, and "changes synced" then named nothing.
+        if(!bookingsLoaded.current) return;
         setReconnectShown(true);
         setTimeout(function(){setReconnectShown(false);},4000);
       } else {
@@ -919,6 +928,27 @@ export function usePersistence({ autoOptimizer, nowMins }){
     kickSpacingRef.current=RECONNECT_KICK_MS;
     try{ goOnline(db); }catch{ /* a deleted app instance — nothing to resume */ }
   }
+  // v19.1.0 (Patryk): the same two asks, made by a PERSON, who has to see that
+  // the press was taken (`useAskAgain`: "asking", then "failed" after 10s).
+  //
+  // Both drop the connection first. `goOnline` alone does nothing while the SDK
+  // holds a socket, and a socket that is open and answers nothing is the very
+  // state "Connected, but no data has arrived." describes. Unsent writes survive
+  // it: the SDK keeps its outstanding puts and sends them on the new connection.
+  function restartConnection(){
+    try{ goOffline(db); }catch{ /* a deleted app instance */ }
+    forceReconnect();
+  }
+  // `loadAttempt` attaches the bookings and blocks listeners again, because a
+  // listener the server CANCELLED is gone and no reconnect brings it back.
+  function retryLoad(){
+    askLoad.start(function(){
+      setReadError(null);
+      setLoadAttempt(function(n){return n+1;});
+      restartConnection();
+    });
+  }
+  function reconnectNow(){ askConnect.start(restartConnection); }
   // Called from the 10s heartbeat. Four conditions, and each excludes a case
   // where kicking would be wrong or pointless:
   //   • not connected                — nothing to fix otherwise;
@@ -1061,7 +1091,9 @@ export function usePersistence({ autoOptimizer, nowMins }){
     loadStalled, readError, hasConnected,
     // v17.10.1: the manual half of the reconnect watchdog — the connection
     // popover's "Reconnect now". Same lever the watchdog pulls, on demand.
-    forceReconnect,
+    reconnectNow, reconnectState: askConnect.state,
+    // v19.1.0: "Reload" on "Couldn't load bookings", in place.
+    retryLoad, loadRetry: askLoad.state,
     // v18.1.1: one read of the whole database, for "Download backup".
     readDatabaseRoot,
     // firstLoadCount is exposed as a ref because the load-banner JSX in

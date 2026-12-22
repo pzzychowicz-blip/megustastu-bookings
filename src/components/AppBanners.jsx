@@ -28,11 +28,14 @@
 //  ineffShow        — boolean: show the "could be reshuffled" suggestion
 //  onDismissIneff   — setDismissedIneff(viewDate)
 //  onReshuffle      — setConfirmReshuffle(true)
+//  loadRetry        — v19.1.0: null | "asking" | "failed", the load failure's Reload
+//  onRetryLoad      — usePersistence's retryLoad
 
 import { mkBtn } from "./atoms";
 import { AlertIcon, OfflineIcon, SwapIcon, ClosedIcon } from "./Icons";
 import { NOTIF_GUTTER, NOTIF_PAD_X } from "./NotificationStrip";
 import { ParkedDiscard } from "./ParkedDiscard";
+import { LoadFailedRow } from "./LoadFailedRow";
 import { BTN, R, T, FW, H, SP } from "../lib/constants";
 
 // A section body: the row under a section header. The mark and title live in the
@@ -76,7 +79,7 @@ function parkedMessage(labels) {
   return (labels[0] || "A change") + " — not saved, and undone.";
 }
 
-export function appBannerSections({ isOnline, writeWarning, onDismissWarning, parkedWrites, onRetryParked, onDiscardParked, ineffShow, onDismissIneff, onReshuffle, loadFailed, readError, hasConnected, dayClosed, closedSpecial = null }) {
+export function appBannerSections({ isOnline, writeWarning, onDismissWarning, parkedWrites, onRetryParked, onDiscardParked, ineffShow, onDismissIneff, onReshuffle, loadFailed, readError, hasConnected, loadRetry, onRetryLoad, dayClosed, closedSpecial = null }) {
   const out = [];
 
   // v17.8.0 (strip audit): this used to be a floating TOAST. It is the one
@@ -94,20 +97,7 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
     icon: AlertIcon,
     title: "Couldn't load bookings", count: 1,
     node: body(
-      <>
-        <span style={{ flex: 1, minWidth: 0, fontWeight: FW.medium, color: "var(--text-primary)" }}>
-          {readError
-            ? "The server refused the read (" + readError.code + " on /" + readError.path + ")."
-            : hasConnected
-              ? "Connected, but no data has arrived."
-              : "Can\u2019t reach the server \u2014 no connection has been established."}
-        </span>
-        <button
-          onClick={function () { window.location.reload(); }}
-          title="Load the app again, to try reaching the bookings"
-          className="mgt-hover-scale mgt-press"
-          style={mkBtn({ background: BTN.today, fontSize: T.body, padding: "4px 12px", minHeight: 32 })}>Reload</button>
-      </>
+      <LoadFailedRow readError={readError} hasConnected={hasConnected} retry={loadRetry} onRetry={onRetryLoad} />
     , { flexWrap: "wrap" })
   });
 
@@ -175,7 +165,9 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
     , { flexWrap: "wrap" })
   });
 
-  if (!isOnline) out.push({
+  // v19.1.0: not while the load failure's Reload is at work. It drops the connection
+  // to open a new one, and the section came and went in the second that took.
+  if (!isOnline && loadRetry !== "asking") out.push({
     id: "offline",
     // v17.15.2: was --status-offline, and it is the THIRD section to have worn
     // it. v17.15.0 measured that token on --danger-bg and corrected loadFail

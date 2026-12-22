@@ -485,7 +485,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.0.3"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.1.0"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -1206,7 +1206,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     isOnline, writeWarning, setWriteWarning,
     parkedWrites, retryParked, discardParked,
     loadBannerShown, reconnectShown, resyncing, bookingsReady,
-    loadStalled, readError, hasConnected, forceReconnect,
+    loadStalled, readError, hasConnected, reconnectNow, reconnectState, retryLoad, loadRetry,
     firstLoadCount, readDatabaseRoot,
   } = usePersistence({ autoOptimizer, nowMins });
 
@@ -3871,6 +3871,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       loadFailed:!bookingsReady&&loadStalled,
       readError:readError,
       hasConnected:hasConnected,
+      loadRetry:loadRetry,
+      onRetryLoad:retryLoad,
       dayClosed:dayClosed,
       // v18.10.0: a special day's note, or null on a weekday's closing.
       closedSpecial:viewHours.special?viewHours.note:null
@@ -4494,7 +4496,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     online={pinOnline}
     onApproved={function(by){actionsRef.current.approved(by);}}
     onClose={function(){setApproveAsk(null);}} /></Suspense>:null}</ModalPresence></div>;
-  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={forceReconnect} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
+  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={reconnectNow} reconnecting={reconnectState} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
 
   // v17.1.0: Suspense INSIDE the ModalPresence (fallback null) so the open/close
   // animation contract is untouched — on first open the lazy chunk pops in a
@@ -4755,6 +4757,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                 stickAt={split?0:SP.snug}
                 bookingsReady={bookingsReady}
                 loadStalled={loadStalled}
+                reloading={loadRetry==="asking"}
                 resyncing={resyncing}
                 reconnectShown={reconnectShown}
                 syncFix={syncFix}

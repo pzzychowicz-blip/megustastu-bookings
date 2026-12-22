@@ -44202,3 +44202,27 @@ Nobody does that today (the inbox passes its Re-check arrow), and the form passe
 *Gate after the fixes (ship run):* main entry 572.79 kB / **172.75 kB gz** (172.61 before the review fixes),
 **5831 tests**, lint ✖ 63 (0 errors), check:style OK. No rules, schema or persisted-node
 change, so no `test:rules` run and no PROD console step.
+
+---
+
+## v19.1.0 — Fit to height, full screen, windows with a fixed top, and a Reload that shows
+
+**Date:** 2026-12-22 · **Branch:** `feat/v19.1.0-fit-height-full-screen` · **Behavioural change:** yes, listed per commit.
+**No** `SCHEMA` raise, rules change or persisted node: every new setting is the device's own.
+
+Patryk's requests, decided over five rounds of questions (2026-12-22): windows that keep their top still and their
+title in view, a Fit to screen that covers the height as well, rows of the Timeline adjustable by hand, a button that
+gives a card the whole screen, a Reload that shows it was pressed, and the iPhone's top strip following Dark mode.
+
+**Commit 1 — Reload and Reconnect now show it.** "Reload" on "Couldn't load bookings" was a bare
+`window.location.reload()` and "Reconnect now" a bare `goOnline`: neither changed anything on screen. New
+`useAskAgain` (null · "asking" · "failed" after 10s, `askAfter` pure) behind both. Reload now asks IN PLACE
+(`retryLoad`: a new connection and the bookings and blocks listeners attached again), its button turning into
+"Reloading bookings…" with the new `BusyMark`; the toast layer says the same, being the live region and the one that
+shows with the strip folded. With no answer: "Tried again, still nothing." with Try again and Reload app, the restart,
+which says "Restarting…" for the frame before it goes. `TURNING` moved from ActionMenu to `atoms.jsx`.
+
+Live on DEV at 998×570, the first two reads held back by a temporary probe: pressed, "Reloading bookings…" was on
+screen at the first sample (51ms); at 10.06s Try again and Reload app; the second press loaded 270 bookings 0.6s
+later. The pass found "Working offline" appearing for the first second of a reload, about the connection the reload
+itself had dropped: the section now stands down while one is at work.

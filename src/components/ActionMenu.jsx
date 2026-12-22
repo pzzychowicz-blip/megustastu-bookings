@@ -52,14 +52,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { BTN, FW, H, IC, M, R, S, SP, T } from "../lib/constants";
 import { nextMenuIndex } from "../lib/keyboard";
-import { mkBtn, Presence } from "./atoms";
+import { mkBtn, Presence, TURNING } from "./atoms";
 import { MoreIcon, CheckIcon } from "./Icons";
-
-// The spin is a LOOP: nothing arrives and nothing leaves, so neither direction
-// curve describes it and it keeps `linear`. A documented exception, alongside
-// .mgt-shimmer and .mgt-dot-pulse, and marked as one so `check:style`'s motion rule
-// reads it as a decision.
-const TURNING = { animation: "mgt-spin 900ms linear infinite" /* @motion */ };
 
 const ROW = {
   display: "flex", alignItems: "center", gap: SP.mid, width: "100%", minHeight: H.touch,
