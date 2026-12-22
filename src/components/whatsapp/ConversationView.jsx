@@ -342,7 +342,7 @@ export function ConversationView({
   const menuRows = {
     archive: { label: "Archive", icon: ArchiveIcon, title: "Archive this conversation" + keyHint("inboxArchive"), onPick: () => { if (onArchive) onArchive(conv.phoneKey); } },
     restore: { label: conv.muted ? "Customer again" : "Restore", icon: RestoreIcon, title: (conv.muted ? "A customer after all: back to the inbox, and replied to and read again" : "Move this conversation back to the Inbox") + keyHint("inboxRestore"), onPick: () => { if (onUnarchive) onUnarchive(conv.phoneKey); } },
-    recheck: { label: running ? "Checking…" : "Re-check", icon: RecheckIcon, turning: running, inactive: running, title: running ? "Checking…" : "Re-check this conversation for requested changes", onPick: runRecheck },
+    recheck: { label: running ? "Checking…" : "Re-check", icon: RecheckIcon, waiting: running, inactive: running, title: running ? "Checking…" : "Re-check this conversation for requested changes", onPick: runRecheck },
     mute: { label: "Not a customer", icon: MuteIcon, title: "Not a customer: archive it, and stop replying to and reading its messages", onPick: () => onMute(conv.phoneKey) },
     delete: { label: "Delete", icon: TrashIcon, danger: true, title: "Delete this conversation and its messages (asks first)", onPick: () => { if (onDelete) onDelete(conv.phoneKey); } },
   };
@@ -461,17 +461,13 @@ export function ConversationView({
       <Reveal show={isParsing(conv) && !kbFold} style={{ padding: "0 14px" }}>
         {/* Matches the DraftCard it turns into: same pane, same rim, so the
             hand-off from "Reading the message…" to the parsed draft is a change
-            of CONTENT, not of surface. --wa-draft-border stays below as the
-            shimmer bar's fill, where it is decoration rather than a rim. */}
+            of CONTENT, not of surface. */}
         <div style={{ marginBottom: 12, padding: "12px 14px", borderRadius: R.card, background: "var(--wa-draft-bg)", border: "1px solid var(--border-card)", display: "flex", alignItems: "center", gap: 10 }}>
-          {/* v18.8.0 follow-up: the icon breathes (`.mgt-dot-pulse`, the
-              loop DraftCard's "Checking the tables…" dot already uses) beside
-              the sweep below, so the card says "working" even where the bar is
-              out of the eye's way. */}
+          {/* The icon breathes on BusyMark's loop, as a photo's does while it loads
+              (v19.1.0: a bar with a sweep under the words went, Patryk). */}
           <span className="mgt-dot-pulse" style={{ color: "var(--wa-draft-text)", display: "inline-flex" }}><DraftIcon size={IC.control} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: T.body, fontWeight: FW.medium, color: "var(--wa-draft-text)", marginBottom: 6 }}>Reading the message…</div>
-            <div className="mgt-shimmer" style={{ height: 8, borderRadius: R.pill, background: "var(--wa-draft-border)" }} />
+            <div style={{ fontSize: T.body, fontWeight: FW.medium, color: "var(--wa-draft-text)" }}>Reading the message…</div>
           </div>
         </div>
       </Reveal>

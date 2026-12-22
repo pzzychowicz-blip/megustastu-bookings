@@ -52,7 +52,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { BTN, FW, H, IC, M, R, S, SP, T } from "../lib/constants";
 import { nextMenuIndex } from "../lib/keyboard";
-import { mkBtn, Presence, TURNING } from "./atoms";
+import { mkBtn, Presence } from "./atoms";
 import { MoreIcon, CheckIcon } from "./Icons";
 
 const ROW = {
@@ -165,7 +165,7 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
              reverses from where it is if the answer comes back quickly. */
           <span aria-hidden="true" style={{ display: "grid" }}>
             <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 0 : 1, transition: "opacity " + M.move }}><MoreIcon size={IC.chrome} /></span>
-            {BusyIcon ? <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 1 : 0, transition: "opacity " + M.move, ...TURNING, animationPlayState: swapped ? "running" : "paused" }}><BusyIcon size={IC.chrome} /></span> : null}
+            {BusyIcon ? <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 1 : 0, transition: "opacity " + M.move }}><span className="mgt-dot-pulse" style={{ display: "flex", animationPlayState: swapped ? "running" : "paused" }}><BusyIcon size={IC.chrome} /></span></span> : null}
           </span>
         )}
       </button>
@@ -207,7 +207,7 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
                 >
                   {radio
                     ? <span aria-hidden="true" style={{ display: "flex", width: IC.control, height: IC.control }}>{it.checked ? <CheckIcon size={IC.control} /> : null}</span>
-                    : <span aria-hidden="true" style={{ display: "flex", ...(it.turning ? TURNING : null) }}><Icon size={IC.control} /></span>}
+                    : <span aria-hidden="true" className={it.waiting ? "mgt-dot-pulse" : undefined} style={{ display: "flex" }}><Icon size={IC.control} /></span>}
                   {it.label}
                   {it.badge ? <RowBadge n={it.badge} fill={it.badgeFill} /> : null}
                 </button>

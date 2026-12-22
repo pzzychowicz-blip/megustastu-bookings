@@ -2438,6 +2438,22 @@ refusal toast (400) and the lock (600) stay above it.
 - **A refusal offline keeps its words and adds why**: "You don't have permission to delete
   bookings. Approvals need a connection."
 
+### Waiting — one sign (v19.1.0, Patryk)
+
+**Every wait is a breathing dot, then the words that say what is awaited**: `BusyMark`
+(`atoms.jsx`) on the `.mgt-dot-pulse` loop, in a toast, a line and a pressed button alike.
+The app had three signs (the dot, a turning ring, a sweeping bar) and a dozen buttons
+with none, and "Reloading bookings…" showed two of them at once.
+- The dot takes the words' own colour. A toast's takes the toast's tone.
+- In a button that has an icon the dot stands in the icon's room (`slot`), so the words
+  do not move.
+- **Where a mark already stands for the thing awaited, that mark breathes instead**: a
+  photo's or a file's icon, a voice note's Play, the draft's, the Re-check arrow in its
+  ⋯, the connection's dot.
+- The words end in "…" and carry the state, since Reduce animations stops the breath.
+- Nothing turns and nothing sweeps. `tests/busy-mark.test.js` fails a second endless
+  animation, and a wait drawn without the dot.
+
 ### Motion — two curves, three durations (v17.8.0)
 
 Tokens in `src/index.css`'s `:root` (theme-agnostic, so NOT duplicated into the
@@ -2450,9 +2466,8 @@ old values. At v18.3.0 it returns seven lines, and every one is expected:
   `:root`;
 - `M.easeOut`, the WAAPI copy of `--ease-out` in `lib/constants.js`, and the
   comment above it;
-- the two LOOPS, which are not transitions and take no token: the WhatsApp
-  shimmer's `1100ms ease-in-out` in `index.css`, and the recheck spinner's
-  `900ms linear` in `ConversationView.jsx` (marked `@motion`);
+- (until v19.1.0, two loops: the WhatsApp shimmer and the re-check spinner. The one
+  loop left is `.mgt-dot-pulse`, written in seconds, so this check does not see it);
 - the motion scale's own history comment in `index.css`, which names the five
   curves it replaced.
 

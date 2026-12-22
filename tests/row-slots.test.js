@@ -126,6 +126,6 @@ describe("what the census could not reach", () => {
     const close = s.indexOf("</AutoHeight>", at);
     expect(close).toBeGreaterThan(-1);
     expect(s.indexOf("<AutoHeight>", at)).toBeLessThan(close);
-    expect(s.indexOf('{loading ? "Asking…" : "Refresh"}', at)).toBeGreaterThan(close);
+    expect(s.indexOf('{loading ? <><BusyMark />Asking…</> : "Refresh"}', at)).toBeGreaterThan(close);
   });
 });

@@ -17,7 +17,7 @@ import { useState } from "react";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase";
 import { T } from "../lib/constants";
-import { mkInp, mkBtn, InlineAlert, Reveal } from "./atoms";
+import { mkInp, mkBtn, BusyMark, InlineAlert, Reveal } from "./atoms";
 
 // Signing in here and now, on the main app: the login screen's.
 function signInHere(email, password) {
@@ -117,7 +117,7 @@ export function LoginForm({ onSignedIn, signIn, autoFocus, initialEmail }) {
           cursor: loading ? "wait" : "pointer"
         }}
       >
-        {loading ? "Logging in..." : "Log in"}
+        {loading ? <><BusyMark />Logging in…</> : "Log in"}
       </button>
     </form>
   );

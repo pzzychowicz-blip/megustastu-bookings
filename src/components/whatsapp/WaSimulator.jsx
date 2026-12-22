@@ -13,7 +13,7 @@
 // the conversations/messages nodes.
 
 import { useState, useEffect, useRef } from "react";
-import { Overlay, ModalTitle, AutoHeight, Fld, Section, Toggle, mkInp, mkSel, mkArea, mkBtn, mkDangerBtn, DateField } from "../atoms";
+import { Overlay, ModalTitle, AutoHeight, Fld, Section, Toggle, mkInp, mkSel, mkArea, mkBtn, mkDangerBtn, DateField, BusyMark } from "../atoms";
 import { S, BTN, R, T, FW, IC } from "../../lib/constants";
 import { sortConversations } from "../../lib/whatsapp";
 import { countLabel } from "../../lib/booking-logic";
@@ -225,7 +225,7 @@ export function WaSimulator({ ctx, onClose }) {
 
   const footer = (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-      <span role="status" title={status} style={{ fontSize: T.body, color: statusLine.failed ? "var(--danger-text)" : "var(--text-muted)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{status}</span>
+      <span role="status" title={status} style={{ fontSize: T.body, color: statusLine.failed ? "var(--danger-text)" : "var(--text-muted)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{genBusy || suggesting ? <BusyMark /> : null}{status}</span>
       <button className="mgt-hover-scale" style={mkBtn({ minHeight: 40, padding: "8px 18px", background: BTN.quiet })} onClick={onClose}>Close</button>
     </div>
   );
@@ -271,7 +271,7 @@ export function WaSimulator({ ctx, onClose }) {
         <div style={{ fontSize: T.small, color: "var(--text-muted)", marginBottom: 8 }}>Gemini invents a fresh, varied customer message (new sender) and runs it through the live pipeline — variety beyond the canned scenarios. Optional steer below; leave blank to surprise.</div>
         <input className="mgt-hover-scale" aria-label="Optional steer for the generated scenario" value={genHint} onChange={(e) => setGenHint(e.target.value)} placeholder="Optional steer — e.g. birthday for 10, running late, cancel…" style={Object.assign({}, mkInp(), { marginBottom: 8 })} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="mgt-hover-scale" disabled={genBusy} onClick={() => runGenerate(1)} style={mkBtn({ minHeight: 40, padding: "8px 14px", background: "var(--wa-sim-accent)" })}>{genBusy ? "Thinking…" : "Generate"}</button>
+          <button className="mgt-hover-scale" disabled={genBusy} onClick={() => runGenerate(1)} style={mkBtn({ minHeight: 40, padding: "8px 14px", background: "var(--wa-sim-accent)" })}>{genBusy ? <><BusyMark />Thinking…</> : "Generate"}</button>
           <button className="mgt-hover-scale" disabled={genBusy} onClick={() => runGenerate(3)} style={mkBtn({ minHeight: 40, padding: "8px 12px", background: S.accent })}>Generate 3</button>
         </div>
       </Section>
@@ -296,7 +296,7 @@ export function WaSimulator({ ctx, onClose }) {
               {/* Suggest = Gemini plays the customer. DEV → harness
                   /dev/customer-reply; online → staff-auth /api/wa-sim-suggest
                   (see suggestCustomerReply). Key stays server-side either way. */}
-              <button className="mgt-hover-scale" disabled={suggesting} onClick={suggestReply} style={mkBtn({ minHeight: 40, padding: "8px 12px", background: "var(--wa-sim-accent)" })}>{suggesting ? "Thinking…" : "Suggest reply"}</button>
+              <button className="mgt-hover-scale" disabled={suggesting} onClick={suggestReply} style={mkBtn({ minHeight: 40, padding: "8px 12px", background: "var(--wa-sim-accent)" })}>{suggesting ? <><BusyMark />Thinking…</> : "Suggest reply"}</button>
               <button className="mgt-hover-scale" onClick={sendAsCustomer} style={mkBtn({ minHeight: 40, padding: "8px 14px", background: S.accent })}>Send as customer</button>
             </div>
             <div style={{ fontSize: T.small, color: "var(--text-muted)" }}>Arrives as a real inbound (window resets, unread). Suggest reply asks Gemini to write the customer's next message — edit before sending.</div>

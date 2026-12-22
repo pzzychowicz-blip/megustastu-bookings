@@ -102,7 +102,7 @@ import { useSettingsPanel } from "./hooks/useSettingsPanel";
 // First component file in the codebase using JSX syntax. App.jsx now also
 // uses JSX (Phase C3b) so the original B1 note about RC()-vs-JSX
 // compatibility no longer applies — both files share a single style.
-import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge } from "./components/atoms";
+import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
 // v17.3.4: the two notification-layout render units (state stays in BookingApp).
 import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
@@ -5295,7 +5295,7 @@ export default function App(){
   // uid also feeds useUserPrefs' per-account node.
   if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} pinOn={pin.pinOn} pinHeld={pin.held} pinOnline={pin.online} onDraft={setDraft} />;
   else if(pin.pinOn) app=null;
-  else if(checking) app=<div style={BOOT_STYLE}>Loading...</div>;
+  else if(checking) app=<div style={BOOT_STYLE}><BusyMark />Loading…</div>;
   else app=<LoginScreen />;
   return (
     <>
@@ -5306,7 +5306,7 @@ export default function App(){
       <ModalPresence show={pin.covered}>{pin.covered?(
         <LockCover fadeIn={!bootCover&&!pin.held}>{pin.screen?(
           <Suspense fallback={null}><LockScreen state={pin.state} user={user} online={pin.online} draft={draftNow} /></Suspense>
-        ):<div style={COVER_WAIT}>{pin.held?"Reconnecting…":"Loading..."}</div>}</LockCover>
+        ):<div style={COVER_WAIT}><BusyMark />{pin.held?"Reconnecting…":"Loading…"}</div>}</LockCover>
       ):null}</ModalPresence>
     </>
   );

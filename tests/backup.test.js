@@ -230,6 +230,6 @@ describe("the hook and App are wired to the flow", () => {
 
   it("Settings keeps the status region mounted, so it can announce", () => {
     const settings = stripComments(readFileSync(join(ROOT_DIR, "src", "components", "Settings.jsx"), "utf8")).join("\n");
-    expect(settings).toMatch(/<div role="status"[^>]*>\s*\{backupStatus \? backupStatus\.text : null\}/);
+    expect(settings).toMatch(/<div role="status"[^>]*>\s*\{backupStatus && backupStatus\.kind === "busy" \? <BusyMark \/> : null\}\{backupStatus \? backupStatus\.text : null\}/);
   });
 });

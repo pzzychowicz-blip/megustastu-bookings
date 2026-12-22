@@ -64,7 +64,7 @@ import { useRef } from "react";
 import { BLOCK_BG, FW, H, IC, M, R, SP, T } from "../lib/constants";
 import { lineTimes } from "../lib/booking-logic";
 import { useSharesLine } from "../hooks/useSharesLine";
-import { ALERT_TONES, InlineAlert, mkBtn } from "./atoms";
+import { ALERT_TONES, InlineAlert, BusyMark, mkBtn } from "./atoms";
 import { TimeChip } from "./TimeChip";
 import { WaitIcon } from "./Icons";
 
@@ -109,7 +109,7 @@ export function AvailLine({ text, warn, sugg, onTapTime, onAddToWaitlist, checki
                 })}
               </span>
               <span className="mgt-wait-in" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", whiteSpace: "nowrap", fontSize: T.body, fontWeight: FW.medium }}>
-                Looking for other times…
+                <BusyMark />Looking for other times…
               </span>
             </span>
           ) : null}
@@ -131,7 +131,7 @@ export function AvailLine({ text, warn, sugg, onTapTime, onAddToWaitlist, checki
         </span>
       </span>
       <span aria-hidden="true" style={{ gridArea: "1 / 1", alignSelf: "center", display: "flex", alignItems: "center", gap: SP.base, fontSize: T.lead, fontWeight: FW.medium, pointerEvents: "none", opacity: checking ? 1 : 0, transition: checking ? WORDS_FADE_IN : ANSWER_FADE }}>
-        <span className="mgt-dot-pulse" style={{ width: 7, height: 7, borderRadius: R.pill, background: "currentColor", flexShrink: 0, animationPlayState: checking ? "running" : "paused" }} />
+        <BusyMark gap={0} on={checking} />
         Checking the tables…
       </span>
       </span>

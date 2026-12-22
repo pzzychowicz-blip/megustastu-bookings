@@ -67,6 +67,6 @@ describe("a check after that moves nothing", () => {
     expect(Line).toContain("Looking for other times…");
   });
   it("the kitchen's red sentence is an answer, never said while its scan runs", () => {
-    expect(Form).toContain('{kitchenScan.pending?"Looking for quieter times…":"No kitchen-friendly alternatives found nearby."}');
+    expect(Form).toContain('{kitchenScan.pending?<><BusyMark />Looking for quieter times…</>:"No kitchen-friendly alternatives found nearby."}');
   });
 });

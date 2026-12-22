@@ -23,7 +23,7 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { BTN, R, T, FW, SP, H, IC } from "../lib/constants";
 import { FoldRows } from "./FoldRows";
-import { Section, Collapsible, Toggle, InlineAlert, ALERT_TONES, OutlineChip, Overlay, ModalTitle, Reveal, AutoHeight, mkInp, mkBtn, mkSolidBtn, mkSel, mkDangerBtn, CountBadge } from "./atoms";
+import { Section, Collapsible, Toggle, InlineAlert, ALERT_TONES, OutlineChip, Overlay, ModalTitle, Reveal, AutoHeight, mkInp, mkBtn, mkSolidBtn, mkSel, mkDangerBtn, CountBadge, BusyMark } from "./atoms";
 import { TrashIcon } from "./Icons";
 import { CAPABILITIES, CAP_GROUPS, ROLES, ROLE_GRANTS, RULE_ENFORCED, capState, isGranted, effectiveRole, displayName, cleanPersonName, personNameChange, emailFirstPart, PERSON_NAME_MAX } from "../lib/roles";
 import { MODULES, moduleOn } from "../lib/modules";
@@ -287,7 +287,7 @@ function IntegrationsSection() {
           ? "Couldn\u2019t reach the server to check which of these are set, so none of them are marked either way. That is expected on a local dev server, which runs no server-side functions."
           : status
             ? "Set or not set only \u2014 the server never sends a value, so nothing on this screen can leak one."
-            : "Checking which of these are set\u2026"}
+            : <><BusyMark />Checking which of these are set…</>}
       </div>
     </Section>
   );

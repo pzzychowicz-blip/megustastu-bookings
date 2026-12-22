@@ -25,7 +25,7 @@
 // the notification strip).
 
 import { useState, useRef, useEffect, useImperativeHandle } from "react";
-import { Reveal, mkSolidBtn, InlineAlert } from "../atoms";
+import { Reveal, mkSolidBtn, InlineAlert, BusyMark } from "../atoms";
 import { CloseIcon } from "../Icons";
 import { TemplatesIcon, PaperclipIcon, FileIcon } from "./WaIcons";
 import { BTN, R, T, FW, M, H, IC, SP, REVEAL_EXIT_MS } from "../../lib/constants";
@@ -419,7 +419,7 @@ export function ReplyComposer({ onSend, disabled, noWindow = false, templates, c
           title="Send the reply on WhatsApp"
           className="mgt-hover-scale mgt-press"
           style={mkSolidBtn(canSend ? "var(--wa-green-dark)" : BTN.quiet, { padding: "10px 18px", cursor: canSend ? "pointer" : "not-allowed", fontSize: T.body, minHeight: H.touch, ...(canSend ? { boxShadow: "var(--shadow-btn)" } : null) })}
-        >{busy ? "Sending…" : "Send"}</button>
+        >{busy ? <><BusyMark />Sending…</> : "Send"}</button>
       </div>
     </div>
   );

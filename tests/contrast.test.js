@@ -856,10 +856,8 @@ describe("registry coverage", () => {
     // WhatsApp module — rims, rails, scrims and two shadow values.
     "--wa-bubble-in-border": "rim of the incoming bubble",
     "--wa-bubble-out-border": "rim of the outgoing bubble",
-    "--wa-draft-border": "shimmer bar fill in the parsing card; no longer a rim",
     "--wa-row-active-border": "rim of the selected row",
     "--wa-divider": "hairline between rows / header strips",
-    "--wa-shimmer": "the parsing sweep, a moving gradient stop",
     "--wa-unread-ring": "a box-shadow, not a fill",
     "--wa-row-active-glow": "a box-shadow, not a fill",
     "--wa-media-wait": "the box a loading photo stands in (v18.8.0): an icon, never text",

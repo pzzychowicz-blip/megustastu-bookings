@@ -8,8 +8,8 @@
 
 import { useRef, useEffect } from "react";
 import { conversationName, formatRelativeTime, isParsing, describeConversation, linkedStatus } from "../../lib/whatsapp";
-import { R, T, FW, IC, ROW_FOLD } from "../../lib/constants";
-import { OutlineChip, RowSlot } from "../atoms";
+import { R, T, FW, IC, ROW_FOLD, SP } from "../../lib/constants";
+import { OutlineChip, RowSlot, BusyMark } from "../atoms";
 import { WarnIcon, PencilIcon, DraftIcon, ArchiveIcon, MuteIcon } from "./WaIcons";
 import { StatusIcon } from "../Icons";
 import { useReplyDraft } from "../../hooks/useReplyDraft";
@@ -52,9 +52,9 @@ export function ConversationRow({ conv, active, onClick, bookings, contacts, fli
   let tagEl = null;
   // The ink is --text-secondary, not --accent: at 10px bold, accent-on-row
   // measures 4.02:1 light / 3.62 dark, under the 4.5 a small label needs.
-  // Nothing is lost — the SHIMMER is what says "in progress", and the
+  // Nothing is lost — the DOT is what says "in progress", and the
   // accent was decorating a state the animation already announces.
-  if (isParsing(conv)) tagEl = <OutlineChip title="Reading the message…" tone="neutral" className="mgt-shimmer" style={{ marginLeft: 6 }}>parsing…</OutlineChip>;
+  if (isParsing(conv)) tagEl = <OutlineChip title="Reading the message…" tone="neutral" style={{ marginLeft: 6 }}><BusyMark gap={SP.tight} />parsing…</OutlineChip>;
   else if (intent === "cancel") tagEl = <span title="Cancellation request" style={{ fontSize: T.body, marginLeft: 6, color: "var(--danger-text)", fontWeight: FW.semi, display: "inline-flex", alignItems: "center" }}><WarnIcon size={IC.inline} /></span>;
   else if (intent === "modify") tagEl = <span title="Modification request" style={{ fontSize: T.body, marginLeft: 6, color: "var(--warn-text)", fontWeight: FW.semi, display: "inline-flex", alignItems: "center" }}><PencilIcon size={IC.inline} /></span>;
   else if (hasDraft) tagEl = <span title="Draft booking parsed" style={{ marginLeft: 6, color: "var(--text-secondary)", display: "inline-flex", alignItems: "center" }}><DraftIcon size={IC.inline} /></span>;

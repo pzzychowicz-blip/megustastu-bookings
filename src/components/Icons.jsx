@@ -448,16 +448,6 @@ export function ClashIcon(props) {
 // card. Three FILLED dots: a zero-length round-capped stroke is exactly the
 // stroke width, which at the 14px this ships at is ~1.3px — a dot you cannot
 // aim at or see. r 1.4 plus the house stroke gives ~2.5px dots at 14px.
-// v19.1.0: three quarters of a ring, for something being waited on. It only means
-// anything while it turns, so it is drawn through `BusyMark` (atoms), never alone.
-export function SpinnerIcon(props) {
-  return (
-    <Svg {...props}>
-      <path d="M21 12a9 9 0 1 1-6.2-8.56" />
-    </Svg>
-  );
-}
-
 export function MoreIcon(props) {
   return (
     <Svg {...props}>

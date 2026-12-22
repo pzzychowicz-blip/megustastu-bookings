@@ -41,7 +41,7 @@ import { auth } from "../firebase";
 import { pinState, subscribePin } from "../lib/pin-store";
 import { coverOf } from "../lib/lock-screen";
 import { APP_NAME, T, FW, SP, R, IC } from "../lib/constants";
-import { mkBtn, mkSolidBtn, InlineAlert, ALERT_TONES, Reveal } from "../components/atoms";
+import { BusyMark, mkBtn, mkSolidBtn, InlineAlert, ALERT_TONES, Reveal } from "../components/atoms";
 import { CheckIcon, AlertIcon, CopyIcon } from "../components/Icons";
 import { WA_BACKEND_URL, HARNESS_CMD } from "../lib/wa-backend";
 import { FB_SDK_URL, loginOptions, signupMessage, CONNECT_STEPS, mergeSteps, resultHeadline, retryAnnouncement } from "../lib/wa-connect";
@@ -271,6 +271,7 @@ export function ConnectPage() {
         </button>
       </div>
       <div role="status" style={MUTED}>
+        {sdk === "loading" || flow === "sending" ? <BusyMark /> : null}
         {sdk === "loading" ? "Loading Meta’s sign-in…"
           : sdk === "failed" ? "Meta’s sign-in did not load. Check the connection and reload this page."
             : flow === "waiting" ? "Finish the steps in Meta’s window. Keep this tab open."
@@ -343,7 +344,7 @@ function ConnectResult({ result, retrying, onRetry, retryNote, copied, onCopy, h
                   disabled={!!retrying} aria-label={"Try again: " + d.label}
                   title={"Run this step again: " + d.label}
                   style={mkBtn(retrying ? { opacity: 0.55, cursor: "default", flexShrink: 0 } : { flexShrink: 0 })}>
-                  {retrying === d.id ? "Trying…" : "Try again"}
+                  {retrying === d.id ? <><BusyMark />Trying…</> : "Try again"}
                 </button>
               ) : null}
             </li>

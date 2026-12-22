@@ -6,7 +6,7 @@
 // here — the IntentBanner in ConversationView takes over.
 
 import { useState } from "react";
-import { Reveal, mkSolidBtn, OutlineChip, InlineAlert, IconSwap } from "../atoms";
+import { Reveal, mkSolidBtn, OutlineChip, InlineAlert, IconSwap, BusyMark } from "../atoms";
 import { AlertPanel, AlertRow } from "../AlertPanel";
 import { TimeChip } from "../TimeChip";
 import { clampConfidence, availabilityReply } from "../../lib/whatsapp";
@@ -73,7 +73,7 @@ function DraftCheck({ conv, check, onAcceptAt, onTheWaitlist, onAddToWaitlist, o
       <div role="status" className="mgt-sr-only">{line ? line.text + (offerWaitlist && onTheWaitlist ? ". On the waitlist." : "") : ""}</div>
       <Reveal show={!!(check && check.pending)}>
         <div style={{ display: "flex", alignItems: "center", gap: SP.base, fontSize: T.body, color: "var(--wa-draft-text-dim)", paddingBottom: compact ? 8 : 10 }}>
-          <span aria-hidden="true" className="mgt-dot-pulse" style={{ width: 7, height: 7, borderRadius: R.pill, background: "var(--wa-draft-text-dim)", flexShrink: 0 }} />
+          <BusyMark gap={0} />
           Checking the tables…
         </div>
       </Reveal>

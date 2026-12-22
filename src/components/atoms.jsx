@@ -24,7 +24,7 @@ import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
 import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
-import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, SpinnerIcon, StatusIcon } from "./Icons";
+import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, StatusIcon } from "./Icons";
 
 // ── Style-builder helpers ─────────────────────────────────────────────────────
 // Return inline-style objects. Used wherever an `<input>` or `<button>` needs
@@ -812,7 +812,7 @@ function WaitPill({ show, children }) {
   }, [show]);
   return (
     <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div ref={ref} className="mgt-wait-in"><ToastPill tone="var(--accent)" busy style={{ fontSize: T.lead }}>{said}</ToastPill></div>
+      <div ref={ref} className="mgt-wait-in"><ToastPill busy>{said}</ToastPill></div>
     </div>
   );
 }
@@ -2179,28 +2179,31 @@ export function ToastPill({ tone, busy, style, children }) {
       boxShadow: toastShadow,
       ...style
     }}>
-      <span
-        aria-hidden="true"
-        className={busy ? "mgt-dot-pulse" : undefined}
-        style={{ width: 8, height: 8, borderRadius: "50%", background: tone, flexShrink: 0 }} />
+      <BusyMark tone={tone} gap={0} on={!!busy} />
       <span style={{ minWidth: 0 }}>{children}</span>
     </div>
   );
 }
 
-// ── BusyMark — the turning mark beside words that say what is awaited (v19.1.0) ─
-// "Reloading bookings…", "Reconnecting…". The WORDS carry the state, since Reduce
-// animations stops the turn; the mark is what says the press was taken. The spin is
-// a LOOP: nothing arrives and nothing leaves, so neither direction curve describes
-// it and it keeps `linear`, a documented exception alongside .mgt-dot-pulse.
-// `TURNING` is ActionMenu's too (the inbox's Re-check).
-export const TURNING = { animation: "mgt-spin 900ms linear infinite" /* @motion */ };
-export function BusyMark({ size = IC.control }) {
-  return (
-    <span aria-hidden="true" style={{ display: "inline-flex", verticalAlign: "-2px", marginRight: SP.snug, ...TURNING }}>
-      <SpinnerIcon size={size} />
-    </span>
+// ── BusyMark — the one sign that something is being waited for (v19.1.0) ─────
+// A dot that breathes, before the words that say what is awaited ("Loading bookings…",
+// "Saving…"): a toast, a line and a pressed button alike (Patryk). The WORDS carry the
+// state, since Reduce animations stops the breath and leaves the dot. The loop is
+// `.mgt-dot-pulse`; nothing in the app turns or sweeps.
+//   tone — the dot's colour; the words' own unless a toast has one.
+//   gap  — its space before the words; 0 in a row that has a `gap`.
+//   slot — the size of the icon it stands in for, in a button that has one: the dot is
+//          centred in that room, so the words do not move.
+//   on   — false holds the dot still, for one that stays mounted.
+const DOT = 8;
+export function BusyMark({ tone = "currentColor", gap = SP.snug, slot, on = true }) {
+  const dot = (
+    <span
+      aria-hidden="true"
+      className="mgt-dot-pulse"
+      style={{ display: "inline-block", width: DOT, height: DOT, borderRadius: R.pill, background: tone, flexShrink: 0, verticalAlign: "middle", marginRight: slot ? 0 : gap, animationPlayState: on ? "running" : "paused" }} />
   );
+  return slot ? <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: slot, height: slot, flexShrink: 0 }}>{dot}</span> : dot;
 }
 
 // ── ModalPresence — exit animation for Overlay-based modals (v15.8.0) ──────────

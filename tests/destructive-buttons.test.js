@@ -302,7 +302,7 @@ describe("phase 62 — one red for every destructive control, and the trash mark
   it("Void voucher, Unblock and Clear this range wear the red and no mark", () => {
     expect(read("components/VouchersSettings.jsx")).toMatch(/: mkDangerBtn\(\{ fontSize: T\.body, minHeight: 36 \}\)\}>\s*\{state === "void" \? "Reinstate voucher" : "Void voucher"\}/);
     expect(read("components/BlockModal.jsx")).toMatch(/style=\{mkDangerBtn\(\{ fontSize: T\.body, flexShrink: 0 \}\)\}\s*>\s*Unblock/);
-    expect(read("components/ActivityLogModal.jsx")).toMatch(/style=\{mkDangerBtn\(\{[\s\S]{0,300}?\}\)\}\s*>\{clearBusy \? "Clearing…" : armed \? "Confirm — delete this range" : "Clear this range"\}/);
+    expect(read("components/ActivityLogModal.jsx")).toMatch(/style=\{mkDangerBtn\(\{[\s\S]{0,300}?\}\)\}\s*>\{clearBusy \? <><BusyMark gap=\{0\} \/>Clearing…<\/> : armed \? "Confirm — delete this range" : "Clear this range"\}/);
   });
 
   // The Customers delete put its armed sentence IN FRONT of the button, in a

@@ -44444,3 +44444,15 @@ Still moving, as before: the content under the kitchen notice when a change of t
 (206 to 125px) on a full evening with no other time at all.
 
 *Gate (commit 19):* main entry 597.04 kB / 180.94 kB gz, 5903 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 20 — one sign for every wait (Patryk).** He asked whether commit 1's loading animation matches the others. It did not: Reload,
+Reload app and Reconnect now turned a ring where every other wait had the breathing dot, the inbox had a turning arrow and a sweeping
+bar besides, and about 17 waits changed only their words. He chose the dot, on all of them, and the sweep gone.
+`BusyMark` is now that dot, used by the toasts, the opening pill, the availability line, the buttons and the lines. In a button with
+an icon it stands in the icon's place (108px wide with either). The Re-check arrow and the connection's dot breathe on the same loop.
+"Logging in..." and "Loading..." took the real ellipsis.
+Gone: `SpinnerIcon`, `TURNING`, `mgt-spin`, `.mgt-shimmer`, `--wa-shimmer`, `--wa-draft-border`. `tests/busy-mark.test.js` holds it:
+one endless animation, and no wait without the dot. Drawn side by side in both themes; the PIN screens, the simulator and
+`/wa-connect` were changed in code and not opened.
+
+*Gate (commit 20):* main entry 597.27 kB / 180.95 kB gz, 5906 tests, lint ✖ 63 (0 errors), check:style OK.

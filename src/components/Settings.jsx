@@ -32,7 +32,7 @@ import { LayoutTabContent } from "./LayoutSettings";
 import { CustomersTabContent } from "./CustomersSettings";
 import { VouchersTabContent } from "./VouchersSettings";
 import { FoldRows } from "./FoldRows";
-import { Toggle, Section, Collapsible, AutoHeight, Reveal, OutlineChip, InlineAlert, ALERT_TONES, mkBtn, mkInp, mkStep, useOverlayScroll, SEG_TRACK, segStyle, mkDangerBtn, mkRemoveX, PAUSED_FADE, textWidth, CountBadge } from "./atoms";
+import { Toggle, Section, Collapsible, AutoHeight, Reveal, OutlineChip, InlineAlert, ALERT_TONES, mkBtn, mkInp, mkStep, useOverlayScroll, SEG_TRACK, segStyle, mkDangerBtn, mkRemoveX, PAUSED_FADE, textWidth, CountBadge, BusyMark } from "./atoms";
 import { connectionLines } from "../lib/wa-coexist";
 import { useIntegrationStatus } from "../hooks/useIntegrationStatus";
 import { useWaUsage } from "../hooks/useWaUsage";
@@ -1411,7 +1411,7 @@ export function GeneralTabContent({ can = function () { return true; }, appVersi
               a live region added together with its message announces nothing
               (src/CLAUDE.md). Empty, it takes no space. */}
           <div role="status" style={{ fontSize: T.body, fontWeight: FW.medium, textAlign: "left", marginTop: backupStatus ? SP.base : 0, color: backupStatus && backupStatus.kind === "error" ? "var(--danger-text)" : "var(--text-muted)" }}>
-            {backupStatus ? backupStatus.text : null}
+            {backupStatus && backupStatus.kind === "busy" ? <BusyMark /> : null}{backupStatus ? backupStatus.text : null}
           </div>
         </Section>
       ) : null}
@@ -1592,7 +1592,7 @@ function WaCostSection() {
             title="Ask Meta again for this month's WhatsApp figures"
             /* v19.0.0 (Patryk): at the right, after the time it last asked. */
             style={mkBtn({ minHeight: H.control, marginLeft: "auto" })}>
-            {loading ? "Asking…" : "Refresh"}
+            {loading ? <><BusyMark />Asking…</> : "Refresh"}
           </button>
         </div>
       </div>

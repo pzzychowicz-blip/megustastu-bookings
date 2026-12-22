@@ -156,6 +156,7 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, userName,
         }}
       >
         <span
+          className={connecting ? "mgt-dot-pulse" : undefined}
           style={{
             display: "inline-block",
             width: 12,
@@ -226,6 +227,7 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, userName,
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, justifyContent: "space-between" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
               <span
+                className={connecting ? "mgt-dot-pulse" : undefined}
                 style={{
                   display: "inline-block",
                   width: 10,

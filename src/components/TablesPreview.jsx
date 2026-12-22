@@ -28,7 +28,7 @@
 
 import { useState } from "react";
 import { S, T, M, SP } from "../lib/constants";
-import { RowSlot, TBadge } from "./atoms";
+import { BusyMark, RowSlot, TBadge } from "./atoms";
 
 const ITALIC = { fontSize: T.small, color: S.muted, fontStyle: "italic" };
 
@@ -47,7 +47,7 @@ export function TablesPreview({ tables, auto, was, pending, cue = true }) {
   return (
     <>
       <span aria-hidden="true" style={{ position: "relative", alignSelf: "stretch", width: over || !said ? 0 : undefined, marginRight: over || !said ? -SP.base : 0, display: "inline-flex", alignItems: "center", pointerEvents: "none" }}>
-        <span style={{ ...ITALIC, ...over, whiteSpace: "nowrap", opacity: said ? 1 : 0, transition: said ? "opacity " + M.move + " var(--t-tap)" : "opacity " + M.tap }}>{over || said ? "Checking…" : null}</span>
+        <span style={{ ...ITALIC, ...over, whiteSpace: "nowrap", opacity: said ? 1 : 0, transition: said ? "opacity " + M.move + " var(--t-tap)" : "opacity " + M.tap }}>{over || said ? <><BusyMark on={said} />Checking…</> : null}</span>
       </span>
       {(shown || []).map((id) => (
         <span key={id} className="mgt-appear" style={{ ...fade, display: "inline-flex" }}><TBadge id={id} /></span>
