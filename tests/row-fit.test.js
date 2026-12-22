@@ -2,7 +2,7 @@
 // measured on DEV; how it looks is in REFACTOR_LOG.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { rowFit, isPhoneScreen, FIT_ROW_MAX, FIT_ROW_MIN } from "../src/lib/row-fit.js";
+import { rowFit, planFit, PLAN_MIN_SCALE, PLAN_INK_MAX, isPhoneScreen, FIT_ROW_MAX, FIT_ROW_MIN } from "../src/lib/row-fit.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
 const code = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
@@ -35,6 +35,37 @@ describe("the row's height", () => {
   });
 });
 
+describe("the Plan's floor", () => {
+  const plan = (o) => planFit({ wrapW: 1306, roomW: 900, roomH: 700, keyH: 26, ...o });
+  it("shows the whole room where the height allows it", () => {
+    for (let room = 385; room < 1016; room += 9) {
+      const f = plan({ room });
+      expect(f.width / 900 * 700 + (f.showKey ? 26 : 0), String(room)).toBeLessThanOrEqual(room + 0.01);
+    }
+  });
+  it("is never wider than its card, and says so with null", () => {
+    expect(plan({ room: 5000 })).toEqual({ width: null, ink: 1, showKey: true });
+    expect(plan({ room: 5000, wrapW: 300 })).toEqual({ width: null, ink: PLAN_INK_MAX, showKey: true });
+  });
+  it("stops at a table a finger can hit, and the view scrolls (Patryk)", () => {
+    expect(plan({ room: 210 }).width).toBe(Math.floor(PLAN_MIN_SCALE * 900));
+    expect(plan({ room: -50 }).width).toBe(Math.floor(PLAN_MIN_SCALE * 900));
+  });
+  it("draws what is written in a table larger, to what a 60cm table holds", () => {
+    expect(plan({ room: 617 }).ink).toBeCloseTo(1.13, 2);
+    expect(plan({ room: 300 }).ink).toBe(PLAN_INK_MAX);
+    // The id pill is 26 wide, "to 19:30" 41 at ink 1 (measured on DEV).
+    expect(41 * PLAN_INK_MAX).toBeLessThan(60);
+  });
+  it("gives a table on a shrunk floor a finger's target", () => {
+    expect(code("components/PlanView.jsx")).toContain("const hitSize = narrow ? PHONE_HIT : floorW != null ? FINGER * fp.room.w / floorW : 0;");
+  });
+  it("is the card's width while nothing is measured", () => {
+    expect(plan({ room: null })).toEqual({ width: null, ink: 1, showKey: true });
+    expect(plan({ room: 500, wrapW: 0 })).toEqual({ width: null, ink: 1, showKey: true });
+  });
+});
+
 describe("a phone has none, upright or turned", () => {
   it("asks the screen's shorter side", () => {
     expect(isPhoneScreen({ width: 402, height: 874 })).toBe(true);
@@ -49,13 +80,18 @@ describe("it is this device's, and joins the one fixed shell", () => {
   it("pins through shellFixed, never a second layout", () => {
     expect(hook).toContain("const shellFixed = navLocked || !!split || fitHeightOn(view);");
   });
+  it("has a switch for each of the three views", () => {
+    expect(hook).toMatch(/const FIT_H_KEYS=\{on:"[\w-]+",timeline:"[\w-]+",plan:"[\w-]+",list:"[\w-]+"\};/);
+    const set = code("components/Settings.jsx");
+    ["on", "timeline", "plan", "list"].forEach((k) => expect(set).toContain('onSetFitHeight("' + k + '", !fitHeight.' + k + ')'));
+  });
   it("never reaches the database", () => {
     const set = hook.slice(hook.indexOf("function onSetFitHeight("), hook.indexOf("const DEVICE_FLIPS"));
     expect(set.length).toBeGreaterThan(0);
     expect(set).not.toMatch(/saveUserPrefs/);
   });
   it("a move waits for the finger, and for a keyboard behind a dialog", () => {
-    const fit = code("hooks/useRowFit.js");
+    const fit = code("hooks/useFitRoom.js");
     expect(fit).toMatch(/if \(touching\.current \|\| covered\) \{ timer = setTimeout\(land, HELD_MS\); return; \}/);
     expect(fit).toMatch(/if \(on && !touching\.current\) apply\(\);/);
   });

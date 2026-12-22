@@ -2081,6 +2081,10 @@ folds away when they cannot. **Under 41 (49) a row is short and its block has on
 this order (Patryk): the Assign handle, the flags, and the start time last. Nothing else on the block changes size, so a
 name reads the same in a 32px row as in a 72px one.
 
+**The Plan does it with its scale**: the floor is drawn as large as the height or the width allows, and stops where a
+60cm table is 33px, the smallest a finger should aim at; past that the view scrolls (Patryk). What is written in a table
+is drawn up to 1.3 times larger to make up for the scale. The List only pins its header, and its bookings scroll.
+
 **What nobody asked for resizes the rows, what somebody opened does not**: a notice does, once it has finished folding,
 on `M.shift`; the Summary does not. **The rows never move under a finger.**
 

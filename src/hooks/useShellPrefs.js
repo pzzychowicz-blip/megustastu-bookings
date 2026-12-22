@@ -239,7 +239,7 @@ function readLargeText(){
 // v19.1.0 (Patryk): Fit height, this device's like the width. One switch for the
 // device and one per view, each stored ONLY as "0", so it is on wherever nobody
 // has said otherwise; `minRow` is the smallest row the fit may draw.
-const FIT_H_KEYS={on:"mgt-fit-h",timeline:"mgt-fit-h-timeline"};
+const FIT_H_KEYS={on:"mgt-fit-h",timeline:"mgt-fit-h-timeline",plan:"mgt-fit-h-plan",list:"mgt-fit-h-list"};
 const FIT_ROW_BOUND=Object.assign({key:"mgt-fit-h-minrow"},FIT_ROW_MIN);
 function readFitHeight(){
   const out={minRow:readTlNum(FIT_ROW_BOUND)};

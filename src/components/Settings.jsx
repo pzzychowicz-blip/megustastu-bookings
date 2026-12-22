@@ -616,6 +616,24 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
                       onDec={() => onSetFitHeight("minRow", fitHeight.minRow - FIT_ROW_MIN.step)} onInc={() => onSetFitHeight("minRow", fitHeight.minRow + FIT_ROW_MIN.step)} />
                   </div>
                 </Reveal>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
+                  <div style={{ textAlign: "left" }}>
+                    <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Plan</div>
+                    <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
+                      The floor shrinks so the whole room is on screen.
+                    </div>
+                  </div>
+                  <Toggle label="Fit height for the Plan" description="Draw the Plan so the whole room is on screen" on={fitHeight.plan} onClick={() => onSetFitHeight("plan", !fitHeight.plan)} />
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
+                  <div style={{ textAlign: "left" }}>
+                    <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>List</div>
+                    <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
+                      The bookings scroll under the title bar and the date row.
+                    </div>
+                  </div>
+                  <Toggle label="Fit height for the List" description="Scroll the List's bookings under the title bar and the date row" on={fitHeight.list} onClick={() => onSetFitHeight("list", !fitHeight.list)} />
+                </div>
               </div>
             </Reveal>
           </>

@@ -4144,6 +4144,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     bookings={bookings}
     date={viewDate}
     layout={layout}
+    fitRoom={fitHeightOn("plan")}
     blocks={tableBlocks}
     nowMins={nowMins}
     late={lateMap}

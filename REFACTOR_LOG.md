@@ -44266,3 +44266,16 @@ phone is unchanged at 44 and scrolls the page. Opening the Summary left the row 
 it 33 to 37 after the fold ended; pressed, it stayed at 33 until the release. A real finger is still to be tried.
 
 *Gate (commit 4):* main entry 580.00 kB / 175.44 kB gz, 5854 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 5 — the Plan and the List fit the height too.** The measuring half of `useRowFit` is now `useFitRoom`, shared
+with `usePlanFit`: the floor takes the width at which the whole room fits the height, and its hint folds as the legend
+does. The tablet had to be decided: the whole room there leaves a table 18px wide with numbers 4px high (looked at, at a
+scale of 0.30). Patryk chose a floor that stops at 0.55, a 33px table, and scrolls. Shrunk tables take a 44px finger box,
+the phone's `hitBoxes`; their writing is drawn up to 1.3 larger; "until 19:30" would then be 70 of a table's 60, so it
+reads "to 19:30" there. The List's switch only pins its header. Split panes need nothing of their own.
+
+Measured on DEV, tables wholly on screen: 1366x1024 13 of 13 at 0.88 (it scrolled before, the floor alone 1016px tall);
+1180x820 13 of 13 at 0.67 with 47px boxes; 998x507 9 of 13 with the notice open, 11 with it folded. Split over the
+Timeline at 1366x1024, the Plan's 381px pane draws at 0.55.
+
+*Gate (commit 5):* main entry 581.90 kB / 176.14 kB gz, 5861 tests, lint ✖ 63 (0 errors), check:style OK.

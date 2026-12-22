@@ -9,7 +9,7 @@
 // DoorGlyph are one geometry unit — the editor and the live view must draw
 // identical shapes.
 
-import { TBL } from "../lib/constants";
+import { TBL, M } from "../lib/constants";
 import { isIn } from "../lib/booking-logic";
 
 // ── Pure geometry (shared editor ↔ PlanView) ────────────────────────────────
@@ -45,7 +45,7 @@ export function chairPositions(entry){
 // passes a fill/stroke transition so an occupancy change fades like the
 // timeline's Seated→Completed overlay, on `M.status` (--t-status, --ease-out);
 // the reduce-motion kill-switch in index.css still zeroes it via !important).
-export function TableGlyph({ id, entry, fill, stroke, strokeWidth = 2, strokeDasharray, labelSuffix = "", chairFill = "var(--bg-stepper)", ariaLabel, description, children, onPointerDown, onClick, onContextMenu, style, shapeStyle }){
+export function TableGlyph({ id, entry, fill, stroke, strokeWidth = 2, strokeDasharray, labelSuffix = "", ink = 1, chairFill = "var(--bg-stepper)", ariaLabel, description, children, onPointerDown, onClick, onContextMenu, style, shapeStyle }){
   const w = entry.w, h = entry.shape === "rect" ? entry.h : entry.w;
   const t = TBL[isIn(id) ? "ind" : "out"];
   const label = id + labelSuffix;
@@ -111,9 +111,13 @@ export function TableGlyph({ id, entry, fill, stroke, strokeWidth = 2, strokeDas
         ? <circle className="mgt-glyph-shape" cx={0} cy={0} r={w / 2} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeDasharray={strokeDasharray} style={shapeStyle} />
         : <rect className="mgt-glyph-shape" x={-w / 2} y={-h / 2} width={w} height={h} rx={entry.shape === "square" ? 10 : 12} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeDasharray={strokeDasharray} style={shapeStyle} />}
       <g transform={"rotate(" + (-(entry.rot || 0)) + ")"}>
+        {/* v19.1.0: `ink` draws the writing larger than the room, where the Plan has
+            shrunk the room to fit the screen. About the table's centre. */}
+        <g style={{ transform: "scale(" + ink + ")", transition: "transform " + M.shift }}>
         <rect x={-lw / 2} y={-9} width={lw} height={18} rx={9} fill={t.bg} stroke={t.border} strokeWidth={1} />
         <text x={0} y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--text-on-accent)" style={{ pointerEvents: "none", userSelect: "none" }}>{label}</text>
         {children}
+        </g>
       </g>
     </g>
   );
