@@ -44241,3 +44241,7 @@ header eases 65 → 1px in ~350ms and back, the body 126 → 210px; Find's box s
 Assign pin their header over the sheet's scroller. "Unsaved changes" is centred over Assign, as before.
 
 *Gate (commit 2):* main entry 574.67 kB / **173.48 kB gz**, **5843 tests**, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 3 — Booking history opens in the centre again.** Patryk, using commit 2 on DEV: pinned to the top it is "not
+user friendly". `HistoryPopup.jsx` is back to what it was before commit 2, Close in its body included, and
+`tests/window-header.test.js` holds it out of the list by name. Seventeen files pass a `header`.

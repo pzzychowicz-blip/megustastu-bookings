@@ -31,11 +31,17 @@ const rows = files.flatMap((f) => overlayTags(code(f)).map((tag) => ({ f: f.spli
 const headed = rows.filter((r) => /\bheader=\{/.test(r.tag));
 
 describe("v19.1.0 — which surfaces are windows", () => {
+  it("Booking history opens centred, with no header (Patryk)", () => {
+    const own = rows.filter((r) => r.f === "HistoryPopup.jsx");
+    expect(own).toHaveLength(1);
+    expect(own[0].tag).not.toMatch(/\b(header|footer)=/);
+  });
+
   it("every window pins its title, and nothing else does", () => {
     const names = [...new Set(headed.map((r) => r.f))].sort();
     expect(names).toEqual([
       "ActivityLogModal.jsx", "AdminSettings.jsx", "App.jsx", "BlockModal.jsx", "BookingFormModal.jsx",
-      "HistoryPopup.jsx", "ManualModal.jsx", "PrefPickerModal.jsx", "PrintModal.jsx", "ReminderEditor.jsx",
+      "ManualModal.jsx", "PrefPickerModal.jsx", "PrintModal.jsx", "ReminderEditor.jsx",
       "SearchPanel.jsx", "SpecialDayModal.jsx", "TemplatesEditor.jsx", "VoucherRedeemModal.jsx",
       "WaSimulator.jsx", "WaitlistPanel.jsx", "WalkinForm.jsx", "WeekView.jsx",
     ]);

@@ -598,7 +598,9 @@ explaining why is usually the one to read.
     Month / Stats and the period, Find a booking's search box, Assign's Selected line.
     A plain form pins its title.
   - **A small question has no header and stays centred**, over what it asks about:
-    Unsaved changes, Cancel booking?, the seat note. `tests/window-header.test.js`
+    Unsaved changes, Cancel booking?, the seat note. **So does Booking history**
+    (Patryk): it was hung with the rest for one commit and read as stuck to the top
+    of the screen, being short and only for reading. `tests/window-header.test.js`
     holds the list. The inbox and the photo viewer keep a layout of their own.
   - The phone's sheet is full-screen, so its top never moved; its header pins too.
   - A hairline under it, the footer's own, so what scrolls is seen to go under.

@@ -40,22 +40,12 @@ export function HistoryPopup({ booking, roles, onClose }) {
   // operationally useful entry to see is "what just happened" — the latest one.
   const reversed = hist.slice().reverse();
 
-  const footer = (
-    <div style={{ display: "flex", justifyContent: "flex-end" }}>
-      <button
-        className="mgt-hover-scale"
-        style={mkBtn({ minHeight: 40, padding: "8px 18px", background: BTN.quiet })}
-        onClick={onClose}
-        title={"Close the history and go back to the booking" + keyHint("close")}
-      >
-        Close
-      </button>
-    </div>
-  );
-
   return (
-    <Overlay /* @static-height the entry list is built once per open — the booking cannot change under it */ onClose={onClose} footer={footer}
-      header={<h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, color: S.text }}>Booking history</h2>}>
+    // No `header` (v19.1.0, Patryk): this one opens centred, not hung from the top.
+    <Overlay /* @static-height the entry list is built once per open — the booking cannot change under it */ onClose={onClose}>
+      <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, marginBottom: 12, color: S.text }}>
+        Booking history
+      </h2>
       <div style={{ fontSize: T.body, color: S.muted, marginBottom: 12 }}>
         {booking.name + " — " + formatDay(booking.date) + " " + booking.time}
       </div>
@@ -92,6 +82,16 @@ export function HistoryPopup({ booking, roles, onClose }) {
         }) : (
           <div style={{ fontSize: T.body, color: S.muted }}>No history yet.</div>
         )}
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
+        <button
+          className="mgt-hover-scale"
+          style={mkBtn({ minHeight: 40, padding: "8px 18px", background: BTN.quiet })}
+          onClick={onClose}
+          title={"Close the history and go back to the booking" + keyHint("close")}
+        >
+          Close
+        </button>
       </div>
     </Overlay>
   );
