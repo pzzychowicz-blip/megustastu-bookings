@@ -27,7 +27,7 @@ vi.mock("react", async (orig) => {
 const { useFullCard: runHook } = await import("../src/hooks/useFullCard.js");
 
 let doc, on;
-const render = (busy = false) => { h.i = 0; h.fx = []; const r = runHook({ busy }); h.fx.forEach((f) => f()); return r; };
+const render = (busy = false, lost = {}) => { h.i = 0; h.fx = []; const r = runHook({ busy, ...lost }); h.fx.forEach((f) => f()); return r; };
 beforeEach(() => {
   h.cells = []; on = {};
   doc = {
@@ -91,6 +91,42 @@ describe("the full-screen card", () => {
   it("folds the notices away on the way in", () => {
     const a = render(); a.setNotesOpen(true); a.setFullCard(true);
     expect(render().notesOpen).toBe(false);
+  });
+  // `twice`: a state adjusted during render shows in the next one.
+  const twice = (lost) => { render(false, lost); return render(false, lost); };
+  it("opens the notices by itself for a save that did not land, and folds them once it is settled", () => {
+    render().setFullCard(true);
+    expect(render().notesOpen).toBe(false);
+    for (const lost of [{ parked: 1 }, { warning: "Refused to write" }]) {
+      expect(twice(lost).notesOpen, JSON.stringify(lost)).toBe(true);
+      expect(twice({}).notesOpen, "settled").toBe(false);
+    }
+  });
+  it("leaves the bell to whoever used it", () => {
+    render().setFullCard(true);
+    twice({ parked: 1 }).setNotesOpen(false);
+    expect(twice({ parked: 1 }).notesOpen, "folded by hand, and nothing new").toBe(false);
+    expect(twice({ parked: 2 }).notesOpen, "another one").toBe(true);
+    twice({ parked: 2 }).setNotesOpen(false);
+    expect(twice({ parked: 1 }).notesOpen, "one of the two settled").toBe(false);
+    twice({}).setNotesOpen(true);
+    twice({ parked: 1 });
+    expect(twice({}).notesOpen, "opened by hand, so it stays").toBe(true);
+  });
+  it("a second warning is news even over a first", () => {
+    render().setFullCard(true);
+    twice({ warning: "A" }).setNotesOpen(false);
+    expect(twice({ warning: "A" }).notesOpen).toBe(false);
+    expect(twice({ warning: "B" }).notesOpen).toBe(true);
+  });
+  it("goes in with the notices open while something is still unsaved", () => {
+    twice({ parked: 1 }).setFullCard(true);
+    expect(render(false, { parked: 1 }).notesOpen).toBe(true);
+    render(false, { parked: 1 }).setFullCard(false);
+    expect(render(false, { parked: 1 }).notesOpen).toBe(false);
+  });
+  it("is told what did not save", () => {
+    expect(appCode()).toContain("useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length})");
   });
 });
 

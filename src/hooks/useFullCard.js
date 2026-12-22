@@ -7,6 +7,9 @@
 // `busy`: something is open over the page (a menu is asked of the DOM as it happens). The browser keeps the first Escape (and a
 // tablet's Back) for itself and only reports that it left, so with a dialog open that
 // press must not take the card away from under it. With nothing open it is the way out.
+//
+// `warning` and `parked`: what did not save (usePersistence's `writeWarning`, and how many
+// writes are parked). The strip waits behind the bar's bell, but not for these.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { M } from "../lib/constants";
@@ -17,10 +20,22 @@ import { reduceMotionOn } from "../lib/reduce-motion";
 // press and again from the browser's own change of size, which a tablet makes a moment later.
 const STILL_MS = 600;
 
-export function useFullCard({ busy }) {
+export function useFullCard({ busy, warning = null, parked = 0 }) {
   const [full, setFull] = useState(false);
-  // The strip is folded away in full screen until the bar's bell opens it.
-  const [notesOpen, setNotesOpen] = useState(false);
+  // The strip is folded away in full screen until the bar's bell opens it ("asked"), or
+  // something that did not save does ("failed").
+  const [notes, setNotes] = useState(null);
+  function setNotesOpen(open) { setNotes(open ? "asked" : null); }
+  // /code-review: a lost save was one more on the bell's count, while the booking went back
+  // on screen to what it was. So it opens the strip by itself, and the strip goes by itself
+  // once it is settled, unless somebody has used the bell meanwhile. Adjusted during
+  // render, so the notice and the booking going back are one frame.
+  const [told, setTold] = useState({ warning: null, parked: 0 });
+  if (told.warning !== warning || told.parked !== parked) {
+    setTold({ warning: warning, parked: parked });
+    if (parked > told.parked || (warning && warning !== told.warning)) { if (!notes) setNotes("failed"); }
+    else if (!warning && !parked && notes === "failed") setNotes(null);
+  }
   const shellRef = useRef(null);
   const busyRef = useRef(busy);
   const asked = useRef(false);   // this hook put the browser in full screen
@@ -43,7 +58,7 @@ export function useFullCard({ busy }) {
 
   function setFullCard(on, fromKey) {
     byKey.current = !!fromKey;
-    setNotesOpen(false);
+    setNotes(on && (warning || parked) ? "failed" : null);
     setFull(on);
     const root = document.documentElement;
     try {
@@ -66,7 +81,7 @@ export function useFullCard({ busy }) {
       if (document.fullscreenElement || !asked.current) return;
       asked.current = false;
       if (busyRef.current || document.querySelector('[role="menu"]')) return;
-      setNotesOpen(false);
+      setNotes(null);
       setFull(false);
     }
     document.addEventListener("fullscreenchange", changed);
@@ -100,5 +115,5 @@ export function useFullCard({ busy }) {
     }
   }, [full]);
 
-  return { full, setFullCard, notesOpen, setNotesOpen, shellRef };
+  return { full, setFullCard, notesOpen: !!notes, setNotesOpen, shellRef };
 }

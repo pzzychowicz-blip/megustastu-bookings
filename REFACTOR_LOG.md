@@ -44556,3 +44556,11 @@ of folding itself above a set number of notices, so with five waiting a tap on t
 now opens whole there. And once the last notice has gone the bell shuts with it: it stayed "open", so the next one opened the strip by itself.
 
 *Gate (commit 33):* main entry 598.03 kB / 181.17 kB gz, 5940 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 34 — a save that did not land says so in full screen (/code-review).** "Couldn't save", with its Retry and Discard, waited behind
+the bell with the day's ordinary notices: the booking went back on screen to what it was, the bell went from 4 to 5, and nothing said that a
+change was lost. A parked write or a refused one now opens the notices by itself, and they fold again once it is settled, unless somebody has
+used the bell meanwhile. Checked on the tablet with a write the real server refused four times: open, whole, "Andrés Vega, 20:30 — not saved,
+and undone." on top; Retry lands it and the strip folds.
+
+*Gate (commit 34):* main entry 598.32 kB / 181.29 kB gz, 5945 tests, lint ✖ 63 (0 errors), check:style OK.

@@ -1537,7 +1537,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // `setSplitMenuFor` for `confirmSplit`, above `activeView` for `split`: a hook's
   // arguments are read at the call, and its outputs are not hoisted.
   // v19.1.0: the full-screen card. Above useShellPrefs, which pins the shell for it.
-  const {full,setFullCard,notesOpen,setNotesOpen,shellRef}=useFullCard({busy:modalStack.length>0});
+  const {full,setFullCard,notesOpen,setNotesOpen,shellRef}=useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length});
   const [barSlot,setBarSlot]=useState(null);
   const {
     themePref,isDark,onToggleDark,onToggleAutoTheme,
