@@ -1,6 +1,6 @@
 // src/hooks/useFullCard.js
-// v19.1.0 (Patryk): the card on screen (Timeline, List or Plan) filling the device.
-// `full` is the app's half: App draws the one card and a thin bar in place of its
+// v19.1.0 (Patryk): what is on screen (Timeline, List, Plan, or a split's two) filling the
+// device. `full` is the app's half: App draws a thin bar in place of its
 // header. The browser's own full screen is asked for beside it and is a bonus: an
 // iPhone has none, a device may refuse, and the card fills the app's window anyway.
 //

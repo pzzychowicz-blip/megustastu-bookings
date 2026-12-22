@@ -28,6 +28,7 @@ import { mkBtn, Presence, SEG_TRACK, SegLabel, segStyle } from "./atoms";
 import { beginHold } from "../lib/holdSelection";
 import { VIEWS, VIEW_WORD, VIEW_KEY } from "../lib/views";
 import { SPLIT_NARROW_TEXT } from "../hooks/useShellPrefs";
+import { FullCardButton } from "./FullCardButton";
 import { CloseIcon, SplitSideIcon, SplitStackIcon, SwapIcon } from "./Icons";
 
 const HOLD_MS = 450;
@@ -42,6 +43,7 @@ export function ViewSwitcher({
   // side where it does not fit. The tap still arrives, and App answers it
   // (useShellPrefs' toggleSplitDir).
   canTurn = true,
+  onFull,            // (fromKey): full screen, both views (v19.1.0)
 }) {
   // What the tools are drawn from: the split they were last about, kept while they
   // leave. Read off `split` itself, the direction button changed its icon (and
@@ -181,6 +183,7 @@ export function ViewSwitcher({
           <button className="mgt-hover-scale" onClick={onExitSplit}
             title="Leave split view" aria-label="Leave split view"
             style={toolBtn({ background: BTN.quiet })}><CloseIcon size={IC.control} /></button>
+          <FullCardButton split onPress={onFull} />
         </span>
       </Presence>
     </>

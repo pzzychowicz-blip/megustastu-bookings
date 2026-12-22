@@ -114,9 +114,23 @@ describe("its key", () => {
 
 describe("how it is wired", () => {
   const app = flat(appCode());
-  it("puts a split aside and shows the focused pane", () => {
-    expect(app).toContain("const activeView=storedSplit?storedSplit[focusedPane]:view; const split=full?null:storedSplit;");
-    expect(app).toContain("const mainView=viewEl[activeView];");
+  it("keeps a split as it is, both views (Patryk)", () => {
+    expect(app).toContain("const activeView=split?split[focusedPane]:view;");
+    expect(app).not.toMatch(/split=full|storedSplit/);
+  });
+  it("gives a split one button, after its tools in the header, and its panes none", () => {
+    expect(app).toContain("const onFull=full||headFull||dateFull||split?null:VA.onFull;");
+    const tools = code("components/ViewSwitcher.jsx");
+    expect(tools.indexOf("<FullCardButton split onPress={onFull} />")).toBeGreaterThan(tools.indexOf("onClick={onExitSplit}"));
+  });
+  it("has the split's tools in the view menu, a refused turn still answering", () => {
+    const menu = code("components/ViewMenu.jsx");
+    expect(menu).toContain("split ? split.a === v || split.b === v : v === view");
+    for (const f of ["onSwapSides", "onToggleDir", "onExitSplit"]) expect(menu).toContain("onPick: " + f);
+    expect(menu).toContain("refused: !canTurn");
+    const pick = code("components/ActionMenu.jsx");
+    expect(pick).toContain("if (it.inactive) return;");
+    expect(pick).toContain("it.inactive || it.refused");
   });
   it("keeps the phone's bottom bar, which lives in the hidden header", () => {
     expect(app).toContain('const HEADER_AWAY={position:"absolute",visibility:"hidden",height:0,overflow:"hidden"};');
@@ -137,26 +151,26 @@ describe("how it is wired", () => {
     expect(code("components/PlanView.jsx")).toContain("{canFit ? <PlanWidthButton on={!fitRoom} onPress={onWide} /> : null}");
   });
   it("swaps the view without leaving, from one button after what is waiting (Patryk)", () => {
-    expect(app).toContain("view={activeView} onView={pickView}");
+    expect(app).toContain("view={activeView} onView={pickView} split={split}");
     const bar = code("components/FullBar.jsx");
     const at = (t) => { const i = bar.indexOf(t, bar.indexOf('marginLeft: "auto", display')); expect(i, t).toBeGreaterThan(0); return i; };
-    expect(at("<ChatIcon")).toBeLessThan(at("<ViewMenu"));
-    expect(at("<ViewMenu")).toBeLessThan(at("onClick={onWalkin}"));
+    expect(at("<ChatIcon")).toBeLessThan(at("{viewMenu}"));
+    expect(at("{viewMenu}")).toBeLessThan(at("onClick={onWalkin}"));
     const menu = code("components/ViewMenu.jsx");
-    expect(menu).toContain('name={"View, " + VIEW_LABEL[view]}');
-    expect(menu).toContain("checked: v === view");
+    expect(menu).toContain('"View, " + (split ? VIEW_LABEL[split.a] + " and " + VIEW_LABEL[split.b] : VIEW_LABEL[view])');
+    expect(menu).toContain(": v === view, many: !!split");
   });
   it("counts the notices in the bar, never in App's render", () => {
     expect(app).not.toMatch(/notifSections\.reduce/);
     expect(code("components/FullBar.jsx")).toContain("sections.reduce(");
   });
   it("gives every card its button, last on its own controls", () => {
-    for (const [f, v] of [["TimelineView", "timeline"], ["ListView", "list"], ["PlanView", "plan"]]) {
-      expect(code("components/" + f + ".jsx")).toContain('<FullCardButton onPress={(k) => onFull("' + v + '", k)} />');
+    for (const f of ["TimelineView", "ListView", "PlanView"]) {
+      expect(code("components/" + f + ".jsx")).toContain('<FullCardButton onPress={onFull} />');
     }
   });
   it("puts a phone's button on the date row, never on a card, where it took a line", () => {
-    expect(app).toContain("const dateFull=isMobile&&!full; const onFull=full||headFull||dateFull?null:VA.onFull;");
+    expect(app).toContain("const dateFull=isMobile&&!full;");
   });
   it("drops the legends, and their height from the fit", () => {
     for (const f of ["useRowFit", "usePlanFit"]) {

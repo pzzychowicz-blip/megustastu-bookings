@@ -1558,7 +1558,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     vibrateOnDrag,onToggleVibrate,
     dragHold,onSetDragHold,
     shellPrefOf,setShellPref,
-    split:storedSplit,focusedPane,setFocusedPane,applySplit,fitTimeline,
+    split,focusedPane,setFocusedPane,applySplit,fitTimeline,
     confirmSplit,swapSides,toggleSplitDir,exitSplit,setSplitRatio,
     splitSideBySideOk,canTurnSplit,shellFixed,
   }=useShellPrefs({
@@ -1569,10 +1569,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // Declared HERE, not next to `pickView` further down, because
   // useKeyboardShortcuts' ctx object is built mid-render and a `const` used
   // before its declaration is a TDZ ReferenceError, not a hoist.
-  // v19.1.0: a full-screen card is one view, so a split is put aside while it is up (and
-  // comes back with it): the card is the focused pane's view.
-  const activeView=storedSplit?storedSplit[focusedPane]:view;
-  const split=full?null:storedSplit;
+  // Full screen keeps a split as it is (v19.1.0, Patryk).
+  const activeView=split?split[focusedPane]:view;
   // v18.13.0 (#28): which view a crash happened in, kept where it outlives this tree.
   // In the render and not an effect: a view that throws as it opens never commits, so
   // an effect files its crash under the view before it (measured on DEV). The children
@@ -4083,7 +4081,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only the code's own change resumes; the door is read from its ref, and both doors read the form from formRef
   useEffect(function(){const door=resumeDoorRef.current;if(!door)return;resumeDoorRef.current=null;if(door==="waitlist") addFormToWaitlist();else doSave();},[form.phone]);
   const viewActionsRef=useRef({});
-  viewActionsRef.current={full,openFull,onSetRowSize,onSetPlanWide,openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
+  viewActionsRef.current={full,setFullCard,onSetRowSize,onSetPlanWide,openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
     // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
     // the rows `laterOn` reads, and the dialog's answer.
     bookings,openNewWith,doSave,saveWalkin,doSaveWalkin,forceReshuffle,delBooking,reassignBooking,assignFromPicker,addBlock,removeBlock,addDraftToWaitlist,addFormToWaitlist,addWalkinToWaitlist,removeWaiting,clearAndSeat,openSettle,settleAsked,carryAsked,settleBackAsked,settingsSave:settingsUndo.save,
@@ -4130,7 +4128,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // whole block layout on every keystroke: the exact failure CLAUDE.md
       // records for `liveBookings`.
       onSetZoom:function(z){R.current.setTimelineZoomManual(z);},
-      onFull:function(v,fromKey){R.current.openFull(v,fromKey);},
+      onFull:function(fromKey){R.current.setFullCard(true,fromKey);},
       onRowSize:function(v){R.current.onSetRowSize(v);},
       onPlanWide:function(v){R.current.onSetPlanWide(v);},
       // v18.4.0: Print opens the chooser (day sheet, timeline, both).
@@ -4158,12 +4156,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const emptyWalkin=isViewToday?VA.onWalkin:null;
 
   // v19.1.0: each card's full-screen button, or the header's where the header has the
-  // cards' controls; none while a card is full, whose bar has the way back.
+  // cards' controls; none while a card is full, whose bar has the way back. A split has
+  // ONE, with its tools in the header (ViewSwitcher), because it fills with both views.
   const headFull=compact&&!split&&!full;
   // A phone's goes at the end of the date row, which has the room: on a card it wrapped to
   // a line of its own.
   const dateFull=isMobile&&!full;
-  const onFull=full||headFull||dateFull?null:VA.onFull;
+  const onFull=full||headFull||dateFull||split?null:VA.onFull;
   const planView=<PlanView
     full={full}
     onFull={onFull}
@@ -4326,15 +4325,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // occupy both (which would collide on the singleton timelineZoom /
   // selectedListId / showFinished state). Outside a split it's the original
   // behaviour, slide direction included.
-  // v19.1.0: which card, for a split: the pane whose button was pressed. Leaving goes
-  // back to the split, or the one view, the card came from.
-  function openFull(v,fromKey){
-    if(storedSplit&&storedSplit[focusedPane]!==v) setFocusedPane(focusedPane==="a"?"b":"a");
-    setFullCard(true,fromKey);
-  }
   function toggleFull(){setFullCard(!full,true);}
   function pickView(v){
-    const split=storedSplit;
     if(split){
       const other=focusedPane==="a"?"b":"a";
       // Tapping the view that is already in the OTHER pane swaps the two.
@@ -4343,8 +4335,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // instead of inheriting the size of the pane it moved into. That was the
       // only difference between these two lines and `swapSides`' — one of them
       // was simply missing it.
-      // Full screen shows one pane: the other view is a change of pane, not a swap.
-      if(full&&split[other]===v){bumpSlide("mgt-view-fade");setFocusedPane(other);return;}
       if(split[other]===v){applySplit(fitTimeline(Object.assign({},split,{a:split.b,b:split.a,ratio:1-split.ratio})));setFocusedPane(other);return;}
       if(split[focusedPane]===v) return;
       // v17.11.0: tapping "Timeline" while a side-by-side pane is too narrow for
@@ -4634,7 +4624,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               buttons stay put and the edge wipes them (atoms.jsx, Reveal). The
               `flexShrink: 0` box keeps the fold from squeezing them first: without
               it "· Whole day" (a Reveal, minimum width 0) gave up its 68px and "−"
-              slid 69px right, measured at 998 x 507. */}<Reveal horizontal end speed="move" show={toolbarFolded}>{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls zoom={timelineZoom} setZoom={VA.onSetZoom} maxZoom={tlSettings.maxZoom} followZoom={tlSettings.followZoom} followNow={followNow} setFollowNow={setFollowNow} isToday={viewDate===todayStr()} /></div>:null}</Reveal>{headFull?<FullCardButton onPress={function(k){openFull(view,k);}} />:null}<ViewSwitcher
+              slid 69px right, measured at 998 x 507. */}<Reveal horizontal end speed="move" show={toolbarFolded}>{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls zoom={timelineZoom} setZoom={VA.onSetZoom} maxZoom={tlSettings.maxZoom} followZoom={tlSettings.followZoom} followNow={followNow} setFollowNow={setFollowNow} isToday={viewDate===todayStr()} /></div>:null}</Reveal>{headFull?<FullCardButton onPress={function(k){setFullCard(true,k);}} />:null}<ViewSwitcher
               view={view}
               split={split}
               focusedPane={focusedPane}
@@ -4645,6 +4635,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               onSwapSides={swapSides}
               onToggleDir={toggleSplitDir}
               canTurn={canTurnSplit}
+              onFull={function(k){setFullCard(true,k);}}
               onExitSplit={exitSplit} />{/* v18.4.0: the actions are ONE group, so on a line of their own
               they sit right as a group and, where even that line is too short,
               wrap under the switcher together and stay right (wrapped one by
@@ -4765,7 +4756,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               one-line width never fits beside the controls there, and alone on
               its line the card shrinks (minWidth 0) and wraps inside, as before.
               v18.14.0 (L5): the opened body draws in its own row below, so it is
-              not in that width at all and the card here never changes height. */}{dateFull?<div style={{marginLeft:"auto",alignSelf:"center"}}><FullCardButton onPress={function(k){openFull(view,k);}} /></div>:null}<div ref={summarySlotRef} style={{flexGrow:1,flexShrink:1,flexBasis:"auto",minWidth:0}}>{summaryPanel}</div>{/* v17.9.0: the 🔍/⚙ pair that lived here since v17.0.0 round 8 is
+              not in that width at all and the card here never changes height. */}{dateFull?<div style={{marginLeft:"auto",alignSelf:"center"}}><FullCardButton onPress={function(k){setFullCard(true,k);}} /></div>:null}<div ref={summarySlotRef} style={{flexGrow:1,flexShrink:1,flexBasis:"auto",minWidth:0}}>{summaryPanel}</div>{/* v17.9.0: the 🔍/⚙ pair that lived here since v17.0.0 round 8 is
               gone — both buttons moved up into the header row above, each to the
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
@@ -4773,7 +4764,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               date={viewDate} onDate={goToDate} slotRef={setBarSlot} isMobile={isMobile} inert={anyModal}
               sections={notifSections} notesOpen={notesOpen} onNotes={function(){setNotesOpen(!notesOpen);}}
               unread={whatsappOn?wa.unreadCount:0} onInbox={function(){setShowInbox(true);}}
-              view={activeView} onView={pickView}
+              view={activeView} onView={pickView} split={split}
+              onSwapSides={swapSides} onToggleDir={toggleSplitDir} canTurn={canTurnSplit} onExitSplit={exitSplit}
               onWalkin={openWalkin} onNew={openNew} onExit={function(k){setFullCard(false,k);}} />:null}{/* v17.5.0: in the fixed shell everything from here down lives in ONE
             scroll region, so the two rows above stay pinned. The banners scroll
             away with the content — they're the pinning scope Patryk chose, and

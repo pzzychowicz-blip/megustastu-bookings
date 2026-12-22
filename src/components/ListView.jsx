@@ -1175,7 +1175,7 @@ export const ListView = memo(function ListView({
         </div>
       ) : null}</Reveal>
         </div>
-        {onFull ? <FullCardButton onPress={(k) => onFull("list", k)} /> : null}
+        {onFull ? <FullCardButton onPress={onFull} /> : null}
       </div>
       {/* v18.6.0: in a Reveal, as the two rows above, so the line folds in and
           out; it used to appear and vanish in one commit. And not on an empty

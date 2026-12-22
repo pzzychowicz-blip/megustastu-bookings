@@ -83,7 +83,9 @@ function RowBadge({ n, fill }) {
 // entries", its visible words leading. `inactive` is a row that is showing a state
 // ("Checking…"), `aria-disabled` rather than `disabled` because Chrome blurs a
 // focused control that becomes disabled. `checked` (a boolean) makes the row one of
-// a choice (`menuitemradio`), its icon slot the tick. `busy` says the work one of
+// a choice (`menuitemradio`), its icon slot the tick; with `many` more than one may be on
+// (`menuitemcheckbox`, a split's two views). `refused` (v19.1.0) is a row that cannot be
+// done now and says why when it is picked: dimmed, and its `onPick` still runs. `busy` says the work one of
 // them started is still running: the ⋯ shows it, so the answer can be waited for
 // with the menu shut. `trigger`, `triggerStyle`, `label` and `align` are the
 // header's mark's (above); without them this is the ⋯. `trigger` may be a function
@@ -127,7 +129,7 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
     function onKey(e) {
       if (e.key === "Tab") { close(false); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); return; }
-      const rows = menuRef.current ? Array.from(menuRef.current.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')) : [];
+      const rows = menuRef.current ? Array.from(menuRef.current.querySelectorAll('[role^="menuitem"]')) : [];
       const next = nextMenuIndex(rows.indexOf(document.activeElement), e.key, rows.length);
       if (next === null) return;
       e.preventDefault();
@@ -192,16 +194,16 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
                 {rule ? <div role="separator" style={RULE} /> : null}
                 <button /* @no-lift a row as wide as the menu: .mgt-ac-row tints it through --row-bg */
                   type="button"
-                  role={radio ? "menuitemradio" : "menuitem"}
+                  role={radio ? (it.many ? "menuitemcheckbox" : "menuitemradio") : "menuitem"}
                   aria-checked={radio ? it.checked : undefined}
                   tabIndex={-1}
                   autoFocus={byKey && i === 0}
-                  aria-disabled={it.inactive ? "true" : undefined}
+                  aria-disabled={it.inactive || it.refused ? "true" : undefined}
                   aria-label={it.ariaLabel}
                   title={it.title}
                   onClick={function () { pick(it); }}
                   className="mgt-ac-row mgt-nopress"
-                  style={{ ...ROW, cursor: it.inactive ? "default" : "pointer", color: it.danger ? "var(--danger-text)" : it.inactive ? S.muted : S.text }}
+                  style={{ ...ROW, cursor: it.inactive ? "default" : "pointer", color: it.danger ? "var(--danger-text)" : it.inactive ? S.muted : S.text, opacity: it.refused ? 0.45 : 1 }}
                 >
                   {radio
                     ? <span aria-hidden="true" style={{ display: "flex", width: IC.control, height: IC.control }}>{it.checked ? <CheckIcon size={IC.control} /> : null}</span>

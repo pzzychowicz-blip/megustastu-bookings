@@ -26,12 +26,17 @@ const ROUND = mkBtn({
 
 export function FullBar({
   date, onDate, slotRef, isMobile, inert,
-  sections, notesOpen, onNotes, unread, onInbox, view, onView, onWalkin, onNew, onExit
+  sections, notesOpen, onNotes, unread, onInbox, view, onView, split, onSwapSides, onToggleDir, canTurn, onExitSplit, onWalkin, onNew, onExit
 }) {
+  const viewMenu = (
+    <ViewMenu view={view} onView={onView} split={split} onSwapSides={onSwapSides}
+      onToggleDir={onToggleDir} canTurn={canTurn} onExitSplit={onExitSplit} style={ROUND} />
+  );
   const notes = sections.reduce((n, x) => n + (x.count || 1), 0);
   return (
     <div role="group" aria-label="Full screen controls" className="mgt-top-row" inert={inert} style={{
-      display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base, flexShrink: 0
+      display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base, flexShrink: 0,
+      marginBottom: split ? SP.snug : 0   // clear of the focused pane's corner marks
     }}>
       <nav aria-label="Date" style={{ display: "flex", alignItems: "center", gap: SP.tight, order: isMobile ? -2 : 0 }}>
         <button onClick={() => onDate(stepDate(date, -1))} className="mgt-hover-scale" style={ROUND}
@@ -69,7 +74,7 @@ export function FullBar({
         ) : null}</RowSlot>
         {isMobile ? null : (
           <>
-            <ViewMenu view={view} onView={onView} style={ROUND} />
+            {viewMenu}
             <button onClick={onWalkin} className="mgt-hover-scale" title={"Seat a party that came in without a booking" + keyHint("walkin")}
               style={mkSolidBtn("var(--app-walkin)", { fontSize: T.body, minHeight: H.chrome, padding: "4px 12px" })}>Walk-in</button>
             <button onClick={onNew} className="mgt-hover-scale" title={"Make a new booking" + keyHint("newBooking")}
@@ -78,7 +83,7 @@ export function FullBar({
         )}
         {isMobile ? null : <FullCardButton exit onPress={onExit} />}
       </div>
-      {isMobile ? <div style={{ order: -1, marginLeft: "auto", display: "flex", gap: SP.base }}><ViewMenu view={view} onView={onView} style={ROUND} /><FullCardButton exit onPress={onExit} /></div> : null}
+      {isMobile ? <div style={{ order: -1, marginLeft: "auto", display: "flex", gap: SP.base }}>{viewMenu}<FullCardButton exit onPress={onExit} /></div> : null}
     </div>
   );
 }

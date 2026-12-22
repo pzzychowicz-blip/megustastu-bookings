@@ -44399,3 +44399,17 @@ the page 200px; after, it zooms and the page stays at its place, both ways, and 
 the zoom at 1. So with zoom and pan on, the page is scrolled from outside the floor.
 
 *Gate (commit 16):* main entry 594.90 kB / 180.32 kB gz, 5890 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 17 — full screen keeps a split, both views (Patryk).** Until now it showed the focused pane alone, as commits 7 and 12
+say; that is replaced. `split` is the one split again (`storedSplit` is gone), so the panes, the divider and the focus marks are the
+normal view's. A split has ONE full-screen button, after swap, turn and close in the header; its panes have none.
+The bar's view button ticks both views, puts a pick in the focused pane as the header does, and holds Swap sides,
+Side by side / Top and bottom, and Close split, which leaves the one view in full screen. `ActionMenu` rows gain `many` (more than
+one tick) and `refused` (dimmed, and the pick still runs, so "Too narrow to put the timeline side by side." is said).
+The bar leaves 6px under it for the focused pane's corner marks.
+
+Live on DEV. At 998x507: List beside Plan, header and bar each on one line, panes 453px tall; swap, turn, Timeline into the focused
+pane, the refused turn with its sentence, notices open and shut (222 to 172px a pane and back), ⇧F out and in with the split as it
+was, Close split, Escape closing the menu first and full screen second. In a wide window: Timeline over Plan, 13 of 13 tables.
+
+*Gate (commit 17):* main entry 595.61 kB / 180.44 kB gz, 5892 tests, lint ✖ 63 (0 errors), check:style OK.

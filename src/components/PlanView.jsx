@@ -812,7 +812,7 @@ export const PlanView = memo(function PlanView({
           padding: "2px 10px", borderRadius: R.pill, whiteSpace: "nowrap",
           boxShadow: "var(--shadow-btn)",
         }}>{toTime(slider)}</span>
-        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>{legend}{canFit ? <PlanWidthButton on={!fitRoom} onPress={onWide} /> : null}{onFull ? <FullCardButton onPress={(k) => onFull("plan", k)} /> : null}</span>
+        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>{legend}{canFit ? <PlanWidthButton on={!fitRoom} onPress={onWide} /> : null}{onFull ? <FullCardButton onPress={onFull} /> : null}</span>
       </div>
       {h.closed ? null : (
         <TimeAxis
