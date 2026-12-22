@@ -600,8 +600,8 @@ explaining why is usually the one to read.
   - **A small question has no header and stays centred**, over what it asks about:
     Unsaved changes, Cancel booking?, the seat note. **So does Booking history**
     (Patryk): it was hung with the rest for one commit and read as stuck to the top
-    of the screen, being short and only for reading. `tests/window-header.test.js`
-    holds the list. The inbox and the photo viewer keep a layout of their own.
+    of the screen, being short and only for reading. **And the block table window**
+    (Patryk), short too. `tests/window-header.test.js` holds the list. The inbox and the photo viewer keep a layout of their own.
   - The phone's sheet is full-screen, so its top never moved; its header pins too.
   - A hairline under it, the footer's own, so what scrolls is seen to go under.
   - More's `AutoHeight` takes Settings' `watch`, because every mode switch and month
