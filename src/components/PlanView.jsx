@@ -510,6 +510,9 @@ export const PlanView = memo(function PlanView({
 
   function onWheel(e) {
     if (!gesturesEnabled) return; // no preventDefault → the page scrolls normally
+    // A scroll that began above the floor and brought it under the pointer: the page
+    // is already moving and cannot be held, so it is not a zoom.
+    if (!e.cancelable) return;
     e.preventDefault();
     endSettle();
     const p = toSvg(e);
@@ -522,6 +525,15 @@ export const PlanView = memo(function PlanView({
       return clampPan({ k: k, tx: p.x - k * wx, ty: p.y - k * wy }, fp.room);
     });
   }
+  // v19.1.0: a native listener, not the svg's `onWheel` prop. React attaches `wheel`
+  // as passive, where preventDefault does nothing, so a wheel zoomed the floor AND
+  // scrolled the page under it. No dependency list: `onWheel` is this render's.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  });
   function bgPointerDown(e) {
     // v17.0.0 round 8 (Patryk): a NON-PRIMARY button never arms a pan. The RMB
     // press used to arm one, and its pointerUP then landed on the popup's scrim
@@ -822,7 +834,6 @@ export const PlanView = memo(function PlanView({
              the room's proportions, because the pan and the hit test scale by it, and
              a zoomed floor may draw past it, out to the card's edge. */
           style={{ display: "block", width: floorW == null ? "100%" : floorW, marginInline: "auto", overflow: "visible", transition: "width " + M.shift, touchAction: touchAct }}
-          onWheel={onWheel}
           onPointerDown={bgPointerDown} onPointerMove={bgPointerMove}
           onPointerUp={bgPointerUp} onPointerCancel={bgPointerUp}
           onDoubleClick={gesturesEnabled ? resetView : undefined}>

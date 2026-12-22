@@ -44388,3 +44388,14 @@ while it zooms ("Unable to preventDefault", once per wheel step). It is the same
 
 Not checked, and only a device can: a finger holding and dragging while rows resize, the row-height edge under a finger, the real
 browser full screen with its first Escape and Back, and this version on the Android tablet and an iPhone.
+
+**Commit 16 — a wheel over the Plan zooms and leaves the page still.** The fault named in commit 14, fixed on Patryk's word.
+`PlanView` listens for `wheel` itself, non-passive, in place of the svg's `onWheel` prop.
+**A wheel event that cannot be cancelled is not a zoom**: turned over the row above the floor, the browser scrolls first and the
+event then lands on the floor that came under the pointer, which zoomed it as well.
+
+Live on DEV at 998x507 with the floor filling the width, real wheel events: before, one turn over the floor zoomed it and scrolled
+the page 200px; after, it zooms and the page stays at its place, both ways, and a turn over the row above scrolls 200px and leaves
+the zoom at 1. So with zoom and pan on, the page is scrolled from outside the floor.
+
+*Gate (commit 16):* main entry 594.90 kB / 180.32 kB gz, 5890 tests, lint ✖ 63 (0 errors), check:style OK.

@@ -189,6 +189,12 @@ describe("A8: PlanView takes the limits — which gesture gets which, and what g
     expect(Plan).toMatch(/if \(!gesturesEnabled\) \{\s*settle\(\);\s*setView\(\{ k: 1, tx: 0, ty: 0 \}\);/);
   });
 
+  // v19.1.0: React's `onWheel` prop is passive, so the page scrolled under the zoom.
+  it("the wheel is a native listener that can hold the page", () => {
+    expect(Plan).toMatch(/svg\.addEventListener\("wheel", onWheel, \{ passive: false \}\);/);
+    expect(Plan).not.toMatch(/onWheel=\{/);
+    expect(body("onWheel")).toMatch(/if \(!gesturesEnabled\) return;\s*if \(!e\.cancelable\) return;\s*e\.preventDefault\(\);/);
+  });
   it("the wheel keeps the hard stop; the pinch takes the band; every view change is pan-bounded", () => {
     const wheel = body("onWheel");
     expect(wheel).toMatch(/const k = clampZoom\(/);
