@@ -44372,3 +44372,17 @@ beside the way out and adds no line. The browser's own Escape is tested against 
 *Gate (commit 12):* main entry 594.76 kB / 180.27 kB gz, 5889 tests, lint ✖ 63 (0 errors), check:style OK.
 
 **Commit 13 — DESIGN.md says how the iPhone's top strip works.** The passage commit 9 owed. Docs only.
+
+**Commit 14 — the live checks that were still open.** Nothing found, no code changed. All on DEV, in the Browser pane.
+- **998x507:** Block, Waitlist and Voucher redeem open whole, titles at 42 to 44px, footers on screen.
+- **998x570, full screen:** 13 of 13 tables at 35px on Fit. Settings, Find, the inbox, New booking, Walk-in and More each cover the
+  bar, hold it inert, and close on Escape with the card still full.
+- **Split:** Plan beside List at 1440x900, and the Plan's button in its pane (594 to 615px wide and back); Timeline beside Plan at
+  2500x1100, 13 of 13 tables and the whole floor; Timeline over Plan at 1900x900, Fit 32px and 44px by the button. Full screen out of
+  a split, through all three views from the menu, and the split back after.
+- **Plan at 1440x900:** opening the Summary leaves the floor its size and moves it down (248px); folding the notices grows it (623 to
+  691px) and opening them brings it back. Wheel zoom draws out to the card's edge and a drag pans. Normal and full at 998x570: 495px
+  wide, scrolling, no sideways overflow.
+
+Not checked, and only a device can: a finger holding and dragging while rows resize, the row-height edge under a finger, the real
+browser full screen with its first Escape and Back, and this version on the Android tablet and an iPhone.
