@@ -906,7 +906,7 @@ export function CountBadge({ n, background, float = false, srText, plus = false,
   if (float) {
     return (
       <Presence show={on} tag="span" inClass="mgt-badge-in" outClass="mgt-badge-out"
-        style={{ position: "absolute", top: -6, right: -6, display: "inline-flex" }}>
+        style={{ position: "absolute", top: "var(--badge-top, -6px)", right: -6, display: "inline-flex" }}>
         {pill}
       </Presence>
     );

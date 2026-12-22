@@ -39,6 +39,15 @@ describe("the installed app's top strip covers padding, never the header", () =>
     expect(compact).toBeGreaterThanOrEqual(strip);
     expect(roomy).toBeGreaterThanOrEqual(strip);
   });
+
+  // v19.1.0: the count on the cog stands 6px over its button, so it is what the strip cut.
+  it("brings the counts of the first row down out of it", () => {
+    const strip = Number(css.match(/:root \{ --edge-h: ([1-9]\d*)px; \}/)[1]);
+    expect(css).toContain(".mgt-top-row { --badge-top: calc(var(--edge-h) / 2 - 6px); }");
+    expect(12 + (strip / 2 - 6)).toBeGreaterThanOrEqual(strip);
+    expect(appCode()).toMatch(/<header className="mgt-top-row"/);
+    expect(read("components/FullBar.jsx")).toContain('className="mgt-top-row"');
+  });
 });
 
 describe("the toolbar has one home at a time", () => {

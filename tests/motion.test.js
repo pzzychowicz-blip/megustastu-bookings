@@ -457,7 +457,7 @@ describe("a count badge arrives and leaves", () => {
   const badge = atoms.slice(atoms.indexOf("export function CountBadge"), atoms.indexOf("export function InlineAlert"));
 
   it("float rides a Presence on the badge pair, positioned on the wrapper", () => {
-    expect(badge).toMatch(/<Presence show=\{on\} tag="span" inClass="mgt-badge-in" outClass="mgt-badge-out"\s+style=\{\{ position: "absolute", top: -6, right: -6, display: "inline-flex" \}\}>\s*\{pill\}\s*<\/Presence>/);
+    expect(badge).toMatch(/<Presence show=\{on\} tag="span" inClass="mgt-badge-in" outClass="mgt-badge-out"\s+style=\{\{ position: "absolute", top: "var\(--badge-top, -6px\)", right: -6, display: "inline-flex" \}\}>\s*\{pill\}\s*<\/Presence>/);
   });
 
   it("inline rides a horizontal span Reveal, so the label beside it eases", () => {

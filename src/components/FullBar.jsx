@@ -27,7 +27,7 @@ export function FullBar({
 }) {
   const notes = sections.reduce((n, x) => n + (x.count || 1), 0);
   return (
-    <div role="group" aria-label="Full screen controls" inert={inert} style={{
+    <div role="group" aria-label="Full screen controls" className="mgt-top-row" inert={inert} style={{
       display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base, flexShrink: 0
     }}>
       <nav aria-label="Date" style={{ display: "flex", alignItems: "center", gap: SP.tight, order: isMobile ? -2 : 0 }}>

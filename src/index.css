@@ -1969,6 +1969,11 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
    Timeline's hour labels were under it. A shell that scrolls inside `main` starts
    below the header, so App sets this back to 0 there. */
 :root { --edge-h: 0px; }
+/* v19.1.0: a count on a button's corner (CountBadge) reaches 6px over the button,
+   which in the page's first row is under the strip: "13" on the cog lost its top
+   in the installed app. The rows that can stand there bring theirs down by the
+   overlap, and by nothing in a browser tab. */
+.mgt-top-row { --badge-top: calc(var(--edge-h) / 2 - 6px); }
 @media (display-mode: standalone) {
   :root { --edge-h: 12px; }
   .mgt-edge {

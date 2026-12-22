@@ -44307,3 +44307,10 @@ stayed out of the way of an open window; the fade played 0 to 1 in 250ms both wa
 to be tried.
 
 *Gate (commit 7):* main entry 592.38 kB / 179.22 kB gz, 5882 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 8 — the count on the cog is whole in the installed app.** A corner count reaches 6px over its button, which in
+the page's first row is under `.mgt-edge`'s 12px strip: "13" had no top (iPhone 18 Pro Simulator, iOS 27.3; a browser tab
+has no strip). `.mgt-top-row`, on the header and on the full-screen bar, brings it down by the overlap. The phone's
+full-screen button is centred on the date beside it, 3px lower than commit 7 had it.
+
+*Gate (commit 8):* main entry 592.45 kB / 179.25 kB gz, 5883 tests, lint ✖ 63 (0 errors), check:style OK.

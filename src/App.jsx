@@ -4603,7 +4603,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               It is deliberately outside <header>, so `inert` while a modal is
               open does not reach it — a skip link inside an inert subtree is
               silently unfocusable, the same trap as a live region in one. */}
-          <a className="mgt-skip" href="#mgt-main" title="Jump past the header to the bookings">Skip to bookings</a><header
+          <a className="mgt-skip" href="#mgt-main" title="Jump past the header to the bookings">Skip to bookings</a><header className="mgt-top-row"
           /* v17.12.0: `inert` while a modal is open — see the <main> note below. */
           inert={anyModal}
           ref={headerRef}
@@ -4761,7 +4761,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               one-line width never fits beside the controls there, and alone on
               its line the card shrinks (minWidth 0) and wraps inside, as before.
               v18.14.0 (L5): the opened body draws in its own row below, so it is
-              not in that width at all and the card here never changes height. */}{dateFull?<div style={{marginLeft:"auto"}}><FullCardButton onPress={function(k){openFull(view,k);}} /></div>:null}<div ref={summarySlotRef} style={{flexGrow:1,flexShrink:1,flexBasis:"auto",minWidth:0}}>{summaryPanel}</div>{/* v17.9.0: the 🔍/⚙ pair that lived here since v17.0.0 round 8 is
+              not in that width at all and the card here never changes height. */}{dateFull?<div style={{marginLeft:"auto",alignSelf:"center"}}><FullCardButton onPress={function(k){openFull(view,k);}} /></div>:null}<div ref={summarySlotRef} style={{flexGrow:1,flexShrink:1,flexBasis:"auto",minWidth:0}}>{summaryPanel}</div>{/* v17.9.0: the 🔍/⚙ pair that lived here since v17.0.0 round 8 is
               gone — both buttons moved up into the header row above, each to the
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
