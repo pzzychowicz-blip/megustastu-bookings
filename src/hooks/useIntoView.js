@@ -21,7 +21,7 @@ import { exitHold } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
 import { scrollPort } from "../lib/edge-scroll";
 import { intoView } from "../lib/into-view";
-import { reduceMotionOn } from "../components/atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { keyboardInsetOf } from "./useKeyboardInset";
 import { shortViewportOf } from "./useShortViewport";
 

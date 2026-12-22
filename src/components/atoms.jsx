@@ -25,6 +25,7 @@ import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
 import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, StatusIcon } from "./Icons";
 
 // ── Style-builder helpers ─────────────────────────────────────────────────────
@@ -1979,23 +1980,6 @@ export function SlideView({ dir, fill = false, children }) {
 // movement WITHIN the container. A whole-container move is the page scrolling
 // or reflowing around it, which is not this hook's business and which the
 // browser has already drawn correctly.
-// ── reduceMotionOn — the WAAPI half of the motion kill-switch (v17.15.0) ────
-// index.html's reduced-motion rules rewrite CSS `animation-duration` and
-// `transition-duration`; NEITHER reaches a Web-Animations `animate()` call, so
-// anything driven from JS has to ask in JS. Two things now do — `useFlip`'s
-// list reorder and `NotificationStrip`'s date swap — which is one more than the
-// number of copies of this expression that may exist.
-//
-// Both inputs matter and they are different intents: `data-motion="reduce"` is
-// the per-device "Reduce animations" toggle, whose stated job is weak tablet
-// hardware where the cheapest frame is no frame; `prefers-reduced-motion` is the
-// OS-level request. Read at call time, never cached — the toggle can flip while
-// the app is running.
-export function reduceMotionOn() {
-  return document.documentElement.dataset.motion === "reduce"
-    || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-}
-
 // `isQuiet` (v17.6.0-wa-sandbox) — an optional PREDICATE that re-measures
 // WITHOUT animating when it returns true. It is NOT superseded by v17.15.0's
 // container-relative measurement above, and the two answer different faults:

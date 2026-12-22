@@ -40,7 +40,8 @@ import { useState, useEffect, useRef, useId, useSyncExternalStore } from "react"
 import { T, FW, SP, IC, exitHold } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
 import { intoView } from "../lib/into-view";
-import { BusyMark, Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn, reduceMotionOn } from "./atoms";
+import { BusyMark, Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { TrashIcon, LockIcon } from "./Icons";
 import { FoldRows } from "./FoldRows";
 import { PinField } from "./PinField";

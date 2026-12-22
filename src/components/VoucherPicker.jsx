@@ -56,7 +56,8 @@ import {
 import { formatDay } from "../lib/day";
 import { useAcRow, AC_ROW } from "../hooks/useAcRow";
 import { AcMenu } from "./AcMenu";
-import { Fld, OutlineChip, Reveal, InlineAlert, mkInp, mkBtn, reduceMotionOn } from "./atoms";
+import { Fld, OutlineChip, Reveal, InlineAlert, mkInp, mkBtn } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 
 const STATE_TONE = { open: "success", spent: "neutral", expired: "warn", void: "danger" };
 

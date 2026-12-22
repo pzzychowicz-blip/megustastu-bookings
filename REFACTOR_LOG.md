@@ -44474,3 +44474,9 @@ Android may take a pull that starts at the screen's very side for Back.
 by name. Measured at 1400×900 and 998×507, the add form and the list of blocks: the same room above and below in all four.
 
 *Gate (commit 22):* main entry 597.60 kB / 180.93 kB gz, 5928 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 23 — the import cycle is gone (the review of 2026-12-22, A8).** `Overlay` draws `PanelFrame` and `PanelFrame` asked atoms
+`reduceMotionOn`: the app's first cycle, from commit 21. The question is in `lib/reduce-motion.js`, asked there by all ten files, so
+three hooks no longer import atoms for it. `tests/import-cycles.test.js` walks every static import under `src/` and fails on a cycle.
+
+*Gate (commit 23):* main entry 597.60 kB / 180.94 kB gz, 5930 tests, lint ✖ 63 (0 errors), check:style OK.

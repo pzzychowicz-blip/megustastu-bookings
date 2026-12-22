@@ -31,7 +31,8 @@
 // the strip as a whole, so the setting keeps working and gains reach.
 
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { Reveal, reduceMotionOn } from "./atoms";
+import { Reveal } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { R, M, T, FW, IC } from "../lib/constants";
 import { ChevronDownIcon } from "./Icons";

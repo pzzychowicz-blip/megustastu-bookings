@@ -11,7 +11,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { M } from "../lib/constants";
 import { pageHidden } from "../lib/after-frame";
-import { reduceMotionOn } from "../components/atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 
 export function useFullCard({ busy }) {
   const [full, setFull] = useState(false);

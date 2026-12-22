@@ -40,7 +40,7 @@
 import { useRef, useLayoutEffect, useEffect } from "react";
 import { OPEN, GRID_CLOSE, QUARTER_HOURS, S, R, T, FW } from "../lib/constants";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { reduceMotionOn } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 // v17.5.0 correction: no toTime here any more — the selected-time badge moved
 // up into PlanView's Now/legend row, so the tape renders no text of its own
 // beyond the hour labels.

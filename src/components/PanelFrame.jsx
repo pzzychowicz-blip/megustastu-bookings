@@ -13,7 +13,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { M, R } from "../lib/constants";
 import { PANEL_EDGES, fitBox, moveBox, resizeBox, sameBox } from "../lib/panel-box";
-import { reduceMotionOn } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 
 const CURSOR = { n: "ns-resize", s: "ns-resize", w: "ew-resize", e: "ew-resize", nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize" };
 // A press on the bar that moves less than this is a press, half of a double one perhaps.

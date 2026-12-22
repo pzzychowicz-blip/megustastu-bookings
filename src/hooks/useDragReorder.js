@@ -41,7 +41,7 @@ import { M, R } from "../lib/constants";
 import { slotAt } from "../lib/reorder";
 import { beginHold } from "../lib/holdSelection";
 import { edgeVelocity, edgeStep, scrollParentY, scrollBounds } from "../lib/edge-scroll";
-import { reduceMotionOn } from "../components/atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 
 // How far a press must travel before it is a drag: a finger's tremble is not.
 const DRAG_SLOP = 4;
