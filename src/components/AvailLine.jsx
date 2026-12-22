@@ -55,6 +55,11 @@
 // field's suggestion rows. Enter and Space on a focused chip are unaffected,
 // because a key press raises no mousedown.
 
+// v19.1.0 (commit 19): `looking` is "no table" known and the other times still being
+// looked for. The four chips are there from the start, invisible, with the words over
+// them, so the line opens at the size it keeps. For the same reason a sentence that lost
+// its times keeps the row's height (`!warn`); it was 8px shorter.
+
 import { useRef } from "react";
 import { BLOCK_BG, FW, H, IC, M, R, SP, T } from "../lib/constants";
 import { lineTimes } from "../lib/booking-logic";
@@ -64,6 +69,7 @@ import { TimeChip } from "./TimeChip";
 import { WaitIcon } from "./Icons";
 
 const LINE_TIMES = 4;
+const HELD_ROOM = [...Array(LINE_TIMES).keys()];
 // The sentence's share of a row's free space against the actions' 1: all of it,
 // to the pixel, and the actions keep the row to themselves once they wrap.
 const SENTENCE_GROW = 9999;
@@ -75,29 +81,40 @@ const WORDS_FADE_IN = "opacity " + M.move + " var(--t-tap)";
 // left the compositor's fade at 0.08 before the answer came back.
 const ANSWER_HIDE = "opacity " + M.tap + " var(--t-tap)";
 
-export function AvailLine({ text, warn, sugg, onTapTime, onAddToWaitlist, checking = false, leaving = false }) {
+export function AvailLine({ text, warn, sugg, onTapTime, onAddToWaitlist, checking = false, leaving = false, looking = false }) {
   const role = ALERT_TONES[warn ? "warn" : "danger"];
   const times = lineTimes(sugg, LINE_TIMES);
   const rowRef = useRef(null);
   const sentenceRef = useRef(null);
   const actionsRef = useRef(null);
   const wrapped = useSharesLine(rowRef, sentenceRef, actionsRef).same === false;
-  // A sentence alone keeps the notice's own padding; with 40px controls in the row,
-  // they are its height. Wrapped, it takes the phone's padding, the same as the
-  // country codes above it.
-  const hasActions = times.length > 0 || !!onAddToWaitlist;
+  // A named refusal keeps the notice's own padding; otherwise the row's 40px controls
+  // are its height, whether or not there are any. Wrapped, it takes the phone's
+  // padding, the same as the country codes above it.
   const answerHidden = checking || leaving;
-  const padding = !hasActions ? null : wrapped ? "10px 12px" : "4px 4px 4px 14px";
+  const padding = warn ? null : wrapped ? "10px 12px" : "4px 4px 4px 14px";
   return (
     <InlineAlert tone={role.tone} tint={role.tint} icon={null} style={{ marginBottom: SP.base, ...(padding ? { padding: padding } : null) }}>
       <span style={{ display: "grid" }}>
-      <span ref={rowRef} inert={answerHidden} style={{ gridArea: "1 / 1", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.snug, opacity: answerHidden ? 0 : 1, transition: checking && !leaving ? ANSWER_HIDE : ANSWER_FADE }}>
+      <span ref={rowRef} inert={answerHidden} style={{ gridArea: "1 / 1", minWidth: 0, minHeight: warn ? undefined : H.control, display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.snug, opacity: answerHidden ? 0 : 1, transition: checking && !leaving ? ANSWER_HIDE : ANSWER_FADE }}>
         <span ref={sentenceRef} style={{ flex: SENTENCE_GROW + " 1 auto", minWidth: 0, fontSize: T.lead }}>
           {text}
         </span>
         <span ref={actionsRef} style={{ display: "flex", flexWrap: "wrap", flex: "1 1 auto", gap: SP.snug }}>
+          {looking ? (
+            <span style={{ position: "relative", display: "flex", flex: "1 1 auto" }}>
+              <span aria-hidden="true" style={{ visibility: "hidden", display: "flex", flexWrap: "wrap", flex: "1 1 auto", gap: SP.tight }}>
+                {HELD_ROOM.map(function (k) {
+                  return <TimeChip key={k} time="20:00" style={{ flex: "1 1 0", minHeight: H.control, padding: "0 6px" }} description="" />;
+                })}
+              </span>
+              <span className="mgt-wait-in" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", whiteSpace: "nowrap", fontSize: T.body, fontWeight: FW.medium }}>
+                Looking for other times…
+              </span>
+            </span>
+          ) : null}
           {times.length > 0 ? (
-            <span onMouseDown={function (e) { e.preventDefault(); }} style={{ display: "flex", flexWrap: "wrap", flex: "1 1 auto", gap: SP.tight }}>
+            <span className="mgt-appear" onMouseDown={function (e) { e.preventDefault(); }} style={{ display: "flex", flexWrap: "wrap", flex: "1 1 auto", gap: SP.tight }}>
               {times.map(function (t) {
                 return <TimeChip key={t} time={t} onPick={onTapTime} style={{ flex: "1 1 0", minHeight: H.control, padding: "0 6px" }} description={"Change the time to " + t + ", when a table is free"} />;
               })}

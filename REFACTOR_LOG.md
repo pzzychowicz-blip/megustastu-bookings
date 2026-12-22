@@ -44424,3 +44424,23 @@ Live on DEV, Timeline, List and Plan, bar height sampled every 8ms through both 
 the same on both days.
 
 *Gate (commit 18):* main entry 596.16 kB / 180.59 kB gz, 5893 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 19 — the booking form opens at the height it keeps (Patryk).** It opened with a "Checking table availability…" row that
+folded once the scan answered, or grew by the "No table" line. Measured at 1366x1300 before: New 900 to 851px over 0.7s, Edit 984
+to 935, a full evening 954 to 1013.
+The page now dims at once and the form comes whole, when its scans have answered (`opened`, `Overlay`'s `waiting`). Past the 0.15s
+grace a pill says "Checking the tables…". After a second it opens regardless.
+The scan is two: whether there is a table, then the other times, which can take 0.6s. "No table for 2 at 20:00" is said on the
+first, with the times' room kept. On a phone that line wraps, so its height is the times' as well and the form waits for them.
+A later check is said in the Tables row and moves nothing; the row in the body is gone from the walk-in too.
+The kitchen's "No kitchen-friendly alternatives found nearby." was in red while the search for them still ran. It says "Looking for
+quieter times…" until the answer.
+
+After, mounted at 1366x1300, 998x570 and 375x812, five kinds of evening: one height from the first frame drawn, all fifteen. Drawn at
+36 to 56ms, 138 to 149ms on a full evening, 0.8s on a full evening on a phone. At 6x CPU slowdown the pill shows. A change of time
+moves nothing, at 1x and 6x. In the app on DEV: New, Edit and Walk-in one height each; Escape during the wait closes it and gives the
+focus back.
+Still moving, as before: the content under the kitchen notice when a change of time ends it (eased), and a phone's walk-in footer
+(206 to 125px) on a full evening with no other time at all.
+
+*Gate (commit 19):* main entry 597.04 kB / 180.94 kB gz, 5903 tests, lint ✖ 63 (0 errors), check:style OK.

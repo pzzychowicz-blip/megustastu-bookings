@@ -3158,11 +3158,11 @@ describe("the save and the preview ask tablesKept (v18.3.2)", () => {
   // on every change of the time, which no build or render test would notice.
   it("the band holds while a refused answer is re-checked, and nothing stale shows", () => {
     expect(FORM).toMatch(/const answeredNo=formAvail&&!formAvail\.ok\?formAvail:null;/);
-    expect(FORM).toContain("const {answer:lineAvail,shown:lineShown,checking:lineChecking,words:lineWords}=useLineBand(answeredNo,availScan.pending,lineSaid);");
+    expect(FORM).toContain("const {answer:lineAvail,shown:lineShown,checking:lineChecking,words:lineWords,looking:lineLooking}=useLineBand(timesPending?null:answeredNo,availScan.pending||timesPending,lineSaid,timesPending?answeredNo:null);");
     const Band = stripComments(readFileSync(new URL("../src/hooks/useLineBand.js", import.meta.url), "utf8")).join("\n");
     expect(Band, "from the render that starts the check, so never a commit behind").toMatch(/if \(!pending\) \{\s*if \(open !== !!refused\) setOpen\(!!refused\);/);
-    expect(Band).toMatch(/const checking = pending && open;/);
-    expect(Band).toMatch(/shown: !!refused \|\| checking, checking, answer: refused \|\| held, words: refused \? words : heldWords/);
+    expect(Band).toMatch(/const checking = pending && open && !looking;/);
+    expect(Band).toMatch(/shown: !!live \|\| checking, checking, looking, answer: live \|\| held, words: live \? words : heldWords/);
     // v18.19.0: the sentence is held with its answer, never rebuilt from the draft mid-check.
     expect(Band).toMatch(/if \(refused && heldWords !== words\) setHeldWords\(words\);/);
     expect(FORM).toMatch(/text=\{lineWords\}/);
@@ -3184,8 +3184,9 @@ describe("the save and the preview ask tablesKept (v18.3.2)", () => {
     expect(Line).toMatch(/opacity: answerHidden \? 0 : 1, transition: checking && !leaving \? ANSWER_HIDE : ANSWER_FADE/);
   });
 
-  it("the body's row stays shut while the band is up: at dinner the kitchen's scan would open it on every change of time", () => {
-    expect(FORM).toMatch(/const availChecking=!lineShown&&\(availScan\.pending\|\|\(kitchenBusy&&kitchenScan\.pending\)\);/);
+  it("v19.1.0: the body has no row for the check, which opened the form 49px taller than it ended", () => {
+    expect(FORM).not.toContain("Checking table availability");
+    expect(FORM).not.toContain("availChecking");
   });
 
   it("H3: a named refusal yields to Save's, the same sentence, rather than standing beside it", () => {

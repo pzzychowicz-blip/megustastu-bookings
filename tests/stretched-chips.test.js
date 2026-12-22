@@ -30,7 +30,7 @@ describe("the availability line", () => {
     expect(Line.indexOf("ref={actionsRef}")).toBeLessThan(Line.indexOf("times.length > 0 ? ("));
   });
   it("the padding follows the wrap, never the reverse: it is the only thing `wrapped` touches but the bar", () => {
-    expect(Line).toMatch(/const padding = !hasActions \? null : wrapped \? "10px 12px" : "4px 4px 4px 14px";/);
+    expect(Line).toMatch(/const padding = warn \? null : wrapped \? "10px 12px" : "4px 4px 4px 14px";/);
     expect(Line.match(/\bwrapped\b/g).length).toBe(3);
     expect(Line).toMatch(/flex: wrapped \? "1 1 100%" : "1 1 auto"/);
   });

@@ -19,6 +19,11 @@
 //                  line read "No table for 12 at 20:45" beside 21:15's times before
 //                  20:45 had been asked about (measured on the tablet).
 //
+// v19.1.0 (commit 19): `early` is a refusal known BEFORE its other times are found
+// (the search can take 0.6s on a full evening). With no band up yet it opens the band at
+// once, `looking`, with room kept for the times, so nothing grows when they land. Over a
+// band that is already up a re-check is drawn as it was: `checking`, until both are in.
+//
 // `open` says a refusal was still the answer when the check began, so a first check
 // opens nothing. Both are set during render, React's own pattern for a value derived
 // from the last one, so the band is never a commit behind: it holds from the render
@@ -26,15 +31,25 @@
 
 import { useState } from "react";
 
-export function useLineBand(refused, pending, words) {
+export function useLineBand(refused, pending, words, early = null) {
   const [held, setHeld] = useState(null);
   const [heldWords, setHeldWords] = useState("");
   const [open, setOpen] = useState(false);
+  const [first, setFirst] = useState(false); // `held` is an `early` refusal, its times still to come
   if (!pending) {
     if (open !== !!refused) setOpen(!!refused);
     if (refused && held !== refused) setHeld(refused);
     if (refused && heldWords !== words) setHeldWords(words);
+    if (first) setFirst(false);
   }
-  const checking = pending && open;
-  return { shown: !!refused || checking, checking, answer: refused || held, words: refused ? words : heldWords };
+  const looking = pending && !!early && (!open || first);
+  if (looking) {
+    if (!open) setOpen(true);
+    if (!first) setFirst(true);
+    if (held !== early) setHeld(early);
+    if (heldWords !== words) setHeldWords(words);
+  }
+  const checking = pending && open && !looking;
+  const live = looking ? early : refused;
+  return { shown: !!live || checking, checking, looking, answer: live || held, words: live ? words : heldWords };
 }

@@ -538,7 +538,12 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // third surface opened over Settings (the discard confirm, a special day, the
 // activity log) would otherwise make six blurs against the tablet's four
 // (root CLAUDE.md, tests/blur-budget.test.js).
-export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false }) {
+//
+// `waiting` (v19.1.0, commit 19) — the words to say while a window works out what it will
+// show, e.g. "Checking the tables…". The page dims at once and the card waits, laid out but
+// not drawn, so it opens at the size it keeps; null (or a prop never passed) draws it. It is
+// for a FOOTED window's OPENING: once drawn, a window never goes back to waiting.
+export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
   const mob = typeof window !== "undefined" && window.innerWidth < 600;
   const scrollRef = useRef(null);
@@ -547,9 +552,16 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // <ModalPresence> (default false when there's no provider → enter-only). Mobile
   // = slide-up/down sheet; desktop = scrim fade + card fade/scale. See index.html.
   const { leaving } = useModalPresence();
-  const sheetCls = leaving ? "mgt-sheet-out" : "mgt-sheet-in";
+  const [drawn, setDrawn] = useState(!waiting);
+  if (!waiting && !drawn) setDrawn(true);
+  // Not drawn yet: no entrance class, and none of the exit's either when it is closed
+  // meanwhile, because the exit starts from a card in full view. Opacity, not
+  // `visibility`: the dialog takes the focus as it mounts.
+  const unseen = !!waiting && !drawn;
+  const sheetCls = unseen ? undefined : leaving ? "mgt-sheet-out" : "mgt-sheet-in";
   const scrimCls = leaving ? "mgt-scrim-out" : "mgt-scrim-in";
-  const cardCls = leaving ? "mgt-card-out" : "mgt-card-in";
+  const cardCls = unseen ? undefined : leaving ? "mgt-card-out" : "mgt-card-in";
+  const unseenCard = unseen ? { opacity: 0, pointerEvents: "none" } : null;
   // v18.3.0 (N1): how much of the screen the on-screen keyboard covers (0 when
   // there is none). A fixed box follows the LAYOUT viewport, which the iOS
   // keyboard does not shrink, so Save sat behind it. Every box below stays
@@ -711,7 +723,10 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     // insets are 0 in portrait, so portrait is unchanged).
     if (footer) {
       return wrap(
-        <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
+        <>
+        {/* A sheet has no scrim, so one stands in for it until it has slid over it. */}
+        <Presence show={unseen && !leaving} inClass="mgt-scrim-in" outClass="mgt-scrim-out" style={{ position: "fixed", inset: 0, zIndex: 200, background: "var(--scrim)" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
+        <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ ...unseenCard, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
           {sheetEdge("var(--bg-sheet-mobile)")}
           {headEl({ paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))" }, "env(safe-area-inset-top)")}
           <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: header ? SP.roomy : "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", boxSizing: "border-box" }}>
@@ -721,6 +736,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
             {footer}
           </div>
         </div>
+        </>
       );
     }
     // No footer: the scroller is absolutely placed, which padding cannot move,
@@ -760,10 +776,11 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     <div
       className={scrimCls}
       style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !unseen) onClose(); }}
     >
+      <Presence show={unseen} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
       {footer ? (
-        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
+        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ ...unseenCard, background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
           {headEl({ paddingLeft: SP.section, paddingRight: SP.section }, 0)}
           <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "24px", paddingTop: header ? SP.gutter : SP.section, boxSizing: "border-box" }}>
             {children}
@@ -775,6 +792,27 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
           {children}
         </div>
       )}
+    </div>
+  );
+}
+
+// The words of an Overlay's `waiting`, in the middle of the screen. It arrives on
+// `.mgt-wait-in` (its grace is there) and leaves from the opacity it had reached, which is
+// what the keyframe pair every other surface leaves on cannot do: it starts from 1, so a
+// window ready within the grace would have flashed words nobody had seen.
+function WaitPill({ show, children }) {
+  const ref = useRef(null);
+  const [said, setSaid] = useState(children); // it fades out with the words it had
+  if (children && children !== said) setSaid(children);
+  useLayoutEffect(function () {
+    const el = ref.current;
+    if (show || !el) return;
+    const from = reduceMotionOn() ? "0" : getComputedStyle(el).opacity;
+    el.animate([{ opacity: from }, { opacity: 0 }], { duration: M.dur.move, easing: M.easeOut, fill: "forwards" });   /* @motion */
+  }, [show]);
+  return (
+    <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div ref={ref} className="mgt-wait-in"><ToastPill tone="var(--accent)" busy style={{ fontSize: T.lead }}>{said}</ToastPill></div>
     </div>
   );
 }

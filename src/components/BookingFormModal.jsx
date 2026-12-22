@@ -37,7 +37,7 @@
 //     ordering as today, no z-index changes)
 //   • manualBooking IIFE (feeds the stayed-in-parent ManualModal)
 
-import { useRef, useState, useMemo } from "react";
+import { useRef, useState, useMemo, useEffect } from "react";
 import { KITCHEN_TABLE_LIMIT, STATUS_BTN_BG, BLOCK_INK, S, BTN, R, M, hoursFor, INDOOR, OUTDOOR, T, FW, H, IC, SP, exitHold } from "../lib/constants";
 import {
   getDur, toMins, toTime,
@@ -110,6 +110,10 @@ import { TagChips } from "./TagChips";
 // a hard CI gate. Only one modal is ever mounted at a time, so a fixed id
 // cannot collide; useId() would be the answer if that stopped being true.
 const FORM_ERROR_ID = "mgt-form-error";
+// v19.1.0 (commit 19): the longest the window waits for its first answers, in ms.
+const OPEN_WAIT_MAX = 1000;
+// A footer is what makes an Overlay a footed card, so the waiting one has an empty one.
+const NO_FOOTER_YET = <span />;
 // v18.18.0: the phone refusal's "Other code…" pill, a row as wide as the codes above
 // it and as tall as they are, its words at the left and the ▾ at the right.
 const OTHER_CODE = { width: "100%", height: H.control, padding: "0 12px", justifyContent: "space-between" };
@@ -513,16 +517,28 @@ export function BookingFormModal({
     const noResh=!optimizerActiveFor(form.date,autoOptimizer);
     const tables=trialFits(liveBookings,form.date,form.time,size,form.preference||"auto",d,tableBlocks,editId,form.preferredTables,noResh);
     if(tables) return {ok:true,tables:tables,sugg:null};
-    const sugg=findTimes(form.date,size,form.preference,liveBookings,d,sm,tableBlocks,editId,noResh,notBefore);
-    return {ok:false,tables:null,sugg:formatSugg(sugg,sm)};
+    return {ok:false,tables:null,sugg:null,asks:{size:size,d:d,sm:sm,noResh:noResh}};
   },[form.time,form.date,form.size,form.customDur,form.preference,form.manualTables,form.preferredTables,form.status,form._clearManual,bookings,liveBookings,tableBlocks,editId,autoOptimizer,hoursSig,swap,nowMins,today]);
-  const formAvail=availScan.value;
+  // v19.1.0 (commit 19): "no table" is one trial, the other times are one per quarter
+  // hour (up to 0.6s), so they are looked for apart, after the answer they go with. The
+  // times are asked for by the verdict's own `asks`, a new object per verdict, so a
+  // change of any input takes them away with it.
+  const asks=(availScan.value&&availScan.value.asks)||null;
+  const timesScan=useDeferredCompute(function(){
+    if(!asks) return null;
+    return formatSugg(findTimes(form.date,asks.size,form.preference,liveBookings,asks.d,asks.sm,tableBlocks,editId,asks.noResh,notBefore),asks.sm);
+  },[asks]);
+  const timesPending=!!asks&&timesScan.pending;
+  const verdict=availScan.value,otherTimes=timesScan.value;
+  const formAvail=useMemo(function(){
+    return asks&&!timesPending?{ok:false,tables:null,sugg:otherTimes}:verdict;
+  },[verdict,asks,timesPending,otherTimes]);
   // v18.14.0 (correction 10, Patryk): the line keeps its band while a refused answer is
   // re-checked (`useLineBand`).
   const answeredNo=formAvail&&!formAvail.ok?formAvail:null;
   // v18.19.0: the sentence is held with the answer it describes (`useLineBand`'s `words`).
   const lineSaid=answeredNo?(answeredNo.refusal||"No table for "+(Number(form.size)||2)+" at "+form.time):"";
-  const {answer:lineAvail,shown:lineShown,checking:lineChecking,words:lineWords}=useLineBand(answeredNo,availScan.pending,lineSaid);
+  const {answer:lineAvail,shown:lineShown,checking:lineChecking,words:lineWords,looking:lineLooking}=useLineBand(timesPending?null:answeredNo,availScan.pending||timesPending,lineSaid,timesPending?answeredNo:null);
 
   // ── v18.0.0 session 8 (items 2b, 7): this guest's other vouchers ───────────
   // Read once per mount, like the picker's own and the Vouchers tab's: expiry is
@@ -702,7 +718,7 @@ export function BookingFormModal({
       // pre-existing shape had the same wart on any changed edit the optimiser
       // answered with the same tables; one test, one fix.
       const wasLine=(changed||cleared)&&!mt&&!pinnedTbl&&curTbl&&!(previewTbls&&tblKey(previewTbls)===tblKey(curTbl));
-      leftEls.push(<TablesPreview key="tables" tables={showTbl||previewTbls} auto={!showTbl} was={wasLine?"was: "+curTbl.join(", "):null} pending={availScan.pending} />);
+      leftEls.push(<TablesPreview key="tables" tables={showTbl||previewTbls} auto={!showTbl} was={wasLine?"was: "+curTbl.join(", "):null} pending={availScan.pending} cue={!lineShown} />);
       leftEls.push(<RowSlot key="clrmt" show={!!mt} gap={8}>{mt?<button
         className="mgt-hover-scale mgt-press"
         style={mkBtn({fontSize: T.body,background:BTN.quiet})}
@@ -724,7 +740,7 @@ export function BookingFormModal({
       );
     }
     const leftEls=[<span key="lbl" style={{fontSize: T.body,color:"var(--text-secondary)",fontWeight: FW.medium}}>Tables</span>];
-    leftEls.push(<TablesPreview key="tables" tables={mt||previewTbls} auto={!mt} was={null} pending={availScan.pending} />);
+    leftEls.push(<TablesPreview key="tables" tables={mt||previewTbls} auto={!mt} was={null} pending={availScan.pending} cue={!lineShown} />);
     leftEls.push(<RowSlot key="clrmt" show={!!mt} gap={8}>{mt?<button
       className="mgt-hover-scale mgt-press"
       style={mkBtn({fontSize: T.body,background:BTN.quiet})}
@@ -758,6 +774,7 @@ export function BookingFormModal({
     sugg={lineAvail.sugg}
     checking={lineChecking}
     leaving={!lineShown}
+    looking={lineLooking}
     onTapTime={function(t){setForm(function(f){return Object.assign({},f,{time:t});});}}
     onAddToWaitlist={!editId&&onAddToWaitlist&&!lineAvail.refusal?onAddToWaitlist:null} />:null;
   // v15.0.0: closed-day notice — the chosen date falls on a weekday marked Closed
@@ -783,15 +800,21 @@ export function BookingFormModal({
     return kitchenBusy?findKitchenFriendlyTimes(bookings,form.date,Number(form.size)||2,form.preference||"auto",form.customDur||getDur(Number(form.size)||2),form.time,editId,tableBlocks,notBefore):null;
   },[kitchenBusy,bookings,form.date,form.size,form.preference,form.customDur,form.time,editId,tableBlocks,hoursSig,notBefore]);
   const kitchenSugg=kitchenScan.value;
-  // v16.3.0 perf phase 2: the ⏳ cue — shown while a deferred scan is pending.
-  // Its Reveal's ease (--t-reveal, 520ms) is the natural grace: a fast scan
-  // unmounts it having barely opened (imperceptible sliver), a slow scan shows
-  // it fully.
-  // One shared row covers both scans; it sits in the availBanner's slot region.
-  // v18.14.0 (correction 10): not while the line's band is up. It says so itself, and
-  // at dinner the kitchen's scan would open this row under it on every change of time.
-  const availChecking=!lineShown&&(availScan.pending||(kitchenBusy&&kitchenScan.pending));
-  const checkingRow=<div style={{background:"var(--bg-soft)",border:"1px solid var(--border-soft)",borderRadius:R.card,padding:"10px 14px",marginBottom:12,fontSize: T.body,fontWeight: FW.medium,color:"var(--text-muted)",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}><span aria-hidden="true" className="mgt-dot-pulse" style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--text-muted)", flexShrink: 0 }} />Checking table availability…</div>;
+  // v19.1.0 (commit 19, Patryk): the window opens complete. Its height follows from the
+  // two scans (a "Checking table availability…" row opened with it and folded, 49px;
+  // "No table for 2 at 20:00" then grew it 56), so until their first answers land only
+  // the page's dimming shows, with Overlay's `waiting` words once that takes a moment,
+  // and the body is mounted ONCE, with the answers in it: every Reveal in it is born in
+  // its place. Set during render, so the answer and the window are one commit. The timer
+  // is for a scan that never answers (a throw): the form opens without it.
+  // After that a check says so in the Tables row (`TablesPreview`), which takes no room.
+  const [opened,setOpened]=useState(false);
+  // On a phone the line wraps, so its height is the times' too, and the window waits for them.
+  if(!opened&&!availScan.pending&&!(kitchenBusy&&kitchenScan.pending)&&!(isMobile&&timesPending)) setOpened(true);
+  useEffect(function(){
+    const t=setTimeout(function(){setOpened(true);},OPEN_WAIT_MAX);
+    return function(){clearTimeout(t);};
+  },[]);
   // v17.8.0 review fix: these two colours are hex literals ON PURPOSE, and must
   // stay that way. The chip FILLS below are hard-coded pale green / pale yellow
   // — deliberately theme-invariant, like the timeline's BLOCK_BG. The token
@@ -816,7 +839,7 @@ export function BookingFormModal({
   const kitchenSugBlock=(kitchenSugg&&(kitchenSugg.before.length||kitchenSugg.after.length))?<div style={{marginTop:8}}><div style={{fontSize: T.small,color:S.muted,marginBottom:6}}><span
           style={{background:"rgba(220,252,231,0.8)", /* @fixed-fill */ color:KTXT_OK,padding:"2px 6px",borderRadius:R.pill,fontSize: T.micro,fontWeight: FW.semi}}>green</span>= tables available  <span
           style={{background:"rgba(254,249,195,0.8)", /* @fixed-fill */ color:KTXT_TIGHT,padding:"2px 6px",borderRadius:R.pill,fontSize: T.micro,fontWeight: FW.semi}}>yellow</span>= kitchen ok, tables tight</div>{kitchenSugg.before.length?<div style={{marginBottom:4}}><span style={{fontWeight: FW.bold,fontSize: T.body}}>Before: </span><span style={{display:"inline-flex",gap:4,flexWrap:"wrap"}}>{renderKitchenTimes(kitchenSugg.before)}</span></div>:null}{kitchenSugg.after.length?<div><span style={{fontWeight: FW.bold,fontSize: T.body}}>After: </span><span style={{display:"inline-flex",gap:4,flexWrap:"wrap"}}>{renderKitchenTimes(kitchenSugg.after)}</span></div>:null}</div>:
-    (kitchenBusy?<div style={{marginTop:6,fontSize: T.body,color:"var(--danger-text)"}}>No kitchen-friendly alternatives found nearby.</div>:null);
+    (kitchenBusy?<div style={{marginTop:6,fontSize: T.body,color:kitchenScan.pending?S.muted:"var(--danger-text)"}}>{kitchenScan.pending?"Looking for quieter times…":"No kitchen-friendly alternatives found nearby."}</div>:null);
   // v17.15.2. Two things happened here, and only the FIRST is the pane sweep.
   //
   // (1) The BUSY state was the banned semantic triple and is now an AlertPanel.
@@ -1104,7 +1127,7 @@ export function BookingFormModal({
 
   // ── The form modal itself ──
   return (
-    <Overlay onClose={function(){onClose();}} footer={footerEl} covered={covered} header={<ModalTitle background={form.returnOf?"var(--app-success-solid)":"var(--app-new)"}>{editId?"Edit booking":(form.returnOf?"Book again":"New booking")}</ModalTitle>}><AutoHeight>{returnOfBanner}{/* v17.15.2: Reveal-wrapped. It appears and disappears as you change the DATE — the most-used control on this form — and it was the one banner in the modal doing that by hard cut while its three siblings below (regular / no-show / duplicate-phone) had eased since v17.8.0. */}<Reveal show={!!closedBanner}>{closedBanner}</Reveal><Section><div style={{display:"grid",gridTemplateColumns:formCols,gap:12}}><Fld label="Customer name" req={true} invalid={invalidField("name")} describedBy={FORM_ERROR_ID}>{function(fid,reqAttrs){return <div style={{position:"relative"}}><input
+    <Overlay onClose={function(){onClose();}} footer={opened?footerEl:NO_FOOTER_YET} waiting={opened?null:"Checking the tables…"} covered={covered} header={<ModalTitle background={form.returnOf?"var(--app-success-solid)":"var(--app-new)"}>{editId?"Edit booking":(form.returnOf?"Book again":"New booking")}</ModalTitle>}>{opened?<AutoHeight>{returnOfBanner}{/* v17.15.2: Reveal-wrapped. It appears and disappears as you change the DATE — the most-used control on this form — and it was the one banner in the modal doing that by hard cut while its three siblings below (regular / no-show / duplicate-phone) had eased since v17.8.0. */}<Reveal show={!!closedBanner}>{closedBanner}</Reveal><Section><div style={{display:"grid",gridTemplateColumns:formCols,gap:12}}><Fld label="Customer name" req={true} invalid={invalidField("name")} describedBy={FORM_ERROR_ID}>{function(fid,reqAttrs){return <div style={{position:"relative"}}><input
             id={fid}
             {...reqAttrs}
             value={form.name}
@@ -1194,7 +1217,7 @@ export function BookingFormModal({
               style={{background:"var(--bg-stepper)",border:"1px solid var(--border-soft)",borderRadius:R.pill,width:H.control,height:H.control,fontSize: T.display,cursor:"pointer",color:S.text,fontWeight: FW.semi,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"var(--shadow-input)"}}
               aria-label="Increase duration"
               title="Increase how long the party stays, 15 minutes at a time"
-              {...stepPress(function(){const v=Math.max(15,Math.min(480,dur+15));setForm(function(f){return Object.assign({},f,{customDur:v===auto?null:v});});})}>+</button><span style={{fontSize: T.body,color:S.text,marginLeft:4}}>{"End: "+endTime}</span>{resetDurBtn}</div></Fld></div></Section><Reveal show={!!kitchenLoad}>{kitchenSection}</Reveal>{tablesBtn}<Reveal show={availChecking}>{checkingRow}</Reveal>{quickStatusBtns}<Section><Fld label="Notes">{function(fid){return <textarea
+              {...stepPress(function(){const v=Math.max(15,Math.min(480,dur+15));setForm(function(f){return Object.assign({},f,{customDur:v===auto?null:v});});})}>+</button><span style={{fontSize: T.body,color:S.text,marginLeft:4}}>{"End: "+endTime}</span>{resetDurBtn}</div></Fld></div></Section><Reveal show={!!kitchenLoad}>{kitchenSection}</Reveal>{tablesBtn}{quickStatusBtns}<Section><Fld label="Notes">{function(fid){return <textarea
           id={fid}
           value={form.notes}
           onChange={function(e){setForm(function(f){return Object.assign({},f,{notes:e.target.value});});}}
@@ -1257,6 +1280,6 @@ export function BookingFormModal({
             <Toggle label="Repeat weekly" description="Make this a standing booking, the same day and time every week" on={!!form.repeatWeekly} onClick={function(){setForm(function(f){return Object.assign({},f,{repeatWeekly:!f.repeatWeekly});});}} />
           </div>
         </Section>
-      ):null}</AutoHeight></Overlay>
+      ):null}</AutoHeight>:null}</Overlay>
   );
 }

@@ -66,6 +66,10 @@ import { keyHint } from "../lib/shortcuts";
 // dark mode. A token may only be used where the surface under it flips as well.
 const KTXT_OK = "#166534", KTXT_TIGHT = "#854d0e";   /* @fixed-fill */
 
+// v19.1.0 (commit 19): "no table" before its other times are found (`useLineBand`'s
+// `early`): the availability line opens with the form, not after the search.
+const NO_TIMES_YET = { earlier: [], later: [] };
+
 export function WalkinForm({
   draft, setDraft,
   error,
@@ -158,7 +162,7 @@ export function WalkinForm({
   // tablet, and nothing on screen said there was no table. A picked table settles
   // the question, so the line goes with that tap rather than after the scan.
   const wAsking = wSel.length === 0;
-  const wLine = useLineBand(wAsking ? wAutoCheck : null, wAsking && wChecking, "No table for " + wSize + " at " + wTime);
+  const wLine = useLineBand(wAsking ? wAutoCheck : null, wAsking && wChecking, "No table for " + wSize + " at " + wTime, wAsking && wChecking ? NO_TIMES_YET : null);
   const wCap = getCapOf(wSel);
   const wOk = wSel.length > 0 && wCap >= wSize;
   const wPickSaid = pickNote && pickNote.at === wSel.join("|") ? pickNote.text : null;
@@ -357,6 +361,7 @@ export function WalkinForm({
               sugg={wLine.answer}
               checking={wLine.checking}
               leaving={!wLine.shown}
+              looking={wLine.looking}
               onTapTime={(t) => setDraft({ ...wf, tables: [], time: t, _pre: false })}
               onAddToWaitlist={onAddToWaitlist || null}
             />
@@ -495,12 +500,6 @@ export function WalkinForm({
         swapBusy={false}
       />
 
-      {/* v16.3.0 perf phase 2: ⏳ cue while the deferred suggestion scan runs.
-          Reveal-wrapped — its ease (--t-reveal, 520ms) is the grace, so a
-          fast scan shows only an imperceptible sliver instead of a flash. */}
-      <Reveal show={wChecking && wAsking && !wLine.shown}>
-        <div style={{ background: "var(--bg-soft)", border: "1px solid var(--border-soft)", borderRadius: R.card, padding: "10px 14px", marginBottom: 12, fontSize: T.body, fontWeight: FW.medium, color: "var(--text-muted)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><span aria-hidden="true" className="mgt-dot-pulse" style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--text-muted)", flexShrink: 0 }} />Checking table availability…</div>
-      </Reveal>
       {wKitchenSection}
 
       <Section>

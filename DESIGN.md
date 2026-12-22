@@ -1945,6 +1945,15 @@ shows its time.**
   tables to opacity 0 in the frame the check starts, holds their room so nothing beside
   them moves, and fades the next answer in where they stood on `M.move`. A sentence that
   depends on the answer ("was:") waits for it, as the availability line's band does.
+  Where the answer would stand it says "Checking…", past the grace (v19.1.0), unless the
+  availability line is saying it. **A check never opens a row of its own**: the one the
+  forms had, "Checking table availability…", moved everything under it twice a check.
+- **A window opens at the height it keeps (v19.1.0, Patryk).** Where what it shows waits on
+  a slow answer, the page dims at once and the card stays undrawn (`Overlay`'s `waiting`)
+  until the answers are in, then arrives whole. Past `--t-tap` the words say what is
+  awaited, in the middle of the screen; a quick open shows none. The wait has a ceiling
+  (`OPEN_WAIT_MAX`, 1s), and what is still missing then has its room kept ("Looking for
+  other times…"). A new window whose height follows an answer does the same.
 - **A typed 60-minute booking at 1×** (about 79px) has less room than the chip, which
   is cut at the handle rather than dropped. It is the one place a time is cut.
 

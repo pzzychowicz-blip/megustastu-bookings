@@ -48,7 +48,7 @@ describe("the Tables row", () => {
   const form = read("BookingFormModal.jsx");
   it("goes through TablesPreview on both forms, with the scan's pending", () => {
     expect(form.match(/<TablesPreview key="tables"/g)).toHaveLength(2);
-    expect(form.match(/pending=\{availScan\.pending\} \/>/g)).toHaveLength(2);
+    expect(form.match(/pending=\{availScan\.pending\} cue=\{!lineShown\} \/>/g)).toHaveLength(2);
     expect(form).not.toContain("(auto)<");
   });
   it("hides an unanswered check in that frame and keeps its room", () => {

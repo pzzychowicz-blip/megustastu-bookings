@@ -1833,6 +1833,10 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
 @keyframes mgt-ghost-out { to { opacity: 0; } }
 .mgt-fade-in { animation: mgt-fade-in var(--t-shift) var(--ease-out) both; }
 .mgt-appear  { animation: mgt-appear  var(--t-move) var(--ease-out); }
+/* v19.1.0 (commit 19): words that say "this is taking a moment". The delay is the grace:
+   an answer inside it never shows them. An ANIMATION, not a timer, because what they
+   announce blocks the main thread, and an opacity animation runs without it. */
+.mgt-wait-in { animation: mgt-appear var(--t-move) var(--ease-out) var(--t-tap) both; }
 /* (.mgt-fade-in-slow is GONE — 17.8.0 sweep.) It existed only to run 50%
    longer than a 180ms .mgt-fade-in, so that the Inbox⇄Archived swap — the
    whole list pane, not a tab body — had time to read. v17.8.0 moved
