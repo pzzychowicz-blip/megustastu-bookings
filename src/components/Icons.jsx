@@ -143,6 +143,15 @@ export function RowHeightIcon(props) {
   );
 }
 
+// v19.1.0: RowHeightIcon turned, for the Plan at the width of its card.
+export function FillWidthIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M3 4v16M21 4v16M7.5 12h9M10 9l-3 3 3 3M14 9l3 3-3 3" />
+    </Svg>
+  );
+}
+
 export function CloseIcon(props) {
   return (
     <Svg {...props}>

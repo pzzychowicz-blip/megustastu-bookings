@@ -38,6 +38,7 @@
 // Blur budget: no backdrop-filter here — popovers use the opaque popup tokens.
 
 import { FullCardButton } from "./FullCardButton";
+import { PlanWidthButton } from "./PlanWidthButton";
 import { useState, useRef, useEffect, memo } from "react";
 import { BTN, S, BLOCK_BG, BLOCK_INK, hoursFor, GRID_CLOSE, R, M, T, FW, IC, RIM_SOLID, exitHold } from "../lib/constants";
 import { toMins, toTime, getBlockSlots, statusOrder, getDur, describeBooking, guestsLabel, firstStartOf, countLabel } from "../lib/booking-logic";
@@ -170,7 +171,8 @@ export const PlanView = memo(function PlanView({
   // Both scalars, for the React.memo reason above.
   showAvail = true, walkinSize = 2,
   // v19.1.0: Fit height, this device's: the floor shrinks until the whole room shows.
-  fitRoom = false,
+  // `canFit` is whether it may at all; `onWide` is the button that says which.
+  fitRoom = false, canFit = false, onWide,
   full = false, onFull = null   // v19.1.0: the full-screen card
 }) {
   const fp = (layout && layout.floorPlan) || { room: { w: 900, h: 600 }, tables: {}, walls: [], doors: [] };
@@ -798,7 +800,7 @@ export const PlanView = memo(function PlanView({
           padding: "2px 10px", borderRadius: R.pill, whiteSpace: "nowrap",
           boxShadow: "var(--shadow-btn)",
         }}>{toTime(slider)}</span>
-        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>{legend}{onFull ? <FullCardButton onPress={(k) => onFull("plan", k)} /> : null}</span>
+        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>{legend}{canFit ? <PlanWidthButton on={!fitRoom} onPress={onWide} /> : null}{onFull ? <FullCardButton onPress={(k) => onFull("plan", k)} /> : null}</span>
       </div>
       {h.closed ? null : (
         <TimeAxis

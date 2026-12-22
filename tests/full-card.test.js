@@ -123,6 +123,13 @@ describe("how it is wired", () => {
     expect(hook).toContain('const where=full?"full":"normal";');
     expect(hook).toContain("fit:canFit&&rowSize.full===null}");
   });
+  it("keeps the Plan's width in full screen apart, and in the normal view it is Settings' switch (Patryk)", () => {
+    expect(app).toContain("fitRoom={planFits} canFit={canFit} onWide={VA.onPlanWide}");
+    const hook = code("hooks/useShellPrefs.js");
+    expect(hook).toContain("const planFits=canFit&&(full?!planWideFull:fitHeight.plan);");
+    expect(hook).toContain('if(!full){ onSetFitHeight("plan",!wide); return; }');
+    expect(code("components/PlanView.jsx")).toContain("{canFit ? <PlanWidthButton on={!fitRoom} onPress={onWide} /> : null}");
+  });
   it("counts the notices in the bar, never in App's render", () => {
     expect(app).not.toMatch(/notifSections\.reduce/);
     expect(code("components/FullBar.jsx")).toContain("sections.reduce(");

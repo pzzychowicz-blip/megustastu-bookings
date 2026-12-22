@@ -618,7 +618,7 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
                   <div style={{ textAlign: "left" }}>
                     <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Plan</div>
                     <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
-                      The floor shrinks so the whole room is on screen.
+                      The floor shrinks so the whole room is on screen. Off, it fills the width. The same as the button on the Plan.
                     </div>
                   </div>
                   <Toggle label="Fit height for the Plan" description="Draw the Plan so the whole room is on screen" on={fitHeight.plan} onClick={() => onSetFitHeight("plan", !fitHeight.plan)} />

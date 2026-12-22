@@ -44347,3 +44347,13 @@ then a press Fit; the edge's double-click the same. Full screen opened on Fit at
 normal view kept its own. At 998x507 the switch took the rows 44 to 32 and its Undo back, and 60 set by hand came back too.
 
 *Gate (commit 10):* main entry 593.13 kB / 179.55 kB gz, 5886 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 11 — the Plan can fill the width again.** Patryk wanted the choice back. ↔ beside the legend (`PlanWidthButton`)
+draws the floor at its card's width, as it was before commit 5, and back; dark while on, as Follow is. In the normal view it is
+Settings' Fit height for the Plan; in full screen it has its own key (Patryk: kept apart, as the row height is). The Plan
+still opens with the whole room. Not drawn where nothing is fitted.
+
+Live on DEV: at 998x507 the floor went 495 to 938 wide and back (725 · 856 · 918 · 937 on the way, and the same steps back),
+in the normal view and in full screen, each keeping its own; at 1180x820 all 13 tables show while it is off.
+
+*Gate (commit 11):* main entry 594.12 kB / 179.85 kB gz, 5887 tests, lint ✖ 63 (0 errors), check:style OK.

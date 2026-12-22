@@ -19,6 +19,7 @@
 //   dragHold, onSetDragHold                                 Drag hold (lib/drag-hold.js), v18.17.0
 //   fitHeight, onSetFitHeight, canFit                       Fit height (lib/row-fit.js), v19.1.0
 //   rows {hand, fit}, onSetRowSize(px | "fit" | "base")       the Timeline's rows, for the card on screen
+//   planFits, onSetPlanWide(wide)                           the Plan's floor, the same way
 //   split, focusedPane, setFocusedPane, applySplit,
 //   fitTimeline, confirmSplit, swapSides, toggleSplitDir,
 //   exitSplit, setSplitRatio, splitSideBySideOk             Split View
@@ -270,6 +271,12 @@ function readRowSize(){
     });
   }catch{/* ignore */}
   return out;
+}
+// v19.1.0 (Patryk): the Plan at the width of its card in full screen, apart from the normal
+// view's, which is `fitHeight.plan`. This device's, stored only when on.
+const PLAN_WIDE_FULL_KEY="mgt-plan-wide-full";
+function readPlanWideFull(){
+  try{return localStorage.getItem(PLAN_WIDE_FULL_KEY)==="1";}catch{return false;}
 }
 const INDOOR_TINT_KEY="mgt-tl-indoortint";
 function readIndoorTint(){
@@ -634,8 +641,10 @@ export function useShellPrefs({
   // turned. `fitHeight` is returned as null there, and Settings draws no row for it.
   const [fitHeight,setFitHeight]=useState(readFitHeight);
   const [rowSize,setRowSize]=useState(readRowSize);
+  const [planWideFull,setPlanWideFull]=useState(readPlanWideFull);
   const canFitHeight=!isMobile&&!isPhoneScreen(window.screen);
   const canFit=canFitHeight&&fitHeight.on;
+  const planFits=canFit&&(full?!planWideFull:fitHeight.plan);
   // The header stays put in every view at every size (Patryk), so pressing Fit never
   // moves it. Only the List has a say of its own: pinning is all its switch does.
   const fitPins=canFit&&(view!=="list"||fitHeight.list);
@@ -715,6 +724,14 @@ export function useShellPrefs({
       if(v===null) localStorage.removeItem(ROW_SIZE_KEYS[where]); else localStorage.setItem(ROW_SIZE_KEYS[where],String(v));
     }catch{/* ignore */}
     setRowSize(function(was){return Object.assign({},was,{[where]:v});});
+  }
+  // The Plan's own button, for the card on screen: in the normal view it IS Settings' switch.
+  function onSetPlanWide(wide){
+    if(!full){ onSetFitHeight("plan",!wide); return; }
+    try{
+      if(wide) localStorage.setItem(PLAN_WIDE_FULL_KEY,"1"); else localStorage.removeItem(PLAN_WIDE_FULL_KEY);
+    }catch{/* ignore */}
+    setPlanWideFull(wide);
   }
   // For the card on screen. In the normal view "fit" and "base" ARE Settings' Timeline
   // switch, and a height set by hand turns it off; where nothing can fit, both only take
@@ -843,7 +860,7 @@ export function useShellPrefs({
     splitEnabled, onToggleSplitEnabled,
     swEnabled, onToggleSw,
     fitHeight: canFitHeight ? fitHeight : null, onSetFitHeight, canFit,
-    rows, onSetRowSize,
+    rows, onSetRowSize, planFits, onSetPlanWide,
     tlSettings, onSetTlSetting,
     largeText, onToggleLargeText,
     indoorTint, onToggleIndoorTint,

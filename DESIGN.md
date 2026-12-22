@@ -2084,7 +2084,9 @@ name reads the same in a 32px row as in a 72px one.
 
 **The Plan does it with its scale**: the floor is drawn as large as the height or the width allows, and stops where a
 60cm table is 33px, the smallest a finger should aim at; past that the view scrolls (Patryk). What is written in a table
-is drawn up to 1.3 times larger to make up for the scale. The List only pins its header, and its bookings scroll.
+is drawn up to 1.3 times larger to make up for the scale. **A button beside the legend draws it at the width of its card
+instead** (Patryk), as it was before Fit height, and the view scrolls: a toggle, dark while on as Follow is, kept apart for
+full screen, and gone where nothing is fitted (a phone, Fit height off), since the floor is that wide there already. The List only pins its header, and its bookings scroll.
 
 **A height set by hand wins** (Patryk): − and + step the rows by 4px between 28 and 96, and the lower edge of the table
 column drags them. **The button between them swaps two answers**, Fit from any height and the normal height from Fit; so
