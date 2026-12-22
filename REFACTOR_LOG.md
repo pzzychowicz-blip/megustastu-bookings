@@ -44500,3 +44500,12 @@ Measured frame by frame, closed 0, 40, 90, 160 and 600ms after the press, at 998
 the inbox: opacity never rises and the sheet's place never jumps. The exit takes the 240ms it took.
 
 *Gate (commit 25):* main entry 597.60 kB / 180.94 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 26 — a phone's full-screen button stands in the title row (the review, A2; Patryk).** At the end of the date row it took a line of
+its own at 375 to 402px whenever somebody was on the waitlist, and dropped the view 48px. It is beside the connection dot now
+(`titleFull`), which always has the room. Measured at 360, 375, 402 and 440, today and the next two days: same row as the dot, page never
+wider than the screen; in by a tap and out by Shift+F, focus back on it.
+What it costs: on a special day with a name, the line under the title can wrap where it did not (Christmas Eve at 440, a closed Christmas
+at 375 and under), 14px. A normal day's line has room everywhere.
+
+*Gate (commit 26):* main entry 597.57 kB / 180.92 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.

@@ -119,7 +119,7 @@ describe("how it is wired", () => {
     expect(app).not.toMatch(/split=full|storedSplit/);
   });
   it("gives a split one button, after its tools in the header, and its panes none", () => {
-    expect(app).toContain("const onFull=full||headFull||dateFull||split?null:VA.onFull;");
+    expect(app).toContain("const onFull=full||headFull||titleFull||split?null:VA.onFull;");
     const tools = code("components/ViewSwitcher.jsx");
     expect(tools.indexOf("<FullCardButton split onPress={onFull} />")).toBeGreaterThan(tools.indexOf("onClick={onExitSplit}"));
   });
@@ -177,8 +177,9 @@ describe("how it is wired", () => {
       expect(code("components/" + f + ".jsx")).toContain('<FullCardButton onPress={onFull} />');
     }
   });
-  it("puts a phone's button on the date row, never on a card, where it took a line", () => {
-    expect(app).toContain("const dateFull=isMobile&&!full;");
+  it("puts a phone's button in the title row, where it can never take a line of its own (Patryk)", () => {
+    expect(app).toContain("const titleFull=isMobile&&!full;");
+    expect(app).toMatch(/\{titleFull\?<FullCardButton [^>]*\/>:null\}\{connStatus\}/);
   });
   it("drops the legends, and their height from the fit", () => {
     for (const f of ["useRowFit", "usePlanFit"]) {

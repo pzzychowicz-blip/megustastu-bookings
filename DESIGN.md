@@ -2116,7 +2116,7 @@ is beside the way out, where it adds no line. **A split keeps both views** (Patr
 tools in the header, never one per pane; the view button's menu then ticks both and holds those tools under a line. The bell and the chat mark are there only with something waiting, and the notices
 open under the bar on the bell's tap. No legend and no hint, whatever the height. It is another page rather than a move,
 so it fades in on `M.dur.move` in both directions, as a day change does. **The button takes no line of its own where it
-can be helped**: a card's last control, the header's on the compact layout, the date row's on a phone. The List has no
+can be helped**: a card's last control, the header's on the compact layout, beside the connection dot on a phone. The List has no
 toolbar, so there it ends the tag chips' row.
 
 ### The strip round an iPhone's camera (v19.1.0)

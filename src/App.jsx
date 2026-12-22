@@ -4159,10 +4159,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // cards' controls; none while a card is full, whose bar has the way back. A split has
   // ONE, with its tools in the header (ViewSwitcher), because it fills with both views.
   const headFull=compact&&!split&&!full;
-  // A phone's goes at the end of the date row, which has the room: on a card it wrapped to
-  // a line of its own.
-  const dateFull=isMobile&&!full;
-  const onFull=full||headFull||dateFull||split?null:VA.onFull;
+  // A phone's stands beside the connection dot, in the one row that always has the room: on
+  // a card it took a line of its own, and on the date row it did whenever somebody waited.
+  const titleFull=isMobile&&!full;
+  const onFull=full||headFull||titleFull||split?null:VA.onFull;
   const planView=<PlanView
     full={full}
     onFull={onFull}
@@ -4615,7 +4615,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               style={GEAR_BTN}><CogIcon size={IC.chrome} /><CountBadge n={crashes.count} plus={crashes.more} float background="var(--app-danger-solid)" /></button><div style={{minWidth:0}}><h1 style={{fontSize:isMobile||compact?T.title:T.display,fontWeight: FW.bold,margin:0,whiteSpace:compact?"nowrap":undefined}}>{generalSettings.restaurantName}</h1>{compact?null:<div style={{fontSize: T.body,color:S.text,fontWeight: FW.medium}}>{/* v18.2.0: separators. The double spaces between the three facts were
                 collapsed by HTML to one, so it read "4 indoor 9 outdoor 13:00 -
                 22:00" — one run of numbers (the design critique). A middle dot
-                between facts, an en dash in the range. */}{INDOOR.length+" indoor · "+OUTDOOR.length+" outdoor · "+(dayClosed?"Closed":hourLabel(OPEN)+"–"+hourLabel(CLOSE))+(viewHours.special?" · "+(viewHours.note||"special day"):"")}</div>}</div>{isMobile?<div style={{marginLeft:"auto",flexShrink:0}}>{connStatus}</div>:null}</div><div ref={headCtrlRef} style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",justifyContent:"flex-end",flexGrow:1,minWidth:0}}>{/* v18.14.0 (H7): Follow and zoom on a short screen, easing out with the
+                between facts, an en dash in the range. */}{INDOOR.length+" indoor · "+OUTDOOR.length+" outdoor · "+(dayClosed?"Closed":hourLabel(OPEN)+"–"+hourLabel(CLOSE))+(viewHours.special?" · "+(viewHours.note||"special day"):"")}</div>}</div>{isMobile?<div style={{marginLeft:"auto",flexShrink:0,display:"flex",alignItems:"center",gap:SP.snug}}>{titleFull?<FullCardButton onPress={function(k){setFullCard(true,k);}} />:null}{connStatus}</div>:null}</div><div ref={headCtrlRef} style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",justifyContent:"flex-end",flexGrow:1,minWidth:0}}>{/* v18.14.0 (H7): Follow and zoom on a short screen, easing out with the
               Timeline when the view changes. v18.18.0 (Patryk): first in this group,
               before Timeline/List/Plan, as on a big screen they sit on the right. He
               chose it knowing that where the group takes a line of its own (today,
@@ -4756,7 +4756,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               one-line width never fits beside the controls there, and alone on
               its line the card shrinks (minWidth 0) and wraps inside, as before.
               v18.14.0 (L5): the opened body draws in its own row below, so it is
-              not in that width at all and the card here never changes height. */}{dateFull?<div style={{marginLeft:"auto",alignSelf:"center"}}><FullCardButton onPress={function(k){setFullCard(true,k);}} /></div>:null}<div ref={summarySlotRef} style={{flexGrow:1,flexShrink:1,flexBasis:"auto",minWidth:0}}>{summaryPanel}</div>{/* v17.9.0: the 🔍/⚙ pair that lived here since v17.0.0 round 8 is
+              not in that width at all and the card here never changes height. */}<div ref={summarySlotRef} style={{flexGrow:1,flexShrink:1,flexBasis:"auto",minWidth:0}}>{summaryPanel}</div>{/* v17.9.0: the 🔍/⚙ pair that lived here since v17.0.0 round 8 is
               gone — both buttons moved up into the header row above, each to the
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
