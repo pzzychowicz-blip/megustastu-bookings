@@ -119,6 +119,14 @@ describe("the walk-in's answer is the booking form's line", () => {
 
 describe("a busy table in the grid both pickers share", () => {
   const GRID = stripComments(readFileSync(new URL("../src/components/TableGrid.jsx", import.meta.url), "utf8")).join("\n");
+  // v19.1.0 (the review, A4): at 998 x 507 Assign showed tables 3, 4 and 5 before scrolling.
+  it("stands its groups side by side where the card has room, three buttons to a line", () => {
+    expect(GRID).toContain('gridTemplateColumns: "repeat(auto-fit, minmax(" + COL_MIN + "px, 1fr))"');
+    const [, col] = GRID.match(/const COL_MIN = (\d+);/), [, w] = GRID.match(/width: (\d+), height: 52/);
+    expect(+col, "three buttons and two gaps").toBe(3 * w + 2 * 8);
+    const MANUAL = stripComments(readFileSync(new URL("../src/components/ManualModal.jsx", import.meta.url), "utf8")).join("\n");
+    expect(MANUAL, "the line that took the room").not.toContain("Tap tables to select");
+  });
 
   it("is the danger pane's pair, with no opacity to take the text down with it", () => {
     expect(GRID).toMatch(/else if \(blocked\) \{ bg = "var\(--danger-bg\)"; +clr = "var\(--danger-text\)";/);

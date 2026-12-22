@@ -271,7 +271,7 @@ git history, `git show 18f3ee66:src/components/CLAUDE.md`). The visual system is
 
 - **Shortcuts.jsx** — the keyboard cheatsheet. **Most sections are drawn from the shortcut table** (`shortcutDocs()`, `lib/shortcuts.js`), so a key added there is listed; `OWN_SECTIONS` are the keys handled elsewhere, read from `ownShortcutDocs()` since v18.18.0 (they are data in `lib/shortcuts.js`, so `keyHint` reads them too), `SECTION_ORDER` the tab's order. **A row whose key works only behind a gate carries `when` and is listed through the SAME gate `useKeyboardShortcuts` checks** (`"sandbox"` is `WA_SANDBOX`, `"whatsapp"` the module; Settings passes `whatsappOn`). `shortcutShown` is module-private (Fast Refresh); `tests/shortcuts-tab.test.js` calls the component with `WA_SANDBOX` mocked off.
 
-- **TableGrid.jsx** — the table picker grid used by the Manual and Block modals.
+- **TableGrid.jsx** — the table picker grid of Assign and the walk-in. Its groups stand in as many columns as the card has room for (`COL_MIN`, three buttons; v19.1.0): two on the tablet, one on a phone. `PrefPickerModal` still draws a copy of its own, in one column.
 
 - **FoldRows.jsx** — a list with no FLIP, where a row somebody removes folds (v18.14.0): `items`, `idOf`, and a function as children. People, the quick-reply templates, Reminders, the tag lists, special days, standing bookings and the duration tiers fold on `ROW_FOLD`; with a `gap`, chips open sideways on `RowSlot` (the pinned countries). A row's space is its own margin, never the list's flex `gap`, which stays beside a row folded to nothing. Tiers have no ids, so a tier's place is its id. `tests/fold-rows.test.js`.
 

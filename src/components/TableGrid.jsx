@@ -24,6 +24,12 @@ import { isIn } from "../lib/booking-logic";
 // inline "Preferred tables" picker in App.jsx (new-booking form). Two
 // independent UI components reading the same layout descriptor → shared.
 
+// v19.1.0 (the review, A4; Patryk): the groups stand side by side where the card has room for
+// two, so the tablet shows six tables and not three before it scrolls. COL_MIN is three
+// buttons and their gaps (208): narrower, a group of three would break in two. A phone's
+// card holds one column, as before. The last of an odd number takes the whole width.
+const COL_MIN = 208;
+
 export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
   const seatedBusySet = seatedBusy || new Set();
   const swapBusyFlag = !!swapBusy;
@@ -38,9 +44,9 @@ export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
   }
 
   return (
-    <div>
-      {TABLE_GROUPS.map((grp) => (
-        <div key={grp.name} style={{ marginBottom: 16 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(" + COL_MIN + "px, 1fr))", gap: 16, marginBottom: 16 }}>
+      {TABLE_GROUPS.map((grp, i) => (
+        <div key={grp.name} style={{ gridColumn: i % 2 === 0 && i === TABLE_GROUPS.length - 1 ? "1 / -1" : undefined }}>
           <div style={{ fontSize: T.body, fontWeight: FW.bold, color: grp.color, marginBottom: 2, textAlign: "center" }}>
             {grp.name}
           </div>

@@ -328,9 +328,6 @@ export function ManualModal({ booking, bookings, onSave, onClose, onDirty, title
           }}
         />
       </div>
-      <div style={{ fontSize: T.body, color: S.text, marginBottom: 14, textAlign: "center" }}>
-        Tap tables to select / deselect.
-      </div>
       {/* v17.15.2 (follow-up): the ninth banned triple — a titled list, so an
           AlertPanel. `SwapIcon` because the panel IS the swap it is warning
           about, the same icon the strip's reshuffle section wears. */}

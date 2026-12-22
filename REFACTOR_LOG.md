@@ -44524,3 +44524,11 @@ number alone, as the full-screen bar's is; the card's own toolbar keeps the word
 Measured at 998x507 and 1280x600 with WhatsApp on, today and tomorrow, 1x to 4.5x: 51px at every step, the page's top at 108.
 
 *Gate (commit 28):* main entry 597.80 kB / 180.99 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 29 — the table picker shows twice the tables before it scrolls (the review, A4; Patryk).** At 998x507 Assign showed 3, 4 and 5 and
+scrolled 500px for the rest. "Tap tables to select / deselect." is gone, as it was from the walk-in, and the groups stand in two columns
+where the card has room for three buttons in each. Measured on DEV's six groups: Assign shows 3 to 8 and scrolls 174; the walk-in
+scrolls 397 instead of 694, its first line of tables half under the footer as it was. A phone keeps one column: Assign scrolls 29px
+less, the walk-in the same. The booking form's preferred tables draw their own copy and stay as they are.
+
+*Gate (commit 29):* main entry 597.81 kB / 181.05 kB gz, 5934 tests, lint ✖ 63 (0 errors), check:style OK.
