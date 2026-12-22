@@ -587,7 +587,7 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
               <div style={{ textAlign: "left" }}>
                 <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Fit height</div>
                 <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
-                  This device only. The view fills the height of the screen, with the title bar and the date row in place.
+                  This device only. The title bar and the date row stay in place, and a view can be sized to the height of the screen.
                 </div>
               </div>
               <Toggle label="Fit height" description="Let the view fill the height of this screen" on={fitHeight.on} onClick={() => onSetFitHeight("on", !fitHeight.on)} />
@@ -598,24 +598,22 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
                   <div style={{ textAlign: "left" }}>
                     <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Timeline</div>
                     <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
-                      Rows grow or shrink so every table is on screen.
+                      Rows grow or shrink so every table is on screen. Off, they keep their own height. The same as Fit on the Timeline.
                     </div>
                   </div>
                   <Toggle label="Fit height for the Timeline" description="Size the Timeline's rows so every table is on screen" on={fitHeight.timeline} onClick={() => onSetFitHeight("timeline", !fitHeight.timeline)} />
                 </div>
-                <Reveal show={fitHeight.timeline}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
-                    <div style={{ textAlign: "left" }}>
-                      <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Smallest row</div>
-                      <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
-                        When the tables do not fit at this height, the Timeline scrolls.
-                      </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
+                  <div style={{ textAlign: "left" }}>
+                    <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Smallest row</div>
+                    <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
+                      When the tables do not fit at this height, the Timeline scrolls. In full screen too.
                     </div>
-                    <MiniStepper label="smallest row" description="the smallest row the Timeline may shrink to" value={fitHeight.minRow} fmt={(v) => v + " px"}
-                      disableDec={fitHeight.minRow <= FIT_ROW_MIN.min} disableInc={fitHeight.minRow >= FIT_ROW_MIN.max}
-                      onDec={() => onSetFitHeight("minRow", fitHeight.minRow - FIT_ROW_MIN.step)} onInc={() => onSetFitHeight("minRow", fitHeight.minRow + FIT_ROW_MIN.step)} />
                   </div>
-                </Reveal>
+                  <MiniStepper label="smallest row" description="the smallest row the Timeline may shrink to" value={fitHeight.minRow} fmt={(v) => v + " px"}
+                    disableDec={fitHeight.minRow <= FIT_ROW_MIN.min} disableInc={fitHeight.minRow >= FIT_ROW_MIN.max}
+                    onDec={() => onSetFitHeight("minRow", fitHeight.minRow - FIT_ROW_MIN.step)} onInc={() => onSetFitHeight("minRow", fitHeight.minRow + FIT_ROW_MIN.step)} />
+                </div>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
                   <div style={{ textAlign: "left" }}>
                     <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Plan</div>

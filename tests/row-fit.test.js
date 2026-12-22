@@ -54,9 +54,24 @@ describe("a height set by hand", () => {
   it("is kept on the device, apart for full screen, and never in the database", () => {
     const hook = code("hooks/useShellPrefs.js");
     expect(hook).toContain('{normal:"mgt-tl-rowh",full:"mgt-tl-rowh-full"}');
-    const set = hook.slice(hook.indexOf("function onSetRowSize("), hook.indexOf("const DEVICE_FLIPS"));
+    const set = hook.slice(hook.indexOf("function storeRowSize("), hook.indexOf("const DEVICE_FLIPS"));
     expect(set).toMatch(/if\(v===null\) localStorage\.removeItem/);
     expect(set).not.toMatch(/saveUserPrefs/);
+  });
+  it("starts at the rows' own height, and Fit is Settings' Timeline switch (Patryk)", () => {
+    const hook = code("hooks/useShellPrefs.js");
+    expect(hook).toContain("const FIT_H_DEF={on:true,timeline:false,plan:true,list:true};");
+    const set = hook.slice(hook.indexOf("function onSetRowSize("), hook.indexOf("const DEVICE_FLIPS"));
+    expect(set).toContain('else onSetFitHeight("timeline",v==="fit");');
+    expect(set).toContain('if(!full&&canFit&&fitHeight.timeline) onSetFitHeight("timeline",false);');
+    expect(hook).toContain('if(name==="timeline") storeRowSize("normal",null);');
+  });
+  it("one press swaps Fit and the normal height, on the button and on the edge", () => {
+    const view = code("components/TimelineView.jsx");
+    expect(view).toContain('const pressRow = () => onRowSize(canFit && !fitRows ? "fit" : "base");');
+    expect(view.match(/onPress=\{pressRow\}/g)).toHaveLength(2);
+    expect(code("components/RowEdge.jsx")).toContain("onDoubleClick={onPress}");
+    expect(code("components/TimelineRowControls.jsx")).toContain("onClick={onPress}");
   });
   it("the edge's drag tears down before it saves, and a press alone saves nothing", () => {
     const edge = code("components/RowEdge.jsx");
@@ -109,8 +124,9 @@ describe("a phone has none, upright or turned", () => {
 
 describe("it is this device's, and joins the one fixed shell", () => {
   const hook = code("hooks/useShellPrefs.js");
-  it("pins through shellFixed, never a second layout", () => {
-    expect(hook).toContain("const shellFixed = navLocked || !!split || !!full || fitHeightOn(view);");
+  it("pins through shellFixed, never a second layout, whatever size the rows or the floor are", () => {
+    expect(hook).toContain("const shellFixed = navLocked || !!split || !!full || fitPins;");
+    expect(hook).toContain('const fitPins=canFit&&(view!=="list"||fitHeight.list);');
   });
   it("has a switch for each of the three views", () => {
     expect(hook).toMatch(/const FIT_H_KEYS=\{on:"[\w-]+",timeline:"[\w-]+",plan:"[\w-]+",list:"[\w-]+"\};/);

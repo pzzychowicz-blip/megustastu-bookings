@@ -1,7 +1,8 @@
 // src/components/TimelineRowControls.jsx
 // v19.1.0 (Patryk): the Timeline's row height by hand, − / Fit / + beside the zoom.
 // The middle button says the height the rows are at, as the zoom's says its level:
-// "Fit" while they follow the screen, else the px, and a press goes back to that.
+// "Fit" while they follow the screen, else the px. A press swaps the fit and the normal
+// height (TimelineView's `pressRow`).
 
 import { BTN, IC, T } from "../lib/constants";
 import { mkBtn } from "./atoms";
@@ -12,8 +13,8 @@ import { stepRow } from "../lib/row-fit";
 // thumb is (TimelineZoomControls' LEVEL, for the same reason).
 const SIZE = { display: "inline-block", minWidth: "4ch", textAlign: "center", fontVariantNumeric: "tabular-nums", whiteSpace: "pre" };
 
-export function TimelineRowControls({ rowH, hand, fitOn, onRowSize }) {
-  const word = hand == null && fitOn ? "Fit" : rowH + "px";
+export function TimelineRowControls({ rowH, fit, canFit, onRowSize, onPress }) {
+  const word = fit ? "Fit" : rowH + "px";
   return (
     <div role="group" aria-label="Row height" style={{ display: "flex", gap: 4, alignItems: "center" }}>
       <button
@@ -26,9 +27,9 @@ export function TimelineRowControls({ rowH, hand, fitOn, onRowSize }) {
         −
       </button>
       <button
-        onClick={() => onRowSize(null)}
-        aria-label={word + (fitOn ? " (fit the rows to the screen)" : " (reset row height)")}
-        title={fitOn ? "Fit the rows to the screen again" : "Put the rows back to their normal height"}
+        onClick={onPress}
+        aria-label={word + (canFit && !fit ? " (fit the rows to the screen)" : " (normal row height)")}
+        title={canFit && !fit ? "Fit the rows to the screen" : "Put the rows back to their normal height"}
         className="mgt-hover-scale mgt-press"
         style={mkBtn({ minHeight: 36, padding: "4px 10px", fontSize: T.small, background: BTN.quiet, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4 })}
       >

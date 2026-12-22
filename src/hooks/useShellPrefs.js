@@ -17,8 +17,8 @@
 //   cellBook, onToggleCellBook                              Tap an empty cell to book, on the Timeline
 //   vibrateOnDrag, onToggleVibrate                          Vibrate on drag (lib/haptics.js)
 //   dragHold, onSetDragHold                                 Drag hold (lib/drag-hold.js), v18.17.0
-//   fitHeight, onSetFitHeight, fitHeightOn(view)            Fit height (lib/row-fit.js), v19.1.0
-//   rowSize {normal, full}, onSetRowSize(where, px|null)      the Timeline's rows by hand
+//   fitHeight, onSetFitHeight, canFit                       Fit height (lib/row-fit.js), v19.1.0
+//   rows {hand, fit}, onSetRowSize(px | "fit" | "base")       the Timeline's rows, for the card on screen
 //   split, focusedPane, setFocusedPane, applySplit,
 //   fitTimeline, confirmSplit, swapSides, toggleSplitDir,
 //   exitSplit, setSplitRatio, splitSideBySideOk             Split View
@@ -238,26 +238,35 @@ function readLargeText(){
 // v18.14.0 (correction 2): per-device "Tint indoor tables", the same reasoning as
 // Larger text. Default on, so only "0" is ever stored.
 // v19.1.0 (Patryk): Fit height, this device's like the width. One switch for the
-// device and one per view, each stored ONLY as "0", so it is on wherever nobody
-// has said otherwise; `minRow` is the smallest row the fit may draw.
+// device and one per view, stored only where it is not FIT_H_DEF's. `timeline` starts
+// OFF: the normal view opens at the 44px rows it always had, and that switch and the
+// Timeline's own Fit button are one thing. `minRow` is the smallest row the fit may draw.
+const FIT_H_DEF={on:true,timeline:false,plan:true,list:true};
 const FIT_H_KEYS={on:"mgt-fit-h",timeline:"mgt-fit-h-timeline",plan:"mgt-fit-h-plan",list:"mgt-fit-h-list"};
 const FIT_ROW_BOUND=Object.assign({key:"mgt-fit-h-minrow"},FIT_ROW_MIN);
 function readFitHeight(){
   const out={minRow:readTlNum(FIT_ROW_BOUND)};
   Object.keys(FIT_H_KEYS).forEach(function(k){
-    try{out[k]=localStorage.getItem(FIT_H_KEYS[k])!=="0";}catch{out[k]=true;}
+    out[k]=FIT_H_DEF[k];
+    try{
+      const v=localStorage.getItem(FIT_H_KEYS[k]);
+      if(v==="0"||v==="1") out[k]=v==="1";
+    }catch{/* ignore */}
   });
   return out;
 }
 // v19.1.0 (Patryk): the Timeline's row height set by hand, this device's. Kept apart for
-// the full-screen card, which has different room; null is Fit, and nothing is stored.
+// the full-screen card, which has different room. null is the card's default, stored as
+// nothing: `fitHeight.timeline` says which in the normal view, and full screen fits,
+// unless it holds "base", the normal height (44, or 52 with Larger text) asked for there.
 const ROW_SIZE_KEYS={normal:"mgt-tl-rowh",full:"mgt-tl-rowh-full"};
 function readRowSize(){
   const out={normal:null,full:null};
   try{
     Object.keys(ROW_SIZE_KEYS).forEach(function(k){
-      const v=parseInt(localStorage.getItem(ROW_SIZE_KEYS[k]),10);
+      const s=localStorage.getItem(ROW_SIZE_KEYS[k]), v=parseInt(s,10);
       if(Number.isFinite(v)) out[k]=clampRow(v);
+      else if(k==="full"&&s==="base") out[k]=s;
     });
   }catch{/* ignore */}
   return out;
@@ -626,7 +635,14 @@ export function useShellPrefs({
   const [fitHeight,setFitHeight]=useState(readFitHeight);
   const [rowSize,setRowSize]=useState(readRowSize);
   const canFitHeight=!isMobile&&!isPhoneScreen(window.screen);
-  function fitHeightOn(v){ return canFitHeight&&fitHeight.on&&fitHeight[v]===true; }
+  const canFit=canFitHeight&&fitHeight.on;
+  // The header stays put in every view at every size (Patryk), so pressing Fit never
+  // moves it. Only the List has a say of its own: pinning is all its switch does.
+  const fitPins=canFit&&(view!=="list"||fitHeight.list);
+  // `fit` is "the rows follow the screen now", so a height set by hand is not one.
+  const rows=full
+    ?{hand:rowSize.full==="base"?null:rowSize.full,fit:canFit&&rowSize.full===null}
+    :{hand:rowSize.normal,fit:canFit&&fitHeight.timeline&&rowSize.normal===null};
   // ── v17.5.0: the fixed shell ────────────────────────────────────────────────
   // Normally <body> is the scrollport (see the mount effect near the top of
   // BookingApp) and the app is a plain `minHeight:100dvh` block that grows.
@@ -640,9 +656,9 @@ export function useShellPrefs({
   // independently-scrolling panes need a definite height, which is exactly what
   // the fixed shell provides. Consequence, stated in CLAUDE.md: entering a
   // split pins the nav whether or not "Lock navigation" is on.
-  // v19.1.0: and so does Fit height, for the view it is on for: content can only fit
-  // a region with a definite height. Lock navigation keeps deciding for the rest.
-  const shellFixed = navLocked || !!split || !!full || fitHeightOn(view);
+  // v19.1.0: and so does Fit height (`fitPins`): content can only fit a region with a
+  // definite height. Lock navigation keeps deciding for the rest.
+  const shellFixed = navLocked || !!split || !!full || fitPins;
   // Body must stop scrolling in that mode or the page gets a second scrollbar
   // outside the fixed shell. Separate from BookingApp's mount-once effect (which
   // establishes the baseline) because that effect is declared long before
@@ -685,18 +701,33 @@ export function useShellPrefs({
     const v=b?Math.max(b.min,Math.min(b.max,next)):next===true;
     try{
       const key=b?b.key:FIT_H_KEYS[name];
-      if(b?v===b.def:v) localStorage.removeItem(key); else localStorage.setItem(key,b?String(v):"0");
+      if(v===(b?b.def:FIT_H_DEF[name])) localStorage.removeItem(key); else localStorage.setItem(key,b?String(v):v?"1":"0");
     }catch{/* ignore */}
-    const out=Object.assign({},fitHeight,{[name]:v});
-    setFitHeight(out);
-    return out;
+    setFitHeight(function(was){return Object.assign({},was,{[name]:v});});
+    // The Timeline's switch says how tall the rows are, so a height set by hand goes.
+    if(name==="timeline") storeRowSize("normal",null);
+    return fitValue(Object.assign({},fitHeight,{[name]:v}),name==="timeline"?null:rowSize.normal);
   }
-  function onSetRowSize(where,px){
-    const v=px==null?null:clampRow(px);
+  // What Settings' Undo keeps: the switches, and the height one of them takes away.
+  function fitValue(fit,hand){return Object.assign({},fit,{hand:hand});}
+  function storeRowSize(where,v){
     try{
       if(v===null) localStorage.removeItem(ROW_SIZE_KEYS[where]); else localStorage.setItem(ROW_SIZE_KEYS[where],String(v));
     }catch{/* ignore */}
     setRowSize(function(was){return Object.assign({},was,{[where]:v});});
+  }
+  // For the card on screen. In the normal view "fit" and "base" ARE Settings' Timeline
+  // switch, and a height set by hand turns it off; where nothing can fit, both only take
+  // such a height away.
+  function onSetRowSize(v){
+    const where=full?"full":"normal";
+    if(typeof v==="number"){
+      if(!full&&canFit&&fitHeight.timeline) onSetFitHeight("timeline",false);
+      storeRowSize(where,clampRow(v));
+    }
+    else if(!canFit) storeRowSize(where,null);
+    else if(full) storeRowSize("full",v==="base"?"base":null);
+    else onSetFitHeight("timeline",v==="fit");
   }
   // ── v18.20.0: Settings → App's Undo ─────────────────────────────────────────
   // Every setter above returns the value it set (the writer contract Settings'
@@ -705,7 +736,7 @@ export function useShellPrefs({
   // Automatic dark mode (three states) or Fit width (it also stores a width).
   // `name` is the step's key: a PREF_SPEC boolean, a device boolean, or one of
   // theme ("auto" / "dark" / "light"), appWidth ({width: the STORED width or
-  // null, fit}), fitHeight (the whole object), timeline (the whole tlSettings, since lowering maxZoom clamps
+  // null, fit}), fitHeight (`fitValue`'s object), timeline (the whole tlSettings, since lowering maxZoom clamps
   // the other two) and dragHold.
   const DEVICE_FLIPS={largeText:[largeText,onToggleLargeText],indoorTint:[indoorTint,onToggleIndoorTint],cellBook:[cellBook,onToggleCellBook],vibrateOnDrag:[vibrateOnDrag,onToggleVibrate],swEnabled:[swEnabled,onToggleSw]};
   const ACCOUNT_SETS={reduceMotion:[reduceMotion,setReduceMotion],planGestures:[planGestures,setPlanGestures],planAvail:[planAvail,setPlanAvail],navLocked:[navLocked,setNavLocked],splitEnabled:[splitEnabled,setSplitEnabled]};
@@ -713,7 +744,7 @@ export function useShellPrefs({
     if(name==="theme") return themePref===undefined?"auto":themePref?"dark":"light";
     if(name==="appWidth") return {width:storedAppWidth(),fit:appWidthFit};
     if(name==="timeline") return tlSettings;
-    if(name==="fitHeight") return fitHeight;
+    if(name==="fitHeight") return fitValue(fitHeight,rowSize.normal);
     if(name==="dragHold") return dragHold;
     if(ACCOUNT_SETS[name]) return ACCOUNT_SETS[name][0];
     if(DEVICE_FLIPS[name]) return DEVICE_FLIPS[name][0];
@@ -742,8 +773,10 @@ export function useShellPrefs({
       return true;
     }
     if(name==="fitHeight"){
-      Object.keys(v).forEach(function(k){ onSetFitHeight(k,v[k]); });
-      setFitHeight(Object.assign({},v));
+      const fit=Object.assign({},v);
+      delete fit.hand;
+      Object.keys(fit).forEach(function(k){ onSetFitHeight(k,fit[k]); });
+      storeRowSize("normal",v.hand);   // after the switches: the Timeline's clears it
       return true;
     }
     if(name==="dragHold"){ onSetDragHold(v); return true; }
@@ -809,8 +842,8 @@ export function useShellPrefs({
     navLocked, onToggleNavLock,
     splitEnabled, onToggleSplitEnabled,
     swEnabled, onToggleSw,
-    fitHeight: canFitHeight ? fitHeight : null, onSetFitHeight, fitHeightOn,
-    rowSize, onSetRowSize,
+    fitHeight: canFitHeight ? fitHeight : null, onSetFitHeight, canFit,
+    rows, onSetRowSize,
     tlSettings, onSetTlSetting,
     largeText, onToggleLargeText,
     indoorTint, onToggleIndoorTint,

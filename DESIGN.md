@@ -2074,8 +2074,9 @@ not inherit it from the tablet, and no field joins the stored prefs.
 
 ### Fit height (v19.1.0)
 
-A view takes the height the screen has, with the title bar and date row in place. The Timeline does it with its ROWS:
-from the device's Smallest row (32, settable 28 to 44) to 72, where they stop rather than draw huge blocks. **The normal
+A view can take the height the screen has. **While Fit height is on, the title bar and date row stay in place in every
+view at every size** (Patryk), so changing the size never moves them. The Timeline fits with its ROWS, in full screen from
+the start and in the normal view when asked, because the normal view opens at the 44px rows it always had (Patryk): from the device's Smallest row (32, settable 28 to 44) to 72, where they stop rather than draw huge blocks. **The normal
 row, 44 (52 with Larger text), is where the legend goes**: it stays while the rows can keep that height beside it and
 folds away when they cannot. **Under 41 (49) a row is short and its block has one line.** What no longer fits leaves in
 this order (Patryk): the Assign handle, the flags, and the start time last. Nothing else on the block changes size, so a
@@ -2085,8 +2086,9 @@ name reads the same in a 32px row as in a 72px one.
 60cm table is 33px, the smallest a finger should aim at; past that the view scrolls (Patryk). What is written in a table
 is drawn up to 1.3 times larger to make up for the scale. The List only pins its header, and its bookings scroll.
 
-**A height set by hand wins** (Patryk): − and + step the rows by 4px between 28 and 96, the lower edge of the table
-column drags them, and Fit goes back. Kept on the device, and apart for full screen.
+**A height set by hand wins** (Patryk): − and + step the rows by 4px between 28 and 96, and the lower edge of the table
+column drags them. **The button between them swaps two answers**, Fit from any height and the normal height from Fit; so
+does a double-click on the edge, and Settings' Timeline switch is the same thing. Kept on the device, apart for full screen.
 
 **What nobody asked for resizes the rows, what somebody opened does not**: a notice does, once it has finished folding,
 on `M.shift`; the Summary does not. **The rows never move under a finger.**

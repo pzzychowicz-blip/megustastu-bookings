@@ -44332,3 +44332,18 @@ the bar at the bottom follows too. Before: neither, in either. The WhatsApp inbo
 the theme cannot be changed there by hand, and it is right again on closing.
 
 *Gate (commit 9):* main entry 592.46 kB / 179.25 kB gz, 5884 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 10 — the Timeline opens at 44px rows again, and Fit is one press away.** Patryk asked for the size the Timeline had
+before this version as the default: 44px rows (52 with Larger text), the card's full width at 1x zoom, the page scrolling
+where 13 rows (572px) do not fit. The width never changed. So the normal view starts there and full screen still starts on
+Fit. The middle button of − / Fit / + and a double-click on the edge now swap the two: Fit from any height, 44 from Fit.
+Settings' Timeline switch under Fit height starts off and is the same thing as the button in the normal view (a height set by
+hand turns it off, turning it on takes that height away, and its Undo brings it back), which is how the tablet, whose normal
+view has no room for the buttons, gets Fit. While Fit height is on the header stays in place in every view, whatever the
+size, so the switch no longer moves it.
+
+Live on DEV: 1180x820 opened at 44, a press 33, a press 44, both eased (44 · 39.2 · 36.1 · 34.3 · 33 and back); + gave 48,
+then a press Fit; the edge's double-click the same. Full screen opened on Fit at 52, a press 44, a press Fit, + 56, and the
+normal view kept its own. At 998x507 the switch took the rows 44 to 32 and its Undo back, and 60 set by hand came back too.
+
+*Gate (commit 10):* main entry 593.13 kB / 179.55 kB gz, 5886 tests, lint ✖ 63 (0 errors), check:style OK.

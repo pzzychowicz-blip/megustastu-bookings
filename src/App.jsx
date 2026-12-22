@@ -1549,8 +1549,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     navLocked,onToggleNavLock,
     splitEnabled,onToggleSplitEnabled,
     swEnabled,onToggleSw,
-    fitHeight,onSetFitHeight,fitHeightOn,
-    rowSize,onSetRowSize,
+    fitHeight,onSetFitHeight,canFit,
+    rows,onSetRowSize,
     tlSettings,onSetTlSetting,
     largeText,onToggleLargeText,
     indoorTint,onToggleIndoorTint,
@@ -4131,7 +4131,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // records for `liveBookings`.
       onSetZoom:function(z){R.current.setTimelineZoomManual(z);},
       onFull:function(v,fromKey){R.current.openFull(v,fromKey);},
-      onRowSize:function(px){R.current.onSetRowSize(R.current.full?"full":"normal",px);},
+      onRowSize:function(v){R.current.onSetRowSize(v);},
       // v18.4.0: Print opens the chooser (day sheet, timeline, both).
       // Through the ref, like every wrapper here: this object is built once,
       // and the range it opens with is the VIEWED day's.
@@ -4169,7 +4169,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     bookings={bookings}
     date={viewDate}
     layout={layout}
-    fitRoom={fitHeightOn("plan")}
+    fitRoom={canFit&&fitHeight.plan}
     blocks={tableBlocks}
     nowMins={nowMins}
     late={lateMap}
@@ -4249,9 +4249,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     full={full}
     barSlot={full?barSlot:null}
     onFull={onFull}
-    fitRows={fitHeightOn("timeline")}
+    fitRows={rows.fit}
+    canFit={canFit}
     minRow={fitHeight?fitHeight.minRow:undefined}
-    rowSize={full?rowSize.full:rowSize.normal}
+    rowSize={rows.hand}
     onRowSize={VA.onRowSize}
     showRowBtns={full||!isMobile}
     largeText={largeText}

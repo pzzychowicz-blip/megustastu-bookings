@@ -1941,7 +1941,7 @@ export const TimelineView = memo(function TimelineView({
   full = false, barSlot = null, onFull = null,
   // v19.1.0: Fit height, this device's (hooks/useRowFit.js), and its smallest row.
   // Scalars, so the memo holds.
-  fitRows = false, minRow = FIT_ROW_MIN.def,
+  fitRows = false, canFit = false, minRow = FIT_ROW_MIN.def,
   // v18.14.0 (H2): Larger text, this device's setting. A scalar, so the memo holds.
   largeText = false,
   // v18.14.0 (correction 2): Tint indoor tables, the same kind of setting.
@@ -2324,6 +2324,9 @@ export const TimelineView = memo(function TimelineView({
   // A height set by hand replaces the fit, and the one being dragged replaces both.
   const [dragRow, setDragRow] = useState(null);
   const handRow = dragRow != null ? dragRow : rowSize;
+  // The middle button, and a double-click on the edge: the fit from any other height, and
+  // from the fit the normal height (Patryk). Where nothing can fit it is only the second.
+  const pressRow = () => onRowSize(canFit && !fitRows ? "fit" : "base");
   const rowCount = TIMELINE_TABLES.length + unplacedLanes.length;
   const { rowH, showKey, still } = useRowFit({
     on: fitRows, rows: rowCount, hand: handRow, noKey: full,
@@ -2638,7 +2641,7 @@ export const TimelineView = memo(function TimelineView({
   const labelCol = (
     // v18.14.0 (H6): its corner of the header moved to the ruler strip.
     <div style={{ width: LABEL_W + "px", flexShrink: 0, position: "relative" }}>
-      <RowEdge rowH={sz.rowH} rows={rowCount} onDrag={setDragRow} onSet={onRowSize} />
+      <RowEdge rowH={sz.rowH} rows={rowCount} onDrag={setDragRow} onSet={onRowSize} onPress={pressRow} />
       {/* v18.2.0: the Unplaced row leads, directly under the header — it holds
           the bookings the rows below cannot show, so it is the first thing to
           read rather than the last thing below eleven rows of tables.
@@ -3050,7 +3053,7 @@ export const TimelineView = memo(function TimelineView({
       followNow={followNow} setFollowNow={setFollowNow} isToday={isToday} />
   );
   const rowBtns = showRowBtns ? (
-    <TimelineRowControls rowH={sz.rowH} hand={handRow} fitOn={fitRows} onRowSize={onRowSize} />
+    <TimelineRowControls rowH={sz.rowH} fit={fitRows && dragRow == null} canFit={canFit} onRowSize={onRowSize} onPress={pressRow} />
   ) : null;
   // v18.18.0 commit 16: on today and every later day (App decides, `reshuffleOn`);
   // the Optimiser toggle inside it is today's alone.

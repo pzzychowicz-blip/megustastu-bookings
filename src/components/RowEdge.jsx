@@ -2,7 +2,7 @@
 // v19.1.0 (Patryk): the lower edge of the Timeline's table column, dragged to stretch
 // or squeeze every row at once. The drag is SplitLayout's divider's: a press keeps
 // where it took hold and changes nothing by itself, the release commits, and a
-// double-click goes back to the fit. − / Fit / + does the same from a keyboard.
+// double-click is the toolbar's middle button. − / Fit / + does the same from a keyboard.
 
 import { useRef, useState } from "react";
 import { M, R, SP } from "../lib/constants";
@@ -14,8 +14,8 @@ const UP = 6;
 const DOWN = 22;
 
 // `onDrag(px)` is every whole px on the way (null when the drag ends), `onSet(px)`
-// what the release keeps; null is Fit.
-export function RowEdge({ rowH, rows, onDrag, onSet }) {
+// what the release keeps, `onPress` the double-click.
+export function RowEdge({ rowH, rows, onDrag, onSet, onPress }) {
   const grab = useRef(null);
   const [held, setHeld] = useState(false);
 
@@ -54,8 +54,8 @@ export function RowEdge({ rowH, rows, onDrag, onSet }) {
       onPointerUp={end}
       onPointerCancel={end}
       onLostPointerCapture={(e) => { if (e.target === e.currentTarget) end(); }}
-      onDoubleClick={() => onSet(null)}
-      title="Drag to make the rows taller or shorter · double-click to reset"
+      onDoubleClick={onPress}
+      title="Drag to make the rows taller or shorter · double-click to swap Fit and the normal height"
       style={{
         position: "absolute", left: 0, right: 0, bottom: -DOWN, height: UP + DOWN,
         cursor: "ns-resize", touchAction: "none", zIndex: 2,

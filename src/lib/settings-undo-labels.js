@@ -300,7 +300,8 @@ export function describeAppStep(before, after, paths, node) {
     return (before || {}).fit !== (after || {}).fit ? switchLabel("Fit width", !!(after || {}).fit) : "App width changed";
   }
   if (k === "timeline") return keyedLabel(TIMELINE_NAMES, [], "Timeline zoom changed", before, after, paths);
-  if (k === "fitHeight") return keyedLabel(FIT_HEIGHT_NAMES, ["on", "timeline", "plan", "list"], "Fit height changed", before, after, paths);
+  // `hand` is the row height the Timeline's switch takes away with it: part of its step.
+  if (k === "fitHeight") return keyedLabel(FIT_HEIGHT_NAMES, ["on", "timeline", "plan", "list"], "Fit height changed", before, after, paths.filter((p) => p !== "hand"));
   if (k === "dragHold") return "Drag hold changed";
   return APP_SWITCHES[k] ? switchLabel(APP_SWITCHES[k], after === true) : FALLBACK_LABEL;
 }

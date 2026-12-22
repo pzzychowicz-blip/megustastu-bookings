@@ -117,8 +117,11 @@ describe("how it is wired", () => {
     expect(app).toMatch(/const MOBILE_BAR=\{ position:"fixed",[^}]*visibility:"visible"/);
   });
   it("keeps the rows set in full screen apart from the normal view's", () => {
-    expect(app).toContain("rowSize={full?rowSize.full:rowSize.normal}");
-    expect(app).toContain('onSetRowSize(R.current.full?"full":"normal",px)');
+    expect(app).toContain("fitRows={rows.fit} canFit={canFit}");
+    expect(app).toContain("rowSize={rows.hand}");
+    const hook = code("hooks/useShellPrefs.js");
+    expect(hook).toContain('const where=full?"full":"normal";');
+    expect(hook).toContain("fit:canFit&&rowSize.full===null}");
   });
   it("counts the notices in the bar, never in App's render", () => {
     expect(app).not.toMatch(/notifSections\.reduce/);
