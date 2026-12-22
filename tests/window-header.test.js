@@ -37,10 +37,16 @@ describe("v19.1.0 — which surfaces are windows", () => {
     expect(own[0].tag).not.toMatch(/\b(header|footer)=/);
   });
 
+  it("the block table window opens centred, in both its views (Patryk)", () => {
+    const own = rows.filter((r) => r.f === "BlockModal.jsx");
+    expect(own).toHaveLength(2);
+    for (const r of own) expect(r.tag).not.toMatch(/\bheader=/);
+  });
+
   it("every window pins its title, and nothing else does", () => {
     const names = [...new Set(headed.map((r) => r.f))].sort();
     expect(names).toEqual([
-      "ActivityLogModal.jsx", "AdminSettings.jsx", "App.jsx", "BlockModal.jsx", "BookingFormModal.jsx",
+      "ActivityLogModal.jsx", "AdminSettings.jsx", "App.jsx", "BookingFormModal.jsx",
       "ManualModal.jsx", "PrefPickerModal.jsx", "PrintModal.jsx", "ReminderEditor.jsx",
       "SearchPanel.jsx", "SpecialDayModal.jsx", "TemplatesEditor.jsx", "VoucherRedeemModal.jsx",
       "WaSimulator.jsx", "WaitlistPanel.jsx", "WalkinForm.jsx", "WeekView.jsx",

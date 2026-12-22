@@ -44468,3 +44468,9 @@ reload; 998×507 with touch, a finger sizes, moves and double-taps, and no butto
 Android may take a pull that starts at the screen's very side for Back.
 
 *Gate (commit 21):* main entry 597.27 kB / 180.94 kB gz, 5927 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 22 — the block table window opens in the centre again (Patryk).** Commit 2 hung it from the top with the other windows.
+`BlockModal.jsx` is back to what it was before that commit, and `tests/window-header.test.js` holds both its views out of the list
+by name. Measured at 1400×900 and 998×507, the add form and the list of blocks: the same room above and below in all four.
+
+*Gate (commit 22):* main entry 597.60 kB / 180.93 kB gz, 5928 tests, lint ✖ 63 (0 errors), check:style OK.

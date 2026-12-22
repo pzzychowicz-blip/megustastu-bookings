@@ -93,21 +93,6 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
   function unblock(bl) {
     setNotSaved(onRemove(bl, () => unblock(bl)) === false);
   }
-  // v19.1.0: the title, pinned in the window's header. One function for both views,
-  // so its shape is one shape and the <h2> survives the flip (below).
-  function titleRow(words) {
-    return (
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{
-          fontSize: T.body, fontWeight: FW.bold, padding: "4px 10px", borderRadius: R.pill,
-          background: tc.bg, color: tc.text, border: "1px solid " + tc.border
-        }}>
-          {tableId}
-        </span>
-        <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, color: S.text }}>{words}</h2>
-      </div>
-    );
-  }
   // One slot, at the end of both bodies. Inside AutoHeight, so the card eases open for it.
   const notSavedEl = (
     <div role="alert">
@@ -154,7 +139,18 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
     // names the dialog once, on open, by the heading's id; React keeps that one
     // element across the flip, so the name follows the title's words.
     return (
-      <Overlay onClose={onClose} footer={footerViewEl} header={titleRow("Table " + tableId + " — " + formatDay(date))}><AutoHeight>
+      <Overlay onClose={onClose} footer={footerViewEl}><AutoHeight>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+          <span style={{
+            fontSize: T.body, fontWeight: FW.bold, padding: "4px 10px", borderRadius: R.pill,
+            background: tc.bg, color: tc.text, border: "1px solid " + tc.border
+          }}>
+            {tableId}
+          </span>
+          <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, color: S.text }}>
+            {"Table " + tableId + " — " + formatDay(date)}
+          </h2>
+        </div>
         {/* v17.15.2: ONE pane with N rows, where this drew N CARDS — each with
             its own danger fill, its own border in the matching hue, its own
             bold text in a third shade of it, and its own 8px margin. That is
@@ -240,7 +236,18 @@ export function BlockModal({ tableId, date, blocks = [], onSave, onRemove, onClo
     </div>
   );
   return (
-    <Overlay onClose={onClose} footer={footerAddEl} header={titleRow("Block table " + tableId)}><AutoHeight>
+    <Overlay onClose={onClose} footer={footerAddEl}><AutoHeight>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+        <span style={{
+          fontSize: T.body, fontWeight: FW.bold, padding: "4px 10px", borderRadius: R.pill,
+          background: tc.bg, color: tc.text, border: "1px solid " + tc.border
+        }}>
+          {tableId}
+        </span>
+        <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, color: S.text }}>
+          {"Block table " + tableId}
+        </h2>
+      </div>
       <div style={{ fontSize: T.body, color: S.muted, marginBottom: 16 }}>{formatDay(date)}</div>
       <Section>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
