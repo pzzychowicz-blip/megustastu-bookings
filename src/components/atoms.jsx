@@ -14,6 +14,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BTN, BLOCK_BG, BLOCK_INK, TBL, S, R, M, T, FW, H, IC, SP, RIM_SOLID, EXIT_MS, exitHold } from "../lib/constants";
+import { PanelFrame } from "./PanelFrame";
 import { isIn, guestsLabel } from "../lib/booking-logic";
 import { weekdayShort } from "../lib/day";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
@@ -501,11 +502,14 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // to reach it.
 //
 // So this is ONE prop and one concept, not a styling API. `panel` takes
-// `{ maxWidth, height, background, blur }`; Overlay keeps the scrim, the card
+// `{ maxWidth, height, background, blur, frame }`; Overlay keeps the scrim, the card
 // and sheet classes, the mobile full-screen branch, and the whole dialog
 // contract, and simply does not wrap the children in a scroll port. Omitted —
 // which is every caller in prod — nothing here runs and the four branches are
 // byte-for-byte what they were.
+//
+// `frame` (v19.1.0, Patryk) makes a window of it, sized and moved by its edges and its
+// title bar (PanelFrame.jsx). It is a behaviour the card has or has not, no style.
 //
 // It deliberately does NOT accept arbitrary style. A caller that needs more
 // than a size and a surface is describing a different component, and the next
@@ -673,6 +677,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // to reset and a provider promising one would be a lie a child could call.
   if (panel) {
     const pw = panel.maxWidth || 1200;
+    const root = document.documentElement;
     // The keyboard inset: the phone's full-screen card pads its own content, the
     // desktop scrim pads so the card centres in what is visible and may take all of it.
     const scrimPad = mob ? 0 : SP.gutter;
@@ -682,19 +687,20 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
         style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
-        <div
-          ref={dialogRef}
-          {...dialogProps}
-          className={mob ? sheetCls : cardCls}
-          style={{
+        <PanelFrame
+          frame={panel.frame}
+          view={{ w: root.clientWidth, h: root.clientHeight - kb.bottom }}
+          mob={mob}
+          width={pw}
+          height={mob ? "100dvh" : (kb.bottom ? "100%" : (panel.height || "min(900px, 90dvh)"))}
+          cardRef={dialogRef}
+          cardProps={dialogProps}
+          cardClass={mob ? sheetCls : cardCls}
+          cardStyle={{
             background: panel.background || "var(--bg-sheet)",
             backdropFilter: blurIf(panel.blur || 16),
             WebkitBackdropFilter: blurIf(panel.blur || 16),
-            borderRadius: mob ? 0 : R.sheet,
             border: "1px solid var(--border-sheet)",
-            width: "100%",
-            maxWidth: mob ? "none" : pw,
-            height: mob ? "100dvh" : (kb.bottom ? "100%" : (panel.height || "min(900px, 90dvh)")),
             paddingBottom: mob ? kb.bottom : 0,
             // v18.4.0: and by what iOS moved above the visible area, so the
             // panel's own top row is on screen while its pinned reply box is
@@ -709,7 +715,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
           }}
         >
           {children}
-        </div>
+        </PanelFrame>
       </div>
     );
   }

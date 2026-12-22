@@ -1568,6 +1568,24 @@ button:active:not(:disabled):not(.mgt-nopress),
   .mgt-split-hit { display: block; }
 }
 
+/* v19.1.0 (Patryk): the edges and corners a window is sized by (PanelFrame.jsx). They
+   draw nothing: the cursor says it, as a Mac's do. `--out` past the window's edge, `--in`
+   over it, wider for a finger, most of it outside, where nothing else is pressed. The
+   corners come later in the page, so they win where they meet an edge. */
+.mgt-panel-grip { --out: 6px; --in: 4px; --corner: 10px; position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; z-index: 3; }
+@media (any-pointer: coarse) { .mgt-panel-grip { --out: 16px; --in: 8px; --corner: 14px; } }
+.mgt-panel-grip-n, .mgt-panel-grip-s { left: 0; right: 0; height: calc(var(--out) + var(--in)); }
+.mgt-panel-grip-w, .mgt-panel-grip-e { top: 0; bottom: 0; width: calc(var(--out) + var(--in)); }
+.mgt-panel-grip-n { top: calc(-1 * var(--out)); }
+.mgt-panel-grip-s { bottom: calc(-1 * var(--out)); }
+.mgt-panel-grip-w { left: calc(-1 * var(--out)); }
+.mgt-panel-grip-e { right: calc(-1 * var(--out)); }
+.mgt-panel-grip-nw, .mgt-panel-grip-ne, .mgt-panel-grip-sw, .mgt-panel-grip-se { width: calc(var(--out) + var(--corner)); height: calc(var(--out) + var(--corner)); }
+.mgt-panel-grip-nw, .mgt-panel-grip-ne { top: calc(-1 * var(--out)); }
+.mgt-panel-grip-sw, .mgt-panel-grip-se { bottom: calc(-1 * var(--out)); }
+.mgt-panel-grip-nw, .mgt-panel-grip-sw { left: calc(-1 * var(--out)); }
+.mgt-panel-grip-ne, .mgt-panel-grip-se { right: calc(-1 * var(--out)); }
+
 /* v18.10.0 (the mobile-native audit): a text field drawn smaller than 16px
    for a compact desktop row takes 16px under a finger. iOS zooms the page
    into a field under 16px on focus. The zoom lock (DESIGN.md, "The zoom

@@ -2438,6 +2438,20 @@ refusal toast (400) and the lock (600) stay above it.
 - **A refusal offline keeps its words and adds why**: "You don't have permission to delete
   bookings. Approvals need a connection."
 
+### A window somebody sizes (v19.1.0, Patryk)
+
+The WhatsApp inbox, on a tablet or a computer: any edge or corner resizes it, the empty
+part of its title bar moves it, and the edges not held stay where they are.
+- **Nothing is drawn for it.** The cursor says it, as a Mac's does, and the bar's hover
+  description. A finger has no cursor, so its grips are wider: 16px outside the edge, 8
+  inside, where a mouse has 6 and 4.
+- It keeps 8px of the app round it and stops at 380 × 420. Under 720 it shows one pane at
+  a time, and a phone's folds once the conversation is under 548.
+- **It opens at the normal size until somebody changes it.** The size is this device's. A
+  double press of the bar goes to the normal size and back to theirs, eased on `--t-shift`
+  both ways.
+- What is behind stays dimmed, and a press outside still closes it.
+
 ### Waiting — one sign (v19.1.0, Patryk)
 
 **Every wait is a breathing dot, then the words that say what is awaited**: `BusyMark`

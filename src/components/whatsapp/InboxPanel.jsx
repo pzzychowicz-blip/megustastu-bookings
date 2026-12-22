@@ -42,6 +42,7 @@ import { countLabel } from "../../lib/booking-logic";
 import { markArmed, armSettled } from "../../lib/arm-guard";
 import { raisesKeyboard } from "../../lib/keyboard";
 import { lockPageScroll } from "../../lib/scroll-lock";
+import { fitBox, panelFit, readPanel } from "../../lib/panel-box";
 
 // A conversation is "actionable" when it needs a staff response. For a
 // cancel/modify request that's the intent banner being VISIBLE (i.e. not yet
@@ -54,6 +55,8 @@ import { lockPageScroll } from "../../lib/scroll-lock";
 // changes.
 // The conversation list's width in two panes.
 const LIST_W = 320;
+const PANE_FILL = { flex: 1, minWidth: 0, display: "flex", height: "100%" };
+const PANE_LIST = { flexShrink: 0, display: "flex", height: "100%" };
 const INBOX_PANEL = { maxWidth: 1200, height: "min(900px, 90dvh)", background: "var(--wa-panel-bg)", blur: 16 };
 // v18.14.0 (correction 9): see `shortScreen`. 8px of the app stays visible above and below,
 // so it still reads as a panel over the day.
@@ -96,6 +99,17 @@ function writeLastConv(key) {
   try { key ? localStorage.setItem(LAST_CONV_KEY, key) : localStorage.removeItem(LAST_CONV_KEY); } catch { /* ignore */ }
 }
 
+// ── The window's size and place (per device, v19.1.0, Patryk) ───────────────
+// What somebody made of the inbox by dragging its edges and its title bar. This screen's,
+// like the thread above: a laptop and the tablet each keep their own.
+const BOX_KEY = "mgt-wa-inbox-box";
+function readBox() {
+  try { return readPanel(localStorage.getItem(BOX_KEY)); } catch { return null; }
+}
+function writeBox(box) {
+  try { localStorage.setItem(BOX_KEY, JSON.stringify(box)); } catch { /* ignore */ }
+}
+
 // resolveInitialKey — which conversation the inbox opens on, in priority order:
 //   1. initialActiveKey — returning from the booking form / cancel confirm.
 //      Handled by the caller (it also switches to the Archived tab if needed).
@@ -113,6 +127,10 @@ function resolveInitialKey(convs) {
   }
   return topKeyOfTab(convs, "inbox");
 }
+
+// The title bar carries the window: a finger's drag is the bar's, never a scroll, and a
+// mouse's selects no words on the way.
+const BAR_HELD = { touchAction: "none", userSelect: "none", WebkitUserSelect: "none" };
 
 // v18.16.0 (follow-up, Patryk): the WHATSAPP mark is a button, and its menu holds
 // what stood beside it: the Inbox / Archived tabs, the sandbox's Simulator and
@@ -161,13 +179,27 @@ export function InboxPanel({
   onOpenSim = null,
 }) {
   const winW = useWinW();
-  const twoPane = winW >= INBOX_TWO_PANE_BREAKPOINT;
+  const winH = useWinH();
+  // v19.1.0 (Patryk): the inbox can be sized and moved like a computer's window (Overlay's
+  // `panel.frame`), so what fits is asked of the WINDOW once somebody has made one, and of
+  // the screen until then. `live` is the answer while an edge is held: a word or two, so a
+  // drag draws this panel again only where the answer changes.
+  const [box, setBox] = useState(readBox);
+  const [live, setLive] = useState(null);
+  const wideScreen = winW >= INBOX_TWO_PANE_BREAKPOINT;
+  const own = box && box.on && winW >= 600 ? fitBox(box, { w: winW, h: winH }) : null;
+  const fits = (live !== null ? live : own ? panelFit(own.w, own.h, wideScreen) : wideScreen ? "two" : "").split(" ");
+  function keepBox(next) {
+    setBox(next);
+    setLive(null);
+    writeBox(next);
+  }
+  const twoPane = fits.includes("two");
   // v18.18.0: the Needs action badge, which the button's description points at.
   const actionCountId = useId();
   // Short screens (tablet): collapse the draft card to a one-line bar + the
   // composer template chips behind a button so the message thread stays readable.
-  const winH = useWinH();
-  const compact = winH < INBOX_COMPACT_HEIGHT;
+  const compact = winH < INBOX_COMPACT_HEIGHT || fits.includes("compact");
   // v18.14.0 (correction 9, Patryk): a conversation on the tablet. With a draft open,
   // the title bar, the filter row and a header that wrapped took everything: at
   // 998 × 507 the thread's box was its own padding, so the message had no height at
@@ -538,6 +570,12 @@ export function InboxPanel({
   const linkDown = !!(waLink && waLink.status === "disconnected");
   const archivedCount = conversations.filter((c) => c.archived).length;
 
+  // Whether the pane on screen slides in: only for a switch made in one pane, never for
+  // the window growing or shrinking past two.
+  const [pane, setPane] = useState({ two: twoPane, open: !!activeKey, slide: !twoPane });
+  if (pane.two !== twoPane || pane.open !== !!activeKey) setPane({ two: twoPane, open: !!activeKey, slide: !twoPane && !pane.two });
+  const slide = pane.slide && !twoPane;
+
   const listEl = (
     // v18.4.0: in two panes the list folds to nothing while typing (`kbFold`).
     // Its WIDTH eases and its content keeps its own 320px, so the rows are
@@ -557,7 +595,7 @@ export function InboxPanel({
         onSend={(t, say) => onSend(activeConv.phoneKey, t, say)} onSendMedia={onSendMedia ? (blob, meta, say) => onSendMedia(activeConv.phoneKey, blob, meta, say) : null} onAccept={(over) => onAccept(activeConv, over)} onDismiss={() => onDismiss(activeConv.phoneKey)}
         templates={templates} bookings={bookings} contacts={contacts} draftOwner={draftOwner} tagList={tagList}
         contactsSynced={!!(waLink && waLink.contacts && waLink.contacts.firstAt)}
-        showBack={!twoPane} phone={winW < 600} compact={compact} hideNumber={shortScreen}
+        showBack={!twoPane} phone={winW < 600 || fits.includes("narrow")} compact={compact} hideNumber={shortScreen || fits.includes("low")}
         kbFold={kbFold} onUnfold={unfold}
         onArchive={onArchive} onUnarchive={onUnarchive} onDelete={onDelete} onMute={onMute}
         onCancelLinkedBooking={onCancelLinkedBooking} onOpenLinkedBooking={onOpenLinkedBooking}
@@ -761,8 +799,19 @@ export function InboxPanel({
     </>
   );
 
+  // The window itself. A press of the bar, twice, goes between the size somebody made and
+  // the normal one; with none made there is nowhere to go.
+  const frame = {
+    box: box && box.on ? box : null,
+    onBox: (b) => keepBox({ ...b, on: true }),
+    onSwap: () => { if (box) keepBox({ ...box, on: !box.on }); },
+    onLive: (b) => setLive(panelFit(b.w, b.h, wideScreen)),
+  };
+  const barTitle = winW < 600 ? undefined
+    : "Drag to move the window, or its edges to size it" + (box ? " · double-click for " + (box.on ? "the normal size" : "your own size") : "");
+
   return (
-    <Overlay /* @static-height panel mode — the card's height is INBOX_PANEL's and its body is a flex column that scrolls inside it, so there is no content-driven height for AutoHeight to ease */ onClose={onClose} panel={shortScreen ? INBOX_PANEL_SHORT_SCREEN : INBOX_PANEL}>
+    <Overlay /* @static-height panel mode — the card's height is INBOX_PANEL's and its body is a flex column that scrolls inside it, so there is no content-driven height for AutoHeight to ease */ onClose={onClose} panel={{ ...(shortScreen ? INBOX_PANEL_SHORT_SCREEN : INBOX_PANEL), frame }}>
         {/* v18.4.0: the panel's title bar and the list's toolbar fold while
             somebody types a reply on a short screen (`kbFold`, above). */}
         {/* The dialog's NAME, always mounted (`/code-review`). It was the
@@ -774,7 +823,7 @@ export function InboxPanel({
             rather than announced twice. */}
         <h2 className="mgt-sr-only" {...{ [MODAL_TITLE_ATTR]: "" }}>WhatsApp</h2>
         <Reveal show={!kbFold} inert={kbFold} style={{ flexShrink: 0 }}>
-        <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--wa-divider)", background: "var(--wa-header-bg)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        <div data-panel-bar="" title={barTitle} style={{ ...(winW < 600 ? null : BAR_HELD), padding: "10px 14px", borderBottom: "1px solid var(--wa-divider)", background: "var(--wa-header-bg)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           {markEl}
           {showFilters ? <div style={{ display: "flex", alignItems: "center", gap: SP.base, flex: 1, minWidth: 0 }}>{filterControls}</div> : null}
           <button onClick={onClose} title={"Close the inbox" + keyHint("close")} className="mgt-hover-scale mgt-press" style={Object.assign({}, mkBtn({ fontSize: T.title, background: BTN.quiet }), { width: 36, height: 36, minHeight: 36, minWidth: 36, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, lineHeight: 1, marginLeft: "auto" })}><CloseIcon size={IC.chrome} /></button>
@@ -822,16 +871,12 @@ export function InboxPanel({
           </div>
         </Reveal>
         <div style={{ flex: 1, display: "flex", flexDirection: "row", minHeight: 0, overflow: "hidden" }}>
-          {twoPane ? (
-            <>{listEl}{viewEl}</>
-          ) : (
-            // Mobile single-pane: slide between list and conversation on switch.
-            // A keyed wrapper replays the slide-in keyframe; height/flex preserved
-            // so the pane still fills (SlideView has no height, so it's not used here).
-            <div key={activeKey ? "view" : "list"} className={activeKey ? "mgt-view-in-right" : "mgt-view-in-left"} style={{ flex: 1, minWidth: 0, display: "flex", height: "100%" }}>
-              {activeKey ? viewEl : listEl}
-            </div>
-          )}
+          {/* One pane: slide between list and conversation on switch; mounting replays the
+              keyframe. Two panes: both. v19.1.0: the conversation keeps its place in the
+              tree either way, because the window's edge now crosses between the two under
+              somebody's hand, and a remount drops the file waiting in the reply box. */}
+          {twoPane || !activeKey ? <div key="list" className={slide ? "mgt-view-in-left" : undefined} style={twoPane ? PANE_LIST : PANE_FILL}>{listEl}</div> : null}
+          {twoPane || activeKey ? <div key="view" className={slide ? "mgt-view-in-right" : undefined} style={PANE_FILL}>{viewEl}</div> : null}
         </div>
         <ModalPresence show={showTpl}>{showTpl ? <TemplatesEditor templates={templates} onClose={() => setShowTpl(false)} onSave={(next) => { onSaveTemplates(next); setShowTpl(false); }} /> : null}</ModalPresence>
         <ModalPresence show={confirmBulkDelete}>{confirmBulkDelete ? (

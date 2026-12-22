@@ -103,7 +103,7 @@ describe("on a phone the conversation's two cards start as one line", () => {
   const linked = read("components/whatsapp/LinkedBookingCard.jsx");
   const intent = read("components/whatsapp/IntentBanner.jsx");
   it("the inbox says it is a phone, and both cards are told", () => {
-    expect(read("components/whatsapp/InboxPanel.jsx")).toContain("phone={winW < 600}");
+    expect(read("components/whatsapp/InboxPanel.jsx")).toContain('phone={winW < 600 || fits.includes("narrow")}');
     expect(view.match(/narrow=\{phone\}/g)).toHaveLength(2);
   });
   it("both start collapsed there", () => {

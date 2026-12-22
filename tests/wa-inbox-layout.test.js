@@ -142,7 +142,7 @@ describe("a conversation on a short screen", () => {
   });
   it("gives the panel the screen, keeping 8px of the day above and below", () => {
     expect(Inbox).toMatch(/const INBOX_PANEL_SHORT_SCREEN = \{ \.\.\.INBOX_PANEL, height: "calc\(100dvh - " \+ 2 \* SP\.base \+ "px\)" \};/);
-    expect(Inbox).toMatch(/panel=\{shortScreen \? INBOX_PANEL_SHORT_SCREEN : INBOX_PANEL\}/);
+    expect(Inbox).toMatch(/panel=\{\{ \.\.\.\(shortScreen \? INBOX_PANEL_SHORT_SCREEN : INBOX_PANEL\), frame \}\}/);
   });
   it("draws the filter controls in one place, the title row, at every size", () => {
     // v18.16.0 (follow-up, Patryk): the short screen's arrangement is every screen's.
@@ -151,7 +151,7 @@ describe("a conversation on a short screen", () => {
     expect(Inbox, "the title row never wraps").not.toMatch(/padding: "10px 14px"[^\n]*flexWrap/);
   });
   it("hands the conversation the one thing it needs to know", () => {
-    expect(Inbox).toMatch(/hideNumber=\{shortScreen\}/);
+    expect(Inbox).toMatch(/hideNumber=\{shortScreen \|\| fits\.includes\("low"\)\}/);
   });
 });
 

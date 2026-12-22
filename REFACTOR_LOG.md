@@ -44456,3 +44456,15 @@ one endless animation, and no wait without the dot. Drawn side by side in both t
 `/wa-connect` were changed in code and not opened.
 
 *Gate (commit 20):* main entry 597.27 kB / 180.95 kB gz, 5906 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 21 — the WhatsApp inbox is a window (Patryk).** Any edge or corner resizes it, its title bar's empty part moves it, on a
+tablet or a computer. His choices: the other edges stay put; down to a phone's width, one pane at a time; remembered on this device;
+a double-click on the bar swaps the normal size and yours; what is behind stays dimmed; a finger too. A phone stays full screen.
+`lib/panel-box.js` is the arithmetic, `PanelFrame.jsx` the frame, which holds a drag's box itself so the chats are not re-drawn per
+pixel. The open conversation no longer remounts between one pane and two: a file attached and not sent would have gone with it.
+Measured in Chromium with the real panel and made-up chats: 1400×900, all eight grips move only their own edges; the swap eases both
+ways (1200×810 to 1000×650); at 680 one pane, the same reply box with its text, and both back at 1000; smallest 380×420; kept over a
+reload; 998×507 with touch, a finger sizes, moves and double-taps, and no button is under a grip. Not measured: a real tablet, where
+Android may take a pull that starts at the screen's very side for Back.
+
+*Gate (commit 21):* main entry 597.27 kB / 180.94 kB gz, 5927 tests, lint ✖ 63 (0 errors), check:style OK.
