@@ -231,15 +231,12 @@ export function WaSimulator({ ctx, onClose }) {
   );
 
   return (
-    <Overlay onClose={onClose} footer={footer}><AutoHeight>
-      {/* ModalTitle's colour rule: an ACT surface wears its action's own colour,
-          and this one's is --wa-sim-accent. That fill also does what the separate
-          "DEV" pill beside the old title did — purple is the dev-only colour
-          throughout the module — so the pill folds into the title rather than
-          saying the same thing twice, and the line below still spells it out. */}
-      <ModalTitle marginBottom={4} background="var(--wa-sim-accent)">
+    <Overlay onClose={onClose} footer={footer}
+      // An ACT surface wears its action's own colour; purple is the dev-only colour
+      // throughout the module, so the title is the "DEV" mark too.
+      header={<ModalTitle background="var(--wa-sim-accent)">
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><FlaskIcon size={IC.chrome} />WhatsApp Simulator · DEV</span>
-      </ModalTitle>
+      </ModalTitle>}><AutoHeight>
       <div style={{ fontSize: T.body, color: "var(--text-muted)", marginBottom: 14 }}>Injects mock inbound messages into the DEV Firebase inbox. Never shown in production.</div>
 
       {/* Backend mode = route through the REAL pipeline (server-side Gemini).

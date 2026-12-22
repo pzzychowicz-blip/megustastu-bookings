@@ -164,7 +164,7 @@ export function WaitlistPanel({ entries, availability, date, onBook, onRemove, o
   // v17.10.0: the title pill follows the button that opens it (ModalTitle's
   // colour rule), and that badge is now the pending amber.
   return (
-    <Overlay onClose={onClose} footer={footerEl}><AutoHeight><ModalTitle marginBottom={16} background={BLOCK_BG.pending}>{"Waitlist — "+formatDay(date)}</ModalTitle>{rows}{/* v18.3.2 (O3): its own Reveal on
+    <Overlay onClose={onClose} footer={footerEl} header={<ModalTitle background={BLOCK_BG.pending}>{"Waitlist — "+formatDay(date)}</ModalTitle>}><AutoHeight>{rows}{/* v18.3.2 (O3): its own Reveal on
         the rows' speed, so the last party leaving and this line arriving are
         one swap (DESIGN.md: one Reveal cannot animate a swap), and gone at once
         when a party arrives (`noneOpen`, above). */}{entries.length?null:<Reveal show={noneOpen} speed={ROW_FOLD}><div

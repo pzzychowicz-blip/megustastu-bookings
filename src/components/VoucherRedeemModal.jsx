@@ -72,10 +72,9 @@ export function VoucherRedeemModal({ voucher, booking, currency = "€", settle 
             {settle ? "Redeem" : "Redeem & complete"}
           </button>
         </div>
-      }>
-      {/* A create/act surface wears its action's own colour. */}
-      <ModalTitle background="var(--accent)">Voucher</ModalTitle>
-
+      }
+      // A create/act surface wears its action's own colour.
+      header={<ModalTitle background="var(--accent)">Voucher</ModalTitle>}>
       <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, marginBottom: 8, color: S.text }}>
         {formatCode(voucher.code)}
       </h2>

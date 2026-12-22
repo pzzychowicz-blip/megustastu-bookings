@@ -250,44 +250,14 @@ export function ManualModal({ booking, bookings, onSave, onClose, onDirty, title
     </div>
   );
 
-  return (
-    <Overlay onClose={onClose} footer={footerEl}>
-      {/* v15.8.0: body eases its height (AutoHeight) so the Selected/Capacity box,
-          Clear button and swap-warning grow/shrink smoothly instead of jumping. */}
-      <AutoHeight>
-      <ModalTitle marginBottom={4} background="var(--accent)">{titleText || "Manual table assignment"}</ModalTitle>
-      <div style={{ fontSize: T.body, color: S.text, marginBottom: 4, marginTop: 6, textAlign: "center" }}>
-        {booking.name + " · " + guestsLabel(booking.size) + " · " + booking.time + "–" + toTime(e)}
-      </div>
+  // v19.1.0 (Patryk): pinned with the title, so what is picked and whether it
+  // seats the party stay in view while the tables scroll. Its own AutoHeight: on a
+  // phone Clear wraps under the summary and the row grows.
+  const headerEl = (
+    <AutoHeight>
+      <ModalTitle background="var(--accent)">{titleText || "Manual table assignment"}</ModalTitle>
       <div style={{
-        marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between",
-        padding: "10px 14px", borderRadius: R.card,
-        background: swapBg, border: swapBrd,
-        boxShadow: "var(--shadow-flat)",
-        transition: "background-color " + M.tap + ", border-color " + M.tap
-      }}>
-        <div>
-          <div style={{ fontSize: T.body, fontWeight: FW.bold, color: swapTitleClr }}>Swap busy</div>
-          <div style={{ fontSize: T.small, color: swapSubClr, marginTop: 2 }}>
-            Reassign confirmed bookings to other tables (not seated)
-          </div>
-        </div>
-        <Toggle
-          label="Swap busy"
-          description={"Let a table that is taken be chosen, moving its party elsewhere" + keyHint("manualSwap")}
-          on={swapBusy}
-          onClick={() => {
-            const next = !swapBusy;
-            if (next) setSelected([]);
-            setSwapBusy(next);
-          }}
-        />
-      </div>
-      <div style={{ fontSize: T.body, color: S.text, marginBottom: 14, textAlign: "center" }}>
-        Tap tables to select / deselect.
-      </div>
-      <div style={{
-        marginBottom: 14, padding: "12px 14px", borderRadius: R.card,
+        marginTop: 12, padding: "12px 14px", borderRadius: R.card,
         background: "var(--bg-card)",
         border: "1px solid " + (conflict ? "var(--danger-border)" : ok ? "var(--suggest-border)" : "var(--border-soft)"),
         // v18.18.0 (Patryk): Clear keeps the right where a long selection wraps
@@ -322,6 +292,44 @@ export function ManualModal({ booking, bookings, onSave, onClose, onDirty, title
             </button>
           ) : null}
         </RowSlot>
+      </div>
+    </AutoHeight>
+  );
+
+  return (
+    <Overlay onClose={onClose} footer={footerEl} header={headerEl}>
+      {/* v15.8.0: body eases its height (AutoHeight) so the Selected/Capacity box,
+          Clear button and swap-warning grow/shrink smoothly instead of jumping. */}
+      <AutoHeight>
+      <div style={{ fontSize: T.body, color: S.text, marginBottom: 6, textAlign: "center" }}>
+        {booking.name + " · " + guestsLabel(booking.size) + " · " + booking.time + "–" + toTime(e)}
+      </div>
+      <div style={{
+        marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between",
+        padding: "10px 14px", borderRadius: R.card,
+        background: swapBg, border: swapBrd,
+        boxShadow: "var(--shadow-flat)",
+        transition: "background-color " + M.tap + ", border-color " + M.tap
+      }}>
+        <div>
+          <div style={{ fontSize: T.body, fontWeight: FW.bold, color: swapTitleClr }}>Swap busy</div>
+          <div style={{ fontSize: T.small, color: swapSubClr, marginTop: 2 }}>
+            Reassign confirmed bookings to other tables (not seated)
+          </div>
+        </div>
+        <Toggle
+          label="Swap busy"
+          description={"Let a table that is taken be chosen, moving its party elsewhere" + keyHint("manualSwap")}
+          on={swapBusy}
+          onClick={() => {
+            const next = !swapBusy;
+            if (next) setSelected([]);
+            setSwapBusy(next);
+          }}
+        />
+      </div>
+      <div style={{ fontSize: T.body, color: S.text, marginBottom: 14, textAlign: "center" }}>
+        Tap tables to select / deselect.
       </div>
       {/* v17.15.2 (follow-up): the ninth banned triple — a titled list, so an
           AlertPanel. `SwapIcon` because the panel IS the swap it is warning

@@ -64,10 +64,12 @@ describe("everything under the lock is closed, not only covered", () => {
   });
   it("what is portalled out of it closes itself, or is not there: a new portal joins this list", () => {
     const files = COMPONENTS.filter((f) => /\bcreatePortal\(/.test(code("src/components/" + f))).sort();
-    expect(files).toEqual(["DaySheet.jsx", "Summary.jsx", "TimelineSheet.jsx", "atoms.jsx"]);
+    expect(files).toEqual(["DaySheet.jsx", "Settings.jsx", "Summary.jsx", "TimelineSheet.jsx", "atoms.jsx"]);
     // The two sheets: App does not mount them while locked (above). The Summary's
     // body goes into a slot of App's own, which is inside.
     expect(code("src/components/Summary.jsx")).toMatch(/createPortal\(placed, bodySlot\)/);
+    // v19.1.0: Settings' tab bar, into its own window's header, inside too.
+    expect(code("src/components/Settings.jsx")).toMatch(/createPortal\(tabBar, tabsSlot\)/);
     // PopupShell, the only portal in atoms, asks.
     const atoms = code("src/components/atoms.jsx");
     expect(atoms.match(/\bcreatePortal\(/g)).toHaveLength(1);

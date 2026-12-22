@@ -4307,6 +4307,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.14.0 (L5): where the Summary's opened body draws, the row under the date
   // row. State, not a ref: the Summary is memoised and has to hear when it exists.
   const [summaryBodySlot,setSummaryBodySlot]=useState(null);
+  // v19.1.0: Settings' tab bar is drawn in its window's pinned header, which is
+  // App's, while the bar is the lazy SettingsContent's: the same portal.
+  const [settingsTabsSlot,setSettingsTabsSlot]=useState(null);
   const summaryPanel=<Summary
     bookings={bookings}
     date={viewDate}
@@ -4920,7 +4923,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         // legend row or by pressing `?` anywhere no modal is open.
         // v14 preview 7: now tabbed (General / Reminders / Shortcuts). Tab state
         // resets to 'general' on close so reopens feel fresh.
-        showSettings?<Overlay /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} anchor="top" footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
+        showSettings?<Overlay /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} header={<><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><div ref={setSettingsTabsSlot} style={{marginTop:12}} /></>} footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
               dialog while it fits and Close keeps the right column; the pill never
               covers it.
               v18.20.0 (Patryk): on a phone the row is always the height of a
@@ -4930,7 +4933,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               className="mgt-hover-scale"
               style={{...mkBtn({minHeight:40,padding:"8px 18px",background:BTN.quiet}),gridColumn:3,justifySelf:"end"}}
               title={"Close Settings, asking first if a box holds an unsaved change"+keyHint("close")}
-              onClick={requestCloseSettings}>Close</button></div>}><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><Suspense fallback={null}><SettingsContent
+              onClick={requestCloseSettings}>Close</button></div>}><Suspense fallback={null}><SettingsContent
+            tabsSlot={settingsTabsSlot}
             appVersion={__APP_SIGNATURE__.version}
             onDirty={setSettingsDirty}
             isDark={isDark}

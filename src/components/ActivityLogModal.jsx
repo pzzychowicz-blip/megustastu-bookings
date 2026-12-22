@@ -248,11 +248,10 @@ export function ActivityLogModal({
           title={"Close the activity log" + keyHint("close")}
           style={mkBtn({ background: BTN.quiet })}>Done</button>
       </div>
-    }>
-      {/* A read surface, so the pill takes the neutral — ModalTitle's colour
-          rule, and the same one the Settings overlay this opens from wears. */}
-      <ModalTitle background="var(--app-btn-grey-strong)">Activity log</ModalTitle>
-
+    }
+      // A read surface, so the pill takes the neutral — ModalTitle's colour rule,
+      // and the same one the Settings overlay this opens from wears.
+      header={<ModalTitle background="var(--app-btn-grey-strong)">Activity log</ModalTitle>}>
       {/* v18.0.0 session 11: FROM and TO, each independently clearable. The
           quick chips below are not a third mode — they write the same two
           fields, so there is exactly one place the window is stated and the

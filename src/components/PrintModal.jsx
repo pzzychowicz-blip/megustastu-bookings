@@ -72,8 +72,7 @@ export function PrintModal({ range, onPrint, onClose }) {
     </div>
   );
   return (
-    <Overlay /* @static-height the steppers are always drawn, dimmed for the day sheet, so no choice changes the height */ onClose={onClose} footer={footer}>
-      <ModalTitle background="var(--app-btn-grey-strong)">Print</ModalTitle>
+    <Overlay /* @static-height the steppers are always drawn, dimmed for the day sheet, so no choice changes the height */ onClose={onClose} footer={footer} header={<ModalTitle background="var(--app-btn-grey-strong)">Print</ModalTitle>}>
       <div role="group" aria-label="What to print" style={{ ...SEG_TRACK, display: "flex", marginBottom: 10 }}>
         {KINDS.map(function (k) {
           return (

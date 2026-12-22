@@ -397,9 +397,8 @@ export function WalkinForm({
   // question when it matters, and "Tap tables to select / deselect." went because
   // the card says "Select tables below." directly under it.
   return (
-    <Overlay onClose={onClose} footer={footerEl}>
+    <Overlay onClose={onClose} footer={footerEl} header={<ModalTitle background="var(--app-walkin)">Walk-in</ModalTitle>}>
       <AutoHeight>
-      <ModalTitle marginBottom={4} background="var(--app-walkin)">Walk-in</ModalTitle>
       <div style={{ fontSize: T.body, color: S.text, marginBottom: 16, textAlign: "center" }}>
         {"Walk-in " + walkinNum + " · Seated"}
       </div>

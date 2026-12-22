@@ -44226,3 +44226,18 @@ Live on DEV at 998×570, the first two reads held back by a temporary probe: pre
 screen at the first sample (51ms); at 10.06s Try again and Reload app; the second press loaded 270 bookings 0.6s
 later. The pass found "Working offline" appearing for the first second of a reload, about the connection the reload
 itself had dropped: the section now stands down while one is at work.
+
+**Commit 2 — windows keep their top and their title.** `Overlay` takes `header`, the title and the controls that
+belong to it, pinned above the scroller as `footer` is under it. **Having one is what hangs the card from
+`TOP_ANCHOR`**, so it replaced `anchor="top"` (Settings' and More's alone): eighteen files pass one, every small
+confirm stays centred, and `tests/window-header.test.js` holds the list. Pinned with the title: Settings' tab bar (a
+portal from the lazy chunk into App's `settingsTabsSlot`), More's modes and period, Find's search box, Assign's
+Selected line. While `tight` the header folds except `headerKeep` (Find's box); it folds mounted and `inert`, since
+the dialog is named by the title's id. HistoryPopup's Close became a footer, being the one window without one.
+
+Measured on DEV. One top for every window: 25px at 998×507 (New, Walk-in, Find, More, Settings), 51px at 1366×1024
+(Week 630 · Month 559 · Stats 732 tall, Walk-in, four Settings tabs 617 to 922). At 998×300 with a field focused the
+header eases 65 → 1px in ~350ms and back, the body 126 → 210px; Find's box stays (69px). On a phone (375×812) New and
+Assign pin their header over the sheet's scroller. "Unsaved changes" is centred over Assign, as before.
+
+*Gate (commit 2):* main entry 574.67 kB / **173.48 kB gz**, **5843 tests**, lint ✖ 63 (0 errors), check:style OK.

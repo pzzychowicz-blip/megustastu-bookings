@@ -108,8 +108,7 @@ export function SpecialDayModal({ initial, exceptions, bookings, today, onSave, 
   );
 
   return (
-    <Overlay onClose={() => onClose(false)} footer={footer}><AutoHeight>
-      <ModalTitle background="var(--app-btn-grey-strong)">{editing ? "Change special day" : "Special day"}</ModalTitle>
+    <Overlay onClose={() => onClose(false)} footer={footer} header={<ModalTitle background="var(--app-btn-grey-strong)">{editing ? "Change special day" : "Special day"}</ModalTitle>}><AutoHeight>
       <div style={{ fontSize: T.body, color: S.muted, marginBottom: 14 }}>
         A date or a run of dates with hours that differ from its weekday's.
       </div>

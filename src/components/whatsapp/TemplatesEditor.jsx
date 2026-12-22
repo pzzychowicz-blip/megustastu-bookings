@@ -94,11 +94,9 @@ export function TemplatesEditor({ templates, onSave, onClose }) {
   );
 
   return (
-    <Overlay onClose={onClose} footer={editing ? editFooter : listFooter}>
-      {/* Neutral fill: ModalTitle's colour rule is that a create/act surface wears
-          its action's colour and a CONFIGURE surface wears a neutral. Editing the
-          canned replies is configuration. */}
-      <ModalTitle marginBottom={4} background="var(--app-btn-grey-strong)">Quick-reply templates</ModalTitle>
+    <Overlay onClose={onClose} footer={editing ? editFooter : listFooter}
+      // Neutral: a CONFIGURE surface wears one (ModalTitle's colour rule).
+      header={<ModalTitle background="var(--app-btn-grey-strong)">Quick-reply templates</ModalTitle>}>
       <div style={{ fontSize: T.body, color: "var(--text-muted)", marginBottom: 14 }}>Used as one-tap chips in the reply composer.</div>
       {/* `watch` (v17.9.1): this body is REPLACED, not grown — the list swaps
           for the edit form and back. AutoHeight's ResizeObserver is one frame

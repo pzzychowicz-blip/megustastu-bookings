@@ -45,7 +45,7 @@ describe("+ N earlier opens the guest's card", () => {
   it("the form under Settings stops blurring, so a third surface stays inside the four (/code-review)", () => {
     const App = appCode().replace(/\s+/g, "");
     expect(App).toContain("covered={showSettings}");
-    expect(Form).toContain("footer={footerEl} covered={covered}>");
+    expect(Form).toContain("footer={footerEl} covered={covered} header={");
     expect(Atoms).toContain('const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };');
     // Every blur Overlay declares goes through it.
     const ov = Atoms.slice(Atoms.indexOf("export function Overlay("), Atoms.indexOf("\nexport function", Atoms.indexOf("export function Overlay(") + 10));

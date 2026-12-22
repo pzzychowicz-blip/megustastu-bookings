@@ -624,15 +624,10 @@ export function RolesModal({ rows, selectedUid, myUid, onSelect, onToggleCap, on
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <button className="mgt-hover-scale" onClick={onClose} title={"Close the capabilities" + keyHint("close")} style={mkSolidBtn(BTN.quiet)}>Done</button>
       </div>
-    }>
-      {/* `background` is REQUIRED and has no default — omitting it rendered
-          `--text-on-accent` (white) on a TRANSPARENT pill, i.e. an invisible
-          heading, which is what the atom's "no default" rule exists to make
-          impossible to do quietly. It takes the same neutral as the Settings
-          pill it opens from: ModalTitle's colour rule is that a create/act
-          surface wears its action's own colour and a configure/read surface
-          wears a neutral. */}
-      <ModalTitle background="var(--app-btn-grey-strong)">Capabilities</ModalTitle>
+    }
+      // The neutral of the Settings pill it opens from: ModalTitle's colour rule is
+      // that a configure/read surface wears one (`background` has no default).
+      header={<ModalTitle background="var(--app-btn-grey-strong)">Capabilities</ModalTitle>}>
       <p style={{ margin: 0, marginBottom: SP.wide, color: "var(--text-muted)", fontSize: T.body }}>
         A level sets the defaults. Tapping a cell in this person&rsquo;s own
         column switches that one capability on or off for them alone &mdash;

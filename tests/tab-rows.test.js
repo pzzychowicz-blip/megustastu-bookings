@@ -73,10 +73,10 @@ describe("the tab bar and the card", () => {
   // so the bar sat at 120 · 205 · 120 · 120 · 186 · 280px for six tabs in a row.
   // Hung from the top, it measured 115 on all nine.
   it("hangs Settings from a fixed top, so the tab bar does not move between tabs", () => {
-    expect(App).toMatch(/maxWidth=\{SETTINGS_CARD_W\} anchor="top"/);
-    // Settings is App's one caller; More (WeekView, phase 61) is the other, and
-    // is pinned in tests/week-view.test.js.
-    expect((App.match(/anchor="top"/g) || []).length, "Settings is App's one caller").toBe(1);
+    // v19.1.0: a header hangs the card, and the bar is drawn in it.
+    expect(App).toMatch(/maxWidth=\{SETTINGS_CARD_W\} header=\{<><ModalTitle [^>]*>Settings<\/ModalTitle><div ref=\{setSettingsTabsSlot\}/);
+    expect(App).toMatch(/tabsSlot=\{settingsTabsSlot\}/);
+    expect(Atoms).toMatch(/const top = !!header;/);
     expect(Atoms).toMatch(/const TOP_ANCHOR = "max\(0px, calc\(5dvh - 12px\)\)";/);
     expect(Atoms).toMatch(/alignItems: top \? "flex-start" : "center"/);
     expect((Atoms.match(/marginTop: top \? TOP_ANCHOR : 0,/g) || []).length, "both card branches").toBe(2);

@@ -237,7 +237,18 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     // once: the sheet's footer is the phone's only way out (no scrim there)
     expect(Overlay.match(/footerYields \?/g)).toHaveLength(1);
     const Search = stripComments(read("src", "components", "SearchPanel.jsx")).join("\n");
-    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}>");
+    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}\n");
+  });
+
+  // v19.1.0 (Patryk): the pinned title folds while typing on a short screen, and
+  // Find's search box, which is what is being typed into, stays.
+  it("folds the pinned header while tight, mounted and inert, and keeps headerKeep", () => {
+    expect(Overlay).toContain('<div inert={tight} style={{ display: "grid", gridTemplateRows: tight ? "0fr" : "1fr", transition: "grid-template-rows " + M.shift }}>');
+    // Never a Reveal: it unmounts, and useDialog names the dialog by the title's id, once.
+    const head = Overlay.slice(Overlay.indexOf("function headEl("), Overlay.indexOf("return wrap(", Overlay.indexOf("function headEl(")));
+    expect(head).not.toMatch(/<Reveal/);
+    const Search = stripComments(read("src", "components", "SearchPanel.jsx")).join("\n");
+    expect(Search).toMatch(/headerKeep=\{<input/);
   });
 
   it("places the focused field with its label, and only where the layout was resized", () => {

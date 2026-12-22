@@ -227,19 +227,15 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
     </div>
   );
 
-  // v18.2.0 phase 61 (Patryk): hung from the top like Settings, not centred.
-  // Centred, the card's top moved every time its body changed height — Week
-  // (7 rows) → Month (4–6 week rows) → Stats — so the Week / Month / Stats
-  // control you had just pressed moved out from under the finger, and a month
-  // with a sixth week moved it again. `anchor="top"` holds the top and only the
-  // bottom edge follows the body (DESIGN.md, "Settings hangs from a fixed top").
-  return (
-    <Overlay onClose={onClose} footer={footer} anchor="top">
+  // v19.1.0: the mode control and the period are the window's header, pinned while a
+  // long body scrolls under them.
+  const headerEl = (
+    <>
       {/* v19.0.0 (Patryk): what names this dialog, which had no heading and was
           announced as "Dialog". Hidden: the Week / Month / Stats control is its
           title on screen. "More" is its one name (the button, the Close hint). */}
       <h2 className="mgt-sr-only">More</h2>
-      <div style={{ textAlign: "center", marginBottom: 14 }}>
+      <div style={{ textAlign: "center" }}>
         <div role="group" aria-label="Show" style={SEG_TRACK}>
           {modeBtn("week", "Week")}
           {modeBtn("month", "Month")}
@@ -249,7 +245,17 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
           {isWeek ? weekRangeLabel(weekDates(ref)) : monthLabel(ref)}
         </div>
       </div>
+    </>
+  );
 
+  // v18.2.0 phase 61 (Patryk): hung from the top like Settings, not centred.
+  // Centred, the card's top moved every time its body changed height — Week
+  // (7 rows) → Month (4–6 week rows) → Stats — so the Week / Month / Stats
+  // control you had just pressed moved out from under the finger, and a month
+  // with a sixth week moved it again. the header holds the top and only the
+  // bottom edge follows the body (DESIGN.md, "Windows hang from a fixed top").
+  return (
+    <Overlay onClose={onClose} footer={footer} header={headerEl}>
       {/* v15.8.0: AutoHeight eases the height when switching Week↔Month. (v17.8.0:
           its `linear` prop is gone — AutoHeight always eases linear now, so this
           call site is byte-identical in behaviour and is the reference the rest

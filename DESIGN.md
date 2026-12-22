@@ -585,20 +585,25 @@ explaining why is usually the one to read.
   Measured from the labels in the platform's font, not by breakpoint. A grid is
   rounded rectangles in a rounded rectangle, `R.inset` inside `R.card` with the
   4px padding between, so the corners are concentric; pills stay for one row.
-- **Settings hangs from a fixed top (v18.2.0, S2).** A centred card that
-  changes height moves its top, and Settings' tab bar sat at 120, 205, 120,
-  120, 186 and 280px for six tabs in a row, so after one click the next tab had
-  moved from under the finger. `Overlay`'s `anchor="top"` hangs the desktop
-  card at 5dvh, where a centred card already sits at its 90dvh ceiling: the
-  tallest tabs do not move and the others stop moving; only the bottom edge
-  follows the content. **Any modal whose body swaps while its top holds
-  controls wants the same.** The phone sheet is full-screen and unaffected.
-  **More is the second (phase 61, Patryk):** centred, its measured heights
-  (Week 623, Month 552, Stats 684px on the 1280×800 tablet) put its top — and
-  the Week / Month / Stats control on it — at 88, 124 and 58px; hung, the top
-  measures 40 in all three and only the bottom edge moves. Its `AutoHeight`
-  takes Settings' `watch`, because every mode switch and month step replaces
-  the body.
+- **Windows hang from a fixed top, with their title pinned (v19.1.0, Patryk).** A
+  centred card that changes height moves its TOP: Settings' tab bar sat at 120, 205,
+  120, 120, 186 and 280px for six tabs in a row, so after one click the next tab had
+  moved from under the finger (v18.2.0, S2, which hung Settings, then More). Since
+  v19.1.0 every window does it, through one prop: **`Overlay`'s `header` is the title
+  and the controls that belong to it, pinned above the part that scrolls, and having
+  one is what hangs the card** at 5dvh, where a centred card already sits at its 90dvh
+  ceiling. Only the bottom edge follows the content. Measured, every window at one
+  line: 51px at 1366×1024, 25px at 998×507, whatever its height.
+  - **What is pinned is the title AND its controls**: Settings' tabs, More's Week /
+    Month / Stats and the period, Find a booking's search box, Assign's Selected line.
+    A plain form pins its title.
+  - **A small question has no header and stays centred**, over what it asks about:
+    Unsaved changes, Cancel booking?, the seat note. `tests/window-header.test.js`
+    holds the list. The inbox and the photo viewer keep a layout of their own.
+  - The phone's sheet is full-screen, so its top never moved; its header pins too.
+  - A hairline under it, the footer's own, so what scrolls is seen to go under.
+  - More's `AutoHeight` takes Settings' `watch`, because every mode switch and month
+    step replaces the body.
 - **Every Settings tab is drawn on the same cards (v18.2.0, S8).** Shortcuts
   was the one tab on the bare sheet, with blue uppercase headings of its own;
   its sections are `Section` cards now, titled in the Collapsible header's type
@@ -1822,9 +1827,12 @@ the keyboard goes.
   sheet has no scrim, so its footer stays.
 - **A footed dialog** (`Overlay`, so every form) slims its Save row and scrolls the
   focused field to the top of its body with its label, which is also what gives a
-  list opening under the field (names, phones, vouchers) room. The title pill is
-  not hidden: that scroll already moves it out of view. The scroll runs only where
-  the keyboard resized the layout (Android); iOS places the field itself.
+  list opening under the field (names, phones, vouchers) room. The scroll runs only
+  where the keyboard resized the layout (Android); iOS places the field itself.
+- **The pinned title folds with it** (v19.1.0, Patryk): it is ~65px of the tablet's
+  ~208, and the fields keep the room they had when it scrolled away. `headerKeep` is
+  the part that stays, Find a booking's search box. It folds MOUNTED, never as a
+  `Reveal`: the dialog is named by that title.
 - **What opens under a row and is typed into brings itself into view** (`useIntoView`,
   v19.0.0): Settings' PIN boxes and Add someone, which on a phone opened under the fold.
   Nothing on the tablet, where the rule above places the field.

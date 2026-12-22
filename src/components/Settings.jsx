@@ -25,6 +25,7 @@
 // for version changes.
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from "react";
+import { createPortal } from "react-dom";
 import { RemindersTabContent } from "./Reminders";
 import { ShortcutsContent } from "./Shortcuts";
 import { LayoutTabContent } from "./LayoutSettings";
@@ -147,7 +148,6 @@ export function TabBar({ tabs, current, onSelect, alerts }) {
       gap: TAB_GAP, padding: TAB_GAP,
       borderRadius: grid ? R.card : R.pill,
       background: "var(--bg-tabbar)",
-      marginBottom: 16,
       border: "1px solid var(--border-soft)"
     }, grid
       ? { display: "grid", gridTemplateColumns: "repeat(" + cols + ", minmax(0, 1fr))" }
@@ -1621,6 +1621,8 @@ function BusinessAppSection({ waLink }) {
 // state and handlers are also threaded from BookingApp.
 export function SettingsContent({
   tab, setTab,
+  // v19.1.0: where the tab bar is drawn, the window's pinned header (App's node).
+  tabsSlot,
   // v18.0.0 phase 3 — the Admin tab. `can` is what filters the tab list, and
   // it is the SAME function useKeyboardShortcuts filters the ←/→ cycle with.
   can, isAdmin, myUid, roleRows, roles, enforceRoles, onSetEnforceRoles,
@@ -1865,14 +1867,17 @@ export function SettingsContent({
     // follow the WhatsApp module, as `useKeyboardShortcuts` does.
     content = <ShortcutsContent whatsappOn={typeof hasModule === "function" && hasModule("whatsapp")} />;
   }
+  const tabBar = (
+    <TabBar
+      tabs={tabs}
+      current={cur}
+      onSelect={selectTab}
+      alerts={newCrashes > 0 ? { admin: { n: newCrashes, plus: !!moreCrashes, srText: newCrashesWord(newCrashes, !!moreCrashes) } } : null}
+    />
+  );
   return (
     <div>
-      <TabBar
-        tabs={tabs}
-        current={cur}
-        onSelect={selectTab}
-        alerts={newCrashes > 0 ? { admin: { n: newCrashes, plus: !!moreCrashes, srText: newCrashesWord(newCrashes, !!moreCrashes) } } : null}
-      />
+      {tabsSlot ? createPortal(tabBar, tabsSlot) : null}
       {/* v15.8.0: tab body eases its height (AutoHeight) + crossfades on switch
           (key+mgt-fade-in) — the modal card follows the eased height. */}
       {/* v17.9.1: `watch={tab}` — a tab switch replaces the whole body, and the

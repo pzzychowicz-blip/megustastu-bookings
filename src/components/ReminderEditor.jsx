@@ -161,22 +161,12 @@ export function ReminderEditor({ draft, setDraft, onSave, onCancel, isNew }) {
     // Settings' 200 whatever the fixed children declare. `Overlay` needs no
     // z prop and none of its four branches changes.
     <div style={{ position: "relative", zIndex: 250 }}>
-      <Overlay onClose={onCancel} footer={footer}>
+      <Overlay onClose={onCancel} footer={footer}
+        // The atom since v17.15.0. `--app-new`: a create/act surface wears its
+        // action's own colour, and this is the reminder equivalent of + New.
+        header={<ModalTitle background="var(--app-new)">{isNew ? "New reminder" : "Edit reminder"}</ModalTitle>}>
         {/* v15.8.0: AutoHeight eases the body when Recurrence flips once↔weekly. */}
         <AutoHeight>
-        {/* v14 p7: header matches New booking / Edit booking pattern —
-            centered wrapper + pill-shaped inner with blue background.
-            v17.15.0: it IS that pattern now. `ModalTitle` was written in v17.9.1
-            to absorb "SEVEN hand-written copies" of this pill, and this was an
-            eighth the sweep missed — it renders outside `Overlay`, so a grep of
-            Overlay call sites could not see it. Keeps `--app-new`: the pill
-            colour rule is that a create/act surface wears its action's own
-            colour, and this is the reminder equivalent of + New. It also gains
-            an <h2> and the title attribute, which a <div> never had. */}
-        <ModalTitle background="var(--app-new)" marginBottom={16}>
-          {isNew ? "New reminder" : "Edit reminder"}
-        </ModalTitle>
-
         <Fld label="Text" style={{ marginBottom: 12 }}>{(fid) => (
           <textarea
             id={fid}

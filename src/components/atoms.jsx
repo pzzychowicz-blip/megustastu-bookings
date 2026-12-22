@@ -484,7 +484,7 @@ function onKeyDown(e) {
   return { role: "dialog", "aria-modal": "true", tabIndex: -1, onKeyDown };
 }
 
-// Where an `anchor="top"` card's top edge sits: 5dvh, the top of a centred card
+// Where the top edge of a card with a `header` sits: 5dvh, the top of a centred card
 // at its 90dvh ceiling, less the scrim's 12px padding, never negative.
 const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 
@@ -516,21 +516,29 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // three sat out of sight (the design critique, S1). A number, not a style, for
 // the same reason as `panel`; the phone sheet is full-width either way.
 //
-// `anchor="top"` (v18.2.0) — the desktop card hangs from a fixed top instead of
-// being centred. A centred card that changes height moves its TOP, and with it
-// everything along the top: Settings' tab bar sat at 120 · 205 · 120 · 120 ·
-// 186 · 280px for six tabs in a row (the design critique, S2), so after one
-// click the next tab was no longer under the finger. The top is 5dvh, where a
-// centred card already sits at its 90dvh ceiling, so the tallest tabs do not
-// move at all and the shorter ones stop moving; only the bottom edge follows
-// the content. The phone sheet is full-screen and has no top to move.
+// `header` (v19.1.0, Patryk) — the window's title and the controls that belong to
+// it, PINNED above the part that scrolls, as `footer` is under it. **Having one is
+// also what hangs the desktop card from a fixed top** (TOP_ANCHOR) instead of
+// centring it, so the two cannot disagree: a WINDOW has a header and only its
+// bottom edge follows the content; a small question (the discard confirm, "Cancel
+// booking?") has none and stays centred over what it asks about.
+//   Hanging was `anchor="top"`, Settings' and More's alone (v18.2.0): a centred
+// card that changes height moves its TOP, and Settings' tab bar sat at 120 · 205 ·
+// 120 · 120 · 186 · 280px for six tabs in a row (the design critique, S2). The top
+// is 5dvh, where a centred card already sits at its 90dvh ceiling. The phone sheet
+// is full-screen: its top never moved, and its header pins like the card's.
+//   While `tight` (typing on a short screen) the header FOLDS, so the fields keep
+// the room they had when the title scrolled away. `headerKeep` is the part that
+// stays: Find a booking's search box, which is what is being typed into. The fold
+// keeps its content MOUNTED (`inert`), never a Reveal: useDialog names the dialog
+// once, by the title element's id, and a title mounted again would not have it.
 // v19.0.3 /code-review: `covered` — another Overlay stands over this one (the
 // booking form under Settings, opened by its "+ N earlier"). Its scrim and card
 // stop blurring: the Overlay above blurs everything under it anyway, and a
 // third surface opened over Settings (the discard confirm, a special day, the
 // activity log) would otherwise make six blurs against the tablet's four
 // (root CLAUDE.md, tests/blur-budget.test.js).
-export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, footerYields, covered = false }) {
+export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
   const mob = typeof window !== "undefined" && window.innerWidth < 600;
   const scrollRef = useRef(null);
@@ -616,6 +624,24 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
   const dialogRef = useRef(null);
   const dialogProps = useDialog(dialogRef);
 
+  // The pinned header (`header`, above). `side` and the top insets are the phone's
+  // safe areas; the fold's clip box reaches the card's edges, padding included, so
+  // no hover lift in the header is cut by it.
+  function headEl(side, safeTop) {
+    if (!header) return null;
+    const pad = mob ? SP.wide : SP.gutter;
+    return (
+      <div style={{ flexShrink: 0, paddingTop: safeTop, boxSizing: "border-box", borderBottom: "1px solid", borderBottomColor: tight && !headerKeep ? "transparent" : "var(--border-soft)", transition: "border-color " + M.shift }}>
+        <div inert={tight} style={{ display: "grid", gridTemplateRows: tight ? "0fr" : "1fr", transition: "grid-template-rows " + M.shift }}>
+          <div style={{ minHeight: 0, overflow: "hidden" }}>
+            <div style={{ ...side, paddingTop: safeTop ? "max(0px, calc(" + pad + "px - " + safeTop + "))" : pad, paddingBottom: SP.wide }}>{header}</div>
+          </div>
+        </div>
+        {headerKeep ? <div style={{ ...side, paddingTop: tight ? SP.wide : 0, paddingBottom: SP.wide, transition: "padding " + M.shift }}>{headerKeep}</div> : null}
+      </div>
+    );
+  }
+
   // One provider around every branch, so a child can reset the scroll port that
   // actually mounted without knowing which of the four it is.
   const wrap = (el) => (
@@ -681,7 +707,8 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
     if (footer) {
       return wrap(
         <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
-          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", boxSizing: "border-box" }}>
+          {headEl({ paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))" }, "env(safe-area-inset-top)")}
+          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: header ? SP.roomy : "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", boxSizing: "border-box" }}>
             {children}
           </div>
           <div style={{ flexShrink: 0, padding: "12px 18px", paddingTop: tight ? SP.snug : SP.wide, paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", paddingBottom: kb.bottom ? SP.wide : (tight ? SP.snug : "max(12px, env(safe-area-inset-bottom))"), transition: "padding " + M.shift, borderTop: "1px solid var(--border-sheet)", background: "var(--bg-sheet-mobile)", boxSizing: "border-box" }}>
@@ -706,7 +733,7 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
 
   // Desktop centered card. With a footer, the card is a flex column: body
   // scrolls (minHeight:0), footer stays pinned. Without, the whole card scrolls
-  // (exactly as before). `top`: hung from TOP_ANCHOR instead — see `anchor`.
+  // (exactly as before). `top`: hung from TOP_ANCHOR instead — see `header`.
   // With the keyboard up (an iPad), the scrim pads by it so the card centres in
   // what is visible, and the card may fill that instead of 90dvh; a hung card
   // keeps its anchor, so its top does not move when the keyboard rises.
@@ -720,7 +747,7 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
       {footer}
     </div>
   ) : null;
-  const top = anchor === "top";
+  const top = !!header;
   const cardMaxH = kb.bottom ? (top ? "calc(100% - " + TOP_ANCHOR + ")" : "100%") : "90dvh";
   return wrap(
     <div
@@ -730,7 +757,8 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
     >
       {footer ? (
         <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
-          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "24px", boxSizing: "border-box" }}>
+          {headEl({ paddingLeft: SP.section, paddingRight: SP.section }, 0)}
+          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "24px", paddingTop: header ? SP.gutter : SP.section, boxSizing: "border-box" }}>
             {children}
           </div>
           {footerYields ? <Reveal show={!tight} speed="shift" style={{ flexShrink: 0 }}>{cardFoot}</Reveal> : cardFoot}
@@ -815,7 +843,7 @@ export const FLD_ATTR = "data-mgt-fld";
 // gone, and the colour stays, because it is information (it matches the
 // button that opened the modal — see above). Patryk's call, for every modal
 // at once, since all seven titles come through here.
-export function ModalTitle({ background, marginBottom = 14, children }) {
+export function ModalTitle({ background, marginBottom = 0, children }) {
   return (
     <div style={{ textAlign: "center", marginBottom }}>
       <h2 {...{ [MODAL_TITLE_ATTR]: "" }} style={{
