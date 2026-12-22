@@ -44480,3 +44480,14 @@ by name. Measured at 1400×900 and 998×507, the add form and the list of blocks
 three hooks no longer import atoms for it. `tests/import-cycles.test.js` walks every static import under `src/` and fails on a cycle.
 
 *Gate (commit 23):* main entry 597.60 kB / 180.94 kB gz, 5930 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 24 — a tap right after a window closes lands (the review, A1; Patryk).** Measured at 998x507: a tap on Find or "+ New" 0, 100,
+200 or 260ms after Done did nothing, because the fading scrim took it. A leaving card now lets taps through, as the small popups have
+since v18.3.0. All eight land. The price he accepted: a double tap on Done presses what is behind it.
+**A phone's sheet still takes them.** It covers the page while it slides, and "+ New" stands under Save, so a double tap there would
+open an empty form nobody asked for.
+Two faults this would have opened are closed with it. A window opened again before it had gone was the same instance, so the table
+picker would have kept the last booking's picks: `ModalPresence` now gives each opening its own. And the window that leaves does not
+take focus back from the one that opened meanwhile.
+
+*Gate (commit 24):* main entry 597.60 kB / 180.94 kB gz, 5931 tests, lint ✖ 63 (0 errors), check:style OK.

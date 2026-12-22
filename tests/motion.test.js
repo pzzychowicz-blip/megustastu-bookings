@@ -199,6 +199,18 @@ describe("exit holds outlast their animations", () => {
     expect(lib).toMatch(/requestAnimationFrame\(function \(\) \{ t = setTimeout\(fn, ms\); \}\)/);
   });
 
+  // v19.1.0 (the review, A1): a tap on the page 0 to 260ms after Done did nothing, because
+  // the leaving scrim took it. Three things have to hold for the tap to be right.
+  it("a leaving card lets taps through, and what it opens is new", () => {
+    const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
+    const overlay = atoms.slice(atoms.indexOf("export function Overlay("), atoms.indexOf("function WaitPill("));
+    expect(overlay, "a phone's sheet keeps them: + New stands under Save").toContain('const tapsPass = leaving && !mob ? "none" : undefined;');
+    expect(overlay.match(/style=\{\{ pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var\(--scrim\)"/g) || []).toHaveLength(2);
+    expect(atoms, "a window opened again mid-exit holds nothing of the last").toContain("if (shown !== show) { setShown(show); if (show && render) setTurn(turn + 1); }");
+    expect(atoms).toContain("<PresenceContext.Provider key={turn} value={{ leaving: leaving && !show,");
+    expect(atoms, "the leaving one does not take focus back from it").toContain("if (at && at !== document.body && !(el && el.contains(at))) return;");
+  });
+
   // /review-animations: a popup closed by a PICK hands off to its result (the
   // wipe, a form, the split) and leaves at once; only a dismiss plays the exit.
   // The skip must be asked BEFORE the close, in the same handler, so the render

@@ -450,6 +450,10 @@ useEffect(() => {
   }
   return () => {
     const prev = restoreRef.current;
+    // Focus that has already gone elsewhere stays there (v19.1.0): the page takes taps
+    // while this one fades, so another window may have opened and taken it.
+    const at = document.activeElement;
+    if (at && at !== document.body && !(el && el.contains(at))) return;
     // Return focus to whatever opened the modal, so the keyboard lands back
     // where the user left it instead of at the top of the document.
     if (prev && typeof prev.focus === "function" && document.contains(prev)) {
@@ -567,6 +571,11 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   const scrimCls = leaving ? "mgt-scrim-out" : "mgt-scrim-in";
   const cardCls = unseen ? undefined : leaving ? "mgt-card-out" : "mgt-card-in";
   const unseenCard = unseen ? { opacity: 0, pointerEvents: "none" } : null;
+  // v19.1.0 (the review, A1): a leaving card lets taps through to the page, as PopupShell
+  // does: its scrim took every tap for the 240ms of the exit. A phone's sheet still takes
+  // them. It covers the page while it slides, so a second tap on Save would press
+  // "+ New", which stands under that very spot and cannot be seen.
+  const tapsPass = leaving && !mob ? "none" : undefined;
   // v18.3.0 (N1): how much of the screen the on-screen keyboard covers (0 when
   // there is none). A fixed box follows the LAYOUT viewport, which the iOS
   // keyboard does not shrink, so Save sat behind it. Every box below stays
@@ -685,7 +694,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     return (
       <div
         className={scrimCls}
-        style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
+        style={{ pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
         <PanelFrame
@@ -782,7 +791,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   return wrap(
     <div
       className={scrimCls}
-      style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
+      style={{ pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
       onClick={(e) => { if (e.target === e.currentTarget && !unseen) onClose(); }}
     >
       <Presence show={unseen} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
@@ -2241,9 +2250,15 @@ export function ModalPresence({ show, children, outMs = EXIT_MS, handoff = false
   if (show && instant) setInstant(false);
   const skip = instant || handoff;
   const [render, leaving] = usePresenceLifecycle(show, outMs, skip);
+  // v19.1.0: opened again before it had gone is a new opening, so it is a new instance.
+  // The old one would hand on what it held: the table picker's picks for the last
+  // booking, to the next.
+  const [shown, setShown] = useState(show);
+  const [turn, setTurn] = useState(0);
+  if (shown !== show) { setShown(show); if (show && render) setTurn(turn + 1); }
   if (!render || (!show && skip)) return null;
   return (
-    <PresenceContext.Provider value={{ leaving: leaving, skipExit: function () { setInstant(true); } }}>
+    <PresenceContext.Provider key={turn} value={{ leaving: leaving && !show, skipExit: function () { setInstant(true); } }}>
       {children || last.current}
     </PresenceContext.Provider>
   );

@@ -2719,10 +2719,12 @@ after, it went from the ~1.69× on screen to 1.95×, one notch).
   `PopupShell` (atoms) now, and every mount site wraps them in `ModalPresence`,
   so they leave the way `Overlay` does (`mgt-scrim-out` / `mgt-card-out`,
   `--ease-in`, held `EXIT_MS`). **A leaving popup is `pointer-events: none`**,
-  scrim and card, and `aria-hidden`. A modal's leaving scrim swallows the next
-  tap (measured in S1: a click 100ms after Escape landed on the booking form's
-  fading scrim and did nothing), and the quick-status card closes after every
-  status change during service. Measured in v18.3.0: a click 80ms into the exit
+  scrim and card, and `aria-hidden`. **So is a leaving window since v19.1.0**
+  (`Overlay`, tablet and computer): its scrim swallowed the next tap for the
+  whole exit, 0 to 260ms. **A phone's sheet still takes them**: it covers the
+  page as it slides, and "+ New" stands under Save, so a double tap would press
+  what nobody can see. The quick-status card closes after every status change
+  during service. Measured in v18.3.0: a click 80ms into the exit
   opens the block underneath; with the scrim forced back to `pointer-events:
   auto`, the same click is swallowed. The popups' buttons also refuse while
   `leaving`, and the ⋯ card's focus goes back to ⋯ as the exit starts.
