@@ -143,6 +143,31 @@ export function RowHeightIcon(props) {
   );
 }
 
+// v19.1.0: the three views, for the full-screen bar's button (ViewMenu.jsx). Each is
+// what its view draws: bars along a day, lines of bookings, a table and its chairs.
+export function TimelineViewIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 3v18M7.5 6.5h7M11 12h9.5M7.5 17.5h5" />
+    </Svg>
+  );
+}
+export function ListViewIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11.5M9 12h11.5M9 18h11.5" />
+    </Svg>
+  );
+}
+export function PlanViewIcon(props) {
+  return (
+    <Svg {...props}>
+      <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
+      <path d="M9.5 2.5h5M9.5 21.5h5M2.5 9.5v5M21.5 9.5v5" />
+    </Svg>
+  );
+}
+
 // v19.1.0: RowHeightIcon turned, for the Plan at the width of its card.
 export function FillWidthIcon(props) {
   return (

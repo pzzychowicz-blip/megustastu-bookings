@@ -4,7 +4,7 @@
 // header. The browser's own full screen is asked for beside it and is a bonus: an
 // iPhone has none, a device may refuse, and the card fills the app's window anyway.
 //
-// `busy`: something is open over the page. The browser keeps the first Escape (and a
+// `busy`: something is open over the page (a menu is asked of the DOM as it happens). The browser keeps the first Escape (and a
 // tablet's Back) for itself and only reports that it left, so with a dialog open that
 // press must not take the card away from under it. With nothing open it is the way out.
 
@@ -48,7 +48,7 @@ export function useFullCard({ busy }) {
     function changed() {
       if (document.fullscreenElement || !asked.current) return;
       asked.current = false;
-      if (busyRef.current) return;
+      if (busyRef.current || document.querySelector('[role="menu"]')) return;
       setNotesOpen(false);
       setFull(false);
     }

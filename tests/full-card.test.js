@@ -31,7 +31,7 @@ const render = (busy = false) => { h.i = 0; h.fx = []; const r = runHook({ busy 
 beforeEach(() => {
   h.cells = []; on = {};
   doc = {
-    fullscreenElement: null,
+    fullscreenElement: null, querySelector: () => null,
     addEventListener: (n, f) => { on[n] = f; }, removeEventListener: () => {},
     exitFullscreen: vi.fn(() => { doc.fullscreenElement = null; return Promise.resolve(); }),
     documentElement: { dataset: {}, requestFullscreen: vi.fn(() => { doc.fullscreenElement = doc.documentElement; return Promise.resolve(); }) },
@@ -74,6 +74,12 @@ describe("the full-screen card", () => {
     render().setFullCard(true); render(true);
     leftByBrowser();
     expect(render(true).full).toBe(true);
+  });
+  it("stays when they were pressed to close a menu", () => {
+    doc.querySelector = (q) => (q === '[role="menu"]' ? {} : null);
+    render().setFullCard(true); render();
+    leftByBrowser();
+    expect(render().full).toBe(true);
   });
   it("leaves alone a browser that was full screen before", () => {
     doc.fullscreenElement = doc.documentElement;
@@ -129,6 +135,16 @@ describe("how it is wired", () => {
     expect(hook).toContain("const planFits=canFit&&(full?!planWideFull:fitHeight.plan);");
     expect(hook).toContain('if(!full){ onSetFitHeight("plan",!wide); return; }');
     expect(code("components/PlanView.jsx")).toContain("{canFit ? <PlanWidthButton on={!fitRoom} onPress={onWide} /> : null}");
+  });
+  it("swaps the view without leaving, from one button after what is waiting (Patryk)", () => {
+    expect(app).toContain("view={activeView} onView={pickView}");
+    const bar = code("components/FullBar.jsx");
+    const at = (t) => { const i = bar.indexOf(t, bar.indexOf('marginLeft: "auto", display')); expect(i, t).toBeGreaterThan(0); return i; };
+    expect(at("<ChatIcon")).toBeLessThan(at("<ViewMenu"));
+    expect(at("<ViewMenu")).toBeLessThan(at("onClick={onWalkin}"));
+    const menu = code("components/ViewMenu.jsx");
+    expect(menu).toContain('name={"View, " + VIEW_LABEL[view]}');
+    expect(menu).toContain("checked: v === view");
   });
   it("counts the notices in the bar, never in App's render", () => {
     expect(app).not.toMatch(/notifSections\.reduce/);

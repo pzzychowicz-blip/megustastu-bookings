@@ -88,8 +88,10 @@ function RowBadge({ n, fill }) {
 // with the menu shut. `trigger`, `triggerStyle`, `label` and `align` are the
 // header's mark's (above); without them this is the ⋯. `trigger` may be a function
 // of `open` (v18.18.0), so the content can show the menu's state: the mark's
-// chevron turns as the menu opens and back as it closes.
-export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, trigger = null, triggerStyle = null, label = "More actions", align = "right", above = false }) {
+// chevron turns as the menu opens and back as it closes. A trigger that is only an icon
+// names nothing, so it brings its `name`; `description` is a hover that says more than
+// the label (v19.1.0, the full-screen bar's view button).
+export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, trigger = null, triggerStyle = null, label = "More actions", name, description = label, align = "right", above = false }) {
   // /code-review: the ⋯ gives way only to a mark that replaces it. `busy` with no
   // `busyIcon` faded the ⋯ out over nothing and left an empty button titled
   // "Checking…"; now it stays the ⋯.
@@ -148,10 +150,10 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
         onClick={toggle}
         // A trigger with content is named by it (the visible words lead the name);
         // the ⋯ has none, so it carries the label.
-        aria-label={trigger ? undefined : label}
+        aria-label={trigger ? name : label}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={swapped ? "Checking…" : label}
+        title={swapped ? "Checking…" : description}
         className="mgt-hover-scale mgt-press"
         style={trigger ? triggerStyle : mkBtn({ background: BTN.quiet, width: H.chrome, height: H.chrome, minHeight: H.chrome, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 })}
       >

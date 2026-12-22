@@ -78,7 +78,7 @@ describe("it is a menu, and says so", () => {
     expect(Menu).toContain("aria-expanded={open}");
     // The ⋯ has no words, so it carries the label; a trigger with words is named by them.
     expect(Menu).toContain('label = "More actions"');
-    expect(Menu).toContain("aria-label={trigger ? undefined : label}");
+    expect(Menu).toContain("aria-label={trigger ? name : label}");
   });
   it("the rows are menuitems Tab leaves rather than walks", () => {
     expect(Menu).toContain('role="menu"');

@@ -44357,3 +44357,16 @@ Live on DEV: at 998x507 the floor went 495 to 938 wide and back (725 · 856 · 9
 in the normal view and in full screen, each keeping its own; at 1180x820 all 13 tables show while it is off.
 
 *Gate (commit 11):* main entry 594.12 kB / 179.85 kB gz, 5887 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 12 — swap the view without leaving full screen.** A round button on the bar with the current view's mark and a menu of
+Timeline, List and Plan (`ViewMenu`, on `ActionMenu`). Patryk chose one button with a menu over a button that cycles and over
+the header's three words, which need a second line on the tablet, and its place: bell, messages, view, Walk-in, + New. Three new
+marks, judged at the size they ship: the Plan's was first a room with a door, which was fussy at 18px, and is a table and its
+chairs. `lib/views.js` holds the views' names and hover words for the switcher and the menu. A menu open when the browser
+leaves its own full screen (its first Escape) now counts as something open over the card, so the card stays.
+
+Live on DEV: at 998x507, with a notice and 7 chats waiting, the bar stays one line of 36px and the button at x 752 in all three
+views; the menu lies over the card; Escape and a tap outside close it and leave full screen alone. On a phone (375) it sits
+beside the way out and adds no line. The browser's own Escape is tested against the fake document only.
+
+*Gate (commit 12):* main entry 594.76 kB / 180.27 kB gz, 5889 tests, lint ✖ 63 (0 errors), check:style OK.

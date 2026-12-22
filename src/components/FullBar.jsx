@@ -7,6 +7,8 @@
 // bar at the bottom, under the thumb, so they are not repeated here, and the slot's two
 // groups are the bar's own items (`contents`): the way out ends the date's line and what
 // is waiting ends the last one, which makes three lines where whole groups made four.
+// The view button stands after what is waiting, so nothing that arrives moves it (Patryk),
+// and on a phone beside the way out, where it adds no line.
 
 import { BTN, H, IC, R, S, SP, T, FW } from "../lib/constants";
 import { keyHint } from "../lib/shortcuts";
@@ -14,6 +16,7 @@ import { countLabel } from "../lib/booking-logic";
 import { stepDate } from "../lib/day";
 import { CountBadge, DateField, RowSlot, mkBtn, mkSolidBtn } from "./atoms";
 import { FullCardButton } from "./FullCardButton";
+import { ViewMenu } from "./ViewMenu";
 import { BellIcon, ChatIcon, ChevronLeftIcon, ChevronRightIcon } from "./Icons";
 
 const ROUND = mkBtn({
@@ -23,7 +26,7 @@ const ROUND = mkBtn({
 
 export function FullBar({
   date, onDate, slotRef, isMobile, inert,
-  sections, notesOpen, onNotes, unread, onInbox, onWalkin, onNew, onExit
+  sections, notesOpen, onNotes, unread, onInbox, view, onView, onWalkin, onNew, onExit
 }) {
   const notes = sections.reduce((n, x) => n + (x.count || 1), 0);
   return (
@@ -66,6 +69,7 @@ export function FullBar({
         ) : null}</RowSlot>
         {isMobile ? null : (
           <>
+            <ViewMenu view={view} onView={onView} style={ROUND} />
             <button onClick={onWalkin} className="mgt-hover-scale" title={"Seat a party that came in without a booking" + keyHint("walkin")}
               style={mkSolidBtn("var(--app-walkin)", { fontSize: T.body, minHeight: H.chrome, padding: "4px 12px" })}>Walk-in</button>
             <button onClick={onNew} className="mgt-hover-scale" title={"Make a new booking" + keyHint("newBooking")}
@@ -74,7 +78,7 @@ export function FullBar({
         )}
         {isMobile ? null : <FullCardButton exit onPress={onExit} />}
       </div>
-      {isMobile ? <div style={{ order: -1, marginLeft: "auto" }}><FullCardButton exit onPress={onExit} /></div> : null}
+      {isMobile ? <div style={{ order: -1, marginLeft: "auto", display: "flex", gap: SP.base }}><ViewMenu view={view} onView={onView} style={ROUND} /><FullCardButton exit onPress={onExit} /></div> : null}
     </div>
   );
 }

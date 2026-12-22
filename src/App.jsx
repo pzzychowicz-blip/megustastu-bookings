@@ -4773,6 +4773,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               date={viewDate} onDate={goToDate} slotRef={setBarSlot} isMobile={isMobile} inert={anyModal}
               sections={notifSections} notesOpen={notesOpen} onNotes={function(){setNotesOpen(!notesOpen);}}
               unread={whatsappOn?wa.unreadCount:0} onInbox={function(){setShowInbox(true);}}
+              view={activeView} onView={pickView}
               onWalkin={openWalkin} onNew={openNew} onExit={function(k){setFullCard(false,k);}} />:null}{/* v17.5.0: in the fixed shell everything from here down lives in ONE
             scroll region, so the two rows above stay pinned. The banners scroll
             away with the content — they're the pinning scope Patryk chose, and

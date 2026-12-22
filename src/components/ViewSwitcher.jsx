@@ -26,15 +26,10 @@ import { useState, useRef, useEffect } from "react";
 import { BTN, T, IC, H } from "../lib/constants";
 import { mkBtn, Presence, SEG_TRACK, SegLabel, segStyle } from "./atoms";
 import { beginHold } from "../lib/holdSelection";
-import { keyHint } from "../lib/shortcuts";
+import { VIEWS, VIEW_WORD, VIEW_KEY } from "../lib/views";
 import { SPLIT_NARROW_TEXT } from "../hooks/useShellPrefs";
 import { CloseIcon, SplitSideIcon, SplitStackIcon, SwapIcon } from "./Icons";
 
-const ORD = ["timeline", "list", "plan"];
-// v18.18.0 (Part 2): each button's hover description and the shortcut row that
-// names its key. The split gesture is added only where it works.
-const VIEW_WORD = { timeline: "Timeline: the day as rows of tables", list: "List: the day's bookings as cards", plan: "Plan: the floor at a chosen time" };
-const VIEW_KEY = { timeline: keyHint("viewTimeline"), list: keyHint("viewList"), plan: keyHint("viewPlan") };
 const HOLD_MS = 450;
 const MOVE_CANCEL_PX = 8;
 
@@ -145,7 +140,7 @@ export function ViewSwitcher({
           says which one is on. In a split BOTH pane views are lifted, and the
           focused pane's carries the inset underline it always had. */}
       <div role="group" aria-label="View" style={SEG_TRACK}>
-      {ORD.map((v) => (
+      {VIEWS.map((v) => (
         <button
           key={v}
           className="mgt-hover-scale"
@@ -156,6 +151,7 @@ export function ViewSwitcher({
           onPointerCancel={clearPress}
           aria-pressed={isActive(v)}
           aria-current={isFocusedPaneView(v) ? "true" : undefined}
+          // v18.18.0 (Part 2): the split gesture is named only where it works.
           title={gesturesOn ? "Show the " + VIEW_WORD[v] + "; right-click or hold to add it to a split view" + VIEW_KEY[v] : "Show the " + VIEW_WORD[v] + VIEW_KEY[v]}
           style={Object.assign(
             segStyle(isActive(v)),
