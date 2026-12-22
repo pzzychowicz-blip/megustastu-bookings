@@ -49,6 +49,8 @@ import { FoldRows } from "./FoldRows";
 import { noShowMap, identityKey, bookingTags, tagLine } from "../lib/customers";
 import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES } from "./atoms";
 import { TimelineZoomControls } from "./TimelineZoomControls";
+import { TimelineRowControls } from "./TimelineRowControls"; // v19.1.0
+import { RowEdge } from "./RowEdge"; // v19.1.0
 import { OptimiserControls } from "./OptimiserControls";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { useEnterLeave } from "../hooks/useEnterLeave";
@@ -1932,6 +1934,7 @@ export const TimelineView = memo(function TimelineView({
   layoutSig = null,
   // v18.14.0 (H7): App draws this card's toolbar elsewhere (lib/compact-shell.js).
   toolbarFolded = false,
+  rowSize = null, onRowSize, showRowBtns = false,   // v19.1.0
   // v19.1.0: Fit height, this device's (hooks/useRowFit.js), and its smallest row.
   // Scalars, so the memo holds.
   fitRows = false, minRow = FIT_ROW_MIN.def,
@@ -2314,8 +2317,12 @@ export const TimelineView = memo(function TimelineView({
   const rowsRef = useRef(null);
   const keyBoxRef = useRef(null);
   const keyRef = useRef(null);
+  // A height set by hand replaces the fit, and the one being dragged replaces both.
+  const [dragRow, setDragRow] = useState(null);
+  const handRow = dragRow != null ? dragRow : rowSize;
+  const rowCount = TIMELINE_TABLES.length + unplacedLanes.length;
   const { rowH, showKey, still } = useRowFit({
-    on: fitRows, rows: TIMELINE_TABLES.length + unplacedLanes.length,
+    on: fitRows, rows: rowCount, hand: handRow,
     gap: unplacedLanes.length ? UNPLACED_GAP : 0, base: textSz.rowH, min: minRow,
     cardRef, rowsRef, gridRef: scrollRef, keyBoxRef, keyRef, layout: toolbarFolded
   });
@@ -2626,7 +2633,8 @@ export const TimelineView = memo(function TimelineView({
   // ── Labels column (left) — sticky table IDs + optional Unplaced row ──────
   const labelCol = (
     // v18.14.0 (H6): its corner of the header moved to the ruler strip.
-    <div style={{ width: LABEL_W + "px", flexShrink: 0 }}>
+    <div style={{ width: LABEL_W + "px", flexShrink: 0, position: "relative" }}>
+      <RowEdge rowH={sz.rowH} rows={rowCount} onDrag={setDragRow} onSet={onRowSize} />
       {/* v18.2.0: the Unplaced row leads, directly under the header — it holds
           the bookings the rows below cannot show, so it is the first thing to
           read rather than the last thing below eleven rows of tables.
@@ -3037,6 +3045,9 @@ export const TimelineView = memo(function TimelineView({
       zoom={zoom} setZoom={setZoom} maxZoom={maxZoom} followZoom={followZoom}
       followNow={followNow} setFollowNow={setFollowNow} isToday={isToday} />
   );
+  const rowBtns = showRowBtns ? (
+    <TimelineRowControls rowH={sz.rowH} hand={handRow} fitOn={fitRows} onRowSize={onRowSize} />
+  ) : null;
   // v18.18.0 commit 16: on today and every later day (App decides, `reshuffleOn`);
   // the Optimiser toggle inside it is today's alone.
   const optBtns = reshuffleOn ? (
@@ -3124,7 +3135,7 @@ export const TimelineView = memo(function TimelineView({
           {optBtns || <div />}
           {/* v18.14.2 (Patryk): on a phone this wraps to a line of its own, where
               `space-between` has nothing to spread it against and leaves it left. */}
-          <div style={{ marginLeft: "auto" }}>{zoomBtns}</div>
+          <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>{zoomBtns}{rowBtns}</div>
         </div>
       )}
       {/* v17.8.0: the "Closed this day" notice that used to sit here moved to

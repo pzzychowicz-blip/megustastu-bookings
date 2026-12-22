@@ -59,7 +59,7 @@ describe("the toolbar has one home at a time", () => {
   // v18.14.2 (Patryk): a phone wraps Follow and zoom under the Optimiser, and alone on
   // a line `space-between` leaves an item at the start.
   it("keeps Follow and zoom on the right when they wrap to a line of their own", () => {
-    expect(Timeline).toContain('<div style={{ marginLeft: "auto" }}>{zoomBtns}</div>');
+    expect(Timeline).toContain('<div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>{zoomBtns}{rowBtns}</div>');
   });
   // v18.18.0 commit 17 (Patryk): on the folded header they lead the controls,
   // right before Timeline/List/Plan, where after the name they sat on the left

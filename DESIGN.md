@@ -2085,6 +2085,9 @@ name reads the same in a 32px row as in a 72px one.
 60cm table is 33px, the smallest a finger should aim at; past that the view scrolls (Patryk). What is written in a table
 is drawn up to 1.3 times larger to make up for the scale. The List only pins its header, and its bookings scroll.
 
+**A height set by hand wins** (Patryk): − and + step the rows by 4px between 28 and 96, the lower edge of the table
+column drags them, and Fit goes back. Kept on the device, and apart for full screen.
+
 **What nobody asked for resizes the rows, what somebody opened does not**: a notice does, once it has finished folding,
 on `M.shift`; the Summary does not. **The rows never move under a finger.**
 

@@ -18,6 +18,7 @@
 //   vibrateOnDrag, onToggleVibrate                          Vibrate on drag (lib/haptics.js)
 //   dragHold, onSetDragHold                                 Drag hold (lib/drag-hold.js), v18.17.0
 //   fitHeight, onSetFitHeight, fitHeightOn(view)            Fit height (lib/row-fit.js), v19.1.0
+//   rowSize {normal, full}, onSetRowSize(where, px|null)      the Timeline's rows by hand
 //   split, focusedPane, setFocusedPane, applySplit,
 //   fitTimeline, confirmSplit, swapSides, toggleSplitDir,
 //   exitSplit, setSplitRatio, splitSideBySideOk             Split View
@@ -38,7 +39,7 @@ import { VIEW_ORDER, SPLIT_DIVIDER_PX } from "../lib/constants";
 import { readSwEnabled, setSwEnabled, applyServiceWorker } from "../lib/serviceWorker";
 import { readVibrate, setVibrate } from "../lib/haptics";
 import { readDragHold, setDragHold } from "../lib/drag-hold";
-import { FIT_ROW_MIN, isPhoneScreen } from "../lib/row-fit";
+import { FIT_ROW_MIN, clampRow, isPhoneScreen } from "../lib/row-fit";
 import { useThemeMode } from "./useThemeMode";
 import { PREF_SPEC, PREF_NAMES, readPrefValue, prefLocalValue } from "./useUserPrefs";
 
@@ -246,6 +247,19 @@ function readFitHeight(){
   Object.keys(FIT_H_KEYS).forEach(function(k){
     try{out[k]=localStorage.getItem(FIT_H_KEYS[k])!=="0";}catch{out[k]=true;}
   });
+  return out;
+}
+// v19.1.0 (Patryk): the Timeline's row height set by hand, this device's. Kept apart for
+// the full-screen card, which has different room; null is Fit, and nothing is stored.
+const ROW_SIZE_KEYS={normal:"mgt-tl-rowh",full:"mgt-tl-rowh-full"};
+function readRowSize(){
+  const out={normal:null,full:null};
+  try{
+    Object.keys(ROW_SIZE_KEYS).forEach(function(k){
+      const v=parseInt(localStorage.getItem(ROW_SIZE_KEYS[k]),10);
+      if(Number.isFinite(v)) out[k]=clampRow(v);
+    });
+  }catch{/* ignore */}
   return out;
 }
 const INDOOR_TINT_KEY="mgt-tl-indoortint";
@@ -610,6 +624,7 @@ export function useShellPrefs({
   // A phone has none (Patryk): 13 rows cannot fit it at a readable size, upright or
   // turned. `fitHeight` is returned as null there, and Settings draws no row for it.
   const [fitHeight,setFitHeight]=useState(readFitHeight);
+  const [rowSize,setRowSize]=useState(readRowSize);
   const canFitHeight=!isMobile&&!isPhoneScreen(window.screen);
   function fitHeightOn(v){ return canFitHeight&&fitHeight.on&&fitHeight[v]===true; }
   // ── v17.5.0: the fixed shell ────────────────────────────────────────────────
@@ -675,6 +690,13 @@ export function useShellPrefs({
     const out=Object.assign({},fitHeight,{[name]:v});
     setFitHeight(out);
     return out;
+  }
+  function onSetRowSize(where,px){
+    const v=px==null?null:clampRow(px);
+    try{
+      if(v===null) localStorage.removeItem(ROW_SIZE_KEYS[where]); else localStorage.setItem(ROW_SIZE_KEYS[where],String(v));
+    }catch{/* ignore */}
+    setRowSize(function(was){return Object.assign({},was,{[where]:v});});
   }
   // ── v18.20.0: Settings → App's Undo ─────────────────────────────────────────
   // Every setter above returns the value it set (the writer contract Settings'
@@ -788,6 +810,7 @@ export function useShellPrefs({
     splitEnabled, onToggleSplitEnabled,
     swEnabled, onToggleSw,
     fitHeight: canFitHeight ? fitHeight : null, onSetFitHeight, fitHeightOn,
+    rowSize, onSetRowSize,
     tlSettings, onSetTlSetting,
     largeText, onToggleLargeText,
     indoorTint, onToggleIndoorTint,

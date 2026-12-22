@@ -9,6 +9,18 @@
 export const FIT_ROW_MAX = 72;
 // The smallest row is this device's to choose (Settings → App → Smallest row).
 export const FIT_ROW_MIN = { def: 32, min: 28, max: 44, step: 2 };
+// A height set by hand (Patryk): the − and + beside the zoom, or the lower edge of the
+// table column. It replaces the fit until Fit is pressed, and may go past what the
+// fit draws by itself.
+export const ROW_HAND = { min: 28, max: 96, step: 4 };
+export function clampRow(px) {
+  return Math.max(ROW_HAND.min, Math.min(ROW_HAND.max, Math.round(px)));
+}
+// From the height on screen, which a fit leaves anywhere, to the next whole step.
+export function stepRow(rowH, up) {
+  const s = ROW_HAND.step;
+  return clampRow(up ? (Math.floor(rowH / s) + 1) * s : (Math.ceil(rowH / s) - 1) * s);
+}
 
 /**
  * @param {number|null} room  px for the rows and the legend together; null while
@@ -17,14 +29,17 @@ export const FIT_ROW_MIN = { def: 32, min: 28, max: 44, step: 2 };
  * @param {number} base       the row's own height at this text size
  * @param {number} min        the smallest row
  * @param {number} keyH       the legend's natural height
+ * @param {number|null} hand  the height set by hand, if one is
  * @returns {{rowH:number, showKey:boolean}} whole px, so rows and labels agree
  *
  * The legend stays only where the rows need not shrink for it. It is asked with
  * its NATURAL height, never the height it has right now, so folding it cannot be
- * the reason it comes back.
+ * the reason it comes back. At a height set by hand it goes only where that is what
+ * keeps the last row on screen; where the rows scroll anyway it waits under them.
  */
-export function rowFit({ room, rows, base, min, keyH }) {
-  if (room == null || !(rows > 0)) return { rowH: base, showKey: true };
+export function rowFit({ room, rows, base, min, keyH, hand = null }) {
+  if (room == null || !(rows > 0)) return { rowH: hand == null ? base : hand, showKey: true };
+  if (hand != null) return { rowH: hand, showKey: hand * rows > room || hand * rows + keyH <= room };
   const withKey = Math.floor((room - keyH) / rows);
   if (withKey >= base) return { rowH: Math.min(FIT_ROW_MAX, withKey), showKey: true };
   return { rowH: Math.max(min, Math.min(FIT_ROW_MAX, Math.floor(room / rows))), showKey: false };

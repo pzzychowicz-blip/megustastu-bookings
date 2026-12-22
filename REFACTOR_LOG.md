@@ -44279,3 +44279,11 @@ Measured on DEV, tables wholly on screen: 1366x1024 13 of 13 at 0.88 (it scrolle
 Timeline at 1366x1024, the Plan's 381px pane draws at 0.55.
 
 *Gate (commit 5):* main entry 581.90 kB / 176.14 kB gz, 5861 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 6 — the row height by hand.** − / Fit / + beside the zoom (`TimelineRowControls`), and the lower edge of the
+table column to drag (`RowEdge`, the split divider's rules). Either replaces the fit until Fit is pressed or the edge
+double-clicked; kept on the device, apart for full screen. The buttons are not on a phone or in the compact header
+(Patryk accepted that for the tablet), where the drag is. The middle button reads "Fit" or "40px" at one width, so + stays
+at 1087px through every press (measured at 1180x820). A mouse drag of 81px took 13 rows from 33 to 28 and stored it.
+
+*Gate (commit 6):* main entry 585.65 kB / 177.28 kB gz, 5866 tests, lint ✖ 63 (0 errors), check:style OK.

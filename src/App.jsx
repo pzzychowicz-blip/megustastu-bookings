@@ -1541,6 +1541,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     splitEnabled,onToggleSplitEnabled,
     swEnabled,onToggleSw,
     fitHeight,onSetFitHeight,fitHeightOn,
+    rowSize,onSetRowSize,
     tlSettings,onSetTlSetting,
     largeText,onToggleLargeText,
     indoorTint,onToggleIndoorTint,
@@ -4069,7 +4070,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only the code's own change resumes; the door is read from its ref, and both doors read the form from formRef
   useEffect(function(){const door=resumeDoorRef.current;if(!door)return;resumeDoorRef.current=null;if(door==="waitlist") addFormToWaitlist();else doSave();},[form.phone]);
   const viewActionsRef=useRef({});
-  viewActionsRef.current={openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
+  viewActionsRef.current={onSetRowSize,openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
     // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
     // the rows `laterOn` reads, and the dialog's answer.
     bookings,openNewWith,doSave,saveWalkin,doSaveWalkin,forceReshuffle,delBooking,reassignBooking,assignFromPicker,addBlock,removeBlock,addDraftToWaitlist,addFormToWaitlist,addWalkinToWaitlist,removeWaiting,clearAndSeat,openSettle,settleAsked,carryAsked,settleBackAsked,settingsSave:settingsUndo.save,
@@ -4116,6 +4117,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // whole block layout on every keystroke: the exact failure CLAUDE.md
       // records for `liveBookings`.
       onSetZoom:function(z){R.current.setTimelineZoomManual(z);},
+      onRowSize:function(px){R.current.onSetRowSize("normal",px);},
       // v18.4.0: Print opens the chooser (day sheet, timeline, both).
       // Through the ref, like every wrapper here: this object is built once,
       // and the range it opens with is the VIEWED day's.
@@ -4223,6 +4225,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     toolbarFolded={toolbarFolded}
     fitRows={fitHeightOn("timeline")}
     minRow={fitHeight?fitHeight.minRow:undefined}
+    rowSize={rowSize.normal}
+    onRowSize={VA.onRowSize}
+    showRowBtns={!isMobile}
     largeText={largeText}
     indoorTint={indoorTint}
     turnBuffer={turnBuffer}

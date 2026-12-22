@@ -2,7 +2,7 @@
 // measured on DEV; how it looks is in REFACTOR_LOG.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { rowFit, planFit, PLAN_MIN_SCALE, PLAN_INK_MAX, isPhoneScreen, FIT_ROW_MAX, FIT_ROW_MIN } from "../src/lib/row-fit.js";
+import { rowFit, stepRow, clampRow, ROW_HAND, planFit, PLAN_MIN_SCALE, PLAN_INK_MAX, isPhoneScreen, FIT_ROW_MAX, FIT_ROW_MIN } from "../src/lib/row-fit.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
 const code = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
@@ -32,6 +32,38 @@ describe("the row's height", () => {
   it("is the text's own height while nothing is measured, or with no rows", () => {
     expect(ask({ room: null })).toEqual({ rowH: 44, showKey: true });
     expect(ask({ room: 500, rows: 0 })).toEqual({ rowH: 44, showKey: true });
+  });
+});
+
+describe("a height set by hand", () => {
+  it("replaces the fit, and past what the fit draws", () => {
+    expect(ask({ room: 685, hand: 90 }).rowH).toBe(90);
+    expect(ask({ room: null, hand: 36 })).toEqual({ rowH: 36, showKey: true });
+  });
+  it("gives up the legend only where that keeps the last row on screen", () => {
+    expect(ask({ room: 13 * 40 + 66, hand: 40 }).showKey).toBe(true);
+    expect(ask({ room: 13 * 40 + 65, hand: 40 }).showKey).toBe(false);
+    expect(ask({ room: 13 * 40 - 1, hand: 40 }).showKey).toBe(true);
+  });
+  it("steps to the next whole step from wherever the fit left the rows, and stops", () => {
+    expect([stepRow(41, true), stepRow(41, false), stepRow(44, true), stepRow(44, false)]).toEqual([44, 40, 48, 40]);
+    expect(stepRow(ROW_HAND.max, true)).toBe(ROW_HAND.max);
+    expect(stepRow(ROW_HAND.min, false)).toBe(ROW_HAND.min);
+    expect(clampRow(33.6)).toBe(34);
+  });
+  it("is kept on the device, apart for full screen, and never in the database", () => {
+    const hook = code("hooks/useShellPrefs.js");
+    expect(hook).toContain('{normal:"mgt-tl-rowh",full:"mgt-tl-rowh-full"}');
+    const set = hook.slice(hook.indexOf("function onSetRowSize("), hook.indexOf("const DEVICE_FLIPS"));
+    expect(set).toMatch(/if\(v===null\) localStorage\.removeItem/);
+    expect(set).not.toMatch(/saveUserPrefs/);
+  });
+  it("the edge's drag tears down before it saves, and a press alone saves nothing", () => {
+    const edge = code("components/RowEdge.jsx");
+    const end = edge.slice(edge.indexOf("function end()"), edge.indexOf("return ("));
+    expect(end.indexOf("grab.current = null")).toBeLessThan(end.indexOf("onSet("));
+    expect(end).toContain("if (g.last !== g.rowH) onSet(g.last);");
+    expect(edge).toContain("if (e.target === e.currentTarget) end();");
   });
 });
 

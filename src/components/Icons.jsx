@@ -108,6 +108,16 @@ export function GripIcon(props) {
   );
 }
 
+// v19.1.0: the Timeline's row height. Two rules and the arrow between them, so it is
+// not the zoom beside it. Judged rasterised at IC.inline.
+export function RowHeightIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M4 3h16M4 21h16M12 7.5v9M9 10l3-3 3 3M9 14l3 3 3-3" />
+    </Svg>
+  );
+}
+
 export function CloseIcon(props) {
   return (
     <Svg {...props}>
