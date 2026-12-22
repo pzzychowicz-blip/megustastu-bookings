@@ -104,17 +104,31 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
   a tablet check. firebase 13.1 pins the same `@grpc/grpc-js` `~1.9.0`, so it does not
   clear that package's two advisories (`npm audit` counts them as five packages).
 
-- **Trim DESIGN.md to the nested-notes standard (#33).** After go-live (Patryk). It
-  held 159,990 characters on 2026-10-30, up 43% in five weeks, and every visual session
-  pays to read it. The 2026-10-27 trim covered only the nested notes.
+- **Trim DESIGN.md and the four nested CLAUDE.md files (#33, #44).** A docs PR of its own,
+  straight after v19.1.0 (Patryk, 2026-12-22). Each keeps the rule and a short reason, and
+  each gets a size test like the root file's, so it cannot grow back unnoticed. Characters
+  on 2026-12-22: DESIGN.md 223,901 (159,990 on 2026-10-30), `src/` 81,170, `src/components/`
+  115,931, `src/hooks/` 61,528, `src/lib/` 92,194.
 
-- **Make `InboxPanel.onKey` a table (#32).** Complexity 56 on 2026-10-30. The `lib/shortcuts.js`
+- **Make `InboxPanel.onKey` a table (#32).** Complexity 60 on 2026-12-22 (56 on 2026-10-30). The `lib/shortcuts.js`
   pattern, after go-live.
 
 - **Two June worktrees are left from the #37 sweep.** `awesome-meninsky-14260e` and
   `trusting-sutherland-89fdb5` hold uncommitted WhatsApp prototypes that v18 superseded. 11 files in
   each are evicted by iCloud, so they could not be archived and were not removed. Download them or
   decide they can go. Their `.env.local` files differ from the main checkout's.
+
+- **Four small texts under 4.5:1 in Light (A7).** Measured 2026-12-22: the count on a notice
+  3.6, the table group titles in the pickers 4.14 (`--tbl-out-text`), the waitlist's "#1" 4.37,
+  today's number in the month 4.44. Darken each slightly and register the pair.
+
+- **Load `settings-undo-labels.js` with Settings (#47).** 10 kB (before compression) at every
+  start, needed only once Settings is open. The first load has grown 19% since 2026-10-30.
+
+- **Small things the 2026-12-22 review left.** An icon on the full-screen bar's zoom group, as
+  the row-height group beside it has; the usual gap under the descriptions in Admin → Modules;
+  "to 19:30" fills a small Plan table edge to edge; the focus ring round a whole window opened
+  by a key. The review is in the context folder.
 
 - **Refresh the `.design-sync` snapshot (#39).** It is behind `atoms.jsx`.
 

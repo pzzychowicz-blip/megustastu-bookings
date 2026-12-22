@@ -44532,3 +44532,6 @@ scrolls 397 instead of 694, its first line of tables half under the footer as it
 less, the walk-in the same. The booking form's preferred tables draw their own copy and stay as they are.
 
 *Gate (commit 29):* main entry 597.81 kB / 181.05 kB gz, 5934 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 30 — what the review of 2026-12-22 left goes on the ROADMAP.** The four small texts under the contrast limit, the Settings
+undo labels loaded at every start, four small things, and the notes files' trim as a docs PR of its own (Patryk). No code.
