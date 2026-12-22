@@ -181,7 +181,7 @@ describe("exit holds outlast their animations", () => {
     const tl = code(join(ROOT, "src/components/TimelineView.jsx"), "utf8");
     expect(tl).toMatch(/useEnterLeave\([\s\S]*?\{ speed: "move"(, quiet: catchingUp)? \}\s*\)/);
     // /code-review: the snapshots' lanes follow the layout and the clock too.
-    expect(tl).toMatch(/\[bookings, late, warnings, clashes, freeing, chipsOn, layoutSig, nowMins\],/);
+    expect(tl).toMatch(/\[bookings, late, warnings, clashes, freeing, chipsOn, sz\.short, layoutSig, nowMins\],/);
     expect(token("t-move")).toBe(M.dur.move);
   });
 

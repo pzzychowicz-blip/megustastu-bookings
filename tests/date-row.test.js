@@ -103,7 +103,7 @@ describe("the Summary's opened body is its own row under the date row", () => {
   it("the slot follows the date row, and is as inert as the row it came from", () => {
     const close = App.indexOf("{summaryPanel}</div>");
     // v18.18.0: a column that may shrink in the pinned layout (tests/day-notes.test.js).
-    const slot = App.indexOf("<div ref={setSummaryBodySlot} inert={anyModal} style={shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />");
+    const slot = App.indexOf("<div ref={setSummaryBodySlot} data-summary-body=\"\" inert={anyModal} style={shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />");
     expect(close).toBeGreaterThan(-1);
     expect(slot).toBeGreaterThan(close);
     expect(App.slice(close, slot), "nothing but the row's close between them").not.toMatch(/<[a-zA-Z]/);

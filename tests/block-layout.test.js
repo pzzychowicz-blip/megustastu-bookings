@@ -185,11 +185,18 @@ describe("two-line blocks", () => {
     for (const s of ["seated", "completed", "cancelled"]) expect(twoLineBlock(s, false)).toBe(false);
   });
   it("is decided from showChip, so a leaving copy's snapshot decides it too", () => {
-    expect(tv).toMatch(/const twoLine = twoLineBlock\(b\.status, showChip\);/);
-    expect(tv).toMatch(/chip: chipsOn && \(b\.status === "confirmed" \|\| b\.status === "pending"\)/);
+    expect(tv).toMatch(/const twoLine = !sz\.short && twoLineBlock\(b\.status, showChip\);/);
+    expect(tv).toMatch(/chip: chipFor\(b\)/);
   });
   it("line 2's start takes the name's place in the budget, and only there", () => {
-    expect(tv).toMatch(/HANDLE_PX \+ \(twoLine \? sz\.lineTwoPx : sz\.nameMinPx \+ \(showChip \? sz\.chipPx : 0\)\)/);
+    expect(tv).toMatch(/handlePx \+ \(twoLine \? sz\.lineTwoPx : nameFloor \+ \(showChip \? sz\.chipPx : 0\)\)/);
+  });
+  it("a short row gives up the Assign button before the start time (v19.1.0, Patryk)", () => {
+    expect(tv).toMatch(/const hasHandle = !sz\.short \|\| !waiting\(b\) \|\| d \* pxPerMin >= chipRoomFor\(/);
+    expect(tv).toMatch(/return chipsOn \|\| \(sz\.short && shortChipFits\(/);
+    // The tablet's 1.5x: 90 minutes are 162px, at both text sizes (chip, name, ring, status, end).
+    expect(42 + 55 * 0.85 + 24 + 18 + 6).toBeLessThanOrEqual(162);
+    expect(49 + 70 * 0.85 + 28 + 18 + 6).toBeLessThanOrEqual(162);
   });
   it("the status mark and the flags are on one of the two lines, never neither", () => {
     expect(tv).toMatch(/<Reveal show=\{twoLine\}>[\s\S]*?\{marks\}[\s\S]*?<\/Reveal>/);
@@ -204,7 +211,7 @@ describe("two-line blocks", () => {
     expect(tv).toMatch(/flex: "1 1 0%", minWidth: 0, paddingLeft: 6, overflowX/);
   });
   it("the clash band drops clear of the time on a two-line day", () => {
-    expect(tv).toMatch(/twoLine=\{!chipsOn\}/);
+    expect(tv).toMatch(/twoLine=\{!chipsOn && !sz\.short\}/);
     expect(tv).toMatch(/transform: twoLine \? "translateY\(3px\)" : "none", opacity: open \? 1 : 0,\s*transition: "transform " \+ M\.reveal/);
   });
   // v18.14.0 (correction 24, Patryk): three things that took no room and snapped.

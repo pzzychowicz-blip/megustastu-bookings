@@ -289,6 +289,7 @@ const TIMELINE_NAMES = {
   defaultZoom: "Zoom when opening the app", followZoom: "Zoom when Follow turns on",
   followLead: "Time shown behind the now-line", maxZoom: "Maximum zoom",
 };
+const FIT_HEIGHT_NAMES = { on: "Fit height", timeline: "Fit height for the Timeline", minRow: "Smallest row" };
 export function describeAppStep(before, after, paths, node) {
   const k = node.slice(node.indexOf(":") + 1);
   if (k === "theme") {
@@ -296,9 +297,10 @@ export function describeAppStep(before, after, paths, node) {
     return switchLabel("Dark mode", after === "dark");
   }
   if (k === "appWidth") {
-    return (before || {}).fit !== (after || {}).fit ? switchLabel("Fit to screen", !!(after || {}).fit) : "App width changed";
+    return (before || {}).fit !== (after || {}).fit ? switchLabel("Fit width", !!(after || {}).fit) : "App width changed";
   }
   if (k === "timeline") return keyedLabel(TIMELINE_NAMES, [], "Timeline zoom changed", before, after, paths);
+  if (k === "fitHeight") return keyedLabel(FIT_HEIGHT_NAMES, ["on", "timeline"], "Fit height changed", before, after, paths);
   if (k === "dragHold") return "Drag hold changed";
   return APP_SWITCHES[k] ? switchLabel(APP_SWITCHES[k], after === true) : FALLBACK_LABEL;
 }

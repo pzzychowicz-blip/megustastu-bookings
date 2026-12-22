@@ -7,7 +7,7 @@
 //
 //   themePref, isDark, onToggleDark, onToggleAutoTheme      the theme
 //   appWidth, onSetAppWidth                                 App width
-//   appWidthFit, onToggleAppWidthFit                        Fit to screen, v18.18.0
+//   appWidthFit, onToggleAppWidthFit                        Fit width, v18.18.0
 //   reduceMotion, planGestures, planAvail, navLocked,
 //   splitEnabled, and their onToggle*                       the five PREF_SPEC booleans
 //   swEnabled, onToggleSw                                   the offline shell's switch
@@ -17,6 +17,7 @@
 //   cellBook, onToggleCellBook                              Tap an empty cell to book, on the Timeline
 //   vibrateOnDrag, onToggleVibrate                          Vibrate on drag (lib/haptics.js)
 //   dragHold, onSetDragHold                                 Drag hold (lib/drag-hold.js), v18.17.0
+//   fitHeight, onSetFitHeight, fitHeightOn(view)            Fit height (lib/row-fit.js), v19.1.0
 //   split, focusedPane, setFocusedPane, applySplit,
 //   fitTimeline, confirmSplit, swapSides, toggleSplitDir,
 //   exitSplit, setSplitRatio, splitSideBySideOk             Split View
@@ -37,6 +38,7 @@ import { VIEW_ORDER, SPLIT_DIVIDER_PX } from "../lib/constants";
 import { readSwEnabled, setSwEnabled, applyServiceWorker } from "../lib/serviceWorker";
 import { readVibrate, setVibrate } from "../lib/haptics";
 import { readDragHold, setDragHold } from "../lib/drag-hold";
+import { FIT_ROW_MIN, isPhoneScreen } from "../lib/row-fit";
 import { useThemeMode } from "./useThemeMode";
 import { PREF_SPEC, PREF_NAMES, readPrefValue, prefLocalValue } from "./useUserPrefs";
 
@@ -111,7 +113,7 @@ function readAppWidth(){
   return Math.max(APP_WIDTH_MIN,Math.min(APP_WIDTH_MAX,w));
 }
 
-// v18.18.0 (Patryk, item 3): "Fit to screen", a switch ON by default on every
+// v18.18.0 (Patryk, item 3): "Fit to screen" ("Fit width" since v19.1.0), a switch ON by default on every
 // device, including one that already stored a width: the app takes the window's
 // whole width, and the stored width waits until the switch is turned off. So only
 // "0" is ever stored, under its own key, and `mgt-appwidth` is never read to decide it.
@@ -234,6 +236,18 @@ function readLargeText(){
 }
 // v18.14.0 (correction 2): per-device "Tint indoor tables", the same reasoning as
 // Larger text. Default on, so only "0" is ever stored.
+// v19.1.0 (Patryk): Fit height, this device's like the width. One switch for the
+// device and one per view, each stored ONLY as "0", so it is on wherever nobody
+// has said otherwise; `minRow` is the smallest row the fit may draw.
+const FIT_H_KEYS={on:"mgt-fit-h",timeline:"mgt-fit-h-timeline"};
+const FIT_ROW_BOUND=Object.assign({key:"mgt-fit-h-minrow"},FIT_ROW_MIN);
+function readFitHeight(){
+  const out={minRow:readTlNum(FIT_ROW_BOUND)};
+  Object.keys(FIT_H_KEYS).forEach(function(k){
+    try{out[k]=localStorage.getItem(FIT_H_KEYS[k])!=="0";}catch{out[k]=true;}
+  });
+  return out;
+}
 const INDOOR_TINT_KEY="mgt-tl-indoortint";
 function readIndoorTint(){
   try{return localStorage.getItem(INDOOR_TINT_KEY)!=="0";}catch{return true;}
@@ -260,7 +274,7 @@ export function readTlSettings(){
 
 export function useShellPrefs({
   bookingsReady, flashRefusal, isMobile, prefsLoaded, saveUserPrefs,
-  setSplitMenuFor, setTimelineZoom, setView, userPrefs, winW,
+  setSplitMenuFor, setTimelineZoom, setView, userPrefs, view, winW,
 }) {
   // v17.10.1: per-device offline shell (see lib/serviceWorker.js). Default ON,
   // so only the non-default "0" is ever stored.
@@ -380,7 +394,7 @@ export function useShellPrefs({
   }
   // v17.0.0 correction: per-device app width (see readAppWidth above).
   const [appWidth,setAppWidth]=useState(readAppWidth);
-  // v18.18.0: Fit to screen (see readAppWidthFit above).
+  // v18.18.0: Fit width (see readAppWidthFit above).
   const [appWidthFit,setAppWidthFit]=useState(readAppWidthFit);
   function storeFitOff(){
     try{localStorage.setItem(APP_FIT_KEY,"0");}catch{/* ignore */}
@@ -580,7 +594,7 @@ export function useShellPrefs({
   },[isMobile,split]);
   // v17.11.0: the width the two panes actually divide — the app is clamped to
   // the per-device App-width setting, so the WINDOW is not what a pane gets.
-  // v18.18.0: unless Fit to screen is on, when it is.
+  // v18.18.0: unless Fit width is on, when it is.
   const shellW=appWidthFit?winW:Math.min(winW,appWidth);
   const splitSideBySideOk=tlPaneOk(shellW,"v",0.5,"a");
   // …and the repair: an existing side-by-side split whose Timeline pane has
@@ -593,6 +607,11 @@ export function useShellPrefs({
     if(!split||split.dir!=="v"||sideBySideFits(shellW,split)) return;
     applySplit(Object.assign({},split,{dir:"h"}));
   },[shellW,split]);
+  // A phone has none (Patryk): 13 rows cannot fit it at a readable size, upright or
+  // turned. `fitHeight` is returned as null there, and Settings draws no row for it.
+  const [fitHeight,setFitHeight]=useState(readFitHeight);
+  const canFitHeight=!isMobile&&!isPhoneScreen(window.screen);
+  function fitHeightOn(v){ return canFitHeight&&fitHeight.on&&fitHeight[v]===true; }
   // ── v17.5.0: the fixed shell ────────────────────────────────────────────────
   // Normally <body> is the scrollport (see the mount effect near the top of
   // BookingApp) and the app is a plain `minHeight:100dvh` block that grows.
@@ -606,7 +625,9 @@ export function useShellPrefs({
   // independently-scrolling panes need a definite height, which is exactly what
   // the fixed shell provides. Consequence, stated in CLAUDE.md: entering a
   // split pins the nav whether or not "Lock navigation" is on.
-  const shellFixed = navLocked || !!split;
+  // v19.1.0: and so does Fit height, for the view it is on for: content can only fit
+  // a region with a definite height. Lock navigation keeps deciding for the rest.
+  const shellFixed = navLocked || !!split || fitHeightOn(view);
   // Body must stop scrolling in that mode or the page gets a second scrollbar
   // outside the fixed shell. Separate from BookingApp's mount-once effect (which
   // establishes the baseline) because that effect is declared long before
@@ -644,14 +665,25 @@ export function useShellPrefs({
     setTlSettings(out);
     return out;
   }
+  function onSetFitHeight(name,next){
+    const b=name==="minRow"?FIT_ROW_BOUND:null;
+    const v=b?Math.max(b.min,Math.min(b.max,next)):next===true;
+    try{
+      const key=b?b.key:FIT_H_KEYS[name];
+      if(b?v===b.def:v) localStorage.removeItem(key); else localStorage.setItem(key,b?String(v):"0");
+    }catch{/* ignore */}
+    const out=Object.assign({},fitHeight,{[name]:v});
+    setFitHeight(out);
+    return out;
+  }
   // ── v18.20.0: Settings → App's Undo ─────────────────────────────────────────
   // Every setter above returns the value it set (the writer contract Settings'
   // Undo records by), and these two read and write a pref by VALUE, so an Undo
   // sets what was there rather than flipping a switch: a flip cannot take back
-  // Automatic dark mode (three states) or Fit to screen (it also stores a width).
+  // Automatic dark mode (three states) or Fit width (it also stores a width).
   // `name` is the step's key: a PREF_SPEC boolean, a device boolean, or one of
   // theme ("auto" / "dark" / "light"), appWidth ({width: the STORED width or
-  // null, fit}), timeline (the whole tlSettings, since lowering maxZoom clamps
+  // null, fit}), fitHeight (the whole object), timeline (the whole tlSettings, since lowering maxZoom clamps
   // the other two) and dragHold.
   const DEVICE_FLIPS={largeText:[largeText,onToggleLargeText],indoorTint:[indoorTint,onToggleIndoorTint],cellBook:[cellBook,onToggleCellBook],vibrateOnDrag:[vibrateOnDrag,onToggleVibrate],swEnabled:[swEnabled,onToggleSw]};
   const ACCOUNT_SETS={reduceMotion:[reduceMotion,setReduceMotion],planGestures:[planGestures,setPlanGestures],planAvail:[planAvail,setPlanAvail],navLocked:[navLocked,setNavLocked],splitEnabled:[splitEnabled,setSplitEnabled]};
@@ -659,6 +691,7 @@ export function useShellPrefs({
     if(name==="theme") return themePref===undefined?"auto":themePref?"dark":"light";
     if(name==="appWidth") return {width:storedAppWidth(),fit:appWidthFit};
     if(name==="timeline") return tlSettings;
+    if(name==="fitHeight") return fitHeight;
     if(name==="dragHold") return dragHold;
     if(ACCOUNT_SETS[name]) return ACCOUNT_SETS[name][0];
     if(DEVICE_FLIPS[name]) return DEVICE_FLIPS[name][0];
@@ -684,6 +717,11 @@ export function useShellPrefs({
     if(name==="timeline"){
       Object.keys(TL_SETTING_BOUNDS).forEach(function(k){ if(k in v) persistTl(k,v[k]); });
       setTlSettings(Object.assign({},v));
+      return true;
+    }
+    if(name==="fitHeight"){
+      Object.keys(v).forEach(function(k){ onSetFitHeight(k,v[k]); });
+      setFitHeight(Object.assign({},v));
       return true;
     }
     if(name==="dragHold"){ onSetDragHold(v); return true; }
@@ -739,7 +777,7 @@ export function useShellPrefs({
 
   return {
     themePref, isDark, onToggleDark, onToggleAutoTheme,
-    // While Fit to screen is on, `appWidth` is the width on screen (fitAppWidth),
+    // While Fit width is on, `appWidth` is the width on screen (fitAppWidth),
     // and the shell is drawn with no maxWidth at all (App reads `appWidthFit`).
     appWidth: appWidthFit ? fitAppWidth(winW) : appWidth, onSetAppWidth,
     appWidthFit, onToggleAppWidthFit,
@@ -749,6 +787,7 @@ export function useShellPrefs({
     navLocked, onToggleNavLock,
     splitEnabled, onToggleSplitEnabled,
     swEnabled, onToggleSw,
+    fitHeight: canFitHeight ? fitHeight : null, onSetFitHeight, fitHeightOn,
     tlSettings, onSetTlSetting,
     largeText, onToggleLargeText,
     indoorTint, onToggleIndoorTint,

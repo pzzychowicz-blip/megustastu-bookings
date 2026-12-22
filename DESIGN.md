@@ -2072,6 +2072,18 @@ not inherit it from the tablet, and no field joins the stored prefs.
   change replaces the list. The note corner leads it (`NoteCornerIcon`: the corner is
   white on the block, so the legend draws it in ink).
 
+### Fit height (v19.1.0)
+
+A view takes the height the screen has, with the title bar and date row in place. The Timeline does it with its ROWS:
+from the device's Smallest row (32, settable 28 to 44) to 72, where they stop rather than draw huge blocks. **The normal
+row, 44 (52 with Larger text), is where the legend goes**: it stays while the rows can keep that height beside it and
+folds away when they cannot. **Under 41 (49) a row is short and its block has one line.** What no longer fits leaves in
+this order (Patryk): the Assign handle, the flags, and the start time last. Nothing else on the block changes size, so a
+name reads the same in a 32px row as in a 72px one.
+
+**What nobody asked for resizes the rows, what somebody opened does not**: a notice does, once it has finished folding,
+on `M.shift`; the Summary does not. **The rows never move under a finger.**
+
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)
 the shell gives its height to the grid. The tablet on the pass is 998 × 507 with

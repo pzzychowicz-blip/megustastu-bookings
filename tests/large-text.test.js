@@ -33,7 +33,10 @@ describe("one geometry, and nothing on the grid reads around it", () => {
     expect(Timeline).toMatch(/<BlockBar key=\{"blk" \+ i\} bl=\{bl\} totalMins=\{totalMins\} sz=\{sz\} \/>/);
   });
   it("is one comparison of a scalar, so the view's memo holds", () => {
-    expect(Timeline).toMatch(/const sz = largeText \? TL_LARGE : TL_NORMAL;/);
+    expect(Timeline).toMatch(/const textSz = largeText \? TL_LARGE : TL_NORMAL;/);
+    // v19.1.0: Fit height changes the row and nothing else of it.
+    expect(Timeline).toMatch(/const sz = sizedTo\(textSz, rowH\);/);
+    expect(Timeline).toMatch(/\{ \.\.\.textSz, rowH: rowH, short: rowH < textSz\.twoLineRow \}/);
     expect(appCode()).toMatch(/largeText=\{largeText\}/);
   });
   it("the row's height eases both ways, on every part of the row", () => {

@@ -138,6 +138,8 @@ export function SplitLayout({ dir = "v", ratio = 0.5, onRatio, focused = "a", on
       //     had to be hand-scaled by the pane's share — which was only right for
       //     side-by-side and left top/bottom panes clipping the List cards.
       <div
+        // v19.1.0: Fit height finds the pane it is in (hooks/useRowFit.js).
+        data-split-pane=""
         // Capture phase: a child that stops propagation must not be able to
         // swallow the focus change.
         onPointerDownCapture={() => { if (onFocus) onFocus(key); }}

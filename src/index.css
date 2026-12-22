@@ -2026,3 +2026,7 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
   }
   @page mgt-timeline { size: A4 landscape; margin: 10mm; }
 }
+
+/* v19.1.0: a view that has just been measured is drawn at its size, not eased to it
+   (hooks/useRowFit.js). The class is gone two frames later. */
+.mgt-still, .mgt-still * { transition: none !important; }

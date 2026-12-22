@@ -80,6 +80,7 @@ import { splitExceptions, rangeLabel, specialHoursLabel } from "../lib/special-d
 import { waAutoReplyOn, AUTO_ACK_TEXT } from "../lib/whatsapp";
 import { markArmed, armSettled } from "../lib/arm-guard";
 import { keyHint } from "../lib/shortcuts";
+import { FIT_ROW_MIN } from "../lib/row-fit";
 import { newCrashesWord } from "../lib/crash-report";
 import { CloseIcon, DownloadIcon, TrashIcon } from "./Icons";
 export { SETTINGS_TABS, CogIcon } from "./SettingsChrome";
@@ -505,7 +506,7 @@ function DayHoursRow({ label, day, onChange, onCopyAll }) {
 // where noted" is a statement about exactly these controls (the two marked
 // "This device only" are the exceptions it names). Left behind in General it
 // would have been a rule with nothing to govern.
-export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggleAutoTheme = () => {}, appWidth = 1600, onSetAppWidth = () => {}, appWidthFit = true, onToggleAppWidthFit = () => {}, reduceMotion = false, onToggleReduceMotion = () => {}, swEnabled = true, onToggleSw = () => {}, planGestures = true, onTogglePlanGestures = () => {}, planAvail = true, onTogglePlanAvail = () => {}, navLocked = false, onToggleNavLock = () => {}, splitEnabled = false, onToggleSplitEnabled = () => {}, tlSettings = null, onSetTlSetting = () => {}, largeText = false, onToggleLargeText = () => {}, indoorTint = true, onToggleIndoorTint = () => {}, cellBook = true, onToggleCellBook = () => {}, vibrateOnDrag = true, onToggleVibrate = () => {}, dragHold = "normal", onSetDragHold = () => {} }) {
+export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggleAutoTheme = () => {}, appWidth = 1600, onSetAppWidth = () => {}, appWidthFit = true, onToggleAppWidthFit = () => {}, fitHeight = null, onSetFitHeight = () => {}, reduceMotion = false, onToggleReduceMotion = () => {}, swEnabled = true, onToggleSw = () => {}, planGestures = true, onTogglePlanGestures = () => {}, planAvail = true, onTogglePlanAvail = () => {}, navLocked = false, onToggleNavLock = () => {}, splitEnabled = false, onToggleSplitEnabled = () => {}, tlSettings = null, onSetTlSetting = () => {}, largeText = false, onToggleLargeText = () => {}, indoorTint = true, onToggleIndoorTint = () => {}, cellBook = true, onToggleCellBook = () => {}, vibrateOnDrag = true, onToggleVibrate = () => {}, dragHold = "normal", onSetDragHold = () => {} }) {
   const tl = tlSettings && typeof tlSettings === "object"
     ? tlSettings : { followZoom: 4, defaultZoom: 1, followLead: 30, maxZoom: 5 };
   return (
@@ -550,17 +551,17 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
           </div>
           <Toggle label="Dark mode" description={"Switch between the dark and the light look" + keyHint("darkMode")} on={isDark} onClick={onToggleDark} disabled={autoTheme} />
         </div>
-        {/* v18.18.0 (Patryk): Fit to screen, ON by default on every device, a
+        {/* v18.18.0 (Patryk): Fit width (Fit to screen until v19.1.0), ON by default on every device, a
             width already set included (useShellPrefs keeps it for when the switch
             goes off). The App width stepper below it folds away while it is on. */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
           <div style={{ textAlign: "left" }}>
-            <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Fit to screen</div>
+            <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Fit width</div>
             <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
               This device only. The app uses the whole width of the screen.
             </div>
           </div>
-          <Toggle label="Fit to screen" description="Let the app use the whole width of this screen" on={appWidthFit} onClick={onToggleAppWidthFit} />
+          <Toggle label="Fit width" description="Let the app use the whole width of this screen" on={appWidthFit} onClick={onToggleAppWidthFit} />
         </div>
         {/* v17.0.0 correction: per-device max app width. The 1.08 hover lift
             overflowed the viewport when the fixed 1600 exceeded the screen —
@@ -578,6 +579,47 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
               onDec={() => onSetAppWidth(appWidth - 50)} onInc={() => onSetAppWidth(appWidth + 50)} />
           </div>
         </Reveal>
+        {/* v19.1.0 (Patryk): Fit height, beside the width and like it this device's.
+            Null on a phone, which has none. */}
+        {fitHeight ? (
+          <>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
+              <div style={{ textAlign: "left" }}>
+                <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Fit height</div>
+                <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
+                  This device only. The view fills the height of the screen, with the title bar and the date row in place.
+                </div>
+              </div>
+              <Toggle label="Fit height" description="Let the view fill the height of this screen" on={fitHeight.on} onClick={() => onSetFitHeight("on", !fitHeight.on)} />
+            </div>
+            <Reveal show={fitHeight.on}>
+              <div style={{ paddingLeft: SP.gutter }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
+                  <div style={{ textAlign: "left" }}>
+                    <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Timeline</div>
+                    <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
+                      Rows grow or shrink so every table is on screen.
+                    </div>
+                  </div>
+                  <Toggle label="Fit height for the Timeline" description="Size the Timeline's rows so every table is on screen" on={fitHeight.timeline} onClick={() => onSetFitHeight("timeline", !fitHeight.timeline)} />
+                </div>
+                <Reveal show={fitHeight.timeline}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
+                    <div style={{ textAlign: "left" }}>
+                      <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Smallest row</div>
+                      <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
+                        When the tables do not fit at this height, the Timeline scrolls.
+                      </div>
+                    </div>
+                    <MiniStepper label="smallest row" description="the smallest row the Timeline may shrink to" value={fitHeight.minRow} fmt={(v) => v + " px"}
+                      disableDec={fitHeight.minRow <= FIT_ROW_MIN.min} disableInc={fitHeight.minRow >= FIT_ROW_MIN.max}
+                      onDec={() => onSetFitHeight("minRow", fitHeight.minRow - FIT_ROW_MIN.step)} onInc={() => onSetFitHeight("minRow", fitHeight.minRow + FIT_ROW_MIN.step)} />
+                  </div>
+                </Reveal>
+              </div>
+            </Reveal>
+          </>
+        ) : null}
         {/* v17.1.0: per-device animation kill-switch for weak tablets — applies
             the same instant-transitions rule as the OS reduced-motion setting
             (index.html; useFlip honors it in JS). localStorage, theme pattern. */}
@@ -1660,6 +1702,8 @@ export function SettingsContent({
   onSetAppWidth,
   appWidthFit,
   onToggleAppWidthFit,
+  fitHeight,
+  onSetFitHeight,
   reduceMotion,
   swEnabled,
   onToggleSw,
@@ -1827,7 +1871,7 @@ export function SettingsContent({
       roles={roles} presence={presence} presenceKey={presenceKey} online={online} onLockAllPin={onLockAllPin}
       pinUnlocked={pinUnlocked} onPinUnlock={function () { setPinUnlocked(true); }} onDirty={reportDirty} />;
   } else if (cur === "app") {
-    content = <AppTabContent isDark={isDark} onToggleDark={onToggleDark} autoTheme={autoTheme} onToggleAutoTheme={onToggleAutoTheme} appWidth={appWidth} onSetAppWidth={onSetAppWidth} appWidthFit={appWidthFit} onToggleAppWidthFit={onToggleAppWidthFit} reduceMotion={reduceMotion} onToggleReduceMotion={onToggleReduceMotion} swEnabled={swEnabled} onToggleSw={onToggleSw} planGestures={planGestures} onTogglePlanGestures={onTogglePlanGestures} planAvail={planAvail} onTogglePlanAvail={onTogglePlanAvail} navLocked={navLocked} onToggleNavLock={onToggleNavLock} splitEnabled={splitEnabled} onToggleSplitEnabled={onToggleSplitEnabled} tlSettings={tlSettings} onSetTlSetting={onSetTlSetting} largeText={largeText} onToggleLargeText={onToggleLargeText} indoorTint={indoorTint} onToggleIndoorTint={onToggleIndoorTint} cellBook={cellBook} onToggleCellBook={onToggleCellBook} vibrateOnDrag={vibrateOnDrag} onToggleVibrate={onToggleVibrate} dragHold={dragHold} onSetDragHold={onSetDragHold} />;
+    content = <AppTabContent isDark={isDark} onToggleDark={onToggleDark} autoTheme={autoTheme} onToggleAutoTheme={onToggleAutoTheme} appWidth={appWidth} onSetAppWidth={onSetAppWidth} appWidthFit={appWidthFit} onToggleAppWidthFit={onToggleAppWidthFit} fitHeight={fitHeight} onSetFitHeight={onSetFitHeight} reduceMotion={reduceMotion} onToggleReduceMotion={onToggleReduceMotion} swEnabled={swEnabled} onToggleSw={onToggleSw} planGestures={planGestures} onTogglePlanGestures={onTogglePlanGestures} planAvail={planAvail} onTogglePlanAvail={onTogglePlanAvail} navLocked={navLocked} onToggleNavLock={onToggleNavLock} splitEnabled={splitEnabled} onToggleSplitEnabled={onToggleSplitEnabled} tlSettings={tlSettings} onSetTlSetting={onSetTlSetting} largeText={largeText} onToggleLargeText={onToggleLargeText} indoorTint={indoorTint} onToggleIndoorTint={onToggleIndoorTint} cellBook={cellBook} onToggleCellBook={onToggleCellBook} vibrateOnDrag={vibrateOnDrag} onToggleVibrate={onToggleVibrate} dragHold={dragHold} onSetDragHold={onSetDragHold} />;
   } else if (cur === "general") {
     content = <GeneralTabContent can={can} appVersion={appVersion} weekHours={weekHours} onSaveDayHours={onSaveDayHours} onSaveAllDays={onSaveAllDays} exceptions={exceptions} onOpenSpecialDay={onOpenSpecialDay} weekRange={weekRange} splitHour={splitHour} shiftsEnabled={shiftsEnabled} onSaveShifts={onSaveShifts} optimizerCutoff={optimizerCutoff} optimizerAutoSwitch={optimizerAutoSwitch} onSaveOptimizer={onSaveOptimizer} bookingDefaults={bookingDefaults} onSaveBookingDefaults={onSaveBookingDefaults} generalSettings={generalSettings} onSaveGeneralSettings={onSaveGeneralSettings} onBackup={onBackup} backupStatus={backupStatus} recurring={recurring} onSetRecurringEnabled={onSetRecurringEnabled} onSetRecurringHorizon={onSetRecurringHorizon} onUpdateRule={onUpdateRule} onRemoveRule={onRemoveRule} onDirty={reportDirty} />;
   } else if (cur === "layout") {

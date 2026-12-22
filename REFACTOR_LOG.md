@@ -44245,3 +44245,24 @@ Assign pin their header over the sheet's scroller. "Unsaved changes" is centred 
 **Commit 3 — Booking history opens in the centre again.** Patryk, using commit 2 on DEV: pinned to the top it is "not
 user friendly". `HistoryPopup.jsx` is back to what it was before commit 2, Close in its body included, and
 `tests/window-header.test.js` holds it out of the list by name. Seventeen files pass a `header`.
+
+*Gate (commit 3):* main entry 574.68 kB / 173.47 kB gz, 5844 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 4 — Fit height, and the Timeline's rows follow it.** "Fit to screen" only ever fitted the width, so it is now
+**Fit width**, and **Fit height** stands under it: this device's, on by default on a tablet or computer, absent on a phone.
+It pins the title bar and date row for its view (the fixed shell, Lock navigation's own setting untouched), and the
+Timeline's rows take the height that is there: `rowFit` (`lib/row-fit.js`) is the arithmetic, `useRowFit` the measuring.
+Rows run from **Smallest row** (32, settable 28 to 44) to 72, then the grid scrolls or leaves space. The legend and hint
+fold away when keeping them would push the rows under 44. A notice resizes the rows, once it has finished folding; the
+Summary does not; a press on the grid holds them.
+
+Short rows needed a decision. Under 41px a block has one line, and at the restaurant tablet's 1.5x (162px for 90 minutes)
+every block lost its start time, which v18.14.0 exists to prevent. Patryk chose what goes instead: the Assign button, on
+narrow waiting blocks in short rows only. The status keeps 6px to the block's edge.
+
+Measured on DEV with a Running late notice open (rows, tables on screen): 1366x1024 45px, 13 with the legend; 1440x900 39,
+13; 1180x820 33, 13; 1920x1200 59, 13; 998x570 32, 8; 998x507 32, 6, then 9 with the notice folded and 11 with none. A
+phone is unchanged at 44 and scrolls the page. Opening the Summary left the row at 33 throughout; folding the notice took
+it 33 to 37 after the fold ended; pressed, it stayed at 33 until the release. A real finger is still to be tried.
+
+*Gate (commit 4):* main entry 580.00 kB / 175.44 kB gz, 5854 tests, lint ✖ 63 (0 errors), check:style OK.

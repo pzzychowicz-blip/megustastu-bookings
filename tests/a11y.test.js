@@ -530,7 +530,7 @@ describe("the bookings themselves are reachable (WCAG 2.1.1, 4.1.2)", () => {
       "out of the a11y tree, and out of the group hover");
     has(Timeline, "the block's button role goes too", /role=\{leaving \? undefined : "button"\}\n\s*tabIndex=\{leaving \? -1 : 0\}/,
       "Tab must not land on a booking that has left the day");
-    has(Timeline, "the handle is not tabbable", /tabIndex=\{leaving \? -1 : undefined\}\n\s*onClick=\{leaving \? undefined :/,
+    has(Timeline, "the handle is not tabbable", /tabIndex=\{leaving \|\| !hasHandle \? -1 : undefined\}\n\s*aria-hidden=\{hasHandle \? undefined : true\}\n\s*onClick=\{leaving \? undefined :/,
       "a real <button> inside an aria-hidden block would still take focus");
     // v18.17.0 (L): blocks size their rail at the drawn width, `railPxPerMin`.
     expect(count(Timeline, /<TimelineBlock sz=\{sz\} (?:key=\{"leaving-" \+ s\.b\.id\} )?leaving b=\{s?\.?b\} pxPerMin=\{railPxPerMin\} anim=\{null\} flipId=\{null\}/g),

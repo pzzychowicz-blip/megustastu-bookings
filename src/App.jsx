@@ -1540,6 +1540,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     navLocked,onToggleNavLock,
     splitEnabled,onToggleSplitEnabled,
     swEnabled,onToggleSw,
+    fitHeight,onSetFitHeight,fitHeightOn,
     tlSettings,onSetTlSetting,
     largeText,onToggleLargeText,
     indoorTint,onToggleIndoorTint,
@@ -1552,7 +1553,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     splitSideBySideOk,canTurnSplit,shellFixed,
   }=useShellPrefs({
     bookingsReady,flashRefusal,isMobile,prefsLoaded,saveUserPrefs,
-    setSplitMenuFor,setTimelineZoom,setView,userPrefs,winW,
+    setSplitMenuFor,setTimelineZoom,setView,userPrefs,view,winW,
   });
   // Which view the keyboard acts on: the focused pane's in a split, else `view`.
   // Declared HERE, not next to `pickView` further down, because
@@ -2150,6 +2151,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       reduceMotion:["app:reduceMotion",onToggleReduceMotion], sw:["app:swEnabled",onToggleSw],
       planGestures:["app:planGestures",onTogglePlanGestures], planAvail:["app:planAvail",onTogglePlanAvail],
       navLock:["app:navLocked",onToggleNavLock], splitEnabled:["app:splitEnabled",onToggleSplitEnabled],
+      fitHeight:["app:fitHeight",onSetFitHeight],
       tlSetting:["app:timeline",onSetTlSetting], largeText:["app:largeText",onToggleLargeText],
       indoorTint:["app:indoorTint",onToggleIndoorTint], cellBook:["app:cellBook",onToggleCellBook],
       vibrate:["app:vibrateOnDrag",onToggleVibrate], dragHold:["app:dragHold",onSetDragHold],
@@ -4218,6 +4220,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     reshuffleOn={!!reshuffleBtn}
     reshuffleLit={!!reshuffleBtn&&reshuffleBtn.lit}
     toolbarFolded={toolbarFolded}
+    fitRows={fitHeightOn("timeline")}
+    minRow={fitHeight?fitHeight.minRow:undefined}
     largeText={largeText}
     indoorTint={indoorTint}
     turnBuffer={turnBuffer}
@@ -4528,7 +4532,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
            whereas normally that lift just bleeds to the window edge. It was
            only ever belt-and-braces: html+body are already overflow:hidden in
            this mode (see the body effect above), so nothing can scroll here. */
-        shellFixed?{height:"100dvh",display:"flex",flexDirection:"column"}:{minHeight:"100dvh"})}><div style={Object.assign({maxWidth:appWidthFit?"none":appWidth,margin:"0 auto"},shellFixed?{flex:1,minHeight:0,width:"100%",display:"flex",flexDirection:"column"}:null)}>{/* v17.0.0 correction: adjustable per-device width (Settings→General; was fixed 1000, then 1600). v18.18.0: none while Fit to screen is on, the default on every device. */}
+        shellFixed?{height:"100dvh",display:"flex",flexDirection:"column"}:{minHeight:"100dvh"})}><div style={Object.assign({maxWidth:appWidthFit?"none":appWidth,margin:"0 auto"},shellFixed?{flex:1,minHeight:0,width:"100%",display:"flex",flexDirection:"column"}:null)}>{/* v17.0.0 correction: adjustable per-device width (Settings→General; was fixed 1000, then 1600). v18.18.0: none while Fit width is on, the default on every device. */}
           {/* v17.14.0: the skip link. v17.12.0 added the landmarks, which are the
               programmatic bypass and cost nothing visually; this is the one for
               sighted keyboard users, in an app that is explicitly keyboard-driven
@@ -4714,7 +4718,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               gone — both buttons moved up into the header row above, each to the
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
-              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} inert={anyModal} style={shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{/* v17.5.0: in the fixed shell everything from here down lives in ONE
+              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} data-summary-body="" inert={anyModal} style={shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{/* v17.5.0: in the fixed shell everything from here down lives in ONE
             scroll region, so the two rows above stay pinned. The banners scroll
             away with the content — they're the pinning scope Patryk chose, and
             several open at once (a 3+ row late banner) would eat the viewport.
@@ -4957,6 +4961,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
             planAvail={planAvail}
             onTogglePlanAvail={settingsUndo.save.planAvail}
             onTogglePlanGestures={settingsUndo.save.planGestures}
+            fitHeight={fitHeight}
+            onSetFitHeight={settingsUndo.save.fitHeight}
             tlSettings={tlSettings}
             onSetTlSetting={settingsUndo.save.tlSetting}
             largeText={largeText}
