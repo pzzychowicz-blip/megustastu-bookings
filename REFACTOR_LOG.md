@@ -44373,7 +44373,9 @@ beside the way out and adds no line. The browser's own Escape is tested against 
 
 **Commit 13 — DESIGN.md says how the iPhone's top strip works.** The passage commit 9 owed. Docs only.
 
-**Commit 14 — the live checks that were still open.** Nothing found, no code changed. All on DEV, in the Browser pane.
+**Commit 14 — the live checks that were still open.** Nothing from this version, no code changed. All on DEV, in the Browser pane.
+One older fault showed in the console: React attaches `wheel` as passive, so `PlanView`'s `onWheel` cannot stop the page scrolling
+while it zooms ("Unable to preventDefault", once per wheel step). It is the same in v19.0.3 and dates from v17.0.0. Not fixed here.
 - **998x507:** Block, Waitlist and Voucher redeem open whole, titles at 42 to 44px, footers on screen.
 - **998x570, full screen:** 13 of 13 tables at 35px on Fit. Settings, Find, the inbox, New booking, Walk-in and More each cover the
   bar, hold it inert, and close on Escape with the card still full.
