@@ -44413,3 +44413,14 @@ pane, the refused turn with its sentence, notices open and shut (222 to 172px a 
 was, Close split, Escape closing the menu first and full screen second. In a wide window: Timeline over Plan, 13 of 13 tables.
 
 *Gate (commit 17):* main entry 595.61 kB / 180.44 kB gz, 5892 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 18 — Today in the full-screen bar (Patryk).** The header's Today was hidden with the header, so in full screen only D went
+back. It is in the bar on any other day, in all three views, after the date: the room Follow leaves, since Follow is today's alone.
+On the way out it is out of the row (`absolute`), because Follow returns at once and the two together would wrap the tablet's bar;
+a phone's bar has room for both, so there it stays in the row.
+
+Live on DEV, Timeline, List and Plan, bar height sampled every 8ms through both changes of day. At 998x507: 36px throughout, Today
+271 to 333 with Follow back at 271 under it, the view button still at 752. At 375x812: 124px on the Timeline, 80px on the other two,
+the same on both days.
+
+*Gate (commit 18):* main entry 596.16 kB / 180.59 kB gz, 5893 tests, lint ✖ 63 (0 errors), check:style OK.

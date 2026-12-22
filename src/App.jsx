@@ -4761,7 +4761,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
               header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} data-summary-body="" inert={anyModal} style={full?{display:"none"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{full?<FullBar
-              date={viewDate} onDate={goToDate} slotRef={setBarSlot} isMobile={isMobile} inert={anyModal}
+              date={viewDate} onDate={goToDate} isToday={isViewToday} onToday={function(){goToDate(todayStr());}} slotRef={setBarSlot} isMobile={isMobile} inert={anyModal}
               sections={notifSections} notesOpen={notesOpen} onNotes={function(){setNotesOpen(!notesOpen);}}
               unread={whatsappOn?wa.unreadCount:0} onInbox={function(){setShowInbox(true);}}
               view={activeView} onView={pickView} split={split}

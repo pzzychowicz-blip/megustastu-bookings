@@ -2098,7 +2098,8 @@ on `M.shift`; the Summary does not. **The rows never move under a finger.**
 ### The full-screen card (v19.1.0, Patryk)
 
 An expand button makes one card, or a split's two, the whole screen, and the same button, Escape or a tablet's Back puts it back (⇧F both
-ways). What stays is one thin bar of `H.chrome` controls: day, the Timeline's own, a bell and a chat mark with their
+ways). What stays is one thin bar of `H.chrome` controls: day, Today on any other day (in Follow's place,
+which only today has), the Timeline's own, a bell and a chat mark with their
 counts, the view button, Walk-in, + New, the way out. **The view button** (Patryk) is one round button wearing the current
 view's mark over a menu of the three, because the tablet's bar has 70px free and the header's three words need 220. It
 stands after what is waiting, so an arriving notice never moves it, and in the same place in all three views; on a phone it

@@ -160,6 +160,14 @@ describe("how it is wired", () => {
     expect(menu).toContain('"View, " + (split ? VIEW_LABEL[split.a] + " and " + VIEW_LABEL[split.b] : VIEW_LABEL[view])');
     expect(menu).toContain(": v === view, many: !!split");
   });
+  it("offers Today on any other day, leaving out of the row so Follow's return wraps nothing (Patryk)", () => {
+    expect(app).toContain("isToday={isViewToday} onToday={function(){goToDate(todayStr());}}");
+    const bar = code("components/FullBar.jsx");
+    expect(bar).toContain("<Presence show={!isToday}");
+    expect(bar).toContain('style={isToday && !isMobile ? { position: "absolute"');
+    expect(bar.indexOf("{isMobile ? todayBtn :")).toBeGreaterThan(bar.indexOf("</nav>"));
+    expect(bar.indexOf("{isMobile ? todayBtn :")).toBeLessThan(bar.indexOf("<div ref={slotRef}"));
+  });
   it("counts the notices in the bar, never in App's render", () => {
     expect(app).not.toMatch(/notifSections\.reduce/);
     expect(code("components/FullBar.jsx")).toContain("sections.reduce(");

@@ -7,6 +7,9 @@
 // bar at the bottom, under the thumb, so they are not repeated here, and the slot's two
 // groups are the bar's own items (`contents`): the way out ends the date's line and what
 // is waiting ends the last one, which makes three lines where whole groups made four.
+// Today comes with any other day, where Follow stands on today (the Timeline takes Follow
+// away then), so the bar keeps its line. It leaves OUT of the row (`absolute`), because
+// Follow is back at once and the two together would wrap the tablet's bar for a moment. A phone's has room for both.
 // The view button stands after what is waiting, so nothing that arrives moves it (Patryk),
 // and on a phone beside the way out, where it adds no line.
 
@@ -14,7 +17,7 @@ import { BTN, H, IC, R, S, SP, T, FW } from "../lib/constants";
 import { keyHint } from "../lib/shortcuts";
 import { countLabel } from "../lib/booking-logic";
 import { stepDate } from "../lib/day";
-import { CountBadge, DateField, RowSlot, mkBtn, mkSolidBtn } from "./atoms";
+import { CountBadge, DateField, Presence, RowSlot, mkBtn, mkSolidBtn } from "./atoms";
 import { FullCardButton } from "./FullCardButton";
 import { ViewMenu } from "./ViewMenu";
 import { BellIcon, ChatIcon, ChevronLeftIcon, ChevronRightIcon } from "./Icons";
@@ -25,12 +28,19 @@ const ROUND = mkBtn({
 });
 
 export function FullBar({
-  date, onDate, slotRef, isMobile, inert,
+  date, onDate, isToday, onToday, slotRef, isMobile, inert,
   sections, notesOpen, onNotes, unread, onInbox, view, onView, split, onSwapSides, onToggleDir, canTurn, onExitSplit, onWalkin, onNew, onExit
 }) {
   const viewMenu = (
     <ViewMenu view={view} onView={onView} split={split} onSwapSides={onSwapSides}
       onToggleDir={onToggleDir} canTurn={canTurn} onExitSplit={onExitSplit} style={ROUND} />
+  );
+  const todayBtn = (
+    <Presence show={!isToday} inClass="mgt-slide-in" outClass="mgt-slide-out" tag="span"
+      style={isToday && !isMobile ? { position: "absolute", top: 0, left: SP.base, pointerEvents: "none" } : undefined}>
+      <button onClick={onToday} className="mgt-hover-scale" title={"Go back to today" + keyHint("today")}
+        style={mkBtn({ fontSize: T.body, minHeight: H.chrome, padding: "4px 12px", background: BTN.today })}>Today</button>
+    </Presence>
   );
   const notes = sections.reduce((n, x) => n + (x.count || 1), 0);
   return (
@@ -54,6 +64,9 @@ export function FullBar({
             color: S.text, boxShadow: "var(--shadow-input)"
           }} />
       </nav>
+      {isMobile ? todayBtn : (
+        <span style={{ position: "relative", display: "inline-flex", height: H.chrome, marginLeft: isToday ? -SP.base : 0 }}>{todayBtn}</span>
+      )}
       <div ref={slotRef} style={{ display: isMobile ? "contents" : "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base }} />
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: SP.base }}>
         <RowSlot show={notes > 0} gap={SP.base}>{notes > 0 ? (
