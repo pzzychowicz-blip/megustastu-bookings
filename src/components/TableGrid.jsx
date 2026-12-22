@@ -24,7 +24,7 @@ import { isIn } from "../lib/booking-logic";
 // inline "Preferred tables" picker in App.jsx (new-booking form). Two
 // independent UI components reading the same layout descriptor → shared.
 
-// v19.1.0 (the review, A4; Patryk): the groups stand side by side where the card has room for
+// v19.1.0 (the review, A2; Patryk): the groups stand side by side where the card has room for
 // two, so the tablet shows six tables and not three before it scrolls. COL_MIN is three
 // buttons and their gaps (208): narrower, a group of three would break in two. A phone's
 // card holds one column, as before. The last of an odd number takes the whole width.

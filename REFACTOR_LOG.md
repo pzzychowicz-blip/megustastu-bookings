@@ -44501,7 +44501,7 @@ the inbox: opacity never rises and the sheet's place never jumps. The exit takes
 
 *Gate (commit 25):* main entry 597.60 kB / 180.94 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.
 
-**Commit 26 — a phone's full-screen button stands in the title row (the review, A2; Patryk).** At the end of the date row it took a line of
+**Commit 26 — a phone's full-screen button stands in the title row (the review, A3; Patryk).** At the end of the date row it took a line of
 its own at 375 to 402px whenever somebody was on the waitlist, and dropped the view 48px. It is beside the connection dot now
 (`titleFull`), which always has the room. Measured at 360, 375, 402 and 440, today and the next two days: same row as the dot, page never
 wider than the screen; in by a tap and out by Shift+F, focus back on it.
@@ -44510,7 +44510,7 @@ at 375 and under), 14px. A normal day's line has room everywhere.
 
 *Gate (commit 26):* main entry 597.57 kB / 180.92 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.
 
-**Commit 27 — going full screen is one motion (the review, A3; Patryk).** The page faded for 240ms while 34 row boxes eased to their new
+**Commit 27 — going full screen is one motion (the review, A5; Patryk).** The page faded for 240ms while 34 row boxes eased to their new
 height for 385, both ways. The shell now holds `mgt-still` for 600ms from the press, and again from `fullscreenchange`, because a
 tablet's own bars go a moment later. Measured at 998x507 and 375x812 on the Timeline and the Plan, twice each way: the size is final in
 the first frame drawn, no `height` transition runs, and the fade plays as before.
@@ -44518,14 +44518,14 @@ Not measured: the tablet's own bars leaving, which only the device shows.
 
 *Gate (commit 27):* main entry 597.80 kB / 181.00 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.
 
-**Commit 28 — zooming no longer moves the page on the tablet (the review, A5; Patryk).** With WhatsApp on, "2x · Whole day" was 119px where
+**Commit 28 — zooming no longer moves the page on the tablet (the review, A4; Patryk).** With WhatsApp on, "2x · Whole day" was 119px where
 "1x" is 51, so the compact header wrapped and the Timeline dropped 44px, from under the finger on "+". The header's reset button is the
 number alone, as the full-screen bar's is; the card's own toolbar keeps the words. The button's name for a screen reader still says them.
 Measured at 998x507 and 1280x600 with WhatsApp on, today and tomorrow, 1x to 4.5x: 51px at every step, the page's top at 108.
 
 *Gate (commit 28):* main entry 597.80 kB / 180.99 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.
 
-**Commit 29 — the table picker shows twice the tables before it scrolls (the review, A4; Patryk).** At 998x507 Assign showed 3, 4 and 5 and
+**Commit 29 — the table picker shows twice the tables before it scrolls (the review, A2; Patryk).** At 998x507 Assign showed 3, 4 and 5 and
 scrolled 500px for the rest. "Tap tables to select / deselect." is gone, as it was from the walk-in, and the groups stand in two columns
 where the card has room for three buttons in each. Measured on DEV's six groups: Assign shows 3 to 8 and scrolls 174; the walk-in
 scrolls 397 instead of 694, its first line of tables half under the footer as it was. A phone keeps one column: Assign scrolls 29px

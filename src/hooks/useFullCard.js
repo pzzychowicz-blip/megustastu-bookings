@@ -30,7 +30,7 @@ export function useFullCard({ busy }) {
 
   useEffect(function () { busyRef.current = busy; }, [busy]);
 
-  // One change is one motion, the fade (the review, A3): the rows are drawn at the height
+  // One change is one motion, the fade (the review, A5): the rows are drawn at the height
   // the new page gives them. They eased to it for 385ms under a fade of 240. The class is
   // set by hand because the shell takes no className of React's, which would wipe it.
   function holdStill() {

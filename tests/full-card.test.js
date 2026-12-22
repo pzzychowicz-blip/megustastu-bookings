@@ -181,7 +181,7 @@ describe("how it is wired", () => {
     expect(app).toContain("const titleFull=isMobile&&!full;");
     expect(app).toMatch(/\{titleFull\?<FullCardButton [^>]*\/>:null\}\{connStatus\}/);
   });
-  it("is one motion: everything is drawn at its new size and the page fades (the review, A3)", () => {
+  it("is one motion: everything is drawn at its new size and the page fades (the review, A5)", () => {
     const hook = code("hooks/useFullCard.js");
     expect(hook, "both ways, before the paint").toMatch(/was\.current = full;\s*const el = shellRef\.current;\s*if \(!el\) return;\s*holdStill\(\);/);
     expect(hook, "a tablet's own bars change the size a moment later").toMatch(/function changed\(\) \{\s*holdStill\(\);/);
