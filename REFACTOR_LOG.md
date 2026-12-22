@@ -44550,3 +44550,9 @@ hours, tables, roles and waitlist, and the next save would have seated by them. 
 app alone, which is what `main` does. Asking in place stays for a server that answers nothing, where no listener is lost.
 
 *Gate (commit 32):* main entry 597.99 kB / 181.14 kB gz, 5939 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 33 — the bell's tap shows the notices, not their folded line (/code-review).** In full screen the strip kept the normal view's rule
+of folding itself above a set number of notices, so with five waiting a tap on the bell opened a 36px line and a second tap was needed. It
+now opens whole there. And once the last notice has gone the bell shuts with it: it stayed "open", so the next one opened the strip by itself.
+
+*Gate (commit 33):* main entry 598.03 kB / 181.17 kB gz, 5940 tests, lint ✖ 63 (0 errors), check:style OK.

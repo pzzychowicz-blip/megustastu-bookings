@@ -94,6 +94,14 @@ describe("the full-screen card", () => {
   });
 });
 
+describe("its notices", () => {
+  it("open whole on the bell's tap, and shut the bell again when the last one goes", () => {
+    const app = flat(appCode());
+    expect(app).toContain("collapseMax={full?Infinity:generalSettings.lateCollapseMax}");
+    expect(app).toContain("if(notesOpen&&!notifSections.length) setNotesOpen(false);");
+  });
+});
+
 describe("its key", () => {
   const answers = (shift) => {
     const layers = SHORTCUT_LAYERS.filter((l) => l.name === "global" || l.name === "timeline");
