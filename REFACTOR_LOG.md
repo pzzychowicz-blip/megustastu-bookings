@@ -44903,3 +44903,13 @@ Measured after, in full screen on Fit: 1920x1080 rows 68px, 1440x900 54, 1024x76
 tablet) rows 35 with it folded, as before; a phone shows it under the grid.
 
 *Gate (commit 1):* main entry 578.79 kB / 176.87 kB gz, 6034 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 2 — a soft colour in the List and the form (Patryk's pick of four: "Soft fill", 900ms, soft edge 120%, strength
+50%).** `StatusWash.jsx` replaces the wipe there: the colour flows in from the left with a soft front (560ms on a new
+curve, `--ease-through`), covers, dissolves. It is drawn by the commit that shows the new status, where the wipe came one
+render of the list later, and it leaves on `animationend`, so the List's module-level maps, its detector and the form's
+timer are gone. A tap on Cancelled in the form only asks, so it colours nothing now. Filmed in both themes, at 4x CPU
+slowdown, and with the system's "reduce motion", where the colour comes and goes in place.
+
+*Gate (commit 2):* main entry 578.47 kB / 176.82 kB gz, 6041 tests, lint ✖ 61 (0 errors; the two gone are the old
+code's `Date.now()` in render), check:style OK.

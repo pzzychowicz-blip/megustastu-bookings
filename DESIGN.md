@@ -1338,7 +1338,7 @@ moves it, and the edges not held stay where they are.
 Tokens in `src/index.css`'s `:root` (theme-agnostic, so NOT duplicated into the dark block); JS reads them
 through **`M`** in `lib/constants.js`. **No new easing or duration literal.** The check is
 `grep -rn --include='*.css' --include='*.js' --include='*.jsx' "ms ease\|ms linear\|cubic-bezier" src/`, and
-it returns five expected lines: the two curve tokens and the scale's own history comment in `index.css`, and
+it returns six expected lines: the three curve tokens and the scale's own history comment in `index.css`, and
 `M.easeOut` (the WAAPI copy of `--ease-out`) with the comment above it in `lib/constants.js`.
 
 - **The split is by DIRECTION, not by element.** `--ease-out` (cubic-out, `0.33,1,0.68,1`) for everything that
@@ -1366,6 +1366,8 @@ it returns five expected lines: the two curve tokens and the scale's own history
   jump. **The tell for both: ask whether anything is going anywhere.** Third, **`useFlip` keeps literal
   numbers because WAAPI cannot read a CSS var** (the animation silently runs linear), which is why `M.dur` /
   `M.easeOut` exist.
+- **A fourth: the status colour's front takes `--ease-through`** (v19.2.0, `M.flow`). It comes in at one edge
+  and goes out at the other, so on screen it never arrives.
 - **Never `transition: all`**: it animates layout properties too. Name the properties.
 - **An exit has two halves, and nothing in the language connects them** (v17.15.0): a `*-out` keyframe class
   has a duration, and a JS timeout decides when to unmount. When the timeout is shorter the node blinks out
@@ -1406,6 +1408,15 @@ it returns five expected lines: the two curve tokens and the scale's own history
   nothing glides during a gesture, where it would lag the finger. **A glide is caught where it is**: a pinch,
   a pan or a wheel step during one reads the drawn transform back and starts from it. The zoom `<g>`'s
   transform is CSS, because CSS cannot transition an SVG attribute.
+
+### A status change (v19.2.0, Patryk)
+
+- **The new status's colour flows in from the left with a soft front**, behind the text of a List card and of
+  the booking form's Status section, covers it, then dissolves (`StatusWash`): `--t-wash` 900ms in all, the
+  front across in `--t-flow` 560ms, at half strength. Never a colour that covers a box in one frame, and never
+  a hard edge. In both themes the same.
+- A change during a wash starts a second one over the first, which goes on fading.
+- With less motion asked for by the system the colour comes and goes in place; Reduce animations stops it.
 
 ### Adding motion to something that has none
 

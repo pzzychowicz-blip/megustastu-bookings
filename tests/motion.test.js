@@ -72,6 +72,8 @@ describe("motion tokens", () => {
     expect(M.dur.shift).toBe(token("t-shift"));
     expect(M.dur.reveal).toBe(token("t-reveal"));
     expect(M.dur.wipe).toBe(token("t-wipe"));
+    expect(M.dur.flow).toBe(token("t-flow"));
+    expect(M.dur.wash).toBe(token("t-wash"));
   });
 
   it("a disclosure is slower than a bare geometry move", () => {

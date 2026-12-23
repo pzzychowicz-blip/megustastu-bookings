@@ -32,7 +32,6 @@
 import { FullCardButton } from "./FullCardButton";
 import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { S, BLOCK_BG, BLOCK_INK, STATUS_BTN_BG, STATUS_COLORS, BTN, R, T, FW, IC, SP, M, ROW_FOLD } from "../lib/constants";
-import { pendingWipe, wipeOpen, armWipe } from "../lib/wipe-window";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { useLeavingOrder } from "../hooks/useLeavingOrder";
 import { toMins, toTime, isLocked, statusOrder, lateMins, liveBarDur, stayedMins, describeBooking, nextStatusOf, bookAgainOffered, countLabel, offZone, offZoneLabel } from "../lib/booking-logic";
@@ -42,6 +41,7 @@ import { EmptyDay } from "./EmptyDay";
 import { noShowMap, identityKey, formatPhone, bookingTags } from "../lib/customers";
 import { filterByTags, dayTagChips, toggleTagId, tagNames, liveTagIds } from "../lib/tag-filter";
 import { TagChips } from "./TagChips";
+import { StatusWash } from "./StatusWash";
 import { SBadge, SBADGE_W, TBadge, SizeRing, mkBtn, Collapsible, Reveal, RowSlot, useFlip, InlineAlert, ALERT_TONES, textWidth, ModalPresence } from "./atoms";
 import { reduceMotionOn } from "../lib/reduce-motion";
 import { AssignIcon, BookAgainIcon, NoShowIcon, StarIcon, StatusIcon, OverlapIcon, LockIcon, DepositIcon, ClashIcon, VoucherIcon, MoreIcon, IndoorIcon, OutdoorIcon } from "./Icons";
@@ -249,12 +249,6 @@ function FlagSlot({ flag }) {
   );
 }
 
-// v15.8.0: module-level status-change detection (mirrors TimelineView) so a card
-// that changes status plays a colour wipe of its OLD status colour. Keyed by id,
-// expires by timestamp; single list on screen so module scope is safe.
-let __listPrev = null;
-const __listAnims = {};
-
 // v17.10.0: the card is now a click target (it opens the edit form), so EVERY
 // control inside it has to stop the event on its way out or it does its own job
 // AND opens the form. This wrapper exists so that is one visible word per
@@ -343,7 +337,7 @@ export const ListView = memo(function ListView({
   // v17.0.0 round 8 (Patryk): the 🔍/⚙ pair moved OUT to App's date-nav row
   // (ViewTools.jsx) — one home for all three views. List keeps no chrome of its
   // own again; the `searchBar` element and its two buttons are gone.
-  // v18.3.2: memoised so the status-change detector below can key on it.
+  // v18.3.2: memoised, so what is built from the day keeps its identity.
   const dayAll = useMemo(() => bookings
     .filter((b) => b.date === date)
     .sort((a, b) => {
@@ -371,45 +365,16 @@ export const ListView = memo(function ListView({
   // v18.5.1: measured on the WHOLE day, so a filter does not move the columns.
   const nameCol = nameColFor(dayAll);
 
-  // v15.8.0: detect status changes → stamp a wipe of the OLD colour; FLIP the
-  // active list so a re-sorted card eases to its new position instead of jumping.
+  // v15.8.0: FLIP the active list so a re-sorted card eases to its new position
+  // instead of jumping. (The colour behind a card whose status changed is the
+  // card's own since v19.2.0: StatusWash.)
   // v16.4.0 /code-review: this hooks block MUST run before the empty-day early
   // return below (rules of hooks) — it used to sit after it, so adding the
   // day's FIRST booking without a remount (no slide bump) changed the hook
   // count between renders and crashed the view.
-  // v18.3.2: keyed on `day`, not on `bookings`. A date change that neither
-  // remounts the list nor changes a booking (the week view's day pick; the
-  // WhatsApp inbox opening a booking on its date, three ways) did not run the
-  // effect, so it kept the previous day's statuses and the first status change
-  // on the new day played no wipe (measured on DEV through the week view: 0,
-  // then 1). A save or an undo that moves the date changes `bookings` in the
-  // same render, so those paths were never stale.
-  const [, bumpAnim] = useState(0);
   // v18.2.0: the booking whose ⋯ is open (the quick-status card). Up here with
   // the other hooks, above the empty-day early return (the v16.4.0 rule).
   const [menuFor, setMenuFor] = useState(null);
-  useEffect(function () {
-    const prev = __listPrev;
-    function rerender() { bumpAnim(function (n) { return n + 1; }); }
-    if (prev) {
-      let changed = false;
-      day.forEach(function (b) {
-        const p = prev[b.id];
-        // v15.9.0: the window must outlive the wipe keyframe. v18.3.0 (M5): derived
-        // from --t-wipe and started when the overlay MOUNTS (armWipe, on the card's
-        // overlay), as TimelineView's is — it was a hand-typed 800/820 counted from here.
-        if (p && p !== b.status) { __listAnims[b.id] = pendingWipe({ from: p }, rerender); changed = true; }
-      });
-      if (changed) rerender();
-    }
-    const m = {};
-    day.forEach(function (b) { m[b.id] = b.status; });
-    __listPrev = m;
-  }, [day]);
-  function listAnimFrom(id) {
-    const a = __listAnims[id];
-    return wipeOpen(a, Date.now()) ? a.from : null;
-  }
   // ── v18.3.2 (O3): a card LEAVES the way it arrives ──────────────────────────
   // A card that left the active list (completed, cancelled, deleted, moved to
   // another day) blinked out while the cards below slid up by FLIP. Now each
@@ -875,7 +840,6 @@ export const ListView = memo(function ListView({
           </button>
         );
 
-        const animFrom = listAnimFrom(b.id);
         return (
           <div
             key={b.id}
@@ -1003,16 +967,7 @@ export const ListView = memo(function ListView({
               cursor: "pointer"
             }}
           >
-            {/* v15.8.0 cont.4: status-change colour wipe — fills the NEW (clicked)
-                status colour (green Seated, red Cancelled, …) sweeping left→right
-                (direction flipped rtl→ltr in v15.9.0 on request).
-                `animFrom` is only the trigger flag; the colour is the new status. */}
-            {animFrom ? (
-              <div ref={function (el) { if (el) armWipe(__listAnims[b.id]); }} className="mgt-wipe-ltr" style={{
-                position: "absolute", inset: 0, borderRadius: R.card, pointerEvents: "none", zIndex: 0,
-                background: BLOCK_BG[b.status] || "transparent", opacity: 0.5
-              }} />
-            ) : null}
+            <StatusWash status={b.status} color={BLOCK_BG[b.status]} quiet={catchingUp} />
             <div style={{ position: "relative", zIndex: 1 }}>
             {/* v18.14.0 (correction 33, Patryk): each eases, so the cards under it slide. */}
             <Reveal show={!!conflictEl}>{conflictEl}</Reveal>

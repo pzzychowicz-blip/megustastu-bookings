@@ -63,23 +63,11 @@ describe("the wipe window", () => {
     expect(() => armWipe(undefined)).not.toThrow();
   });
 
-  it("both views arm from the overlay's ref and hand-type no hold", () => {
-    for (const f of ["src/components/TimelineView.jsx", "src/components/ListView.jsx"]) {
+  it("the timeline arms from the overlay's ref and hand-type no hold", () => {
+    for (const f of ["src/components/TimelineView.jsx"]) {
       const src = stripComments(readFileSync(f, "utf8")).join("\n");
       expect(src, f + " must arm its overlay's window on mount").toMatch(/ref=\{function \(el\) \{ if \(el\) armWipe\(/);
       expect(src, f + " must not count the window from the detecting effect").not.toMatch(/until: now \+/);
     }
-  });
-
-  // v18.3.2: keyed on `bookings`, the List's detector missed a date change that
-  // changed no booking (the week view's day pick), kept the previous day's
-  // statuses, and the first status change on the new day played no wipe
-  // (measured on DEV: 0, then 1).
-  it("the List's detector follows the day's list, which follows the date", () => {
-    const src = stripComments(readFileSync("src/components/ListView.jsx", "utf8")).join("\n");
-    expect(src, "the day's list must be memoised on the bookings and the date").toMatch(/const dayAll = useMemo\(\(\) => bookings[\s\S]*?\}\), \[bookings, date\]\);/);
-    // v18.5.1: `day` is that list narrowed by the tag filter, so it still follows the date.
-    expect(src, "the shown list must be derived from the day's list").toMatch(/const day = useMemo\(\(\) => filterByTags\(dayAll, /);
-    expect(src, "the detector must be keyed on the day's list").toMatch(/__listPrev = m;\s*\}, \[day\]\);/);
   });
 });

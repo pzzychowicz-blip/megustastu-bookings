@@ -818,6 +818,10 @@ export var M={
   status:"var(--t-status) var(--ease-out)",
   // v18.3.0 (M5): the status wipe's curve (.mgt-wipe-ltr), here so M.dur.wipe has its CSS pair.
   wipe:"var(--t-wipe) var(--ease-out)",
+  // v19.2.0: the status colour (StatusWash, and the timeline block's fill). The front's
+  // curve is --ease-through, which is neither an arrival nor a departure (index.css).
+  flow:"var(--t-flow) var(--ease-through)",
+  wash:"var(--t-wash) linear",
   exit:"var(--t-move) var(--ease-in)",
   // The documented LINEAR exception (v17.8.0), alongside .mgt-dot-pulse's
   // ease-in-out. The two direction curves describe arrival and departure — a
@@ -831,7 +835,7 @@ export var M={
   // time its mount/settle timeouts against, and — v18.3.0 — `wipe`, which the
   // three status-wipe sites need for their hold, `exitHold("wipe")`). Keep
   // identical to index.html's :root — these are the only values here that can drift.
-  dur:{tap:145,move:240,shift:385,reveal:520,wipe:760},
+  dur:{tap:145,move:240,shift:385,reveal:520,wipe:760,flow:560,wash:900},
   easeOut:"cubic-bezier(0.33, 1, 0.68, 1)"   /* @motion */
 };
 

@@ -1395,7 +1395,7 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
   //
   // Per-FILE with a recorded COUNT, not one mark per `BLOCK_BG[` site. Two real
   // sites index it for an ANIMATION rather than an indicator — ListView's
-  // .mgt-wipe-ltr status wash and BookingFormModal's save flash — and a rule
+  // colour and BookingFormModal's, both StatusWash (v19.2.0) — and a rule
   // demanding a mark beside those gets muted within a day. The count is what
   // stops a file passing on HALF a fix: PlanView has two surfaces, and marking
   // only the legend is the exact half-measure v17.15.7 exists to avoid.

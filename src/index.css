@@ -701,7 +701,10 @@
      There are two documented exceptions in the stylesheet below, both
      genuine: --mgt-dot-pulse is an infinite symmetric loop (ease-in-out
      is correct for a breath — it has no arrival and no departure), and
-     the status wipe is narrative rather than responsive.
+     the status colour's front takes --ease-through (v19.2.0): it comes in
+     at one edge and leaves at the other, so it neither arrives nor departs
+     on screen, and on ease-out half of it crossed in the first fifth of
+     the time, the "very fast" Patryk reported.
 
      Three durations, by what is moving:
 
@@ -749,15 +752,24 @@
                 it moves all three; M.dur.wipe is the hand-kept mirror and
                 tests/motion.test.js binds it.
 
+     --t-flow   (v19.2.0, Patryk's pick) the time the colour's soft front
+                takes to cross a card or a timeline block.
+     --t-wash   (v19.2.0, his too) the whole of the colour behind a List
+                card or the form's Status section: in, across, and
+                dissolved. STATUS_BEAT (lib/constants.js) is a share of it.
+
      JS reads all of these through the `M` object in lib/constants.js. */
   --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
   --ease-in:  cubic-bezier(0.32, 0, 0.67, 0);
+  --ease-through: cubic-bezier(0.45, 0.05, 0.55, 0.95);
   --t-tap: 145ms;
   --t-move: 240ms;
   --t-shift: 385ms;
   --t-reveal: 520ms;
   --t-status: 360ms;
   --t-wipe: 760ms;
+  --t-flow: 560ms;
+  --t-wash: 900ms;
 }
 [data-theme="dark"] {
   /* v17.9.0: flat, the mean of the 6 stops it replaces (span was 4.00 L*). */
@@ -1797,6 +1809,25 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
 /* Seated→Completed: the old (seated) colour overlay fades out, revealing completed. */
 @keyframes mgt-fade-overlay { from { opacity: 1; } to { opacity: 0; } }
 .mgt-fade-overlay { animation: mgt-fade-overlay var(--t-status) var(--ease-out) both; }
+/* v19.2.0 (Patryk): the colour behind a card whose status changed (StatusWash.jsx). A
+   band of the new colour, 2.2 times the box, slides in from the left: the first 1/2.2 is
+   solid and the rest is its soft front, so at rest the solid part covers the box exactly.
+   It dissolves from the middle of the wash on. At rest a wash is unseen, so one whose
+   animation never runs shows nothing. */
+@keyframes mgt-wash { 0%, 50% { opacity: 0.5; } 100% { opacity: 0; } }
+@keyframes mgt-wash-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes mgt-wash-glow { 0%, 100% { opacity: 0; } 24%, 45% { opacity: 0.5; } }
+.mgt-wash {
+  position: absolute; inset: 0; z-index: 0;
+  overflow: hidden; border-radius: inherit; pointer-events: none;
+  opacity: 0;
+  animation: mgt-wash var(--t-wash) linear both;
+}
+.mgt-wash-band {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 220%;
+  background: linear-gradient(90deg, var(--wash) 45.4545%, transparent);
+  animation: mgt-wash-in var(--t-flow) var(--ease-through) both;
+}
 /* Timeline↔List view switch — incoming view slides in (direction by switch). */
 @keyframes mgt-view-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes mgt-view-in-left  { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
@@ -1909,6 +1940,12 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
     transition-property: background-color, color, border-color, opacity, fill, stroke !important;
     transition-duration: 120ms !important;
   }
+}
+/* v19.2.0: with less motion asked for, the status colour comes and goes in place, over
+   the same time. The manual switch below still stops it. */
+@media (prefers-reduced-motion: reduce) {
+  .mgt-wash { animation-name: mgt-wash-glow; animation-duration: var(--t-wash) !important; }
+  .mgt-wash-band { animation-name: none; }
 }
 :root[data-motion="reduce"] *,
 :root[data-motion="reduce"] *::before,
