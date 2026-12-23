@@ -41,6 +41,7 @@ import { readSwEnabled, setSwEnabled, applyServiceWorker } from "../lib/serviceW
 import { readVibrate, setVibrate } from "../lib/haptics";
 import { readDragHold, setDragHold } from "../lib/drag-hold";
 import { FIT_ROW_MIN, clampRow, isPhoneScreen } from "../lib/row-fit";
+import { pageW } from "../lib/page-size";
 import { useThemeMode } from "./useThemeMode";
 import { PREF_SPEC, PREF_NAMES, readPrefValue, prefLocalValue } from "./useUserPrefs";
 
@@ -111,7 +112,7 @@ function storedAppWidth(){
 function readAppWidth(){
   const v=storedAppWidth();
   if(v!==null) return v;
-  const w=Math.round((window.innerWidth-300)/50)*50;
+  const w=Math.round((pageW(window)-300)/50)*50;
   return Math.max(APP_WIDTH_MIN,Math.min(APP_WIDTH_MAX,w));
 }
 
@@ -158,7 +159,7 @@ function readSplit(){
   try{
     if(!readPrefLS("splitEnabled")) return null;   // master switch off — v17.14.0: was a
     // second hand-written read of the same key, which is the drift PREF_SPEC exists to stop.
-    if(typeof window!=="undefined"&&window.innerWidth<600) return null; // tablet/desktop only
+    if(typeof window!=="undefined"&&pageW(window)<600) return null; // tablet/desktop only
     const s=JSON.parse(localStorage.getItem(SPLIT_KEY)||"null");
     if(!s||typeof s!=="object") return null;
     if(VIEW_ORDER.indexOf(s.a)===-1||VIEW_ORDER.indexOf(s.b)===-1||s.a===s.b) return null;

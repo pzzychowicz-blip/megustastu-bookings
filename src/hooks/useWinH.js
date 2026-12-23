@@ -14,15 +14,25 @@
 // App for the compact layout (lib/compact-shell.js).
 
 import { useState, useEffect } from "react";
+import { pageH, grownTo } from "../lib/page-size";
 
 export function useWinH(){
   // v18.3.2: destructured, so the lint can see `setH` is a state setter (it
   // could not through `hs[1]`, and asked for it as a dependency).
-  const [h, setH] = useState(typeof window !== "undefined" ? window.innerHeight : 768);
+  const [h, setH] = useState(typeof window !== "undefined" ? pageH(window) : 768);
   useEffect(function(){
-    function onResize(){ setH(window.innerHeight); }
+    const vv = window.visualViewport;
+    function onResize(){ setH(pageH(window)); }
+    // v19.1.0 (/code-review): an iOS keyboard takes its room from the page and only
+    // `visualViewport` hears it go, so an iPad turned with one up kept the 502px over the
+    // keys and stayed in the compact layout.
+    function onGrow(){ const now = pageH(window); setH(function(was){ return grownTo(was, now); }); }
     window.addEventListener("resize", onResize);
-    return function(){ window.removeEventListener("resize", onResize); };
+    if (vv) vv.addEventListener("resize", onGrow);
+    return function(){
+      window.removeEventListener("resize", onResize);
+      if (vv) vv.removeEventListener("resize", onGrow);
+    };
   }, []);
   return h;
 }

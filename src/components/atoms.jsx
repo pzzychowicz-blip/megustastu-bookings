@@ -23,6 +23,7 @@ import { afterFrame, pageHidden } from "../lib/after-frame";
 import { openerFor } from "../lib/focus-return";
 import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
+import { pageW } from "../lib/page-size";
 import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
 import { OWN_VIEW_ATTR } from "../lib/into-view";
@@ -581,7 +582,7 @@ function spotOf(press) {
 // for a FOOTED window's OPENING: once drawn, a window never goes back to waiting.
 export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
-  const mob = typeof window !== "undefined" && window.innerWidth < 600;
+  const mob = typeof window !== "undefined" && pageW(window) < 600;
   const scrollRef = useRef(null);
   const scrollApi = useRef({ scrollToTop: function () { if (scrollRef.current) scrollRef.current.scrollTop = 0; } });
   // v15.8.0: symmetric open/close animation. `leaving` comes from the wrapping

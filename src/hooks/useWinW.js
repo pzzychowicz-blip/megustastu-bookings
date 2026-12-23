@@ -25,11 +25,12 @@
 // setter never changes. No behaviour change.
 
 import { useState, useEffect } from "react";
+import { pageW } from "../lib/page-size";
 
 export function useWinW(){
-  const [w,setW]=useState(typeof window!=="undefined"?window.innerWidth:1024);
+  const [w,setW]=useState(typeof window!=="undefined"?pageW(window):1024);
   useEffect(function(){
-    function h(){setW(window.innerWidth);}
+    function h(){setW(pageW(window));}
     window.addEventListener("resize",h);
     return function(){window.removeEventListener("resize",h);};
   },[]);

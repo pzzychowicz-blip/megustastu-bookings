@@ -44750,3 +44750,14 @@ the simulator in both themes, form and inbox: one colour from the buttons to the
 cover is held by the test alone (that simulator has no PIN). `tests/keyboard-ground.test.js`.
 
 *Gate (commit 55):* main entry 599.76 kB / 181.87 kB gz, 5995 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 56 — a turned phone or iPad takes the layout of the way it is held (/code-review).** `innerWidth` and `innerHeight` can lag behind the page
+while an iPhone or an iPad turns with its keyboard up or going down (iOS 27.3): 402 wide stood for some 30 ms on a page of 874, and a `resize` was
+heard with 502 tall on one of 941. An iPhone was found so, on its side in the phone's layout, bottom bar and all: App held exactly the late pair,
+402 × 402, and nothing sends another `resize` until the next turn. An iPad turned there and back with the form's keyboard up came back in the
+compact layout, since only `visualViewport` hears the keyboard go. Both on main too. `pageW` / `pageH` (`lib/page-size.js`) are now the one answer
+to how big the page is, for App, every window and the stored view settings; `useWinH` also hears the page grow back. Measured on both simulators:
+the iPad [1376, 502] before, [1376, 1000] after; the phone's late pair came again and App kept 874. `tests/page-size.test.js`, which also fails a
+new reader of the window's own numbers.
+
+*Gate (commit 56):* main entry 599.90 kB / 181.94 kB gz, 6002 tests, lint ✖ 63 (0 errors), check:style OK.
