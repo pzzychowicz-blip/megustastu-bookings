@@ -44843,3 +44843,10 @@ with a change asked for and one with a cancellation were looked at too: nothing 
 iPad Pro 13 simulators (iOS 27.3, the installed apps, and Safari on the iPad); what that found is 45, 46, 49 to 56, 62, 64 and 65. Commits 57 to 61 and
 63 took off the ROADMAP what this version had put there, all but the notes trim, which stays a docs PR of its own (Patryk, 2026-12-22). Not looked at:
 the wait sign on the PIN screens and the lock's cover on a phone, which need a PIN set up on the device; tests hold both.
+
+**Commit 66 — the last three waits have the dot too.** Found by opening `/wa-connect`, which commit 20 had changed and not opened: "Checking who is
+signed in…" and "Checking your access…" stood there without it, and so did "Asking Meta…" in Settings → WhatsApp. All three wrote their ellipsis as
+`&hellip;`, which the sweep in `tests/busy-mark.test.js` did not read; it reads both now, and failed on the two before the fix. Looked at with a
+server that never answers.
+
+*Gate (commit 66):* main entry 589.84 kB / 178.61 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.

@@ -1583,7 +1583,7 @@ function WaCostSection() {
         {d && !d.mock && d.configured === false ? (
           <div style={text}>No WhatsApp Business account to ask about yet. Connect the Business app, or set META_WABA_ID in this deployment&rsquo;s environment variables and redeploy.</div>
         ) : null}
-        {loading && !d ? <div style={text}>Asking Meta&hellip;</div> : null}
+        {loading && !d ? <div style={text}><BusyMark />Asking Meta…</div> : null}
         {usage.status === "error" ? (
           <InlineAlert tone={ALERT_TONES.warn.tone} tint={ALERT_TONES.warn.tint}>
             Couldn&rsquo;t get the figures: {usage.error}.

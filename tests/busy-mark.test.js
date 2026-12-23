@@ -13,7 +13,7 @@ const lines = (f) => stripComments(readFileSync(new URL(f, SRC), "utf8"));
 const css = readFileSync(new URL("index.css", SRC), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
 // Words that say something is being waited for, as drawn or as a string.
-const WAIT = /[">](Loading|Reloading|Restarting|Connecting|Reconnecting|Checking|Looking for|Saving|Adding|Removing|Locking|Clearing|Reading|Sending|Asking|Logging in|Trying|Thinking|Opening|parsing|Preparing)\b[^"<{]*…/g;
+const WAIT = /[">](Loading|Reloading|Restarting|Connecting|Reconnecting|Checking|Looking for|Saving|Adding|Removing|Locking|Clearing|Reading|Sending|Asking|Logging in|Trying|Thinking|Opening|parsing|Preparing)\b[^"<{]*(…|&hellip;)/g;
 
 // Where the wait is not drawn as "dot, words" on the same line, and why.
 const ELSEWHERE = [

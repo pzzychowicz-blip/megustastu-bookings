@@ -235,7 +235,7 @@ export function ConnectPage() {
 
   // ── What is shown ─────────────────────────────────────────────────────────
   let body;
-  if (account === undefined) body = <p style={MUTED}>Checking who is signed in&hellip;</p>;
+  if (account === undefined) body = <p style={MUTED}><BusyMark />Checking who is signed in…</p>;
   else if (!user) {
     body = (
       <>
@@ -247,7 +247,7 @@ export function ConnectPage() {
         <div><a className="mgt-hover-scale mgt-press" href="/" title={"Go to " + APP_NAME + (locked ? " to unlock it" : " to sign in") + ", then open this page again"} style={mkBtn({ boxSizing: "border-box", textDecoration: "none", display: "inline-flex", alignItems: "center", justifyContent: "center" })}>Open {APP_NAME}</a></div>
       </>
     );
-  } else if (!cfg) body = <p style={MUTED}>Checking your access&hellip;</p>;
+  } else if (!cfg) body = <p style={MUTED}><BusyMark />Checking your access…</p>;
   else if (cfg.error) body = <InlineAlert>{cfg.error}</InlineAlert>;
   else body = (
     <>
