@@ -5,9 +5,10 @@
 // iPhone has none, an iPad's is not wanted (`follow`), a device may refuse, and the card
 // fills the app's window anyway.
 //
-// `busy`: something is open over the page (a menu is asked of the DOM as it happens). The browser keeps the first Escape (and a
-// tablet's Back) for itself and only reports that it left, so with a dialog open that
-// press must not take the card away from under it. With nothing open it is the way out.
+// `busy`: a window is open over the page (a menu and a status card are asked of the DOM as
+// it happens). The browser keeps the first Escape, and a tablet's Back, for itself and only
+// reports that it left, so with something open that press must not take the card away from
+// under it. With nothing open it is the way out.
 //
 // `warning` and `parked`: what did not save (usePersistence's `writeWarning`, and how many
 // writes are parked). The strip waits behind the bar's bell, but not for these.
@@ -95,7 +96,7 @@ export function useFullCard({ busy, warning = null, parked = 0 }) {
       // the news of a way out can arrive after the next way in was asked for.
       if (b.moving || document.fullscreenElement || !b.ours) return;
       b.ours = false;
-      if (busyRef.current || document.querySelector('[role="menu"]')) return;
+      if (busyRef.current || document.querySelector('[role="menu"], [data-popup]')) return;
       b.want = false;
       setNotes(null);
       setFull(false);

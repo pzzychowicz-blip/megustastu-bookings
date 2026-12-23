@@ -97,6 +97,14 @@ export function QuickStatusPopup({ booking, late = {}, today = "", nowMins = 0, 
     openerRef.current = opener;
     const first = cardRef.current && cardRef.current.querySelector("button");
     if (first) first.focus({ preventScroll: true });
+    return function () {
+      if (opener && document.contains(opener) && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+    };
+  }, [startArmed, open]);
+  // Escape closes it however it was opened (v19.1.0 /code-review): over a card opened by a
+  // hold or a right click the key went on to the app, which left full screen under it.
+  useEffect(function () {
+    if (!open) return undefined;
     function onKey(e) {
       if (e.key !== "Escape") return;
       // Capture phase on window, and stopped: the global Escape handler
@@ -106,11 +114,8 @@ export function QuickStatusPopup({ booking, late = {}, today = "", nowMins = 0, 
       onCloseRef.current();
     }
     window.addEventListener("keydown", onKey, true);
-    return function () {
-      window.removeEventListener("keydown", onKey, true);
-      if (opener && document.contains(opener) && typeof opener.focus === "function") opener.focus({ preventScroll: true });
-    };
-  }, [startArmed, open]);
+    return function () { window.removeEventListener("keydown", onKey, true); };
+  }, [open]);
   if (!booking) return null;
   // v17.0.0 correction: portalled to <body> (SlideView's transform) — the
   // portal and the scrim's no-select trio (v17.16.12) now live in PopupShell.

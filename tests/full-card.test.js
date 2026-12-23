@@ -136,10 +136,19 @@ describe("the full-screen card", () => {
     expect(render(true).full).toBe(true);
   });
   it("stays when they were pressed to close a menu", async () => {
-    doc.querySelector = (q) => (q === '[role="menu"]' ? {} : null);
+    doc.querySelector = (q) => (q.includes('[role="menu"]') ? {} : null);
     render().setFullCard(true); render();
     await leftByBrowser();
     expect(render().full).toBe(true);
+  });
+  // The status card and the Plan's table card are neither a window of the stack nor a menu.
+  it("stays when they were pressed with a status card open, and one that is leaving does not count", async () => {
+    doc.querySelector = (q) => (q.includes("[data-popup]") ? {} : null);
+    render().setFullCard(true); render();
+    await leftByBrowser();
+    expect(render().full).toBe(true);
+    const shell = code("components/atoms.jsx").split("export function PopupShell(")[1];
+    expect(shell.slice(0, 900)).toContain('data-popup={leaving ? undefined : ""}');
   });
   it("leaves alone a browser that was full screen before", () => {
     doc.fullscreenElement = doc.documentElement;

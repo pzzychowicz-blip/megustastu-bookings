@@ -2329,6 +2329,9 @@ export function ModalPresence({ show, children, outMs = EXIT_MS, handoff = false
 // there would eat the tap after every status change. While it fades, a tap
 // falls through to what is underneath, and it is `aria-hidden`.
 //
+// `data-popup` says one is open: `useFullCard` leaves the full-screen card where it is
+// when the browser takes its own Escape or Back with a popup up (v19.1.0).
+//
 // The no-select trio is on the scrim for the reason QuickStatusPopup gave in
 // v17.16.12: a hold opens this, the finger is still down, and the scrim is most
 // of the screen. A scrim is never a copy target.
@@ -2340,6 +2343,7 @@ export function PopupShell({ onScrimClick, cardRef, cardStyle, children }) {
     <div
       onClick={onScrimClick}
       className={leaving ? "mgt-scrim-out" : "mgt-scrim-in"}
+      data-popup={leaving ? undefined : ""}
       aria-hidden={leaving ? true : undefined}
       inert={underLock}
       style={{

@@ -44607,3 +44607,12 @@ card now fills Safari's page there, as it does on an iPhone and in the installed
 Previous day, Next day and the way out all answer.
 
 *Gate (commit 39):* main entry 598.53 kB / 181.45 kB gz, 5955 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 40 — a status card open keeps full screen (/code-review).** Android's Back, or the browser's own Escape, leaves full screen, unless
+something is open over the card. A booking's status card and the Plan's table card were not counted: neither is a window of the stack or a
+menu. So Back over a status card put the normal view back under it. `PopupShell` now marks itself `data-popup`, and the hook asks for that
+beside the menus. A status card opened by a hold or a right click also had no Escape of its own, so the key went on to the app and left full
+screen with the card still up; it now closes the card, as it did for the List's ⋯. On the tablet: hold a booking in full screen, Back
+(the bars come back, both cards stay), Escape (the status card goes), Escape (full screen goes); and Back with nothing open still leaves.
+
+*Gate (commit 40):* main entry 598.60 kB / 181.45 kB gz, 5956 tests, lint ✖ 63 (0 errors), check:style OK.
