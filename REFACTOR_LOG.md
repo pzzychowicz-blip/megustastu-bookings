@@ -44633,3 +44633,14 @@ views, today and the next day, at 360, 375 and 440px in the tablet's Chrome and 
 the bar keeps its height when the day changes (it went from 124 to 80px).
 
 *Gate (commit 42):* main entry 598.74 kB / 181.48 kB gz, 5959 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 43 — an iPad's strip follows a change of theme (/code-review).** Dark mode turned on in Settings left a light bar with the clock over
+a dark page until the app was restarted (iPad Pro 13, installed app, iOS 27.3 simulator). The review had read it as the window covering the
+strip; it is the first TAP: on a page that listens for touches, as React always does, an iPad stops reading `.mgt-edge` at the first tap
+anywhere (a swipe does not do it), and an iPhone never does. After that nothing set on the element, `<body>` or the metas arrives, nor does
+leaving the app and coming back. A new element does: iOS shows the page through with an eighth of the old colour left, and follows every
+change from then on. `useThemeMode` puts one in place on each change (`lib/edge-strip.js`). Measured with real taps through Settings: the
+strip is (50,54,61) by a page of (24,27,34), where it was (226,231,241), and exact again in Light; before a tap, and on the iPhone, exact
+both ways as before. An exact colour in Dark comes with the next start. Scripted clicks do not show the fault at all.
+
+*Gate (commit 43):* main entry 598.88 kB / 181.57 kB gz, 5963 tests, lint ✖ 63 (0 errors), check:style OK.

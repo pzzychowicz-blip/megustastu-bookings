@@ -2131,6 +2131,10 @@ not work. **Nothing as wide as the screen and transparent waits at the top edge*
 real one, so it rests 12px down (`EDGE_CLEAR`). So a new full-screen surface on a phone brings a strip, and its top padding is
 never under 12px. The WhatsApp inbox has none, since its title bar starts 10px down.
 
+**On an iPad the strip is exact at a start and near after a change of theme**: iOS stops reading the box at the first tap, so
+the app puts a new one in place, and iOS then shows the page through with an eighth of the old colour in it, the clock's ink
+turned with it. An exact colour comes back with the next start. Until v19.1.0 the whole strip kept the old theme.
+
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)
 the shell gives its height to the grid. The tablet on the pass is 998 × 507 with
