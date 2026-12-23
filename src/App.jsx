@@ -4257,7 +4257,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     minRow={fitHeight?fitHeight.minRow:undefined}
     rowSize={rows.hand}
     onRowSize={VA.onRowSize}
-    showRowBtns={full||!isMobile}
+    showRowBtns={full||!isMobile} zoomMark={full&&!isMobile}
     largeText={largeText}
     indoorTint={indoorTint}
     turnBuffer={turnBuffer}

@@ -108,8 +108,7 @@ export function GripIcon(props) {
   );
 }
 
-// v19.1.0: the Timeline's row height. Two rules and the arrow between them, so it is
-// not the zoom beside it. Judged rasterised at IC.inline.
+// v19.1.0: into full screen and out of it (FullCardButton).
 export function ExpandIcon(props) {
   return (
     <Svg {...props}>
@@ -135,6 +134,8 @@ export function ChatIcon(props) {
   );
 }
 
+// v19.1.0: the Timeline's row height. Two rules and the arrow between them, so it is
+// not the zoom beside it. Judged rasterised at IC.inline.
 export function RowHeightIcon(props) {
   return (
     <Svg {...props}>
@@ -168,8 +169,9 @@ export function PlanViewIcon(props) {
   );
 }
 
-// v19.1.0: RowHeightIcon turned, for the Plan at the width of its card.
-export function FillWidthIcon(props) {
+// v19.1.0: RowHeightIcon turned: how wide. The Plan at the width of its card, and the
+// Timeline's zoom where the row height stands beside it (the full-screen bar).
+export function WidthIcon(props) {
   return (
     <Svg {...props}>
       <path d="M3 4v16M21 4v16M7.5 12h9M10 9l-3 3 3 3M14 9l3 3-3 3" />

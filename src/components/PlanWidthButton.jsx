@@ -4,7 +4,7 @@
 
 import { BTN, H, IC } from "../lib/constants";
 import { mkBtn } from "./atoms";
-import { FillWidthIcon } from "./Icons";
+import { WidthIcon } from "./Icons";
 
 export function PlanWidthButton({ on, onPress }) {
   return (
@@ -19,7 +19,7 @@ export function PlanWidthButton({ on, onPress }) {
         display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0
       })}
     >
-      <FillWidthIcon size={IC.chrome} />
+      <WidthIcon size={IC.chrome} />
     </button>
   );
 }

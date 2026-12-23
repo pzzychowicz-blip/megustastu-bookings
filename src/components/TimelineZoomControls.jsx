@@ -5,8 +5,9 @@
 // must not differ. Every value here is App's state already, so nothing moved
 // but the markup.
 
-import { BTN, T } from "../lib/constants";
+import { BTN, IC, SP, T } from "../lib/constants";
 import { mkBtn, Reveal } from "./atoms";
+import { WidthIcon } from "./Icons";
 import { keyHint } from "../lib/shortcuts";
 
 // v18.14.0 (correction 26, Patryk): "Following" at T.small with 10px of padding, 75.2
@@ -16,13 +17,16 @@ const FOLLOW_W = 76;
 
 // v18.16.0 (follow-up, Patryk): the reset button shows the zoom it would reset, "2x"
 // or "2x · Whole day". Steps are halves, so the level is "1x", "1.5x" … "5x".
+// v19.1.0 (`mark`): in the full-screen bar the row height's −/+ stand right beside
+// these, so each says which way it stretches, ↕ on the rows and ↔ here. Not on a phone:
+// at 390px the 16px made the bar a line taller, for one table row.
 function zoomLevel(zoom) { return zoom + "x"; }
 // Its box is as wide as the widest level ("2.5x") in even-width digits, so a − or +
 // press that changes "1.5x" to "2x" does not pull the + beside it from under the
 // thumb pressing it: correction 26's reason for Follow's fixed width.
 const LEVEL = { display: "inline-block", minWidth: "4ch", textAlign: "center", fontVariantNumeric: "tabular-nums", whiteSpace: "pre" };
 
-export function TimelineZoomControls({ zoom, setZoom, maxZoom, followZoom, followNow, setFollowNow, isToday, terse = false }) {
+export function TimelineZoomControls({ zoom, setZoom, maxZoom, followZoom, followNow, setFollowNow, isToday, terse = false, mark = false }) {
   // Follow-now button: today only. Phase C1 — label flips between "Following"
   // and "Follow" so screen-readers and quick visual scans get the state from
   // the text, not just the background colour. Background still flips for
@@ -93,6 +97,7 @@ export function TimelineZoomControls({ zoom, setZoom, maxZoom, followZoom, follo
             caches its last truthy children for the exit ease; an always-mounted
             span would overwrite that cache with empty text and the collapse would
             animate a blank box (the text snapping away instead of easing out). */}
+        {mark ? <span style={{ marginRight: SP.tight }}><WidthIcon size={IC.inline} /></span> : null}
         <span style={LEVEL}>{zoomLevel(zoom)}</span>
         <Reveal horizontal show={zoom !== 1 && !terse}>
           {zoom !== 1 && !terse ? <span style={{ whiteSpace: "pre" }}> · Whole day</span> : null}

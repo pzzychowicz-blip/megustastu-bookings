@@ -1958,7 +1958,7 @@ export const TimelineView = memo(function TimelineView({
   layoutSig = null,
   // v18.14.0 (H7): App draws this card's toolbar elsewhere (lib/compact-shell.js).
   toolbarFolded = false,
-  rowSize = null, onRowSize, showRowBtns = false,   // v19.1.0
+  rowSize = null, onRowSize, showRowBtns = false, zoomMark = false,   // v19.1.0
   // v19.1.0: `full` is the full-screen card, whose controls draw in the bar's slot.
   full = false, barSlot = null, onFull = null,
   // v19.1.0: Fit height, this device's (hooks/useRowFit.js), and its smallest row.
@@ -3070,7 +3070,7 @@ export const TimelineView = memo(function TimelineView({
   // this card: Follow and zoom for App's header, Optimiser for the Summary.
   // `toolbarFolded` is App's, and the state they drive was App's already.
   const zoomBtns = (
-    <TimelineZoomControls terse={full}
+    <TimelineZoomControls terse={full} mark={zoomMark}
       zoom={zoom} setZoom={setZoom} maxZoom={maxZoom} followZoom={followZoom}
       followNow={followNow} setFollowNow={setFollowNow} isToday={isToday} />
   );

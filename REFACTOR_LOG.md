@@ -44781,3 +44781,11 @@ compressed). `tests/settings-labels-lazy.test.js` reads the built files: with on
 Its helper is the inbox's own, moved to `tests/startup-chunks.js`. On the tablet, from a fresh load: "Lock navigation switched on", then taken back.
 
 *Gate (commit 58):* main entry 589.57 kB / 178.50 kB gz, 6016 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 59 — the full-screen bar's zoom has a mark, as its row height has (off the ROADMAP).** Two −/+ groups stand side by side there and only one
+said which it was. The zoom's middle button carries the row height's icon turned, ↔ beside ↕ (`WidthIcon`, the Plan's own, renamed from
+`FillWidthIcon` now that two controls share it). 16px: the tablet's bar keeps one line with 21.7px to spare, everything showing, today and tomorrow,
+at 1x and 2.5x. A phone goes without (`zoomMark`): at 390px it took the bar a line taller on a day with nothing waiting. Measured at 13 widths from
+390 to 998: the bar's height is the same with and without it. A comment about the row-height icon stood over the full-screen one; it is back.
+
+*Gate (commit 59):* main entry 589.71 kB / 178.56 kB gz, 6017 tests, lint ✖ 63 (0 errors), check:style OK.

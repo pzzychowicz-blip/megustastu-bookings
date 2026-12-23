@@ -313,6 +313,16 @@ describe("how it is wired", () => {
     expect(css).toContain(".mgt-still, .mgt-still * { transition: none !important; }");
   });
 
+  // Two −/+ groups side by side: each says which way it stretches. A phone's bar has no
+  // room for the zoom's (at 390px it cost a line), and the tablet's header has one group.
+  it("marks the zoom where the row height stands beside it, not on a phone", () => {
+    expect(flat(appCode())).toContain("zoomMark={full&&!isMobile}");
+    expect(flat(appCode())).toContain("<TimelineZoomControls terse zoom=");
+    expect(flat(code("components/TimelineView.jsx"))).toContain("<TimelineZoomControls terse={full} mark={zoomMark}");
+    expect(code("components/TimelineZoomControls.jsx")).toContain("{mark ? <span style={{ marginRight: SP.tight }}><WidthIcon size={IC.inline} /></span> : null}");
+    expect(code("components/TimelineRowControls.jsx")).toContain("<RowHeightIcon size={IC.inline} />");
+  });
+
   it("drops the legends, and their height from the fit", () => {
     for (const f of ["useRowFit", "usePlanFit"]) {
       expect(code("hooks/" + f + ".js")).toContain("keyH: noKey ? 0 : keyH");

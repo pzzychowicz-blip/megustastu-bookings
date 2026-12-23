@@ -2117,6 +2117,8 @@ full screen, and gone where nothing is fitted (a phone, Fit height off), since t
 **A height set by hand wins** (Patryk): − and + step the rows by 4px between 28 and 96, and the lower edge of the table
 column drags them. **The button between them swaps two answers**, Fit from any height and the normal height from Fit; so
 does a double-click on the edge, and Settings' Timeline switch is the same thing. Kept on the device, apart for full screen.
+In the full-screen bar the zoom's − and + stand right beside these, so each middle button carries the way it stretches: ↕ for
+the rows, the same mark turned (↔, `WidthIcon`) for the hours. Not on a phone, whose bar it would make a line taller at 390px.
 
 **What nobody asked for resizes the rows, what somebody opened does not**: a notice does, once it has finished folding,
 on `M.shift`; the Summary does not. **The rows never move under a finger.**

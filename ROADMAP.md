@@ -118,10 +118,9 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
   each are evicted by iCloud, so they could not be archived and were not removed. Download them or
   decide they can go. Their `.env.local` files differ from the main checkout's.
 
-- **Small things the 2026-12-22 review left.** An icon on the full-screen bar's zoom group, as
-  the row-height group beside it has; the usual gap under the descriptions in Admin → Modules;
-  "to 19:30" fills a small Plan table edge to edge; the focus ring round a whole window opened
-  by a key. The review is in the context folder.
+- **Small things the 2026-12-22 review left.** The usual gap under the descriptions in Admin →
+  Modules; "to 19:30" fills a small Plan table edge to edge; the focus ring round a whole window
+  opened by a key. The review is in the context folder.
 
 - **Refresh the `.design-sync` snapshot (#39).** It is behind `atoms.jsx`.
 
