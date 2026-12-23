@@ -15,6 +15,7 @@
     "test:rules": "PATH=\"/opt/homebrew/opt/openjdk/bin:$PATH\" firebase emulators:exec --only database --project demo-mgt-bookings \"vitest run --config vitest.rules.config.js\"",
     "rules:deploy": "firebase deploy --only database --project",
     "check:style": "node scripts/check-style-invariants.mjs",
+    "gate": "node scripts/gate.mjs",
     "test:watch": "vitest",
     "wa:backend": "node scripts/wa-backend-dev.mjs"
   },
