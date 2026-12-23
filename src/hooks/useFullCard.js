@@ -2,7 +2,8 @@
 // v19.1.0 (Patryk): what is on screen (Timeline, List, Plan, or a split's two) filling the
 // device. `full` is the app's half: App draws a thin bar in place of its
 // header. The browser's own full screen is asked for beside it and is a bonus: an
-// iPhone has none, a device may refuse, and the card fills the app's window anyway.
+// iPhone has none, an iPad's is not wanted (`follow`), a device may refuse, and the card
+// fills the app's window anyway.
 //
 // `busy`: something is open over the page (a menu is asked of the DOM as it happens). The browser keeps the first Escape (and a
 // tablet's Back) for itself and only reports that it left, so with a dialog open that
@@ -25,8 +26,11 @@ const STILL_MS = 600;
 // `moving` that it is on its way. It makes one move at a time, and once a move has landed
 // it is asked again if the card has gone the other way meanwhile (/code-review: a quick
 // exit left the browser in full screen over the normal view).
+//
+// An iPad is not asked: Safari would grant it and draw a ✕ and the clock over the bar's
+// first two buttons, so a tap on Previous day left full screen. `standalone` is iOS's alone.
 function follow(b) {
-  if (b.moving) return;
+  if (b.moving || "standalone" in navigator) return;
   const root = document.documentElement, there = !!document.fullscreenElement;
   try {
     let move = null;

@@ -2117,7 +2117,8 @@ tools in the header, never one per pane; the view button's menu then ticks both 
 open under the bar on the bell's tap, all of them whatever the fold limit in the normal view. **A save that did not land opens them by itself**, and
 they fold again once it is settled: the booking has just gone back on screen to what it was, and one more on a count says nothing. No legend and no hint, whatever the height. It is another page rather than a move,
 so it fades in on `M.dur.move` in both directions, as a day change does, and **nothing else moves**: the page holds
-`mgt-still` for 600ms, from the press and again from the browser's own resize, so the rows are drawn at their new height. **The button takes no line of its own where it
+`mgt-still` for 600ms, from the press and again from the browser's own resize, so the rows are drawn at their new height. **An iPad's Safari keeps its own bars** and the card fills its page: Safari's
+full screen draws a ✕ and the clock over the bar's first two buttons. **The button takes no line of its own where it
 can be helped**: a card's last control, the header's on the compact layout, beside the connection dot on a phone. The List has no
 toolbar, so there it ends the tag chips' row.
 

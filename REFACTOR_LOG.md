@@ -44599,3 +44599,11 @@ card and browser end where the last press asked. The first version failed the ni
 it had left was read as somebody's Back.
 
 *Gate (commit 38):* main entry 598.50 kB / 181.43 kB gz, 5954 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 39 — an iPad's Safari is not asked for its own full screen (/code-review).** Safari on an iPad grants the request and then draws a ✕ and
+the status bar over the page's top left, which is where the bar has Previous day and Next day: a tap on Previous day left full screen. The
+card now fills Safari's page there, as it does on an iPhone and in the installed iPad app, which has no such request. What tells an iPad is
+`"standalone" in navigator`, which iOS alone has (false on the tablet's Chrome). Checked in Safari on the iPad Pro 13 simulator: full screen,
+Previous day, Next day and the way out all answer.
+
+*Gate (commit 39):* main entry 598.53 kB / 181.45 kB gz, 5955 tests, lint ✖ 63 (0 errors), check:style OK.

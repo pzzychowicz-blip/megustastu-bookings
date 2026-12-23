@@ -61,6 +61,12 @@ describe("the full-screen card", () => {
     expect(render().full).toBe(false);
     expect(doc.exitFullscreen).not.toHaveBeenCalled();
   });
+  it("does not ask an iPad, whose Safari draws its own way out over the bar's buttons", () => {
+    vi.stubGlobal("navigator", { standalone: false });
+    render().setFullCard(true);
+    expect(render().full).toBe(true);
+    expect(doc.documentElement.requestFullscreen).not.toHaveBeenCalled();
+  });
   it("stays when the browser refuses", async () => {
     doc.documentElement.requestFullscreen = vi.fn(() => Promise.reject(new Error("no")));
     render().setFullCard(true);
