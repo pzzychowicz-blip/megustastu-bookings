@@ -13,6 +13,7 @@ import { crashEntry, crashGate, crashView } from "./lib/crash-report";
 import { deviceLabel } from "./lib/presence-state";
 import { profile } from "./firebase";
 import { setTimeZone } from "./lib/day";
+import { watchIsland } from "./lib/island-side";
 import { installLockKeys } from "./lib/lock-keys";
 import { lockAtAppStart, readPinPolicy } from "./lib/pin-store";
 
@@ -21,6 +22,10 @@ import { lockAtAppStart, readPinPolicy } from "./lib/pin-store";
 // the moment that node loads. Set here, before `render`, so no component ever
 // reads "now" in the device's zone while the node is on its way.
 setTimeZone(profile.timeZone);
+
+// v19.1.0: before the first render too, or an iPhone on its side opens with its left edge
+// under the island.
+watchIsland(window);
 
 // v19.0.0 phase 4: PIN login. The key guard goes on `window` before anything
 // renders, so it is the FIRST keydown listener there and runs before all of

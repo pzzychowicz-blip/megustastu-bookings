@@ -741,14 +741,15 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   if (panel) {
     const pw = panel.maxWidth || 1200;
     const root = document.documentElement;
-    // The keyboard inset: the phone's full-screen card pads its own content, the
+    // The sides keep clear of an iPhone's island (v19.1.0): the panel is as wide as the
+    // page there. The keyboard inset: the phone's full-screen card pads its own content, the
     // desktop scrim pads so the card centres in what is visible and may take all of it.
     const scrimPad = mob ? 0 : SP.gutter;
     return (
       <div
         ref={scrimRef}
         className={scrimCls}
-        style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
+        style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingLeft: mob ? 0 : "max(16px, var(--side-l))", paddingRight: mob ? 0 : "max(16px, var(--side-r))", paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
         onPointerDownCapture={notePress}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
@@ -801,11 +802,11 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
         <Presence show={unseen && !leaving} inClass="mgt-scrim-in" outClass="mgt-scrim-out" style={{ position: "fixed", inset: 0, zIndex: 200, background: "var(--scrim)" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
         <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ ...cardFrom, ...unseenCard, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
           {sheetEdge("var(--bg-sheet-mobile)")}
-          {headEl({ paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))" }, "env(safe-area-inset-top)")}
-          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: header ? SP.roomy : "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", boxSizing: "border-box" }}>
+          {headEl({ paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))" }, "env(safe-area-inset-top)")}
+          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: header ? SP.roomy : "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))", boxSizing: "border-box" }}>
             {children}
           </div>
-          <div style={{ flexShrink: 0, padding: "12px 18px", paddingTop: tight ? SP.snug : SP.wide, paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", paddingBottom: kb.bottom ? SP.wide : (tight ? SP.snug : "max(12px, env(safe-area-inset-bottom))"), transition: "padding " + M.shift, borderTop: "1px solid var(--border-sheet)", background: "var(--bg-sheet-mobile)", boxSizing: "border-box" }}>
+          <div style={{ flexShrink: 0, padding: "12px 18px", paddingTop: tight ? SP.snug : SP.wide, paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))", paddingBottom: kb.bottom ? SP.wide : (tight ? SP.snug : "max(12px, env(safe-area-inset-bottom))"), transition: "padding " + M.shift, borderTop: "1px solid var(--border-sheet)", background: "var(--bg-sheet-mobile)", boxSizing: "border-box" }}>
             {footer}
           </div>
         </div>
@@ -819,7 +820,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
       <div ref={dialogRef} {...dialogProps} className={sheetCls} style={{ ...cardFrom, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var(--bg-sheet-mobile)" }}>
         {sheetEdge("var(--bg-sheet-mobile)")}
         <div ref={scrollRef} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: kb.bottom, background: "var(--bg-sheet-mobile)", overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
-          <div style={{ minHeight: "100%", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", paddingBottom: "max(80px, calc(40px + env(safe-area-inset-bottom)))",   /* @canvas */ boxSizing: "border-box" }}>
+          <div style={{ minHeight: "100%", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))", paddingBottom: "max(80px, calc(40px + env(safe-area-inset-bottom)))",   /* @canvas */ boxSizing: "border-box" }}>
             {children}
           </div>
         </div>
@@ -849,7 +850,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     <div
       ref={scrimRef}
       className={scrimCls}
-      style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
+      style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingLeft: "max(12px, var(--side-l))", paddingRight: "max(12px, var(--side-r))", paddingBottom: SP.wide + kb.bottom }}
       onPointerDownCapture={notePress}
       onClick={(e) => { if (e.target === e.currentTarget && !unseen) onClose(); }}
     >

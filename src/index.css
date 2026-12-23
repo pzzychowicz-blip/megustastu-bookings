@@ -1964,6 +1964,15 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
    Timeline's hour labels were under it. A shell that scrolls inside `main` starts
    below the header, so App sets this back to 0 there. */
 :root { --edge-h: 0px; }
+/* v19.1.0: what a page or a window keeps clear at its two sides, the notch or the island of
+   a phone on its side. iOS gives the inset to both sides at once, so the one without an
+   island takes it back (src/lib/island-side.js). 0 upright and on every tablet. */
+:root {
+  --side-l: env(safe-area-inset-left, 0px);
+  --side-r: env(safe-area-inset-right, 0px);
+}
+:root[data-island="left"] { --side-r: 0px; }
+:root[data-island="right"] { --side-l: 0px; }
 /* v19.1.0: a count on a button's corner (CountBadge) reaches 6px over the button,
    which in the page's first row is under the strip: "13" on the cog lost its top
    in the installed app. The rows that can stand there bring theirs down by the

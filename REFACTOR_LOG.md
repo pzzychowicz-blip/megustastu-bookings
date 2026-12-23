@@ -44723,3 +44723,12 @@ Settings → Vouchers, above and below Notes. The card takes the forms' 12px gap
 on the tablet, before and after. `tests/field-gap.test.js` reads every component's JSX for two fields that touch: five on the old code, none now.
 
 *Gate (commit 52):* main entry 599.52 kB / 181.75 kB gz, 5984 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 53 — an iPhone on its side keeps clear of the island (/code-review).** Only the phone's layout asked for the side insets (v18.3.0), and a
+phone on its side is 874px wide, so it gets the compact one: the island stood on the table numbers, a notice's mark and the first filter chip, and
+14px of Settings went under it. On main too. iOS gives both sides the inset (62px each on an iPhone 18 Pro), and keeping both took the Timeline a
+header line, so `lib/island-side.js` tells the page which side has the island and the other takes its room back (`--side-l` / `--side-r`). The
+shell, the full-screen card and every window ask those two. Turned straight from one side to the other the page hears only `orientationchange`.
+Checked on the simulator both ways round: Timeline, List, full screen, Settings (still 800px, tabs on one line) and the inbox.
+
+*Gate (commit 53):* main entry 599.77 kB / 181.87 kB gz, 5990 tests, lint ✖ 63 (0 errors), check:style OK.
