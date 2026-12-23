@@ -712,7 +712,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     return (
       <div style={{ flexShrink: 0, paddingTop: safeTop, boxSizing: "border-box", borderBottom: "1px solid", borderBottomColor: tight && !headerKeep ? "transparent" : "var(--border-soft)", transition: "border-color " + M.shift }}>
         <div inert={tight} style={{ display: "grid", gridTemplateRows: tight ? "0fr" : "1fr", transition: "grid-template-rows " + M.shift }}>
-          <div style={{ minHeight: 0, overflow: "hidden" }}>
+          <div style={{ overflow: "hidden" }}>
             <div style={{ ...side, paddingTop: safeTop ? "max(0px, calc(" + pad + "px - " + safeTop + "))" : pad, paddingBottom: SP.wide }}>{header}</div>
           </div>
         </div>
@@ -1353,8 +1353,8 @@ export function Collapsible({ title, subtitle, summary, defaultOpen = false, ope
 // The `grid-template-rows: 0fr↔1fr` technique animates to natural height with
 // NO magic max-height number (the reminders stack can be several rows tall).
 // Needs iOS Safari 16+ — the app already relies on dvh/backdrop-filter, so
-// that floor is safe. `overflow:hidden` + `minHeight:0` on the inner track let
-// the row truly collapse to zero (incl. each child's own marginBottom).
+// that floor is safe. `overflow:hidden` on the inner track lets the row truly
+// collapse to zero (incl. each child's own marginBottom).
 // v16.1.1: optional `horizontal` — ease the occupied WIDTH (grid-template-columns
 // 0fr↔1fr, inline-grid) instead of height. Used by the timeline start-time chip so
 // the sibling booking-name span slides in lockstep with the chip instead of
@@ -1523,8 +1523,14 @@ export function Reveal({ show, children, style, horizontal = false, end = false,
   // dropping it below its flex-row siblings (the timeline chip-vs-name misalign).
   const innerStyle = horizontal
     ? { overflow: isRevealed ? "visible" : "hidden", minWidth: 0, minHeight: 0, display: "flex", alignItems: "center", justifyContent: end ? "flex-end" : undefined }
-    // `minWidth: 0` is the horizontal counterpart of the `minHeight: 0` beside
-    // it, and it is load-bearing: the inner track is a GRID ITEM, whose default
+    // NO `minHeight: 0` here, nor on any box that folds by `gridTemplateRows`
+    // (v19.1.0, /code-review). While a grid item has one, iOS does not measure its
+    // row again when the WIDTH changes, so an open Reveal kept the height its content
+    // had before the phone was turned, the split dragged or the inbox sized: the
+    // strip's "Book" was half cut off. Measured on iOS 27.3, iPhone and iPad; Chrome
+    // has no such fault. A hidden box may fold to nothing without it.
+    //
+    // `minWidth: 0` IS load-bearing: the inner track is a GRID ITEM, whose default
     // `min-width: auto` resolves to its content's MIN-CONTENT width. Wrap
     // anything containing `white-space: nowrap` text (the WA conversation rows)
     // and the item refuses to shrink below the full unwrapped text, blowing out
@@ -1539,7 +1545,7 @@ export function Reveal({ show, children, style, horizontal = false, end = false,
     // file, including hunks that never conflicted. Prod's Reveal has never
     // needed this line, so nothing upstream would ever reintroduce it. Guarded
     // now by tests/wa-sandbox-integrity.test.js.
-    : { overflow: isRevealed ? "visible" : "hidden", minHeight: 0, minWidth: 0 };
+    : { overflow: isRevealed ? "visible" : "hidden", minWidth: 0 };
   return (
     <Tag role={presentational ? "presentation" : undefined} inert={inert === true} style={{ ...track, opacity: isOpen ? 1 : 0, ...(style || {}) }}>
       <Tag role={presentational ? "presentation" : undefined} style={innerStyle}>{children || last.current}</Tag>

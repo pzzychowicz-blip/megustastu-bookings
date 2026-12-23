@@ -3193,7 +3193,7 @@ export const TimelineView = memo(function TimelineView({
         display: "grid", gridTemplateRows: showKey ? "1fr" : "0fr", opacity: showKey ? 1 : 0,
         transition: "grid-template-rows " + M.shift + ", opacity " + M.shift
       }}>
-      <div style={{ minHeight: 0, overflow: "hidden", paddingInline: SP.tight, marginInline: -SP.tight }}>
+      <div style={{ overflow: "hidden", paddingInline: SP.tight, marginInline: -SP.tight }}>
       <div ref={keyRef} style={{ display: "flow-root" }}>
       <div style={{
         marginTop: 10, display: "flex", gap: 8, alignItems: "center",

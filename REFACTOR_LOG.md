@@ -44732,3 +44732,12 @@ shell, the full-screen card and every window ask those two. Turned straight from
 Checked on the simulator both ways round: Timeline, List, full screen, Settings (still 800px, tabs on one line) and the inbox.
 
 *Gate (commit 53):* main entry 599.77 kB / 181.87 kB gz, 5990 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 54 — what folds is as tall as its content after a change of width (/code-review).** Turn an iPhone and the strip kept the other way's
+height: "Book" half cut off upright, a gap under it on its side. While a grid item has `min-height: 0`, iOS (27.3, iPhone and iPad) does not
+measure its row again when the width changes; Chrome does. So every open `Reveal` in the app had it, and a split drag or a resized inbox does
+the same as a turn. A box with `overflow: hidden` folds to nothing without the zero, so it is gone from `Reveal`, a window's folding header and
+the Timeline's and the Plan's legends. On main too. Measured on the simulator: the row 75px, then 53, then 75; and the strip still eases both
+ways there and on the tablet. `tests/fold-width.test.js`; `tests/wa-sandbox-integrity.test.js` asked for that zero and no longer does.
+
+*Gate (commit 54):* main entry 599.74 kB / 181.87 kB gz, 5992 tests, lint ✖ 63 (0 errors), check:style OK.

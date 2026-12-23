@@ -1003,7 +1003,7 @@ export const PlanView = memo(function PlanView({
         display: "grid", gridTemplateRows: showKey ? "1fr" : "0fr", opacity: showKey ? 1 : 0,
         transition: "grid-template-rows " + M.shift + ", opacity " + M.shift
       }}>
-      <div style={{ minHeight: 0, overflow: "hidden" }}>
+      <div style={{ overflow: "hidden" }}>
       <div ref={keyRef} style={{ display: "flow-root" }}>
       <div style={{ fontSize: T.small, color: "var(--text-faint)", marginTop: 8, textAlign: "center" }}>
         {"scrub the time strip above · tap a table for its bookings · right-click / hold for quick status" + (gesturesEnabled ? " · scroll or pinch to zoom, drag to pan, double-tap to reset" : "")}
