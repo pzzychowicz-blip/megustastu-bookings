@@ -12,15 +12,15 @@
 // for the imports and the BUILD for the result: what the startup bundle holds.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { built, chunk, everyChunk, startupChunks } from "./startup-chunks.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
-const DIST = join(ROOT, "dist");
 
 // String literals that exist only in the lazy screens (a minifier keeps string
 // literals and renames identifiers, so only these can prove an absence).
@@ -30,22 +30,6 @@ const MARKERS = {
   "src/components/whatsapp/PhotoViewer.jsx": ["Save photo"],
 };
 const ALL_MARKERS = Object.values(MARKERS).flat();
-
-// The chunks a browser loads before the app can paint: the entry, and every
-// chunk it imports STATICALLY, transitively. A dynamic `import()` is not
-// followed, which is the whole difference this file is about.
-function startupChunks() {
-  const html = readFileSync(join(DIST, "index.html"), "utf8");
-  const entry = html.match(/<script type="module"[^>]*src="\/assets\/([^"]+)"/)[1];
-  const seen = new Set();
-  (function walk(f) {
-    if (seen.has(f)) return;
-    seen.add(f);
-    const code = readFileSync(join(DIST, "assets", f), "utf8");
-    for (const m of code.matchAll(/(?:^|[;}\n])\s*import\s*(?:[^"'()]*?from\s*)?["']\.\/([^"']+\.js)["']/g)) walk(m[1]);
-  })(entry);
-  return [...seen];
-}
 
 describe("the WhatsApp inbox loads only when it is opened", () => {
   it("App reaches the inbox and the photo viewer through lazyChunk, never a static import", () => {
@@ -82,15 +66,13 @@ describe("the WhatsApp inbox loads only when it is opened", () => {
     }
   });
 
-  const built = existsSync(join(DIST, "index.html"));
   it.runIf(built)("the startup bundle holds none of the inbox's strings, and a lazy chunk holds them all", () => {
     const startup = startupChunks();
-    const inStartup = ALL_MARKERS.filter((m) => startup.some((f) => readFileSync(join(DIST, "assets", f), "utf8").includes(m)));
+    const inStartup = ALL_MARKERS.filter((m) => startup.some((f) => chunk(f).includes(m)));
     expect(inStartup, "these inbox strings are in the startup bundle (" + startup.join(", ") + ")").toEqual([]);
     // The guard against the guard: present in the build at all, so the absence
     // above is the split and not a renamed string.
-    const all = readdirSync(join(DIST, "assets")).filter((f) => f.endsWith(".js"))
-      .map((f) => readFileSync(join(DIST, "assets", f), "utf8")).join("\n");
+    const all = everyChunk().map(chunk).join("\n");
     expect(ALL_MARKERS.filter((m) => !all.includes(m))).toEqual([]);
   });
 });

@@ -82,8 +82,13 @@ import { markArmed, armSettled } from "../lib/arm-guard";
 import { keyHint } from "../lib/shortcuts";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { newCrashesWord } from "../lib/crash-report";
+import { setDescriber } from "../lib/settings-undo";
+import { describeStep } from "../lib/settings-undo-labels";
 import { CloseIcon, DownloadIcon, TrashIcon } from "./Icons";
 export { SETTINGS_TABS, CogIcon } from "./SettingsChrome";
+
+// v19.1.0: the Undo pill's sentences come with this chunk (lib/settings-undo.js).
+setDescriber(describeStep);
 
 // ── Tab bar — pill-shaped tabs with active tab lifted in white ──────────────
 // Reusable enough for future modals to import; lives here for now because
