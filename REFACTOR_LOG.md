@@ -44207,7 +44207,7 @@ change, so no `test:rules` run and no PROD console step.
 
 ## v19.1.0 — Fit to height, full screen, windows with a fixed top, and a Reload that shows
 
-**Date:** 2026-12-22 · **Branch:** `feat/v19.1.0-fit-height-full-screen` · **Behavioural change:** yes, listed per commit.
+**Date:** 2026-12-22 to 23 · **Branch:** `feat/v19.1.0-fit-height-full-screen` · **Behavioural change:** yes, listed per commit.
 **No** `SCHEMA` raise, rules change or persisted node: every new setting is the device's own.
 
 Patryk's requests, decided over five rounds of questions (2026-12-22): windows that keep their top still and their
@@ -44785,8 +44785,9 @@ Its helper is the inbox's own, moved to `tests/startup-chunks.js`. On the tablet
 **Commit 59 — the full-screen bar's zoom has a mark, as its row height has (off the ROADMAP).** Two −/+ groups stand side by side there and only one
 said which it was. The zoom's middle button carries the row height's icon turned, ↔ beside ↕ (`WidthIcon`, the Plan's own, renamed from
 `FillWidthIcon` now that two controls share it). 16px: the tablet's bar keeps one line with 21.7px to spare, everything showing, today and tomorrow,
-at 1x and 2.5x. A phone goes without (`zoomMark`): at 390px it took the bar a line taller on a day with nothing waiting. Measured at 13 widths from
-390 to 998: the bar's height is the same with and without it. A comment about the row-height icon stood over the full-screen one; it is back.
+at 1x and 2.5x. A phone goes without (`zoomMark`): at 390px it takes the bar a line taller on a day with nothing waiting, 124px for 88 (measured).
+At 12 widths from 600 to 998 the bar's height is the same with and without it. A comment about the row-height icon stood over the full-screen one;
+it is back.
 
 *Gate (commit 59):* main entry 589.71 kB / 178.56 kB gz, 6017 tests, lint ✖ 63 (0 errors), check:style OK.
 
@@ -44836,3 +44837,9 @@ chips wrap between them: 64px where it was about 100, at 402 on a phone 65. Wher
 with a change asked for and one with a cancellation were looked at too: nothing cut, nothing past the edge.
 
 *Gate (commit 65):* main entry 589.84 kB / 178.61 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**The review and the round on the devices (2026-12-22 and 23).** `/code-review` at max over the whole branch: 15 findings, all fixed (commits 31 to 44,
+47 and 48), three of them on `main` too (31, 36, 43). Then everything again with the fixes in, on the restaurant's tablet and on the iPhone 18 Pro and
+iPad Pro 13 simulators (iOS 27.3, the installed apps, and Safari on the iPad); what that found is 45, 46, 49 to 56, 62, 64 and 65. Commits 57 to 61 and
+63 took off the ROADMAP what this version had put there, all but the notes trim, which stays a docs PR of its own (Patryk, 2026-12-22). Not looked at:
+the wait sign on the PIN screens and the lock's cover on a phone, which need a PIN set up on the device; tests hold both.
