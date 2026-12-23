@@ -571,6 +571,14 @@ function drawnNow(el) {
   return { "--from-o": cs.opacity, "--from-t": cs.transform };
 }
 
+// Where the press that closed the window was, as a box a finger covers. Null for one a
+// key closed: a press older than this is not what closed it.
+const SPOT_MS = 1000;
+function spotOf(press) {
+  if (!press || performance.now() - press.t > SPOT_MS) return null;
+  return { left: press.x - H.touch / 2, top: press.y - H.touch / 2, width: H.touch, height: H.touch };
+}
+
 export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
   const mob = typeof window !== "undefined" && window.innerWidth < 600;
@@ -590,8 +598,9 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   const scrimRef = useRef(null);
   const dialogRef = useRef(null);
   const [from, setFrom] = useState(null);
+  const press = useRef(null);
   useLayoutEffect(function () {
-    if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current) });
+    if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current), spot: spotOf(press.current) });
   }, [leaving]);
   const out = leaving && !!from;
   const scrimFrom = out ? from.scrim : null;
@@ -605,6 +614,11 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // them. It covers the page while it slides, so a second tap on Save would press
   // "+ New", which stands under that very spot and cannot be seen.
   const tapsPass = leaving && !mob ? "none" : undefined;
+  // And on any screen the spot that closed it takes them until it has gone (/code-review):
+  // a double tap on Save or Close went on to what lay under the button, on the tablet the
+  // table picker of whoever was booked there.
+  const notePress = function (e) { press.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; };
+  const spot = tapsPass && out && from.spot ? <div aria-hidden="true" style={{ position: "absolute", ...from.spot, pointerEvents: "auto" }} /> : null;
   // v18.3.0 (N1): how much of the screen the on-screen keyboard covers (0 when
   // there is none). A fixed box follows the LAYOUT viewport, which the iOS
   // keyboard does not shrink, so Save sat behind it. Every box below stays
@@ -735,6 +749,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
         ref={scrimRef}
         className={scrimCls}
         style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
+        onPointerDownCapture={notePress}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
         <PanelFrame
@@ -767,6 +782,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
         >
           {children}
         </PanelFrame>
+        {spot}
       </div>
     );
   }
@@ -834,6 +850,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
       ref={scrimRef}
       className={scrimCls}
       style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
+      onPointerDownCapture={notePress}
       onClick={(e) => { if (e.target === e.currentTarget && !unseen) onClose(); }}
     >
       <Presence show={unseen} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
@@ -850,6 +867,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
           {children}
         </div>
       )}
+      {spot}
     </div>
   );
 }

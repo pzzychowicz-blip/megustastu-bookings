@@ -44662,3 +44662,12 @@ stands over the WhatsApp button (commit 24 lets a tap through a leaving window),
 (`usePresenceLifecycle`, under every Presence, Toast and ModalPresence). On the tablet the same nine sequences all end with the window open.
 
 *Gate (commit 45):* main entry 598.88 kB / 181.57 kB gz, 5967 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 46 — a double tap on a window's button stops there (/code-review).** Commit 24 let a tap through a window that is closing, so the next
+thing somebody presses lands. The second half of a double tap went the same way: on the tablet Save booking stands over the Assign button of
+whoever is booked there, and a double tap on More's Close opened the table picker for a party nobody had chosen. On main the scrim took that
+tap. Now the 44px round the press that closed the window go on taking taps until it has gone, and nothing is in them; a tap anywhere else
+still lands (a booking pressed 120ms after Close opens, in all three windows tried). Measured on the tablet at 100, 150, 200, 250 and 300ms
+between the taps: the second is taken every time, and the window is gone 410ms after the first press. A window closed by a key has no such spot.
+
+*Gate (commit 46):* main entry 598.88 kB / 181.57 kB gz, 5967 tests, lint ✖ 63 (0 errors), check:style OK.

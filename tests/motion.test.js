@@ -206,6 +206,11 @@ describe("exit holds outlast their animations", () => {
     const overlay = atoms.slice(atoms.indexOf("export function Overlay("), atoms.indexOf("function WaitPill("));
     expect(overlay, "a phone's sheet keeps them: + New stands under Save").toContain('const tapsPass = leaving && !mob ? "none" : undefined;');
     expect(overlay.match(/style=\{\{ \.\.\.scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var\(--scrim\)"/g) || []).toHaveLength(2);
+    // /code-review: all but the second half of a double tap, which came through the button
+    // that closed the window and pressed what lay under it.
+    expect(overlay.match(/onPointerDownCapture=\{notePress\}/g), "the panel and the card").toHaveLength(2);
+    expect(overlay.match(/\{spot\}\s*<\/div>/g), "last in each, over the card").toHaveLength(2);
+    expect(overlay).toContain('const spot = tapsPass && out && from.spot ? <div aria-hidden="true" style={{ position: "absolute", ...from.spot, pointerEvents: "auto" }} /> : null;');
     expect(atoms, "a window opened again mid-exit holds nothing of the last").toContain("if (shown !== show) { setShown(show); if (show && render) setTurn(turn + 1); }");
     expect(atoms).toContain("<PresenceContext.Provider key={turn} value={{ leaving: leaving && !show,");
     expect(atoms, "the leaving one does not take focus back from it").toContain("if (at && at !== document.body && !(el && el.contains(at))) return;");
@@ -221,7 +226,7 @@ describe("exit holds outlast their animations", () => {
     for (const v of ["--from-o", "--from-t"]) expect(css, v + " must not reach a window inside a leaving one").toContain("@property " + v + ' { syntax: "*"; inherits: false; }');
     const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
     const overlay = atoms.slice(atoms.indexOf("export function Overlay("), atoms.indexOf("function WaitPill("));
-    expect(overlay).toContain("if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current) });");
+    expect(overlay).toContain("if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current), spot: spotOf(press.current) });");
     expect(overlay, "the exit class waits for it").toContain("const out = leaving && !!from;");
     for (const c of ["sheet", "scrim", "card"]) expect(overlay).toContain('out ? "mgt-' + c + '-out" : "mgt-' + c + '-in"');
     expect(overlay.match(/\.\.\.cardFrom/g), "the panel, both sheets, both cards").toHaveLength(5);

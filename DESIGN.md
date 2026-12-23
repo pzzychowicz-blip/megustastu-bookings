@@ -2733,7 +2733,11 @@ after, it went from the ~1.69× on screen to 1.95×, one notch).
   (`Overlay`, tablet and computer): its scrim swallowed the next tap for the
   whole exit, 0 to 260ms. **A phone's sheet still takes them**: it covers the
   page as it slides, and "+ New" stands under Save, so a double tap would press
-  what nobody can see. The quick-status card closes after every status change
+  what nobody can see. **On a tablet or a computer only the spot that closed it
+  still does** (`spotOf`, a finger's 44px): there the second half of a double tap
+  on Save or Close opened whatever lay under the button (measured on the tablet,
+  somebody else's table picker), while a tap anywhere else still lands. The
+  quick-status card closes after every status change
   during service. **A window's exit starts from what is drawn** (v19.1.0,
   `drawnNow` → `--from-o` / `--from-t`): the keyframes began at full view, so
   one closed while still arriving jumped there before it faded. Measured in v18.3.0: a click 80ms into the exit
