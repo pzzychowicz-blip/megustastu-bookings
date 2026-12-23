@@ -40,12 +40,14 @@ beforeEach(() => {
   vi.stubGlobal("window", {});
 });
 afterEach(() => vi.unstubAllGlobals());
-const leftByBrowser = () => { doc.fullscreenElement = null; on.fullscreenchange(); };
+const settle = async () => { for (let n = 0; n < 4; n++) await Promise.resolve(); };
+const leftByBrowser = async () => { await settle(); doc.fullscreenElement = null; on.fullscreenchange(); };
 
 describe("the full-screen card", () => {
-  it("asks the browser to hide its bars, and gives them back", () => {
+  it("asks the browser to hide its bars, and gives them back", async () => {
     render().setFullCard(true);
     expect(render().full).toBe(true);
+    await settle();
     expect(doc.documentElement.requestFullscreen).toHaveBeenCalledWith({ navigationUI: "hide" });
     render().setFullCard(false);
     expect(render().full).toBe(false);
@@ -65,20 +67,72 @@ describe("the full-screen card", () => {
     await Promise.resolve(); await Promise.resolve();
     expect(render().full).toBe(true);
   });
-  it("goes when the browser's own Escape or Back leaves, with nothing open", () => {
-    render().setFullCard(true); render();
-    leftByBrowser();
+  // The tablet's browser takes half a second to get there (v19.1.0 /code-review).
+  const late = (to) => {
+    let land;
+    const ask = vi.fn(() => new Promise((ok) => { land = () => { doc.fullscreenElement = to(); on.fullscreenchange(); ok(); }; }));
+    return { ask, land: async () => { land(); await settle(); } };
+  };
+  it("takes the browser back out when it arrives after the card has gone", async () => {
+    const go = late(() => doc.documentElement);
+    doc.documentElement.requestFullscreen = go.ask;
+    render().setFullCard(true);
+    render().setFullCard(false);
+    expect(doc.exitFullscreen).not.toHaveBeenCalled();
+    await go.land();
+    expect(doc.exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(doc.fullscreenElement).toBe(null);
     expect(render().full).toBe(false);
   });
-  it("stays when they were pressed with a window open over it", () => {
+  it("leaves the browser there when the card came back before it arrived", async () => {
+    const go = late(() => doc.documentElement);
+    doc.documentElement.requestFullscreen = go.ask;
+    render().setFullCard(true); render().setFullCard(false); render().setFullCard(true);
+    await go.land();
+    expect(doc.exitFullscreen).not.toHaveBeenCalled();
+    expect(render().full).toBe(true);
+  });
+  it("puts the browser back in when the card is opened while it is still leaving", async () => {
+    const out = late(() => null);
+    render().setFullCard(true);
+    await settle();
+    doc.exitFullscreen = out.ask;
+    render().setFullCard(false); render().setFullCard(true);
+    await out.land();
+    expect(doc.documentElement.requestFullscreen).toHaveBeenCalledTimes(2);
+    expect(doc.fullscreenElement).toBe(doc.documentElement);
+    expect(render().full).toBe(true);
+  });
+  // Measured on the tablet: the browser says it has left up to a frame after it did, and by
+  // then the way back in had been asked for. Read as a person's Back, it took the card down.
+  it("does not take the news of its own way out for somebody's Back", async () => {
+    render().setFullCard(true); render();
+    await settle();
+    const back = late(() => doc.documentElement);
+    render().setFullCard(false);               // the browser has left; its event has not come
+    doc.documentElement.requestFullscreen = back.ask;
+    render().setFullCard(true);
+    await settle();
+    on.fullscreenchange();
+    expect(render().full).toBe(true);
+    await back.land();
+    expect(doc.fullscreenElement).toBe(doc.documentElement);
+    expect(render().full).toBe(true);
+  });
+  it("goes when the browser's own Escape or Back leaves, with nothing open", async () => {
+    render().setFullCard(true); render();
+    await leftByBrowser();
+    expect(render().full).toBe(false);
+  });
+  it("stays when they were pressed with a window open over it", async () => {
     render().setFullCard(true); render(true);
-    leftByBrowser();
+    await leftByBrowser();
     expect(render(true).full).toBe(true);
   });
-  it("stays when they were pressed to close a menu", () => {
+  it("stays when they were pressed to close a menu", async () => {
     doc.querySelector = (q) => (q === '[role="menu"]' ? {} : null);
     render().setFullCard(true); render();
-    leftByBrowser();
+    await leftByBrowser();
     expect(render().full).toBe(true);
   });
   it("leaves alone a browser that was full screen before", () => {

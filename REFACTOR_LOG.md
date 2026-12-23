@@ -44590,3 +44590,12 @@ drawn for: more than 200px at the same width is a keyboard. Leaving the browser'
 the iPad Pro 13 simulator, full screen on Fit: the page 1000, 502, 1000, the rows 66px throughout.
 
 *Gate (commit 37):* main entry 598.50 kB / 181.35 kB gz, 5950 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 38 — a quick way out of full screen takes the browser along (/code-review).** The tablet's browser needs about half a second to get
+into full screen, and the way out did nothing until it was there. So the button, or Shift+F, and back within that half second closed the card
+and left the browser full over the normal view, with no bars. The browser now follows the card one move at a time: when a move lands and the
+card has gone the other way meanwhile, it is asked again. Checked on the tablet with nine sequences of Shift+F and Escape, 60 to 450ms apart:
+card and browser end where the last press asked. The first version failed the ninth (out and straight back in): the browser's late word that
+it had left was read as somebody's Back.
+
+*Gate (commit 38):* main entry 598.50 kB / 181.43 kB gz, 5954 tests, lint ✖ 63 (0 errors), check:style OK.

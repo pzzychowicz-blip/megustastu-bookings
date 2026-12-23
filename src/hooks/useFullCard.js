@@ -20,6 +20,25 @@ import { reduceMotionOn } from "../lib/reduce-motion";
 // press and again from the browser's own change of size, which a tablet makes a moment later.
 const STILL_MS = 600;
 
+// The browser's own half, and it is always late: half a second on the tablet. `want` is
+// where the card is now, `ours` that the browser is in full screen because of this hook,
+// `moving` that it is on its way. It makes one move at a time, and once a move has landed
+// it is asked again if the card has gone the other way meanwhile (/code-review: a quick
+// exit left the browser in full screen over the normal view).
+function follow(b) {
+  if (b.moving) return;
+  const root = document.documentElement, there = !!document.fullscreenElement;
+  try {
+    let move = null;
+    if (b.want && !there && root.requestFullscreen) move = root.requestFullscreen({ navigationUI: "hide" });
+    else if (!b.want && there && b.ours) move = document.exitFullscreen();
+    if (!move) return;
+    b.moving = true;
+    b.ours = b.want;
+    move.then(function () { b.moving = false; follow(b); }, function () { b.moving = b.ours = false; });
+  } catch { b.moving = b.ours = false; }
+}
+
 export function useFullCard({ busy, warning = null, parked = 0 }) {
   const [full, setFull] = useState(false);
   // The strip is folded away in full screen until the bar's bell opens it ("asked"), or
@@ -38,7 +57,7 @@ export function useFullCard({ busy, warning = null, parked = 0 }) {
   }
   const shellRef = useRef(null);
   const busyRef = useRef(busy);
-  const asked = useRef(false);   // this hook put the browser in full screen
+  const browser = useRef({ want: false, ours: false, moving: false });   // `follow`'s
   const byKey = useRef(false);
   const was = useRef(false);
   const release = useRef(null);  // calls off the wait that lets the shell ease again
@@ -60,27 +79,20 @@ export function useFullCard({ busy, warning = null, parked = 0 }) {
     byKey.current = !!fromKey;
     setNotes(on && (warning || parked) ? "failed" : null);
     setFull(on);
-    const root = document.documentElement;
-    try {
-      if (on) {
-        if (!root.requestFullscreen || document.fullscreenElement) return;
-        asked.current = true;
-        const p = root.requestFullscreen({ navigationUI: "hide" });
-        if (p && p.catch) p.catch(function () { asked.current = false; });
-      } else if (asked.current && document.fullscreenElement) {
-        asked.current = false;
-        const p = document.exitFullscreen();
-        if (p && p.catch) p.catch(function () {});
-      }
-    } catch { asked.current = false; }
+    browser.current.want = on;
+    follow(browser.current);
   }
 
   useEffect(function () {
+    const b = browser.current;
     function changed() {
       holdStill();
-      if (document.fullscreenElement || !asked.current) return;
-      asked.current = false;
+      // While it moves, the change is one this hook asked for and nobody's Escape or Back:
+      // the news of a way out can arrive after the next way in was asked for.
+      if (b.moving || document.fullscreenElement || !b.ours) return;
+      b.ours = false;
       if (busyRef.current || document.querySelector('[role="menu"]')) return;
+      b.want = false;
       setNotes(null);
       setFull(false);
     }
@@ -89,11 +101,8 @@ export function useFullCard({ busy, warning = null, parked = 0 }) {
       document.removeEventListener("fullscreenchange", changed);
       if (release.current) release.current();
       // Somebody else took the device, or signed out: the bars come back with them.
-      if (asked.current && document.fullscreenElement) {
-        asked.current = false;
-        const p = document.exitFullscreen();
-        if (p && p.catch) p.catch(function () {});
-      }
+      b.want = false;
+      follow(b);
     };
   }, []);
 
