@@ -41,6 +41,7 @@ describe("the root CLAUDE.md stays under the size every session pays for", () =>
 
 const TRIMMED = [
   ["DESIGN.md", 138000],
+  ["src/CLAUDE.md", 85000],
 ];
 
 describe.each(TRIMMED)("%s stays at its rules and their reasons", (file, limit) => {

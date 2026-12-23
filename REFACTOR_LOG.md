@@ -44867,3 +44867,6 @@ on the PIN screens and the lock's cover on a phone, which need a PIN set up on t
 4.39, the notices' arrow 2.6 and a draft card's × 2.8; today's number on the fullest day of the month 3.37:1 over the accent's own wash;
 `--accent` as a link 3.3:1 on a card in Dark, and the blue words on a quiet button ("copy → all", "+ Add tier") the worst of all. And why
 the full-screen bar has ONE view button: on the tablet it has 70px free, and the header's three words need 220.
+
+*Moved here from `src/CLAUDE.md` on 2026-12-23*: with the keyboard up, the installed app's page on the iPhone 18 Pro simulator goes from 812
+to 442px (`offsetTop` 0), as the iPad's goes from 1000 to 502.
