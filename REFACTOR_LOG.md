@@ -44671,3 +44671,14 @@ still lands (a booking pressed 120ms after Close opens, in all three windows tri
 between the taps: the second is taken every time, and the window is gone 410ms after the first press. A window closed by a key has no such spot.
 
 *Gate (commit 46):* main entry 598.88 kB / 181.57 kB gz, 5967 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 47 — a second finger leaves a drag alone (/code-review).** A drag did not ask which finger was moving. Measured on the tablet: with one
+finger on the Timeline's row edge, a second one put beside it and moved UP grew every row (49 to 54px); on the split's divider the second
+finger took the divider with it (406 to 368px) and lifting it ended the first one's drag. The same gap was in the floor plan editor and, on
+main too, in the Timeline's own drag: a second finger on a carried booking froze it where it was, and letting go dropped nothing. Each drag now
+keeps the pointer that started it and ignores the others (`RowEdge`, `SplitLayout`, `FloorPlanEditor`, `TimelineBlock`); the inbox's window and
+the drag-to-reorder lists already did. With it, the hold on a block reads the finger on the block: it read the first finger on the glass, so
+with a thumb resting on the tablet a slide across the Timeline opened the status card. All five repeated on the tablet, and the hold still opens
+the card with the thumb down.
+
+*Gate (commit 47):* main entry 599.28 kB / 181.70 kB gz, 5975 tests, lint ✖ 63 (0 errors), check:style OK.

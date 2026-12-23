@@ -249,12 +249,32 @@ describe("the time drag", () => {
   });
 });
 
+// v19.1.0 (/code-review): a second finger on a carried block froze it there, and letting go
+// dropped nothing (measured on the tablet).
+describe("the drag belongs to the finger that holds the block", () => {
+  const down = Timeline.slice(Timeline.indexOf("function onDragPointerDown("), Timeline.indexOf("function onDragPointerMove("));
+  it("a second finger's press changes nothing, before anything is reset", () => {
+    const ask = down.indexOf("if (dragRef.current && e.pointerId !== dragRef.current.pid && !e.isPrimary) return;");
+    expect(ask).toBeGreaterThan(-1);
+    expect(ask).toBeLessThan(down.indexOf("didLong.current = false;"));
+  });
+  it("nor its moves, nor its lift; Escape's, with no finger, still does", () => {
+    expect(Timeline).toContain("if (!d || e.pointerId !== d.pid) return;");
+    expect(Timeline).toMatch(/function endDrag\(e, commit\) \{\s+if \(e && dragRef\.current && e\.pointerId !== dragRef\.current\.pid\) return;/);
+  });
+  it("and the hold reads the finger on the block, not the first one on the glass", () => {
+    expect(Timeline).toContain("const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.contains(t.target));");
+    expect(Timeline).not.toMatch(/e\.touches\[0\]/);
+    expect(Timeline).toMatch(/const on = touchesOn\(e\);\s+if \(on\.length > 1\) return;/);
+  });
+});
+
 // v18.17.0 (G): Escape calls a drag off.
 describe("Escape puts a lifted block back", () => {
   const arm = Timeline.slice(Timeline.indexOf("function armEscape("), Timeline.indexOf("function onDragPointerDown("));
   it("is armed with the drag and taken off on every way out of it", () => {
     expect(Timeline).toMatch(/try \{ el\.setPointerCapture\(pid\); \} catch \{[^}]*\}\s+armEscape\(\);/);
-    expect(Timeline).toMatch(/function endDrag\(e, commit\) \{\s+disarmEscape\(\);/);
+    expect(Timeline).toMatch(/function endDrag\(e, commit\) \{\s+if \(e && [^\n]+\) return;\s+disarmEscape\(\);/);
     expect(Timeline, "and at unmount").toContain('if (escRef.current) { window.removeEventListener("keydown", escRef.current, true); escRef.current = null; }');
   });
   it("listens in the capture phase and keeps the key from the app's own Escape", () => {

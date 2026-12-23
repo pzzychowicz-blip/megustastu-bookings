@@ -76,10 +76,10 @@ describe("a height set by hand", () => {
   });
   it("the edge's drag tears down before it saves, and a press alone saves nothing", () => {
     const edge = code("components/RowEdge.jsx");
-    const end = edge.slice(edge.indexOf("function end()"), edge.indexOf("return ("));
+    const end = edge.slice(edge.indexOf("function end(e)"), edge.indexOf("return ("));
     expect(end.indexOf("grab.current = null")).toBeLessThan(end.indexOf("onSet("));
     expect(end).toContain("if (g.last !== g.rowH) onSet(g.last);");
-    expect(edge).toContain("if (e.target === e.currentTarget) end();");
+    expect(edge).toContain("if (e.target === e.currentTarget) end(e);");
   });
 });
 

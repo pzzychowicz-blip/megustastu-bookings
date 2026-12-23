@@ -285,6 +285,10 @@ function BlockFlag({ title, children }) {
   );
 }
 
+// The fingers that came down on this block, first one first. `e.touches` is every finger
+// on the glass, a thumb holding the tablet among them.
+const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.contains(t.target));
+
 // v18.3.0 (O1): `leaving` draws a booking that has just left the day (a no-show,
 // a cancel, a delete, a change from another device) from its last snapshot, on
 // the waitlist ghost's exit, and INERT: WaitGhost's `leaving` branch, property
@@ -762,6 +766,11 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     escRef.current = null;
   }
   function onDragPointerDown(e) {
+    // v19.1.0 (/code-review): the finger that holds the block has it. A second one on the
+    // same block replaced the drag: the carried booking froze where it was and letting go
+    // dropped nothing. A lone finger is always primary, so a press whose release never
+    // arrived cannot shut the block.
+    if (dragRef.current && e.pointerId !== dragRef.current.pid && !e.isPrimary) return;
     // v17.16.12: the click-suppression flag is re-armed HERE — on the one event
     // every input path fires, and ABOVE the early returns. It was set in
     // `beginDrag` and cleared ONLY in `onTouchStart`, so a MOUSE drag set it and
@@ -811,7 +820,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   }
   function onDragPointerMove(e) {
     const d = dragRef.current;
-    if (!d) return;
+    if (!d || e.pointerId !== d.pid) return;
     if (!d.active) {
       // v18.16.0: 6px either way starts a mouse drag where a time drag exists;
       // elsewhere only a vertical 6px does, as before.
@@ -840,6 +849,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     });
   }
   function endDrag(e, commit) {
+    if (e && dragRef.current && e.pointerId !== dragRef.current.pid) return;   // a second finger lifting
     disarmEscape();
     clearTimeout(dragHoldTimer.current);
     if (dragRafRef.current) { cancelAnimationFrame(dragRafRef.current); dragRafRef.current = 0; }
@@ -927,8 +937,10 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     // controls could not be enough. Self-terminating on release, so there is no
     // matching call here or on any of the four other paths out of a hold.
     beginHold();
+    const on = touchesOn(e);
+    if (on.length > 1) return;             // the hold is the first finger's
     didLong.current = false;
-    const t = e.touches[0];
+    const t = on[0];
     touchStartPos.current = { x: t.clientX, y: t.clientY };
     const el = e.currentTarget;
     pressTimer.current = setTimeout(() => {
@@ -939,7 +951,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   }
   function onTouchMove(e) {
     if (!touchStartPos.current) return;
-    const t = e.touches[0];
+    const t = touchesOn(e)[0];
     const dx = Math.abs(t.clientX - touchStartPos.current.x);
     const dy = Math.abs(t.clientY - touchStartPos.current.y);
     if (dx > 8 || dy > 8) {

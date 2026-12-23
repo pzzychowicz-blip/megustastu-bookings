@@ -78,12 +78,12 @@ export function FloorPlanEditor({ layout, onSaveLayout = () => {} }){
   const [hoverPt, setHoverPt] = useState(null);          // wall-preview end point
   // During a drag the moving element's position lives here; committed on pointer-up.
   const [dragPos, setDragPos] = useState(null);          // {type,id|index,x,y}
-  const dragRef = useRef(null);                          // {type,id|index,dx,dy}
+  const dragRef = useRef(null);                          // {id (the pointer),type,key,dx,dy}
   const svgRef = useRef(null);
   // v17.0.0 correction round 6: zoom/pan via the viewBox window. {k, x, y} =
   // magnification + top-left origin (world cm). k=1,x=0,y=0 shows the whole room.
   const [zoom, setZoom] = useState({ k: 1, x: 0, y: 0 });
-  const panRef = useRef(null);                           // {sx,sy,ox,oy,moved} while panning empty canvas
+  const panRef = useRef(null);                           // {id,sx,sy,ox,oy,moved} while panning empty canvas
   const vbW = fp.room.w / zoom.k, vbH = fp.room.h / zoom.k;
 
   function commitFp(next){ onSaveLayout({ ...layout, floorPlan: next }); }
@@ -132,13 +132,17 @@ export function FloorPlanEditor({ layout, onSaveLayout = () => {} }){
   }
   function resetZoom(){ setZoom({ k: 1, x: 0, y: 0 }); }
 
+  // The finger that started a drag or a pan has it: a second one, on another table or on
+  // the floor, does nothing. A lone finger is always primary, so a drag whose release
+  // never arrived cannot shut the canvas.
+  function secondFinger(e){ return !e.isPrimary && !!(dragRef.current || panRef.current); }
   function startDrag(e, type, key, cur, extra){
-    if(mode !== "select") return;
+    if(mode !== "select" || secondFinger(e)) return;
     e.preventDefault(); e.stopPropagation();
     // Wall drags select the WALL (endpoint handles are wall sub-parts).
     setSel({ type: type.indexOf("wall") === 0 ? "wall" : type, key: key });
     const p = toFp(e);
-    dragRef.current = { type: type, key: key, dx: cur.x - p.x, dy: cur.y - p.y, ...(extra || {}) };
+    dragRef.current = { id: e.pointerId, type: type, key: key, dx: cur.x - p.x, dy: cur.y - p.y, ...(extra || {}) };
     // v17.0.0 round 10: capture for MOUSE only. A touch pointer is implicitly
     // captured to the pointerdown target by the spec, so the moves bubble to the
     // svg's onPointerMove either way — while an explicit setPointerCapture on an
@@ -150,6 +154,7 @@ export function FloorPlanEditor({ layout, onSaveLayout = () => {} }){
   }
   function onMove(e){
     if(panRef.current){
+      if(e.pointerId !== panRef.current.id) return;
       const svg = svgRef.current, r = svg.getBoundingClientRect();
       if(Math.abs(e.clientX - panRef.current.sx) > 3 || Math.abs(e.clientY - panRef.current.sy) > 3) panRef.current.moved = true;
       const dx = (e.clientX - panRef.current.sx) * (vbW / r.width), dy = (e.clientY - panRef.current.sy) * (vbH / r.height);
@@ -158,11 +163,13 @@ export function FloorPlanEditor({ layout, onSaveLayout = () => {} }){
     }
     if(mode === "wall" && wallStart){ setHoverPt(toFp(e)); return; }
     const d = dragRef.current;
-    if(!d) return;
+    if(!d || e.pointerId !== d.id) return;
     const p = toFp(e);
     setDragPos({ type: d.type, key: d.key, x: snap(p.x + d.dx), y: snap(p.y + d.dy) });
   }
-  function onUp(){
+  function onUp(e){
+    const g = panRef.current || dragRef.current;
+    if(g && e.pointerId !== g.id) return;
     if(panRef.current){ const moved = panRef.current.moved; panRef.current = null; if(!moved) setSel(null); return; }
     const d = dragRef.current;
     if(d && dragPos && dragPos.type === d.type && dragPos.key === d.key){
@@ -188,6 +195,7 @@ export function FloorPlanEditor({ layout, onSaveLayout = () => {} }){
     setDragPos(null);
   }
   function onCanvasDown(e){
+    if(secondFinger(e)) return;
     const p = toFp(e);
     if(mode === "wall"){
       if(!wallStart){ setWallStart({ x: snap(p.x), y: snap(p.y) }); }
@@ -204,7 +212,7 @@ export function FloorPlanEditor({ layout, onSaveLayout = () => {} }){
       return;
     }
     // select-mode empty-canvas press: pan when zoomed (deselect on a clean tap).
-    if(zoom.k > 1){ panRef.current = { sx: e.clientX, sy: e.clientY, ox: zoom.x, oy: zoom.y, moved: false }; return; }
+    if(zoom.k > 1){ panRef.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: zoom.x, oy: zoom.y, moved: false }; return; }
     setSel(null);
   }
 
