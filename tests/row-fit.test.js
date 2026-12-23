@@ -102,8 +102,12 @@ describe("the Plan's floor", () => {
   it("draws what is written in a table larger, to what a 60cm table holds", () => {
     expect(plan({ room: 617 }).ink).toBeCloseTo(1.13, 2);
     expect(plan({ room: 300 }).ink).toBe(PLAN_INK_MAX);
-    // The id pill is 26 wide, "to 19:30" 41 at ink 1 (measured on DEV).
-    expect(41 * PLAN_INK_MAX).toBeLessThan(60);
+    // The id pill is 26 wide, "to 19:30" 39.4 at ink 1 with the word at 8 (measured on DEV,
+    // a computer's font; the tablet's is 37.2): 4 units left at either side of a table's 60.
+    expect(39.4 * PLAN_INK_MAX).toBeLessThan(60 - 2 * 4);
+    const view = code("components/PlanView.jsx");
+    expect(view).toMatch(/const UNTIL_TO = 8;/);
+    expect(view).toContain('<><tspan fontSize={UNTIL_TO}>{"to "}</tspan>{toTime(avail.until)}</>');
   });
   it("gives a table on a shrunk floor a finger's target", () => {
     expect(code("components/PlanView.jsx")).toContain("const hitSize = narrow ? PHONE_HIT : floorW != null ? FINGER * fp.room.w / floorW : 0;");

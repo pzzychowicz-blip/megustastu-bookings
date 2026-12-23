@@ -44796,3 +44796,10 @@ more: the PIN devices' lock (4px) and Layout's table count (2px). They take thei
 `tests/line-gap.test.js` holds the three.
 
 *Gate (commit 60):* main entry 589.71 kB / 178.56 kB gz, 6020 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 61 — "to 19:30" has room in a small Plan table (off the ROADMAP).** With the floor drawn small, a free table's writing is 1.3 times larger
+and the label ran from one outline to the other: 2.3px of a 33px table left at either side, measured on the tablet. One size smaller all over would
+have cost the time, which is what is read, and somebody there struggles with small text. So only the word gives way: "to" at 8 units, the time at
+its 10. 3.2px a side now, the time still 7.15px high. The larger tables and the normal floor's "until 19:30" are as they were.
+
+*Gate (commit 61):* main entry 589.80 kB / 178.58 kB gz, 6020 tests, lint ✖ 63 (0 errors), check:style OK.

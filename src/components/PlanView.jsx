@@ -68,6 +68,9 @@ const MARK_TOP = 11;
 const FINGER = 44;
 // Past this much larger, "until 19:30" (54 of a table's 60) leaves the table: "to 19:30".
 const UNTIL_INK = 1.07;
+// And the word is drawn smaller than the time, which is what is read: at one size the two
+// left 2.3px of a 33px table at either side.
+const UNTIL_TO = 8;
 
 // v17.1.0 perf: React.memo — function props are App's stable VA wrappers.
 // `layout` (the whole config object) is already a prop, so a layout edit busts
@@ -982,7 +985,9 @@ export const PlanView = memo(function PlanView({
                   {avail && avail.until != null ? (
                     <text x={0} y={MARK_TOP + 9} textAnchor="middle" fontSize={10} fontWeight={600}
                       fill={avail.fits ? "var(--text-secondary)" : "var(--warn-text)"} style={{ pointerEvents: "none" }}>
-                      {(ink > UNTIL_INK ? "to " : "until ") + toTime(avail.until)}
+                      {ink > UNTIL_INK
+                        ? <><tspan fontSize={UNTIL_TO}>{"to "}</tspan>{toTime(avail.until)}</>
+                        : "until " + toTime(avail.until)}
                     </text>
                   ) : null}
                   {soon != null ? (
