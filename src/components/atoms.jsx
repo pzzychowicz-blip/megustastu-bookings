@@ -25,6 +25,7 @@ import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
 import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
+import { OWN_VIEW_ATTR } from "../lib/into-view";
 import { reduceMotionOn } from "../lib/reduce-motion";
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, StatusIcon } from "./Icons";
 
@@ -494,6 +495,14 @@ function onKeyDown(e) {
 // at its 90dvh ceiling, less the scrim's 12px padding, never negative.
 const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 
+// A field as a window brings it into view: with its label (the `Fld` wrapper round it), at
+// the top of the part that scrolls, so a list that opens under it has the rest of it.
+function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }
+function fieldToTop(sc, el) {
+  const d = fieldBox(el).getBoundingClientRect().top - sc.getBoundingClientRect().top - SP.base;
+  if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
+}
+
 // `panel` (17.15.0-wa-sandbox) — a dialog that brings its OWN body.
 //
 // Every branch below gives you a padded, scrolling card at maxWidth 580 on
@@ -642,12 +651,23 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
     if (!tight || kb.bottom || !field) return undefined;
     return afterFrame(function () {
       const sc = scrollRef.current;
-      if (!sc || !sc.contains(field)) return;
-      const box = field.closest("[" + FLD_ATTR + "]") || field;
-      const d = box.getBoundingClientRect().top - sc.getBoundingClientRect().top - SP.base;
-      if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
+      if (sc && sc.contains(field)) fieldToTop(sc, field);
     }, exitHold("shift"));
   }, [tight, kb.bottom, field]);
+  // v19.1.0 (/code-review): an iPad's keyboard shrinks the page as Android's does, and what
+  // is left (502px on its side, 941 upright) is not a short screen. So nothing above moved,
+  // and a field low in the form (Deposit) stood under the keyboard until the first key.
+  // It goes to the same place, and only if the keyboard took it out of sight.
+  const pageH = useRef(kb.height);
+  useEffect(function () {
+    const shorter = kb.height < pageH.current;
+    pageH.current = kb.height;
+    const sc = scrollRef.current, el = document.activeElement;
+    if (!shorter || tight || kb.bottom || !sc || !sc.contains(el) || !raisesKeyboard(el)) return;
+    if (el.closest("[" + OWN_VIEW_ATTR + "]")) return;
+    const box = fieldBox(el).getBoundingClientRect(), port = sc.getBoundingClientRect();
+    if (box.top < port.top || box.bottom > port.bottom) fieldToTop(sc, el);
+  }, [kb.height, kb.bottom, tight]);
 
   // v18.4.2: a count and a class (lib/scroll-lock.js), not a saved inline
   // value, which went stale whenever two sheets were open at once.

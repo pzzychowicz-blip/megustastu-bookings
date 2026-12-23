@@ -14,13 +14,15 @@
 //
 // Not on a short screen whose keyboard resized the page (the Android tablet):
 // there `Overlay` puts the field at the top of the body itself, and two scrolls
-// one after the other are seen as two.
+// one after the other are seen as two. On an iPad, whose keyboard also takes its
+// share from the page and leaves one that is not short, it is this box that moves
+// and `Overlay` that leaves it: the mark on it says so (v19.1.0).
 
 import { useEffect } from "react";
 import { exitHold } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
 import { scrollPort } from "../lib/edge-scroll";
-import { intoView } from "../lib/into-view";
+import { OWN_VIEW_ATTR, intoView } from "../lib/into-view";
 import { reduceMotionOn } from "../lib/reduce-motion";
 import { keyboardInsetOf } from "./useKeyboardInset";
 import { shortViewportOf } from "./useShortViewport";
@@ -30,6 +32,7 @@ export function useIntoView(ref) {
     const el = ref.current;
     const port = el ? scrollPort(el) : null;
     if (!port) return undefined;
+    el.setAttribute(OWN_VIEW_ATTR, "");
     function show() {
       if (shortViewportOf(window) && !keyboardInsetOf(window).bottom) return;
       intoView(el, !reduceMotionOn());

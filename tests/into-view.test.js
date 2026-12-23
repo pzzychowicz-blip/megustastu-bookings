@@ -95,6 +95,9 @@ describe("useIntoView and its callers", () => {
   it("shows it again when the keyboard takes room, never when the room comes back", () => {
     expect(Hook).toContain("if (h < was && el.contains(document.activeElement)) show();");
   });
+  it("says it asks for itself, so Overlay leaves the field in it alone on an iPad", () => {
+    expect(Hook).toMatch(/if \(!port\) return undefined;\s*el\.setAttribute\(OWN_VIEW_ATTR, ""\);/);
+  });
   it("leaves the Android tablet's field to Overlay, which places it", () => {
     expect(Hook).toContain("if (shortViewportOf(window) && !keyboardInsetOf(window).bottom) return;");
     expect(src("components", "atoms.jsx")).toMatch(/if \(!tight \|\| kb\.bottom \|\| !field\) return undefined;/);

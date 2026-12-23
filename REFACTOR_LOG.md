@@ -44573,3 +44573,12 @@ tap the reply box and the window stands at y 8, 486px tall, the box over the key
 the stored size untouched. At its normal size the inbox always followed by itself.
 
 *Gate (commit 35):* main entry 598.32 kB / 181.27 kB gz, 5946 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 36 — a field low in a form comes out from behind an iPad's keyboard (/code-review, on `main` too).** A window brings the focused
+field to the top of its body only on a "short" screen, under 480px. An iPad's keyboard leaves 502px on its side and 941 upright, so with New
+booking open a tap on Deposit left the field at y 800, out of sight, until the first key. When the page gets shorter under a window and the
+focused field is no longer in view, it now goes to the same place, once; one already in view stays where it is, and a box that brings itself
+into view (Settings' PIN boxes) is left to do it. Checked on the iPad Pro 13 simulator: Deposit stands at 164 to 208 with its label over it,
+Customer name does not move. On the tablet a field still makes one scroll.
+
+*Gate (commit 36):* main entry 598.32 kB / 181.28 kB gz, 5949 tests, lint ✖ 63 (0 errors), check:style OK.

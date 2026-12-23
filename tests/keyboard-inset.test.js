@@ -264,8 +264,22 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     // On iOS the keyboard covers the page and the system places the field
     // (v18.3.5's two ways); a second scroll there was not tried on a device.
     expect(Overlay).toMatch(/if \(!tight \|\| kb\.bottom \|\| !field\) return undefined;/);
-    expect(Overlay).toMatch(/const box = field\.closest\("\[" \+ FLD_ATTR \+ "\]"\) \|\| field;/);
-    expect(Overlay).toMatch(/behavior: reduceMotionOn\(\) \? "auto" : "smooth"/);
+    expect(Overlay).toContain("if (sc && sc.contains(field)) fieldToTop(sc, field);");
+    expect(Atoms).toContain('function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }');
+    expect(Atoms).toMatch(/fieldBox\(el\)\.getBoundingClientRect\(\)\.top - sc\.getBoundingClientRect\(\)\.top - SP\.base/);
+    expect(Atoms).toMatch(/behavior: reduceMotionOn\(\) \? "auto" : "smooth"/);
     expect(Atoms).toMatch(/\{\.\.\.\{ \[FLD_ATTR\]: "" \}\}\s*role=\{single \? undefined : "group"\}/);
+  });
+
+  // v19.1.0 (/code-review): an iPad's keyboard shrinks the page and what is left, 502 or
+  // 941px, is not short. Deposit stood under it until the first key.
+  it("on an iPad, brings back the field the keyboard took out of sight, and only that one", () => {
+    expect(Overlay).toMatch(/const shorter = kb\.height < pageH\.current;\s*pageH\.current = kb\.height;/);
+    expect(Overlay).toContain("if (!shorter || tight || kb.bottom || !sc || !sc.contains(el) || !raisesKeyboard(el)) return;");
+    expect(Overlay).toContain("if (box.top < port.top || box.bottom > port.bottom) fieldToTop(sc, el);");
+    expect(Overlay).toContain("}, [kb.height, kb.bottom, tight]);");
+  });
+  it("leaves the field in a box that brings itself into view", () => {
+    expect(Overlay).toContain('if (el.closest("[" + OWN_VIEW_ATTR + "]")) return;');
   });
 });
