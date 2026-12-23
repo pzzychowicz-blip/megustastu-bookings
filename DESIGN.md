@@ -1227,7 +1227,8 @@ explaining why is usually the one to read.
 - **Every modal is a real dialog (v17.9.1).** `Overlay` carries `role="dialog"` +
   `aria-modal="true"`, focuses its own container on open (`tabIndex -1`, not the
   first control — focusing an input pops the tablet keyboard, focusing the first
-  button puts a destructive action one Enter away), restores focus to the opener
+  button puts a destructive action one Enter away; that box wears no ring, since a ring
+  says which control a key would work, and the first Tab puts it on one), restores focus to the opener
   on close, and traps Tab. **Escape is deliberately NOT handled there** —
   `useKeyboardShortcuts` owns the app-wide Escape z-order chain. The accessible
   NAME is resolved **from the DOM**, not a prop: `#mgt-modal-title` (rendered by

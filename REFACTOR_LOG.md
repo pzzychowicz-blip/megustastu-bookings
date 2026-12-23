@@ -44810,3 +44810,10 @@ the same step where "until" turns into "to" (`TIGHT_INK`, was `UNTIL_INK`) it is
 under the number and 2.0 above the edge. `tests/row-fit.test.js` does the sum for both sizes; with the old size put back it fails.
 
 *Gate (commit 62):* main entry 589.84 kB / 178.60 kB gz, 6021 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 63 — a window opened by a key has no ring round it (off the ROADMAP).** `Overlay` gives its own box the focus as it opens, so the first Tab
+lands inside, and after a key the browser drew the focus ring round the whole window; opened by a tap, none. A ring says which control a key would
+work, and the box is not one: bare now, as `main`, the Timeline's scroller and the crash screen's card are for the same reason. Checked on the
+tablet for More, New booking, Walk-in and the WhatsApp inbox: none on opening, and the first Tab rings a control inside as before.
+
+*Gate (commit 63):* main entry 589.84 kB / 178.61 kB gz, 6022 tests, lint ✖ 63 (0 errors), check:style OK.

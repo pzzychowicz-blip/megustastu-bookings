@@ -54,6 +54,16 @@ describe("Overlay's `waiting`", () => {
   });
 });
 
+// It takes focus so the first Tab lands inside it. Opened by a key the ring stood round the
+// whole window; `main` and the Timeline's scroller are bare for the same reason.
+describe("a window opened by a key", () => {
+  it("has no ring of its own: a ring says which control a key would work", () => {
+    expect(css).toContain('[role="dialog"][tabindex="-1"]:focus { outline: none; }');
+    expect(Atoms, "what that rule matches").toContain('return { role: "dialog", "aria-modal": "true", tabIndex: -1, onKeyDown };');
+    expect(css, "every control keeps its ring").toMatch(/^:focus-visible \{\s*outline: 2px solid var\(--focus-ring\);/m);
+  });
+});
+
 describe("a check after that moves nothing", () => {
   it("is said in the Tables row, over the room the last answer held", () => {
     expect(Preview).toContain("Checking…");

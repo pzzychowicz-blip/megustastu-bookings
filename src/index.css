@@ -1664,6 +1664,9 @@ main:focus { outline: none; }
    never be reached by Tab, so a ring here would only ever appear as an
    unexplained box after a ghost vanished. */
 .mgt-tl-scroll:focus { outline: none; }
+/* v19.1.0: a window is the third. `useDialog` gives it focus as it opens, so the first Tab
+   lands inside it, and opened by a key the ring stood round all of it. */
+[role="dialog"][tabindex="-1"]:focus { outline: none; }
 
 /* ── v17.8.0: the keyboard focus ring ───────────────────────────────────
    The app had NO :focus or :focus-visible rule anywhere, so a focused
