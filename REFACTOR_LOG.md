@@ -44827,3 +44827,12 @@ it. Checked with a finger both ways on the tablet, four gaps of four, and on the
 `dblclick`, after which nothing comes.
 
 *Gate (commit 64):* main entry 589.84 kB / 178.62 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 65 — the ⋯ of a conversation keeps to the header's line.** Seen in the inbox at 420x420 on the tablet: a chat with a phone number and the
+"Window expired" chip filled the header's line, and ⋯, the last item of a row that wraps, got a second line to itself, so the last message showed
+two lines of three. A phone had the same. Back and ⋯ now stand at the two ends of a row that does not wrap, and the name, the phone number and the
+chips wrap between them: 64px where it was about 100, at 402 on a phone 65. Where everything has room the header is as it was, one line of 57px
+(measured at 560, 700 and the tablet's normal size), and the menu still opens under its button. Selecting chats at that size, a linked booking
+with a change asked for and one with a cancellation were looked at too: nothing cut, nothing past the edge.
+
+*Gate (commit 65):* main entry 589.84 kB / 178.61 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.

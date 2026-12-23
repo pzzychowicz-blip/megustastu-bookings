@@ -401,20 +401,23 @@ export function ConversationView({
       </Reveal>
       <Reveal show={!kbFold} inert={kbFold} style={{ flexShrink: 0 }}>
       {/* Single-row header (v15.8.2-wa-sandbox): name + phone + status pills + the
-          action buttons all on one level to reclaim vertical space. The pill
-          cluster wraps under the name on narrow widths; the action buttons stay
-          pinned right via marginLeft:auto. The old "WA" badge was removed. */}
-      <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--wa-divider)", background: "var(--wa-header-bg)", flexShrink: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          action buttons all on one level to reclaim vertical space. Back and ⋯
+          stand at the two ends, and what is between them wraps among itself:
+          in one wrapping row (until v19.1.0) ⋯ was what fell off its end, onto
+          a line of its own on a phone and in a small window. */}
+      <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--wa-divider)", background: "var(--wa-header-bg)", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
         {showBack ? <button onClick={onBack} className="mgt-hover-scale mgt-press" style={mkBtn({ background: BTN.quiet, width: 36, height: 36, minHeight: 36, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: T.lead, flexShrink: 0, lineHeight: 1 })} title="Back" aria-label="Back to the conversation list"><ChevronLeftIcon size={IC.chrome} /></button> : null}
-        <span style={{ fontSize: T.title, fontWeight: FW.bold, color: "var(--text-primary)", minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName}</span>
-        {phoneDisplay && !hideNumber ? <span style={{ fontSize: T.body, color: "var(--text-muted)", fontFamily: "-apple-system, BlinkMacSystemFont, monospace" }}>{phoneDisplay}</span> : null}
-        {regularChip}
-        {notOnPhone ? <OutlineChip tone="neutral" size="small" title="Save this number in the WhatsApp Business app's contacts and its name shows here">Not saved on the restaurant phone</OutlineChip> : null}
-        {conv.muted
-          ? <OutlineChip tone="neutral" size="small" style={{ justifyContent: "center" }} title="Its messages are kept, not answered or read, and stay in Archived"><MuteIcon size={IC.inline} />Not a customer</OutlineChip>
-          : conv.archived ? <OutlineChip tone="neutral" size="small" style={{ justifyContent: "center" }}><ArchiveIcon size={IC.inline} />Archived</OutlineChip> : null}
-        {windowEl}
-        <div style={{ marginLeft: "auto", flexShrink: 0 }}>{headerActionBtns}</div>
+        <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", gap: "4px 8px", flexWrap: "wrap" }}>
+          <span style={{ fontSize: T.title, fontWeight: FW.bold, color: "var(--text-primary)", minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName}</span>
+          {phoneDisplay && !hideNumber ? <span style={{ fontSize: T.body, color: "var(--text-muted)", fontFamily: "-apple-system, BlinkMacSystemFont, monospace" }}>{phoneDisplay}</span> : null}
+          {regularChip}
+          {notOnPhone ? <OutlineChip tone="neutral" size="small" title="Save this number in the WhatsApp Business app's contacts and its name shows here">Not saved on the restaurant phone</OutlineChip> : null}
+          {conv.muted
+            ? <OutlineChip tone="neutral" size="small" style={{ justifyContent: "center" }} title="Its messages are kept, not answered or read, and stay in Archived"><MuteIcon size={IC.inline} />Not a customer</OutlineChip>
+            : conv.archived ? <OutlineChip tone="neutral" size="small" style={{ justifyContent: "center" }}><ArchiveIcon size={IC.inline} />Archived</OutlineChip> : null}
+          {windowEl}
+        </div>
+        <div style={{ flexShrink: 0 }}>{headerActionBtns}</div>
       </div>
       </Reveal>
       <Reveal show={histOpen && hasRegulars && !kbFold} style={{ padding: "0 14px" }}><div style={{ paddingTop: 8 }}>{pastListBody}</div></Reveal>
