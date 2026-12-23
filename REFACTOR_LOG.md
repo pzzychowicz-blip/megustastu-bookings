@@ -42182,6 +42182,9 @@ mechanism commit 16 measured with `manual-assign.js`. **Not a stale install eith
 - **Gate after the review:** 490.47 kB / 145.32 kB gz · 4805 tests (from 4804, fix 1's) · lint 63 problems (0 errors, 63
   warnings) · style OK, hover descriptions 0 of ceiling 0.
 
+*Moved here from `src/components/CLAUDE.md` on 2026-12-23*: "Other code…" has a row of its own because its words need about 137px, and a
+code's cell is 79 on the tablet with the six default pins.
+
 ## v18.19.0 — Book again, one tap from wherever the booking is
 
 **Date:** 2026-11-26 · **Branch:** `feat/v18.19.0-book-again-everywhere`
