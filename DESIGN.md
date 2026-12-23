@@ -2134,6 +2134,10 @@ not work. **Nothing as wide as the screen and transparent waits at the top edge*
 real one, so it rests 12px down (`EDGE_CLEAR`). So a new full-screen surface on a phone brings a strip, and its top padding is
 never under 12px. The WhatsApp inbox has none, since its title bar starts 10px down.
 
+**Round its keyboard bar it is `<body>` that shows**, 79px of it between a form's buttons and the keys. So `<body>` takes
+the fill of the phone surface on top (`data-ground`: the inbox, a window, the lock's cover), and a new one names its own.
+An iPad's keyboard is as wide as the screen and shows none of it.
+
 **On an iPad the strip is exact at a start and near after a change of theme**: iOS stops reading the box at the first tap, so
 the app puts a new one in place, and iOS then shows the page through with an eighth of the old colour in it, the clock's ink
 turned with it. An exact colour comes back with the next start. Until v19.1.0 the whole strip kept the old theme.

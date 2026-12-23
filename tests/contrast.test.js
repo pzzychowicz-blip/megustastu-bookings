@@ -861,6 +861,7 @@ describe("registry coverage", () => {
     "--wa-unread-ring": "a box-shadow, not a fill",
     "--wa-row-active-glow": "a box-shadow, not a fill",
     "--wa-media-wait": "the box a loading photo stands in (v18.8.0): an icon, never text",
+    "--wa-reply-ground": "what shows round an iPhone's keyboard bar (v19.1.0): the keyboard's own marks, never the app's text",
   };
   // v17.14.0: tokens matching the fill prefixes that are INK, not fill. Listing
   // one here is not an exemption — the assertion below requires it to be some

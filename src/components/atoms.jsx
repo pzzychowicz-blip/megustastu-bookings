@@ -724,7 +724,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // v19.1.0: a phone's window has a strip of its own at the screen's top edge, in its
   // own colour (index.css, .mgt-sheet-edge): iOS colours the strip round the camera
   // from a thin fixed box there, and never from one as tall as the screen.
-  const sheetEdge = (background) => <div className="mgt-sheet-edge" aria-hidden="true" style={{ background }} />;
+  const sheetEdge = (background) => <div className="mgt-sheet-edge" data-ground="window" aria-hidden="true" style={{ background }} />;
 
   // One provider around every branch, so a child can reset the scroll port that
   // actually mounted without knowing which of the four it is.
@@ -760,7 +760,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
           width={pw}
           height={mob ? "100dvh" : (kb.bottom ? "100%" : (panel.height || "min(900px, 90dvh)"))}
           cardRef={dialogRef}
-          cardProps={dialogProps}
+          cardProps={mob ? { ...dialogProps, "data-ground": "inbox" } : dialogProps}
           cardClass={mob ? sheetCls : cardCls}
           cardStyle={{
             ...cardFrom,

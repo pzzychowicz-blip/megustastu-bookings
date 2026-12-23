@@ -603,6 +603,7 @@
   --wa-panel-bg: rgba(248, 250, 253, 0.96);    /* inbox panel card */
   --wa-header-bg: rgba(255, 255, 255, 0.55);   /* panel/conversation header strips */
   --wa-list-bg: rgba(248, 250, 253, 0.55);     /* conversation-list pane */
+  --wa-reply-ground: rgb(248, 249, 253);       /* the reply bar as it is drawn, solid: under an iPhone's keyboard bar */
   --wa-row-bg: rgba(255, 255, 255, 0.55);
   --wa-row-bg-hover: rgba(213, 224, 242, 0.96);   /* clearly-visible cool tint (white-on-white was too faint) */
   --wa-row-active-bg: rgba(0, 102, 214, 0.12);
@@ -945,6 +946,7 @@
   --wa-panel-bg: rgba(36, 36, 38, 0.97);
   --wa-header-bg: rgba(255, 255, 255, 0.06);
   --wa-list-bg: rgba(255, 255, 255, 0.03);
+  --wa-reply-ground: rgb(49, 49, 51);
   --wa-row-bg: rgba(255, 255, 255, 0.05);
   --wa-row-bg-hover: rgba(255, 255, 255, 0.09);
   --wa-row-active-bg: rgba(10, 132, 255, 0.22);
@@ -1959,6 +1961,14 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
   height: 12px;
   z-index: 2;
 }
+/* v19.1.0 (/code-review): an iPhone's keyboard takes its room from the page (iOS 27), and
+   what shows round the bar over its keys is <body>: a band of the page's colour under a
+   window's buttons. So <body> takes the colour of the phone surface on top, and these stand
+   in their order: the inbox, a window, the lock's cover. Nothing else shows it: the app's
+   own ground is the shell's, which covers the page. */
+body:has([data-ground="inbox"]) { background: var(--wa-reply-ground); }
+body:has([data-ground="window"]) { background: var(--bg-sheet-mobile); }
+body:has([data-ground="lock"]) { background: var(--bg-app); }
 /* v19.0.0: how much of the top of the PAGE the strip covers, for what sticks there
    while the page itself is what scrolls: with Lock navigation off, half of the
    Timeline's hour labels were under it. A shell that scrolls inside `main` starts

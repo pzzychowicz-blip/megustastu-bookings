@@ -44741,3 +44741,12 @@ the Timeline's and the Plan's legends. On main too. Measured on the simulator: t
 ways there and on the tablet. `tests/fold-width.test.js`; `tests/wa-sandbox-integrity.test.js` asked for that zero and no longer does.
 
 *Gate (commit 54):* main entry 599.74 kB / 181.87 kB gz, 5992 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 55 — a window's colour runs on round an iPhone's keyboard (/code-review).** iOS 27 takes the keyboard's room from the page, and what shows
+round the bar over its keys is `<body>`: a band of the page's colour, 79px tall, between a form's buttons and the keys. `<body>` now takes the fill
+of the phone surface on top (`data-ground`: the inbox, a window, the lock's cover, in that order). The inbox's reply bar is two washes over its
+panel, so it has a solid token of its own, `--wa-reply-ground`. An iPad's keyboard is as wide as the screen and shows nothing there. Measured on
+the simulator in both themes, form and inbox: one colour from the buttons to the keys, and the page's again once the window has closed. The lock's
+cover is held by the test alone (that simulator has no PIN). `tests/keyboard-ground.test.js`.
+
+*Gate (commit 55):* main entry 599.76 kB / 181.87 kB gz, 5995 tests, lint ✖ 63 (0 errors), check:style OK.
