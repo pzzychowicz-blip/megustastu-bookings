@@ -3,6 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { rowFit, stepRow, clampRow, ROW_HAND, planFit, PLAN_MIN_SCALE, PLAN_INK_MAX, isPhoneScreen, FIT_ROW_MAX, FIT_ROW_MIN } from "../src/lib/row-fit.js";
+import { keyboardTook } from "../src/hooks/useFitRoom.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
 const code = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
@@ -142,5 +143,17 @@ describe("it is this device's, and joins the one fixed shell", () => {
     const fit = code("hooks/useFitRoom.js");
     expect(fit).toMatch(/if \(touching\.current \|\| covered\) \{ timer = setTimeout\(land, HELD_MS\); return; \}/);
     expect(fit).toMatch(/if \(on && !touching\.current\) apply\(\);/);
+    expect(fit).toContain('const covered = card.closest("[inert]") && keyboardTook(drawnFor.current, pageSize());');
+  });
+  // Pages measured on the tablet and the iPad (v19.1.0 /code-review).
+  it("knows a keyboard by what it took, not by a page that is short", () => {
+    const page = (w, h) => ({ w, h });
+    expect(keyboardTook(page(998, 507), page(998, 231))).toBe(true);
+    expect(keyboardTook(page(1376, 1000), page(1376, 502))).toBe(true);
+    expect(keyboardTook(page(1032, 1344), page(1032, 941))).toBe(true);
+    expect(keyboardTook(page(998, 623), page(998, 507))).toBe(false);     // Android's own bars back
+    expect(keyboardTook(page(1032, 1344), page(1376, 1000))).toBe(false); // turned on its side
+    expect(keyboardTook(page(1376, 502), page(1376, 1000))).toBe(false);  // the keyboard has gone
+    expect(keyboardTook(null, page(998, 231))).toBe(false);               // nothing drawn yet
   });
 });

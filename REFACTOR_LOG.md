@@ -44582,3 +44582,11 @@ into view (Settings' PIN boxes) is left to do it. Checked on the iPad Pro 13 sim
 Customer name does not move. On the tablet a field still makes one scroll.
 
 *Gate (commit 36):* main entry 598.32 kB / 181.28 kB gz, 5949 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 37 — the rows behind a window hold still under an iPad's keyboard (/code-review).** With Fit on, a view waits while a dialog's
+keyboard has shrunk the page. It knew that by a page under 480px, and an iPad's is 502 or 941 with its keyboard up, so behind New booking the
+rows shrank to the space over the keyboard and grew back when it closed. It now asks how much shorter the page is than the one the rows were
+drawn for: more than 200px at the same width is a keyboard. Leaving the browser's full screen (116px) and turning the iPad are not. Checked on
+the iPad Pro 13 simulator, full screen on Fit: the page 1000, 502, 1000, the rows 66px throughout.
+
+*Gate (commit 37):* main entry 598.50 kB / 181.35 kB gz, 5950 tests, lint ✖ 63 (0 errors), check:style OK.

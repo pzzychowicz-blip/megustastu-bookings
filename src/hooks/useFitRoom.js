@@ -20,11 +20,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { scrollPort } from "../lib/edge-scroll";
 import { afterFrame } from "../lib/after-frame";
-import { shortViewportOf } from "./useShortViewport";
 import { SPLIT_DIVIDER_PX } from "../lib/constants";
 
 const SETTLE_MS = 80;
 const HELD_MS = 250;   // how often a held change asks whether it may land
+// How much shorter the page is, at the same width, once an on-screen keyboard is up. The
+// tablet's takes 276px and an iPad's 400 to 500; leaving the browser's full screen, which
+// is no keyboard, gives back about 120.
+const KB_TAKES = 200;
 
 // The opened Summary's share of this port: all of it, or a stacked pane's part.
 function summaryPx(port) {
@@ -49,6 +52,17 @@ function roomFor(card, box, frame, keyBox) {
   return Math.floor(port.clientHeight + summaryPx(port) - top - under - pad - framePad);
 }
 
+function pageSize() {
+  const root = document.documentElement;
+  return { w: root.clientWidth, h: root.clientHeight };
+}
+
+// Did a keyboard take part of the page the last answer was drawn for? Never by whether what
+// is left is short: an iPad's leaves 502 or 941px (v19.1.0 /code-review).
+export function keyboardTook(was, now) {
+  return !!was && was.w === now.w && was.h - now.h > KB_TAKES;
+}
+
 function same(a, b) {
   return !!a && Object.keys(b).every(function (k) { return a[k] === b[k]; });
 }
@@ -58,10 +72,12 @@ export function useFitRoom({ on, answer, cardRef, boxRef, frameRef, keyBoxRef, k
   const [still, setStill] = useState(on);
   const answerRef = useRef(null);
   const touching = useRef(false);
+  const drawnFor = useRef(null);   // the page the last answer was drawn for
 
   const apply = useCallback(function () {
     const card = cardRef.current, box = boxRef.current;
     if (!card || !box || !answerRef.current || !frameRef.current || !keyRef.current) return;
+    drawnFor.current = pageSize();
     const next = answerRef.current(roomFor(card, box, frameRef.current, keyBoxRef.current), keyRef.current.offsetHeight, box);
     setFit(function (was) { return same(was, next) ? was : next; });
   }, [cardRef, boxRef, frameRef, keyBoxRef, keyRef]);
@@ -84,7 +100,7 @@ export function useFitRoom({ on, answer, cardRef, boxRef, frameRef, keyBoxRef, k
     if (!on || !card || typeof ResizeObserver === "undefined") return undefined;
     let timer = 0;
     function land() {
-      const covered = card.closest("[inert]") && shortViewportOf(window);
+      const covered = card.closest("[inert]") && keyboardTook(drawnFor.current, pageSize());
       if (touching.current || covered) { timer = setTimeout(land, HELD_MS); return; }
       apply();
     }
