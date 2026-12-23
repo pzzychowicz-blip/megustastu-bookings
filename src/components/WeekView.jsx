@@ -252,7 +252,7 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
   // Centred, the card's top moved every time its body changed height — Week
   // (7 rows) → Month (4–6 week rows) → Stats — so the Week / Month / Stats
   // control you had just pressed moved out from under the finger, and a month
-  // with a sixth week moved it again. the header holds the top and only the
+  // with a sixth week moved it again. So the header holds the top and only the
   // bottom edge follows the body (DESIGN.md, "Windows hang from a fixed top").
   return (
     <Overlay onClose={onClose} footer={footer} header={headerEl}>

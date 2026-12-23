@@ -236,8 +236,6 @@ const LARGE_TEXT_KEY="mgt-tl-largetext";
 function readLargeText(){
   try{return localStorage.getItem(LARGE_TEXT_KEY)==="1";}catch{return false;}
 }
-// v18.14.0 (correction 2): per-device "Tint indoor tables", the same reasoning as
-// Larger text. Default on, so only "0" is ever stored.
 // v19.1.0 (Patryk): Fit height, this device's like the width. One switch for the
 // device and one per view, stored only where it is not FIT_H_DEF's. `timeline` starts
 // OFF: the normal view opens at the 44px rows it always had, and that switch and the
@@ -278,6 +276,8 @@ const PLAN_WIDE_FULL_KEY="mgt-plan-wide-full";
 function readPlanWideFull(){
   try{return localStorage.getItem(PLAN_WIDE_FULL_KEY)==="1";}catch{return false;}
 }
+// v18.14.0 (correction 2): per-device "Tint indoor tables", the same reasoning as
+// Larger text. Default on, so only "0" is ever stored.
 const INDOOR_TINT_KEY="mgt-tl-indoortint";
 function readIndoorTint(){
   try{return localStorage.getItem(INDOOR_TINT_KEY)!=="0";}catch{return true;}

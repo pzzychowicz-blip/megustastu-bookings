@@ -5,7 +5,7 @@
 // is in the startup bundle and the inbox is a lazy chunk, and a static import of
 // anything under whatsapp/ from outside it puts the inbox back in the startup
 // bundle (tests/inbox-lazy.test.js), so the menu lives here and the inbox's file
-// is a wrapper. `busyIcon` is the turning mark the ⋯ swaps to while `busy` (the
+// is a wrapper. `busyIcon` is the mark the ⋯ swaps to while `busy` (the
 // inbox passes its Re-check arrow; this file imports nothing from whatsapp/), and
 // `above` opens the menu upward, for a ⋯ with nothing under it but a footer's edge
 // (the booking form's): it hangs from the button's top on the popover pair that
@@ -77,7 +77,7 @@ function RowBadge({ n, fill }) {
   );
 }
 
-// `items`: { id, label, icon, onPick, title, danger, inactive, turning, checked,
+// `items`: { id, label, icon, onPick, title, danger, inactive, waiting, checked,
 // badge, badgeFill, rule, ariaLabel }. `ariaLabel` (v19.0.3) is for a row whose
 // badge needs words to be heard: the booking form's History says "History, 3
 // entries", its visible words leading. `inactive` is a row that is showing a state

@@ -44389,6 +44389,8 @@ while it zooms ("Unable to preventDefault", once per wheel step). It is the same
 Not checked, and only a device can: a finger holding and dragging while rows resize, the row-height edge under a finger, the real
 browser full screen with its first Escape and Back, and this version on the Android tablet and an iPhone.
 
+**Commit 15 — the log names the Plan's older wheel fault.** The sentence about `PlanView`'s `onWheel` in commit 14's paragraph. Docs only.
+
 **Commit 16 — a wheel over the Plan zooms and leaves the page still.** The fault named in commit 14, fixed on Patryk's word.
 `PlanView` listens for `wheel` itself, non-passive, in place of the svg's `onWheel` prop.
 **A wheel event that cannot be cancelled is not a zoom**: turned over the row above the floor, the browser scrolls first and the
@@ -44707,3 +44709,10 @@ instead of scrolling, and any size stored for it: a window of 560 by 386 on a pa
 own size.
 
 *Gate (commit 50):* main entry 599.47 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 51 — comments back beside what they describe (/code-review).** No behaviour changed. The note on "Tint indoor tables" stood over Fit
+height's code, and `Overlay`'s own description was cut off from it by two helpers. `ActionMenu` listed a row key it no longer has (`turning`, now
+`waiting`), a sentence in `WeekView` had lost its first word, DESIGN.md's "Room to type" left out the iPad commit 36 added, and this entry had
+no paragraph for commit 15.
+
+*Gate (commit 51):* main entry 599.47 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.

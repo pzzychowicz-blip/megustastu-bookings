@@ -1830,7 +1830,10 @@ the keyboard goes.
 - **A footed dialog** (`Overlay`, so every form) slims its Save row and scrolls the
   focused field to the top of its body with its label, which is also what gives a
   list opening under the field (names, phones, vouchers) room. The scroll runs only
-  where the keyboard resized the layout (Android); iOS places the field itself.
+  where the keyboard resized the layout, which is Android; iOS places the field itself.
+  **An iPad's installed app is between the two** (v19.1.0): its page gets shorter and is
+  still not short, so nothing folds, and the field goes to the top only when the keyboard
+  took it out of sight.
 - **The pinned title folds with it** (v19.1.0, Patryk): it is ~65px of the tablet's
   ~208, and the fields keep the room they had when it scrolled away. `headerKeep` is
   the part that stays, Find a booking's search box. It folds MOUNTED, never as a

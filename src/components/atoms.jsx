@@ -503,6 +503,24 @@ function fieldToTop(sc, el) {
   if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
 }
 
+// v19.1.0 (the review, A6): what the exit starts from. The keyframes began at a window in
+// full view, so one closed while it was still arriving jumped there first (0.80 to 1,
+// and Find closed before it was drawn appeared whole). So the entrance class stays for the
+// one render that reads what is drawn, and the exit class comes with it, before a paint.
+function drawnNow(el) {
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  return { "--from-o": cs.opacity, "--from-t": cs.transform };
+}
+
+// Where the press that closed the window was, as a box a finger covers. Null for one a
+// key closed: a press older than this is not what closed it.
+const SPOT_MS = 1000;
+function spotOf(press) {
+  if (!press || performance.now() - press.t > SPOT_MS) return null;
+  return { left: press.x - H.touch / 2, top: press.y - H.touch / 2, width: H.touch, height: H.touch };
+}
+
 // `panel` (17.15.0-wa-sandbox) — a dialog that brings its OWN body.
 //
 // Every branch below gives you a padded, scrolling card at maxWidth 580 on
@@ -561,24 +579,6 @@ function fieldToTop(sc, el) {
 // show, e.g. "Checking the tables…". The page dims at once and the card waits, laid out but
 // not drawn, so it opens at the size it keeps; null (or a prop never passed) draws it. It is
 // for a FOOTED window's OPENING: once drawn, a window never goes back to waiting.
-// v19.1.0 (the review, A6): what the exit starts from. The keyframes began at a window in
-// full view, so one closed while it was still arriving jumped there first (0.80 to 1,
-// and Find closed before it was drawn appeared whole). So the entrance class stays for the
-// one render that reads what is drawn, and the exit class comes with it, before a paint.
-function drawnNow(el) {
-  if (!el) return null;
-  const cs = getComputedStyle(el);
-  return { "--from-o": cs.opacity, "--from-t": cs.transform };
-}
-
-// Where the press that closed the window was, as a box a finger covers. Null for one a
-// key closed: a press older than this is not what closed it.
-const SPOT_MS = 1000;
-function spotOf(press) {
-  if (!press || performance.now() - press.t > SPOT_MS) return null;
-  return { left: press.x - H.touch / 2, top: press.y - H.touch / 2, width: H.touch, height: H.touch };
-}
-
 export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
   const mob = typeof window !== "undefined" && window.innerWidth < 600;
