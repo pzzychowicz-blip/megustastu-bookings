@@ -43,6 +43,7 @@ const TRIMMED = [
   ["DESIGN.md", 138000],
   ["src/CLAUDE.md", 85000],
   ["src/components/CLAUDE.md", 109000],
+  ["src/hooks/CLAUDE.md", 56000],
 ];
 
 describe.each(TRIMMED)("%s stays at its rules and their reasons", (file, limit) => {
