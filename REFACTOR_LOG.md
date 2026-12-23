@@ -44803,3 +44803,10 @@ have cost the time, which is what is read, and somebody there struggles with sma
 its 10. 3.2px a side now, the time still 7.15px high. The larger tables and the normal floor's "until 19:30" are as they were.
 
 *Gate (commit 61):* main entry 589.80 kB / 178.58 kB gz, 6020 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 62 — a seated table's mark stays inside a small table.** Seen while looking at the last one: in a 60cm table on a small floor the chair
+stood with its feet across the table's bottom edge, white on the page. The writing's 1.3 took the mark's 14 units from 23.5 of the 30 to 30.6. Past
+the same step where "until" turns into "to" (`TIGHT_INK`, was `UNTIL_INK`) it is `IC.inline`, 12, and starts a unit higher: on the tablet 1.8px
+under the number and 2.0 above the edge. `tests/row-fit.test.js` does the sum for both sizes; with the old size put back it fails.
+
+*Gate (commit 62):* main entry 589.84 kB / 178.60 kB gz, 6021 tests, lint ✖ 63 (0 errors), check:style OK.

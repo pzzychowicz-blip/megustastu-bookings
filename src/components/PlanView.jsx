@@ -66,8 +66,10 @@ const FREE_STROKE = "var(--fp-outline)";
 const MARK_TOP = 11;
 // v19.1.0: a finger's target on a floor drawn small, in screen px.
 const FINGER = 44;
-// Past this much larger, "until 19:30" (54 of a table's 60) leaves the table: "to 19:30".
-const UNTIL_INK = 1.07;
+// Past this much larger, a 60cm table no longer holds the normal sizes. "until 19:30" (54 of
+// its 60) is "to 19:30", and the status mark is a size smaller and a step higher: its feet
+// stood across the table's edge.
+const TIGHT_INK = 1.07;
 // And the word is drawn smaller than the time, which is what is read: at one size the two
 // left 2.3px of a 33px table at either side.
 const UNTIL_TO = 8;
@@ -422,6 +424,8 @@ export const PlanView = memo(function PlanView({
   const { width: floorW, ink, showKey, still } = usePlanFit({
     on: fitRoom, noKey: full, roomW: fp.room.w, roomH: fp.room.h, cardRef, wrapRef, keyBoxRef, keyRef, layout: h.closed
   });
+  const tight = ink > TIGHT_INK;
+  const markSize = tight ? IC.inline : IC.control;
   const panRef = useRef(null);        // {x,y,tx,ty} while background-dragging
   const pinchRef = useRef(null);      // {d0,k0,wx,wy} while two-pointer pinching, + {k,m} once it moves
   const pointersRef = useRef({});     // active pointers for pinch
@@ -969,9 +973,9 @@ export const PlanView = memo(function PlanView({
                       the fill is mid-way while the mark is already the new one —
                       exactly what the timeline block does. */}
                   {!blocked && markStatus ? (
-                    <g transform={"translate(" + (-IC.control / 2) + "," + MARK_TOP + ")"}
+                    <g transform={"translate(" + (-markSize / 2) + "," + (tight ? MARK_TOP - 1 : MARK_TOP) + ")"}
                       style={{ color: BLOCK_INK[markStatus] || "var(--text-on-accent)", pointerEvents: "none" }}>
-                      <StatusIcon status={markStatus} size={IC.control} />
+                      <StatusIcon status={markStatus} size={markSize} />
                     </g>
                   ) : null}
                   {/* v18.2.0 phase 21: "until 19:30" in the status mark's place
@@ -985,7 +989,7 @@ export const PlanView = memo(function PlanView({
                   {avail && avail.until != null ? (
                     <text x={0} y={MARK_TOP + 9} textAnchor="middle" fontSize={10} fontWeight={600}
                       fill={avail.fits ? "var(--text-secondary)" : "var(--warn-text)"} style={{ pointerEvents: "none" }}>
-                      {ink > UNTIL_INK
+                      {tight
                         ? <><tspan fontSize={UNTIL_TO}>{"to "}</tspan>{toTime(avail.until)}</>
                         : "until " + toTime(avail.until)}
                     </text>

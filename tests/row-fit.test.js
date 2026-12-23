@@ -3,6 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { rowFit, stepRow, clampRow, ROW_HAND, planFit, PLAN_MIN_SCALE, PLAN_INK_MAX, isPhoneScreen, FIT_ROW_MAX, FIT_ROW_MIN } from "../src/lib/row-fit.js";
+import { IC } from "../src/lib/constants.js";
 import { keyboardTook } from "../src/hooks/useFitRoom.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
@@ -108,6 +109,16 @@ describe("the Plan's floor", () => {
     const view = code("components/PlanView.jsx");
     expect(view).toMatch(/const UNTIL_TO = 8;/);
     expect(view).toContain('<><tspan fontSize={UNTIL_TO}>{"to "}</tspan>{toTime(avail.until)}</>');
+  });
+  // The mark's shapes end at 21.5 of the icon's 24 (the chair's feet, with their stroke).
+  it("keeps the status mark inside a 60cm table, however large the writing", () => {
+    const view = code("components/PlanView.jsx"), num = (n) => Number(new RegExp("const " + n + " = ([\\d.]+);").exec(view)[1]);
+    const foot = (top, size) => top + size * 21.5 / 24;
+    expect(foot(num("MARK_TOP"), IC.control) * num("TIGHT_INK")).toBeLessThan(30 - 2);
+    expect(foot(num("MARK_TOP") - 1, IC.inline) * PLAN_INK_MAX).toBeLessThan(30 - 2);
+    expect(view).toContain("const markSize = tight ? IC.inline : IC.control;");
+    expect(view).toContain('(tight ? MARK_TOP - 1 : MARK_TOP) + ")"}');
+    expect(view).toContain("<StatusIcon status={markStatus} size={markSize} />");
   });
   it("gives a table on a shrunk floor a finger's target", () => {
     expect(code("components/PlanView.jsx")).toContain("const hitSize = narrow ? PHONE_HIT : floorW != null ? FINGER * fp.room.w / floorW : 0;");
