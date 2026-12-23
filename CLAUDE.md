@@ -33,7 +33,7 @@ its row there, in the same PR — the way `ROADMAP.md` is kept current.
 - **Repo:** `github.com/pzzychowicz-blip/megustastu-bookings`
 - **Live:** `https://megustastu-bookings.vercel.app/`
 - **Current version:** see `src/App.jsx` → `__APP_SIGNATURE__.version` (single source of truth)
-- **Layout context:** 9 outdoor tables (1–9; table 9 seats 4) + 4 indoor (10–13), renumbered in v18.6.1 from 1A, 1B, 2, 3, 4, 5A, 5B, 6, 7 and i1–i4, in that order. Operating hours 13:00–22:00.
+- **Layout context:** 9 outdoor tables (1–9) + 4 indoor (10–13), renumbered in v18.6.1 from 1A, 1B, 2, 3, 4, 5A, 5B, 6, 7 and i1–i4, in that order. The live plan is `settings/layout`: since 2026-11-27 the restaurant's four-seat table is 7, while `DEFAULT_LAYOUT` in the code still has it at 9. Operating hours 13:00–22:00.
 - **Sibling app:** MGT Scheduling (`github.com/pzzychowicz-blip/megustastu-scheduling`) — same UI conventions, separate repo, separate Firebase project. Use it as the style/pattern reference; keep the two consistent. Improve a shared pattern in one app → port it to the other rather than letting them drift.
 
 ---
@@ -257,11 +257,10 @@ Four rules stay here, because each one ships a bug from code that is not visual:
   you're on `main`, branch first. Full rules in the `mgt-workflow` skill (§8).
 
 ### Local dev server — `npm run dev` ONLY (LOCKED)
-- **Every coding session sets up BOTH a localhost dev server (`npm run dev`, DEV Firebase) AND the Preview bridge** (`preview_start` on the dev URL) at the start — not just for visual changes — so any change can always be verified live before declaring it done. The "skip the server" note below is subordinate to this: for pure-logic/doc/planning work the pair comes up the moment edits begin.
-- For any session that touches **visual code**, start `npm run dev` at the start and keep it running; tell Patryk the localhost URL. Vite HMR is <1s; suggest ⌘⇧R if an edit doesn't appear.
+- **Every coding session starts the dev server with `preview_start` and the `dev` entry** of `.claude/launch.json`, when edits begin at the latest and sooner for visual work. One call runs `npm run dev` (DEV Firebase) in this session's own folder, worktrees included, and opens it in the Browser pane, so any change can be checked live before it is called done. Keep it running and tell Patryk the URL. HMR takes under a second; suggest ⌘⇧R if an edit doesn't appear.
 - **Never run `npm run preview`.** `npm run dev` only — it hits the **DEV Firebase project** (the safe sandbox). Prod-build verification is **Patryk's** job; Claude never loads the production app.
 - DEV is the sandbox by design — never click Save against PROD data while inspecting. The split is enforced in `src/firebase.js` (`isDev`: the dev server, the sandbox's build and, since v19.0.0, a Vercel preview); **never bypass it.**
-- **Skip the server** for pure-logic/hook changes with no visual surface, doc-only commits, and planning/exploration (start it once edits begin).
+- **Skip the server** only for doc-only commits, planning and exploration.
 - DEV sign-in `auth/invalid-credential` on localhost is almost always environmental, not a code bug.
 
 ### The sandbox deployment follows `main` by itself (v18.4.3)
@@ -319,7 +318,7 @@ repo-wide: data writes, the service worker, CSP, database rules, the build, secr
 - **Don't revert user-confirmed behaviour.** If Patryk approved a behaviour, don't quietly undo it later chasing an unrelated fix — ask first.
 - **Never use subagents on your own** — re-deriving context cold is the expensive path; handle multi-part tasks inline, even when another skill says to spawn agents. Suggest one only through `AskUserQuestion`, and run it only on a yes (the `mgt-workflow` skill, §8).
 - **Push back on bad architecture.** If a request leads to instability or bad structure, say so and propose a better approach. Patryk is self-taught and explicitly wants this.
-- **Conversation budget:** after ~25 messages, suggest a fresh thread; carry context with a "sum up this thread" summary + attach `CLAUDE.md`.
+- **Long sessions:** suggest a hand-off (`mgt-workflow`, §9) at a natural break, before new work runs into a second context summary. `CLAUDE.md` loads by itself; never attach it.
 - **Measuring through the Browser pane.** Load the `mgt-measurement-traps` skill before trusting a reading taken through automation — synthetic presses, automation-tree names, drags, DEV StrictMode timing and a truncated lint summary have each produced a confident wrong answer here.
 
 ---
