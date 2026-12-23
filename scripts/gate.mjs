@@ -58,6 +58,11 @@ function finish() {
 }
 
 // ── What a failure shows ──────────────────────────────────────────────────
+// A list that is cut says so, or a reader takes it for the whole of it.
+function cut(lines, limit) {
+  return lines.length <= limit ? lines : [...lines.slice(0, limit), "... " + (lines.length - limit) + " more lines not shown"];
+}
+
 // ESLint lists every warning too, so keep only the errors, each with its file.
 function lintErrors(lines) {
   const errors = [];
@@ -67,20 +72,22 @@ function lintErrors(lines) {
     else if (/^\s+\d+:\d+\s+error\s/.test(line)) errors.push(file + ":" + line.trim());
     else if (/too many warnings/i.test(line)) errors.push(line.trim());
   }
-  return errors.slice(0, 20);
+  // No error line at all means ESLint itself crashed: show what it said.
+  return errors.length ? cut(errors, 20) : lines.slice(-15);
 }
 
 // Vitest prints its failures after the run, under a "Failed ..." rule.
 function testFailures(lines) {
   const start = lines.findIndex((line) => /Failed (Tests|Suites)/.test(line));
-  return start < 0 ? lines.slice(-30) : lines.slice(start, start + 45);
+  return start < 0 ? lines.slice(-30) : cut(lines.slice(start), 45);
 }
 
 // ── The steps ─────────────────────────────────────────────────────────────
 const install = await run("npm", ["ls", "--depth=0"]);
 if (!install.ok) {
-  report("install", false, "node_modules does not match package.json: run npm ci, then the gate again",
-    install.lines.filter((line) => /invalid|UNMET|extraneous/.test(line) && !line.startsWith("npm")).slice(0, 8));
+  const mismatched = install.lines.filter((line) => /invalid|UNMET|extraneous/.test(line) && !line.startsWith("npm"));
+  if (mismatched.length) report("install", false, "node_modules does not match package.json: run npm ci, then the gate again", cut(mismatched, 8));
+  else report("install", false, "npm ls failed, the last lines of its output:", install.lines.slice(-15));
   finish();
 }
 
@@ -100,11 +107,11 @@ const [tests, lint, style] = await Promise.all([
 ]);
 const count = tests.lines.find((line) => /^\s*Tests\s+\d/.test(line)) ?? "no test count in the output";
 report("tests", tests.ok, count.replace(/^\s*Tests\s+/, ""), tests.ok ? [] : testFailures(tests.lines));
-const problems = lint.lines.find((line) => /\d+ problems? \(/.test(line)) ?? "0 problems";
+const problems = lint.lines.find((line) => /\d+ problems? \(/.test(line)) ?? (lint.ok ? "0 problems" : "no verdict in the output, its last lines:");
 report("lint", lint.ok, problems.replace(/^\W+/, ""), lint.ok ? [] : lintErrors(lint.lines));
 const breach = style.lines.findIndex((line) => /violations/.test(line));
 report("style", style.ok, style.ok ? "0 violations" : style.lines[breach] ?? "no verdict in the output",
-  style.ok ? [] : breach < 0 ? style.lines.slice(-15) : style.lines.slice(breach + 1, breach + 31));
+  style.ok ? [] : breach < 0 ? style.lines.slice(-15) : cut(style.lines.slice(breach + 1), 30));
 
 // ── The fifth gate ────────────────────────────────────────────────────────
 // The rules suite is a separate CI job, so nothing above can catch a rules
