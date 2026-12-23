@@ -44817,3 +44817,13 @@ work, and the box is not one: bare now, as `main`, the Timeline's scroller and t
 tablet for More, New booking, Walk-in and the WhatsApp inbox: none on opening, and the first Tab rings a control inside as before.
 
 *Gate (commit 63):* main entry 589.84 kB / 178.61 kB gz, 6022 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 64 — a double tap on the inbox's bar cannot close it.** Found in the last round on the tablet. The second tap changes the window's size as
+the finger lifts, and a finger's click comes after its lift (76ms there) and asks again what is under it: with the ✕ sliding past, the window closed,
+at a gap of 90, 110, 180 or 260ms between the taps. A tap that lands on a chat would have opened it. The swap now stops the click of its own tap, on
+the pressed node: the change of size can take that node out of the page, and then its `touchend` reaches nobody else, `window` and React included
+(measured; the first version of this fix listened on the card and changed nothing). A mouse was never affected, its click goes to the bar that holds
+it. Checked with a finger both ways on the tablet, four gaps of four, and on the iPad. The row edge and the split's divider act on the browser's own
+`dblclick`, after which nothing comes.
+
+*Gate (commit 64):* main entry 589.84 kB / 178.62 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.

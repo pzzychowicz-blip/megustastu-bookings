@@ -115,7 +115,7 @@ describe("the frame", () => {
   // The start of a swap is played by the next change of place. With no swap to follow it
   // that was the first drag, and the edge ran 80ms behind the finger.
   it("a double press with no size to go to leaves nothing for the next drag to play", () => {
-    expect(Frame).toMatch(/function swap\(\) \{\s*if \(!frame\.onSwap\) return;\s*from\.current = /);
+    expect(Frame).toMatch(/function swap\(pressed\) \{\s*if \(!frame\.onSwap\) return;\s*from\.current = /);
     expect(Inbox).toContain("onSwap: box ? () => keepBox({ ...box, on: !box.on }) : null,");
   });
   // An iPhone on its side is 874 wide: it had the grips, and a window of its own size.

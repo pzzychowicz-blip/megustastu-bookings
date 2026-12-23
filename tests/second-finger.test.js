@@ -77,16 +77,39 @@ describe("the split's divider", () => {
 
 describe("the inbox's window", () => {
   const kept = [];
+  let onSwap = null;
   const parts = () => {
     h.i = 0;
-    const frame = { box: null, onBox: (b) => kept.push(b), onSwap: null, onLive: () => {} };
+    const frame = { box: null, onBox: (b) => kept.push(b), onSwap, onLive: () => {} };
     const root = PanelFrame({ frame, view: { w: 998, h: 507 }, mob: false, width: 1060, height: 491, children: null });
     h.cells[0].current = { getBoundingClientRect: () => ({ left: 16, top: 8, width: 966, height: 491 }) };
     return { bar: root.props.children[0].props, edge: root.props.children[1].find((g) => g.key === "e").props };
   };
   const onBar = { setPointerCapture: () => {}, hasAttribute: () => true, closest: (q) => (q === "[data-panel-bar]" ? onBar : null) };
   const press = (id, x) => ({ ...at(id, x), clientY: 20, target: onBar });
-  beforeEach(() => { kept.length = 0; });
+  beforeEach(() => { kept.length = 0; onSwap = null; });
+  // The double tap acts at the lift, and the tap's own click comes some 80ms later, to
+  // whatever slid under the finger: on the tablet that was the ✕, and the window closed.
+  // The pressed node hears its `touchend` even when the change of size took it out of the
+  // page, and there nobody else does (measured on the tablet).
+  it("a double tap that moves the window keeps the click that follows it to itself", () => {
+    let swaps = 0;
+    onSwap = () => { swaps++; };
+    const lift = (id, t, pointerType) => {
+      let stopped = 0, heard = null;
+      const node = { closest: onBar.closest, addEventListener: (type, f, o) => { expect([type, o]).toEqual(["touchend", { once: true, passive: false }]); heard = f; } };
+      parts().bar.onPointerDown({ ...press(id, 900), target: node, pointerType: pointerType || "touch" });
+      parts().bar.onPointerUp({ ...press(id, 900), timeStamp: t });
+      if (heard) heard({ cancelable: true, preventDefault: () => { stopped++; } });
+      return stopped;
+    };
+    expect([lift(1, 1000), swaps], "the first tap is an ordinary one").toEqual([0, 0]);
+    expect([lift(2, 1150), swaps], "the second moves the window, and its click stops here").toEqual([1, 1]);
+    expect([lift(3, 3000), swaps], "the next tap is an ordinary one again").toEqual([0, 1]);
+    expect([lift(4, 4000, "mouse"), lift(5, 4100, "mouse"), swaps], "a mouse's click goes to the bar that holds it").toEqual([0, 0, 2]);
+    onSwap = null;
+    expect([lift(6, 5000), lift(7, 5100)], "with nowhere to go nothing moves, so nothing is stopped").toEqual([0, 0]);
+  });
   it("an edge goes on with its finger once a second one has lifted", () => {
     parts().edge.onPointerDown(at(1, 982));
     parts().edge.onPointerMove(at(1, 942));

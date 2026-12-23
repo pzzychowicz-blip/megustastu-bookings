@@ -21,6 +21,7 @@ const SLOP = 4;
 const DOUBLE_MS = 400;
 // What the bar holds that somebody presses for itself.
 const HELD = "button, a, input, select, textarea, [role=\"menu\"]";
+const noClick = (e) => { if (e.cancelable) e.preventDefault(); };
 
 export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps, cardClass, cardStyle, children }) {
   const wrapRef = useRef(null);
@@ -49,9 +50,13 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
 
   // No `onSwap` is nowhere to go: a start noted then would wait for the next change of
   // place, which is the first drag, and play under the finger holding the edge.
-  function swap() {
+  function swap(pressed) {
     if (!frame.onSwap) return;
     from.current = wrapRef.current ? wrapRef.current.getBoundingClientRect() : null;
+    // A finger's click comes after its lift and asks again what is under it: the window's
+    // own ✕, sliding past, or a chat. Stopped on the pressed node itself, because the
+    // change of size can take that out of the page before its `touchend` comes.
+    if (pressed) pressed.addEventListener("touchend", noClick, { once: true, passive: false });
     frame.onSwap();
   }
 
@@ -60,7 +65,7 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
     if (grab.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const r = wrapRef.current.getBoundingClientRect();
     const start = { x: r.left, y: r.top, w: r.width, h: r.height };
-    grab.current = { id: e.pointerId, edge, px: e.clientX, py: e.clientY, start, last: null };
+    grab.current = { id: e.pointerId, edge, px: e.clientX, py: e.clientY, start, last: null, node: e.pointerType === "mouse" ? null : e.target };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   }
   function move(e) {
@@ -92,7 +97,7 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
     if (!g || e.pointerId !== g.id) return;
     const still = end();
     const t = e.timeStamp;
-    if (still && t - lastPress.current < DOUBLE_MS) { lastPress.current = 0; swap(); }
+    if (still && t - lastPress.current < DOUBLE_MS) { lastPress.current = 0; swap(g.node); }
     else lastPress.current = still ? t : 0;
   }
   // The finger that holds it is the one whose lift ends it: a second one's, on the same
@@ -108,7 +113,7 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
   // On the card, since the bar is the caller's; the capture is the BAR's, or the clicks
   // of what stands on it would come to the card.
   const barProps = free ? {
-    onPointerDown: (e) => { const bar = barOf(e); if (bar) down({ pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, clientX: e.clientX, clientY: e.clientY, currentTarget: bar }, null); },
+    onPointerDown: (e) => { const bar = barOf(e); if (bar) down({ pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, clientX: e.clientX, clientY: e.clientY, target: e.target, currentTarget: bar }, null); },
     onPointerMove: (e) => { if (grab.current && !grab.current.edge) move(e); },
     onPointerUp: (e) => { if (grab.current && !grab.current.edge) barUp(e); },
     onPointerCancel: (e) => { if (grab.current && !grab.current.edge) up(e); },
