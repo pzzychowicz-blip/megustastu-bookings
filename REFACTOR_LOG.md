@@ -44716,3 +44716,10 @@ height's code, and `Overlay`'s own description was cut off from it by two helper
 no paragraph for commit 15.
 
 *Gate (commit 51):* main entry 599.47 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 52 — fields one above the other keep their room (/code-review).** In the booking form's Notes card, Guest tags, Occasion, Deposit and
+Gift voucher each stood 0px under the field above, where every other card keeps 12 (on main too, since the tags arrived in v18.5.0). The same in
+Settings → Vouchers, above and below Notes. The card takes the forms' 12px gap, and the voucher form 12 above Notes and 8 to its hint. Measured
+on the tablet, before and after. `tests/field-gap.test.js` reads every component's JSX for two fields that touch: five on the old code, none now.
+
+*Gate (commit 52):* main entry 599.52 kB / 181.75 kB gz, 5984 tests, lint ✖ 63 (0 errors), check:style OK.

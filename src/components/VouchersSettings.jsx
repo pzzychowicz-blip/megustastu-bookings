@@ -427,7 +427,7 @@ export function VouchersTabContent({
             defect reported against VoucherPicker. This tab had three of them,
             each reproducing the atom's look by eye. The FUNCTION shape gives
             every input a real `useId` association. */}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
           <div style={{ flex: "1 1 120px", minWidth: 0 }}>
             {/* v18.2.0 phase 70 (round 2's S7): "e.g. 50", where it read "50" —
                 in a bare number box that looked like an amount already entered. */}
@@ -446,7 +446,7 @@ export function VouchersTabContent({
           </div>
         </div>
 
-        <Fld label="Notes (optional)">{function (fid) {
+        <Fld label="Notes (optional)" style={{ marginBottom: 8 }}>{function (fid) {
           return <input id={fid} type="text" value={notes} onChange={function (e) { setNotes(e.target.value); }}
             placeholder="Birthday gift for Ana" title="A note about who the voucher is for, found by Search" className="mgt-hover-scale" style={mkInp()} />;
         }}</Fld>
