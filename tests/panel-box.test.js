@@ -112,6 +112,12 @@ describe("the frame", () => {
     expect(Frame).toContain("onLostPointerCapture={lost}");
     expect(Frame).toContain('if (e.pointerType === "mouse" && e.buttons === 0) { end(); return; }');
   });
+  // The start of a swap is played by the next change of place. With no swap to follow it
+  // that was the first drag, and the edge ran 80ms behind the finger.
+  it("a double press with no size to go to leaves nothing for the next drag to play", () => {
+    expect(Frame).toMatch(/function swap\(\) \{\s*if \(!frame\.onSwap\) return;\s*from\.current = /);
+    expect(Inbox).toContain("onSwap: box ? () => keepBox({ ...box, on: !box.on }) : null,");
+  });
   it("a phone has nothing to hold", () => {
     expect(Frame).toContain("const free = !!frame && !mob;");
     expect(Inbox).toContain("winW < 600 ? null : BAR_HELD");

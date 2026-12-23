@@ -808,7 +808,7 @@ export function InboxPanel({
   const frame = {
     box: box && box.on ? box : null,
     onBox: (b) => keepBox({ ...b, on: true }),
-    onSwap: () => { if (box) keepBox({ ...box, on: !box.on }); },
+    onSwap: box ? () => keepBox({ ...box, on: !box.on }) : null,
     onLive: (b) => setLive(panelFit(b.w, b.h, wideScreen)),
   };
   const barTitle = winW < 600 ? undefined

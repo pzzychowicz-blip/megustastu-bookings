@@ -7,7 +7,7 @@
 // alone: `children` is the caller's element, the same one from frame to frame. The caller
 // hears `onLive` with each box, and keeps of it only what it has to draw differently.
 //
-// `frame`: {box, onBox(box), onSwap(), onLive(box)}. Absent, there is nothing
+// `frame`: {box, onBox(box), onSwap() or null, onLive(box)}. Absent, there is nothing
 // to hold. A bar that carries the window is marked `data-panel-bar`.
 
 import { useLayoutEffect, useRef, useState } from "react";
@@ -47,7 +47,10 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
     el.animate([at(a, dx, dy), at(b, 0, 0)], { duration: M.dur.shift, easing: M.easeOut });   /* @motion */
   }, [placed]);
 
+  // No `onSwap` is nowhere to go: a start noted then would wait for the next change of
+  // place, which is the first drag, and play under the finger holding the edge.
   function swap() {
+    if (!frame.onSwap) return;
     from.current = wrapRef.current ? wrapRef.current.getBoundingClientRect() : null;
     frame.onSwap();
   }

@@ -44644,3 +44644,11 @@ strip is (50,54,61) by a page of (24,27,34), where it was (226,231,241), and exa
 both ways as before. An exact colour in Dark comes with the next start. Scripted clicks do not show the fault at all.
 
 *Gate (commit 43):* main entry 598.88 kB / 181.57 kB gz, 5963 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 44 — the first drag after an empty double tap keeps up with the finger (/code-review).** A double press of the inbox's bar goes between
+the normal size and one somebody made. With none made it did nothing on screen, but it noted where the window stood for an ease that
+never came, and the next change of place, the first drag, played it: on the tablet the finger was at 881 with the edge at 962, and it
+jumped 80ms later. The frame now notes nothing when there is nowhere to go (`onSwap` is null until there is a size). Measured again on the
+tablet: finger 961, 941, 901, 881, 861, edge 962, 942, 902, 882, 862, with no animation running.
+
+*Gate (commit 44):* main entry 598.88 kB / 181.58 kB gz, 5964 tests, lint ✖ 63 (0 errors), check:style OK.
