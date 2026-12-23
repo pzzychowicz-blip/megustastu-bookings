@@ -452,7 +452,9 @@ read its reason before simplifying it.
     coverage guard nor `check:style` can see that pairing.
 - **A semantic pane picks a ROLE, not two tokens** (v17.15.2). `ALERT_TONES` (atoms) names `danger` · `warn` ·
   `success` · `offline`, each a `{ tone, tint }` pair. Two tokens that must agree are one decision;
-  hand-paired, they drift below AA while looking reasonable. `CHIP_TONES` is the same move for `OutlineChip`.
+  hand-paired, they drift below AA while looking reasonable. **`--status-offline` is never the ink on
+  `--danger-bg` or `--app-offline-bg`**: it is one red in both themes while the pane under it inverts, and three
+  notices shipped below AA with it. The connection dot keeps it. `CHIP_TONES` is the same move for `OutlineChip`.
 - **The banned shape has TWO replacements, and whether the notice has rows decides which** (v17.15.2).
   `InlineAlert` is one sentence. **`AlertPanel` + `AlertRow`** is a titled list: tinted pane, no border, mark
   and title in the tone, transparent rows separated by hairlines and indented to `NOTIF_GUTTER`, so row text
