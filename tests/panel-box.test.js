@@ -118,9 +118,14 @@ describe("the frame", () => {
     expect(Frame).toMatch(/function swap\(\) \{\s*if \(!frame\.onSwap\) return;\s*from\.current = /);
     expect(Inbox).toContain("onSwap: box ? () => keepBox({ ...box, on: !box.on }) : null,");
   });
-  it("a phone has nothing to hold", () => {
+  // An iPhone on its side is 874 wide: it had the grips, and a window of its own size.
+  it("a phone has nothing to hold, upright or on its side", () => {
     expect(Frame).toContain("const free = !!frame && !mob;");
-    expect(Inbox).toContain("winW < 600 ? null : BAR_HELD");
+    expect(Inbox).toContain("const sizable = winW >= 600 && !isPhoneScreen(window.screen);");
+    expect(Inbox).toContain("const frame = !sizable ? null : {");
+    expect(Inbox).toContain("sizable ? BAR_HELD : null");
+    expect(Inbox).toContain("const own = box && box.on && sizable ? fitBox(");
+    expect(Inbox).toContain("const barTitle = !sizable ? undefined");
   });
   it("every edge has its grip, wider under a finger", () => {
     for (const e of PANEL_EDGES) expect(css).toContain(".mgt-panel-grip-" + e);

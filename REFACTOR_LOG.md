@@ -44699,3 +44699,11 @@ only at the lift, cancel or lost capture of the finger that holds it, on the edg
 Two more tests in `tests/second-finger.test.js`, both failing on the old frame.
 
 *Gate (commit 49):* main entry 599.46 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 50 — a phone on its side has no window to size (/code-review).** The WhatsApp inbox can be sized on a tablet or a computer, and it
+asked for a page 600px wide, which a phone on its side has (an iPhone 18 Pro is 874). There it had the eight grips, a title bar that dragged
+instead of scrolling, and any size stored for it: a window of 560 by 386 on a page of 874 by 402. `InboxPanel` now asks the screen as well,
+`isPhoneScreen`, as Fit height does. Measured at 874 by 402: no grips and the normal size (842 by 362), where the tablet keeps all eight and its
+own size.
+
+*Gate (commit 50):* main entry 599.47 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.

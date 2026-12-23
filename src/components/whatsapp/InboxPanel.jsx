@@ -44,6 +44,7 @@ import { markArmed, armSettled } from "../../lib/arm-guard";
 import { raisesKeyboard } from "../../lib/keyboard";
 import { lockPageScroll } from "../../lib/scroll-lock";
 import { fitBox, panelFit, readPanel } from "../../lib/panel-box";
+import { isPhoneScreen } from "../../lib/row-fit";
 
 // A conversation is "actionable" when it needs a staff response. For a
 // cancel/modify request that's the intent banner being VISIBLE (i.e. not yet
@@ -188,10 +189,13 @@ export function InboxPanel({
   const [box, setBox] = useState(readBox);
   const [live, setLive] = useState(null);
   const wideScreen = winW >= INBOX_TWO_PANE_BREAKPOINT;
+  // On a tablet or a computer. A phone on its side is wide enough to pass for one, so it is
+  // the screen that is asked, as Fit height asks it.
+  const sizable = winW >= 600 && !isPhoneScreen(window.screen);
   // What it may stand in is what Overlay places it in: the page less the keyboard, heard
   // as the keyboard comes. `winH` is a window's `resize`, which an iPad does not send.
   const page = useKeyboardInset();
-  const own = box && box.on && winW >= 600 ? fitBox(box, { w: winW, h: page.height - page.bottom }) : null;
+  const own = box && box.on && sizable ? fitBox(box, { w: winW, h: page.height - page.bottom }) : null;
   const fits = (live !== null ? live : own ? panelFit(own.w, own.h, wideScreen) : wideScreen ? "two" : "").split(" ");
   function keepBox(next) {
     setBox(next);
@@ -805,13 +809,13 @@ export function InboxPanel({
 
   // The window itself. A press of the bar, twice, goes between the size somebody made and
   // the normal one; with none made there is nowhere to go.
-  const frame = {
+  const frame = !sizable ? null : {
     box: box && box.on ? box : null,
     onBox: (b) => keepBox({ ...b, on: true }),
     onSwap: box ? () => keepBox({ ...box, on: !box.on }) : null,
     onLive: (b) => setLive(panelFit(b.w, b.h, wideScreen)),
   };
-  const barTitle = winW < 600 ? undefined
+  const barTitle = !sizable ? undefined
     : "Drag to move the window, or its edges to size it" + (box ? " · double-click for " + (box.on ? "the normal size" : "your own size") : "");
 
   return (
@@ -827,7 +831,7 @@ export function InboxPanel({
             rather than announced twice. */}
         <h2 className="mgt-sr-only" {...{ [MODAL_TITLE_ATTR]: "" }}>WhatsApp</h2>
         <Reveal show={!kbFold} inert={kbFold} style={{ flexShrink: 0 }}>
-        <div data-panel-bar="" title={barTitle} style={{ ...(winW < 600 ? null : BAR_HELD), padding: "10px 14px", borderBottom: "1px solid var(--wa-divider)", background: "var(--wa-header-bg)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        <div data-panel-bar="" title={barTitle} style={{ ...(sizable ? BAR_HELD : null), padding: "10px 14px", borderBottom: "1px solid var(--wa-divider)", background: "var(--wa-header-bg)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           {markEl}
           {showFilters ? <div style={{ display: "flex", alignItems: "center", gap: SP.base, flex: 1, minWidth: 0 }}>{filterControls}</div> : null}
           <button onClick={onClose} title={"Close the inbox" + keyHint("close")} className="mgt-hover-scale mgt-press" style={Object.assign({}, mkBtn({ fontSize: T.title, background: BTN.quiet }), { width: 36, height: 36, minHeight: 36, minWidth: 36, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, lineHeight: 1, marginLeft: "auto" })}><CloseIcon size={IC.chrome} /></button>
