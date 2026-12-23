@@ -58,6 +58,19 @@ describe("the installed app's top strip covers padding, never the header", () =>
     expect(SP.wide).toBeGreaterThanOrEqual(tall);
   });
 
+  // v19.1.0: Safari on an iPhone colours what is behind its own bar the same way.
+  it("and one at its bottom for the browser's bar, read and never drawn", () => {
+    const rule = css.match(/\n\.mgt-sheet-foot \{([^}]*)\}/)[1];
+    expect(rule).toMatch(/top: auto; bottom: 0;/);
+    // Drawn, it cuts the shadow of what stands in the footer.
+    expect(rule).toContain("mask-image: linear-gradient(transparent, transparent)");
+    expect(css).toMatch(/@media \(display-mode: standalone\) \{(?:[^{}]*\{[^{}]*\})*\s*\.mgt-sheet-foot \{ display: none; \}/);
+    const atoms = read("components/atoms.jsx");
+    // It takes the taps it covers, so only where the footer has its 12px under it.
+    expect(atoms).toContain('{tight ? null : <div className="mgt-sheet-edge mgt-sheet-foot"');
+    expect(atoms).toContain('(tight ? SP.snug : "max(12px, env(safe-area-inset-bottom))")');
+  });
+
   // v19.1.0: the count on the cog stands 6px over its button, so it is what the strip cut.
   it("brings the counts of the first row down out of it", () => {
     const strip = Number(css.match(/:root \{ --edge-h: ([1-9]\d*)px; \}/)[1]);

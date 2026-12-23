@@ -2151,7 +2151,8 @@ until the app restarts. `.mgt-edge` is that box for the page. **A phone's window
 in the window's fill, over padding that is there anyway), because a box as tall as the screen gives no colour; at 6px it did
 not work. **Nothing as wide as the screen and transparent waits at the top edge**: the refusal toast's layer did, and hid the
 real one, so it rests 12px down (`EDGE_CLEAR`). So a new full-screen surface on a phone brings a strip, and its top padding is
-never under 12px. The WhatsApp inbox has none, since its title bar starts 10px down.
+never under 12px. The WhatsApp inbox has none, since its title bar starts 10px down. **Safari does the same behind its own bar at
+the bottom**, so a phone's window has one there too (`.mgt-sheet-foot`), masked out: iOS reads the colour and nothing is drawn.
 
 **Round its keyboard bar it is `<body>` that shows**, 79px of it between a form's buttons and the keys. So `<body>` takes
 the fill of the phone surface on top (`data-ground`: the inbox, a window, the lock's cover), and a new one names its own.

@@ -44850,3 +44850,11 @@ signed in…" and "Checking your access…" stood there without it, and so did "
 server that never answers.
 
 *Gate (commit 66):* main entry 589.84 kB / 178.61 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 67 — a phone's window colours the page behind Safari's bar too.** Dark mode switched on in Settings, in Safari on the iPhone 18 Pro
+simulator: the window and the strip round the camera went dark, the 98px behind Safari's own bar stayed light until Settings was closed. The same
+cause as commit 9's, at the other edge. `sheetEdge` draws a second strip at the bottom, `.mgt-sheet-foot`. Drawn, it cut the Undo pill's shadow in
+a line, so it is masked out: iOS reads its colour all the same (#f0f3f8 to #1c1c1e and back, at once). Not in an installed app, which has no bar
+there, and not while the footer is `tight`, where it would take the lowest 6px of the buttons' taps.
+
+*Gate (commit 67):* main entry 589.84 kB / 178.61 kB gz, 6024 tests, lint ✖ 63 (0 errors), check:style OK.

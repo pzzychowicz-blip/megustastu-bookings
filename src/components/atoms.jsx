@@ -725,7 +725,14 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // v19.1.0: a phone's window has a strip of its own at the screen's top edge, in its
   // own colour (index.css, .mgt-sheet-edge): iOS colours the strip round the camera
   // from a thin fixed box there, and never from one as tall as the screen.
-  const sheetEdge = (background) => <div className="mgt-sheet-edge" data-ground="window" aria-hidden="true" style={{ background }} />;
+  // And one at its bottom, for the bar of a browser on a phone. Not while `tight`: the
+  // footer has less than its 12px under it then, and it takes the taps it covers.
+  const sheetEdge = (background) => (
+    <>
+      <div className="mgt-sheet-edge" data-ground="window" aria-hidden="true" style={{ background }} />
+      {tight ? null : <div className="mgt-sheet-edge mgt-sheet-foot" aria-hidden="true" style={{ background }} />}
+    </>
+  );
 
   // One provider around every branch, so a child can reset the scroll port that
   // actually mounted without knowing which of the four it is.

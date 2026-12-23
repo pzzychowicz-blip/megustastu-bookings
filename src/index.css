@@ -1971,6 +1971,11 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
   height: 12px;
   z-index: 2;
 }
+/* And at the window's bottom: Safari colours the page behind its own bar the same way, so
+   Dark mode switched on in Settings left that part light under a dark window until it was
+   closed (iPhone 18 Pro Simulator, iOS 27.3). Masked out: iOS reads its colour all the same,
+   and drawn it cut the Undo pill's shadow. An installed app has no bar there. */
+.mgt-sheet-foot { top: auto; bottom: 0; mask-image: linear-gradient(transparent, transparent); }
 /* v19.1.0 (/code-review): an iPhone's keyboard takes its room from the page (iOS 27), and
    what shows round the bar over its keys is <body>: a band of the page's colour under a
    window's buttons. So <body> takes the colour of the phone surface on top, and these stand
@@ -2013,6 +2018,7 @@ body:has([data-ground="lock"]) { background: var(--bg-app); }
     background: var(--bg-app);
     z-index: 150;
   }
+  .mgt-sheet-foot { display: none; }
 }
 
 @media print {
