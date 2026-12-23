@@ -2,7 +2,7 @@
 name: mgt-workflow
 version: 7
 description: >-
-  The standing workflow contract for the MGT Bookings repo (Me Gustas Tú booking system, github.com/pzzychowicz-blip/megustastu-bookings). Load it once, at the START of every session in this repo, even before a task is clear; it stays loaded after that. If it is not loaded yet, load it before planning, before any edit under src/, before any commit, push, branch, PR or version bump, and on "/code-review and ship", "ship this", "hand off" / "handoff", "sum up this thread", "give me the deployment version", "give me changelog", "continue where we left off", "what's on the roadmap", "add this to the roadmap/backlog", or any reference to earlier work, branch naming, __APP_SIGNATURE__, REFACTOR_LOG.md, DESIGN.md, GLOSSARY.md or ROADMAP.md. Covers session start, the effort level for each phase, branches and versions, the ship checklist and `npm run gate`, the one-turn ship run, the living docs, the hard rules and the hand-off. Two rules govern all of it: Claude never settles a judgement call alone (it asks, with a recommendation, in as many rounds as it takes), and never states what it has not measured.
+  The standing workflow contract for the MGT Bookings repo (Me Gustas Tú booking system, github.com/pzzychowicz-blip/megustastu-bookings). Load it once, at the START of every session in this repo, even before a task is clear; it stays loaded after that. If it is not loaded yet, load it before planning, before any edit under src/, before any commit, push, branch, PR or version bump, and on "/code-review and ship", "ship this", "let's deploy/release this", "hand off" / "handoff", "sum up this thread", "give me the deployment version", "give me changelog", "continue where we left off", "what's on the roadmap", "add this to the roadmap/backlog", or any reference to earlier work, branch naming, __APP_SIGNATURE__, REFACTOR_LOG.md, DESIGN.md, GLOSSARY.md or ROADMAP.md. Covers session start, the effort level for each phase, branches and versions, the ship checklist and `npm run gate`, the one-turn ship run, the living docs, the hard rules and the hand-off. Two rules govern all of it: Claude never settles a judgement call alone (it asks, with a recommendation, in as many rounds as it takes), and never states what it has not measured.
 ---
 
 # MGT Bookings: workflow contract (v7)
@@ -212,8 +212,8 @@ it instead of repeating it.
 - **DESIGN.md**: the visual system. A design decision goes here, never in CLAUDE.md.
 - **GLOSSARY.md**: one row per surface, control or state staff can see, with its code name.
 - **ROADMAP.md**: pending work only. When something ships, delete its entry in the same
-  commit; what is worth keeping goes in the log entry. Add one only for genuinely separate work or something he set aside, and measure
-  what it claims before you write it.
+  commit; what is worth keeping goes in the log entry. Add one only for genuinely separate
+  work or something he set aside, and measure what it claims before you write it.
 
 **A size test failed?** (`tests/doc-size.test.js`: 40,000 characters for the root CLAUDE.md,
 and a limit for each of the big notes.) Cut the story from the entry you just wrote and keep
