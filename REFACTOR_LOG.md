@@ -44789,3 +44789,10 @@ at 1x and 2.5x. A phone goes without (`zoomMark`): at 390px it took the bar a li
 390 to 998: the bar's height is the same with and without it. A comment about the row-height icon stood over the full-screen one; it is back.
 
 *Gate (commit 59):* main entry 589.71 kB / 178.56 kB gz, 6017 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 60 — a description stands clear of the line under it (off the ROADMAP).** In Admin → Modules the last line of the description sat on the
+line that starts the first row (0px), while People, the next section, keeps 8. A sweep of every Settings tab on the tablet, folds open, found two
+more: the PIN devices' lock (4px) and Layout's table count (2px). They take their own tab's gap, 8 and 6. The sweep is clean now;
+`tests/line-gap.test.js` holds the three.
+
+*Gate (commit 60):* main entry 589.71 kB / 178.56 kB gz, 6020 tests, lint ✖ 63 (0 errors), check:style OK.

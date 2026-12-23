@@ -206,7 +206,7 @@ function LockPolicy({ policy, onSet }) {
         When every PIN device locks by itself. Whoever uses it next unlocks it
         with their own PIN, so what they change carries their name.
       </div>
-      <div style={{ marginTop: SP.tight }}>
+      <div style={{ marginTop: SP.base }}>
         <PolicySwitch k="idleOn" policy={policy} onSet={onSet}
           hint="After a time with nobody touching the screen or the keyboard."
           description="Lock every PIN device after a time with nobody using it">

@@ -14,7 +14,7 @@ import { useState, useEffect } from "react";
 import { Section, Collapsible, Toggle, mkStep, mkBtn, mkDangerBtn, mkRemoveX, Reveal, SEG_TRACK, segStyle, TBadge } from "./atoms";
 import { FloorPlanEditor } from "./FloorPlanEditor"; // v17.0.0: the drag-&-drop plan editor
 import { AlertPanel, AlertRow } from "./AlertPanel";
-import { contiguousRuns, comboKey, activePickRules, PICK_RULES_MAX, R, T, FW, H, IC, M } from "../lib/constants";
+import { contiguousRuns, comboKey, activePickRules, PICK_RULES_MAX, R, T, FW, H, IC, M, SP } from "../lib/constants";
 import { AlertIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CloseIcon, EditIcon, GripIcon, TrashIcon } from "./Icons";
 import { todayStr } from "../lib/day";
 import { countLabel, joinFirstMatters } from "../lib/booking-logic";
@@ -593,7 +593,7 @@ export function LayoutTabContent({ layout, onSaveLayout = () => {}, bookings = [
         subtitle="Each table's id, capacity and zone. Shared across all devices."
         summary={countLabel(tables.length, "table", "tables") + " · " + countLabel(totalSeats, "seat", "seats")}
       >
-        <div style={{ fontSize: T.body, fontWeight: FW.medium, color: "var(--text-muted)", marginBottom: 2 }}>
+        <div style={{ fontSize: T.body, fontWeight: FW.medium, color: "var(--text-muted)", marginBottom: SP.snug }}>
           {outdoorCount} outdoor · {indoorCount} indoor · {totalSeats} seats total
         </div>
         {/* v18.19.1 (Patryk): listed by zone, outdoor first, and dragged within

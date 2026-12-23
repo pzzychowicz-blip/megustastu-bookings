@@ -809,7 +809,7 @@ export function AdminTabContent({
         <div style={{ fontWeight: FW.bold, fontSize: T.body, color: "var(--text-primary)" }}>
           Modules
         </div>
-        <div style={{ fontSize: T.micro, color: "var(--text-muted)", marginTop: 2 }}>
+        <div style={{ fontSize: T.micro, color: "var(--text-muted)", marginTop: 2, marginBottom: SP.base }}>
           Whole features this restaurant uses, or does not. Switching one off hides
           it everywhere for everybody &mdash; it changes nothing in the database, so
           turning it back on restores what was there.
