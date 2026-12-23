@@ -2153,10 +2153,17 @@ export function useFlip(deps, isQuiet) {
 // The value was right since v17.15.0; the moment it was counted from was not.
 // `skip` (ModalPresence's hand-off, below): this close unmounts at once, with
 // no leaving phase at all.
+// v19.1.0 (/code-review): a hold asks `wanted` before it unmounts. Its cleanup takes one
+// more render to run, and a window opened again mid-exit costs more than what is left of
+// the hold: overdue by then, it fired first and unmounted the new one. The modal stack
+// still held it, so the page stayed inert under nothing (Escape then N, or a second tap
+// on the inbox's close; the tablet has no Escape, only a reload).
 function usePresenceLifecycle(show, outMs, skip) {
   const [render, setRender] = useState(show === true);
   const [leaving, setLeaving] = useState(false);
+  const wanted = useRef(show);
   useEffect(function () {
+    wanted.current = show;
     if (show) { setRender(true); setLeaving(false); return; }
     if (!render) return;                    // never shown → nothing to animate out
     if (skip) setRender(false);
@@ -2165,7 +2172,10 @@ function usePresenceLifecycle(show, outMs, skip) {
   }, [show]);
   useEffect(function () {
     if (!leaving) return undefined;
-    return afterFrame(function () { setRender(false); setLeaving(false); }, outMs);
+    return afterFrame(function () {
+      if (wanted.current) return;
+      setRender(false); setLeaving(false);
+    }, outMs);
   }, [leaving, outMs]);
   return [render, leaving];
 }

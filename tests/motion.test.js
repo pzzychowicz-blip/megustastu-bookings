@@ -193,7 +193,7 @@ describe("exit holds outlast their animations", () => {
     const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
     const body = atoms.slice(atoms.indexOf("function usePresenceLifecycle("), atoms.indexOf("export function Presence("));
     expect(body.length).toBeGreaterThan(0);
-    expect(body).toMatch(/if \(!leaving\) return undefined;\s*return afterFrame\(function \(\) \{ setRender\(false\); setLeaving\(false\); \}, outMs\);\s*\}, \[leaving, outMs\]\)/);
+    expect(body).toMatch(/if \(!leaving\) return undefined;\s*return afterFrame\(function \(\) \{\s*if \(wanted\.current\) return;\s*setRender\(false\); setLeaving\(false\);\s*\}, outMs\);\s*\}, \[leaving, outMs\]\)/);
     expect(body, "no hold started in the effect that sets leaving").not.toMatch(/setTimeout\(/);
     const lib = code(join(ROOT, "src/lib/after-frame.js"), "utf8");
     expect(lib).toMatch(/requestAnimationFrame\(function \(\) \{ t = setTimeout\(fn, ms\); \}\)/);

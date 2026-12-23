@@ -44652,3 +44652,13 @@ jumped 80ms later. The frame now notes nothing when there is nowhere to go (`onS
 tablet: finger 961, 941, 901, 881, 861, edge 962, 942, 902, 882, 862, with no animation running.
 
 *Gate (commit 44):* main entry 598.88 kB / 181.58 kB gz, 5964 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 45 — a window opened again as it closes is there (/code-review).** Found while testing commit 44: closing a window and opening it
+again within a quarter of a second could leave the whole page locked, `inert` under a window that was not drawn. The exit's timer is called
+off by the cleanup of an effect that runs one render later, and building the window again takes the tablet longer than the timer has left, so
+the timer fired first and unmounted the new window, with the modal stack still holding it. Reached by a second tap on the inbox's ✕ where it
+stands over the WhatsApp button (commit 24 lets a tap through a leaving window), and by keys: Escape then N at 200ms, Escape then I at 140 and
+200ms. Escape freed it; the tablet has none, so only a reload did. The timer now asks whether the window is wanted before it unmounts
+(`usePresenceLifecycle`, under every Presence, Toast and ModalPresence). On the tablet the same nine sequences all end with the window open.
+
+*Gate (commit 45):* main entry 598.88 kB / 181.57 kB gz, 5967 tests, lint ✖ 63 (0 errors), check:style OK.
