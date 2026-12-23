@@ -73,6 +73,7 @@ npm run test:rules   # security-rules tests on a local Firebase emulator (needs 
 npm run lint         # ESLint
 npm run check:style  # design-token and style invariants
 npm run build        # production build
+npm run gate         # the build and the three checks above, as CI runs them: before every commit
 ```
 
 Sister app: [MGT Scheduling](https://github.com/pzzychowicz-blip/megustastu-scheduling),
