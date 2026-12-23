@@ -40132,6 +40132,10 @@ booking under a held finger · Tab to a block under the ruler with Lock navigati
 454.67 kB (134.20 gz), 4,241 tests, 0 lint errors and 63 warnings, style OK, on 71 commits over `origin/main`'s `77516a63`, this one
 included.
 
+*Moved here from `DESIGN.md` on 2026-12-23*, readings its trim would have lost. Before H6, scrolled to tables 6–13, the hour ruler was 198px
+above the screen, so a late booking could not be read against the clock. Before M3, `--text-faint` read 2.7 to 3.0:1 in Light and 3.51:1 in
+Dark. And the button bar M1 raised had stood at 3 on the argument that a button is large and that its position and shape carry the meaning.
+
 ## v18.14.1 — a Gemini overload gets a second try and an honest answer
 
 **Date:** 2026-11-02 · **Branch:** `fix/v18.14.1-gemini-overload`
@@ -44858,3 +44862,8 @@ there, and not while the footer is `tight`, where it would take the lowest 6px o
 iPad Pro 13 simulators (iOS 27.3, the installed apps and Safari); what that found is 45, 46, 49 to 56, 62 and 64 to 67. Commits 57 to 61 and 63 took off
 the ROADMAP what this version had put there, all but the notes trim, which stays a docs PR of its own (Patryk, 2026-12-22). Not looked at: the wait sign
 on the PIN screens and the lock's cover on a phone, which need a PIN set up on the device; tests hold both.
+
+*Moved here from `DESIGN.md` on 2026-12-23*, the readings behind commit 57: in Light a notice's count 3.5 to 4.3:1, the waitlist's "#1"
+4.39, the notices' arrow 2.6 and a draft card's × 2.8; today's number on the fullest day of the month 3.37:1 over the accent's own wash;
+`--accent` as a link 3.3:1 on a card in Dark, and the blue words on a quiet button ("copy → all", "+ Add tier") the worst of all. And why
+the full-screen bar has ONE view button: on the tablet it has 70px free, and the header's three words need 220.

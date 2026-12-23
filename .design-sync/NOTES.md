@@ -27,8 +27,8 @@ Read this first; add to it whenever a sync teaches something new.
   is slightly wider, and one line wraps where the app's does not (the
   timeline's empty-day prompt orphans "in.").
 - **Guidelines:** a short `conventions.md` (the README header), not all of
-  `DESIGN.md`. At 112 KB and mostly history and code-level rules, `DESIGN.md`
-  is too heavy for the design agent to read on every design.
+  `DESIGN.md`. At about 130,000 characters, much of it code-level rules,
+  `DESIGN.md` is too heavy for the design agent to read on every design.
 - **Icons:** one shared preview template (`previews/_shared/icon-card.tsx`)
   instead of blank floor cards.
 

@@ -13,6 +13,14 @@
 //
 // The limit is the tool's own line, not a target: the number below is where the
 // warning starts.
+//
+// The files in TRIMMED are read beside the code they are about, and from
+// 2026-10-28 to 2026-12-23 each grew by 25,000 to 68,000 characters with nothing
+// counting. Each was then cut to its rules, and its limit is that size plus about
+// 5% (Patryk): an ordinary version fits.
+// When one fails, cut the STORY, never the rule: how a thing was found and what
+// it measured belong in REFACTOR_LOG.md under the version, so check that they
+// are there first. Raising a limit is Patryk's call.
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -28,5 +36,21 @@ describe("the root CLAUDE.md stays under the size every session pays for", () =>
   });
   it("still says so itself, where the next edit will see it", () => {
     expect(text).toContain("`tests/doc-size.test.js` fails it above 40,000 characters");
+  });
+});
+
+const TRIMMED = [
+  ["DESIGN.md", 138000],
+];
+
+describe.each(TRIMMED)("%s stays at its rules and their reasons", (file, limit) => {
+  const text = readFileSync(fileURLToPath(new URL("../" + file, import.meta.url)), "utf8");
+  const said = String(limit).replace(/(\d{3})$/, ",$1");
+
+  it("is at most " + said + " characters", () => {
+    expect(text.length, file + " is " + text.length + " characters: move a story to REFACTOR_LOG.md under its version, and keep the rule").toBeLessThanOrEqual(limit);
+  });
+  it("still says so itself, where the next edit will see it", () => {
+    expect(text.replace(/\s+/g, " ")).toContain("`tests/doc-size.test.js` fails this file above " + said + " characters");
   });
 });
