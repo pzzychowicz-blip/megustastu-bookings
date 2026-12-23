@@ -44564,3 +44564,12 @@ used the bell meanwhile. Checked on the tablet with a write the real server refu
 and undone." on top; Retry lands it and the strip folds.
 
 *Gate (commit 34):* main entry 598.32 kB / 181.29 kB gz, 5945 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 35 — a sized inbox comes out from behind an iPad's keyboard (/code-review).** The iPad's keyboard takes its share from the page
+itself (1000 to 502px in the installed app, iOS 27.3 simulator), so the keyboard inset rightly read 0, nothing re-rendered, and an inbox
+somebody had sized stayed where it was, 788px tall from y 204, with the reply box under the keyboard for as long as it was up.
+`useKeyboardInset` now carries the page's height too, and the window is fitted to that. Checked on the iPad Pro 13 simulator, on its side:
+tap the reply box and the window stands at y 8, 486px tall, the box over the keyboard; hide the keyboard and it is back at 204, 788px tall,
+the stored size untouched. At its normal size the inbox always followed by itself.
+
+*Gate (commit 35):* main entry 598.32 kB / 181.27 kB gz, 5946 tests, lint ✖ 63 (0 errors), check:style OK.

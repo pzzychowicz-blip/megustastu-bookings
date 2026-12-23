@@ -25,6 +25,7 @@ import { useState, useEffect, useRef, useId } from "react";
 import { useWinW } from "../../hooks/useWinW";
 import { useWinH } from "../../hooks/useWinH";
 import { useShortViewport } from "../../hooks/useShortViewport";
+import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { isCompact } from "../../lib/compact-shell";
 import { INBOX_TWO_PANE_BREAKPOINT, INBOX_COMPACT_HEIGHT, sortConversations, conversationSearchNames, intentBannerVisible } from "../../lib/whatsapp";
 import { ConversationList } from "./ConversationList";
@@ -187,7 +188,10 @@ export function InboxPanel({
   const [box, setBox] = useState(readBox);
   const [live, setLive] = useState(null);
   const wideScreen = winW >= INBOX_TWO_PANE_BREAKPOINT;
-  const own = box && box.on && winW >= 600 ? fitBox(box, { w: winW, h: winH }) : null;
+  // What it may stand in is what Overlay places it in: the page less the keyboard, heard
+  // as the keyboard comes. `winH` is a window's `resize`, which an iPad does not send.
+  const page = useKeyboardInset();
+  const own = box && box.on && winW >= 600 ? fitBox(box, { w: winW, h: page.height - page.bottom }) : null;
   const fits = (live !== null ? live : own ? panelFit(own.w, own.h, wideScreen) : wideScreen ? "two" : "").split(" ");
   function keepBox(next) {
     setBox(next);

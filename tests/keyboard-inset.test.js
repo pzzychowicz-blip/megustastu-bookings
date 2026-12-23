@@ -139,8 +139,17 @@ describe("N1: the keyboard's inset, from the visual viewport", () => {
   it("v18.4.0: the panel on a phone pads its top by it, and the hook carries both", () => {
     expect(Overlay).toContain("paddingTop: mob ? kb.top : 0,");
     const hook = stripComments(read("src", "hooks", "useKeyboardInset.js")).join("\n");
-    expect(hook).toContain("return { bottom: keyboardInsetOf(win).bottom, top: coveredTopOf(win) };");
-    expect(hook).toContain("prev.bottom === next.bottom && prev.top === next.top ? prev : next");
+    expect(hook).toContain("return { bottom: keyboardInsetOf(win).bottom, top: coveredTopOf(win), height: root ? root.clientHeight : 0 };");
+  });
+  it("v19.1.0: is new state when the page itself got shorter, which an iPad says no other way", () => {
+    // The installed iPad app, iOS 27.3, on its side: the page 1000 → 502 and nothing covered.
+    expect(keyboardInsetOf(win(502, 502, 0))).toEqual({ bottom: 0 });
+    const hook = stripComments(read("src", "hooks", "useKeyboardInset.js")).join("\n");
+    expect(hook).toContain("prev.bottom === next.bottom && prev.top === next.top && prev.height === next.height ? prev : next");
+    // The two places that fit the inbox's own size ask the same height.
+    const Inbox = stripComments(read("src", "components", "whatsapp", "InboxPanel.jsx")).join("\n");
+    expect(Inbox).toContain("fitBox(box, { w: winW, h: page.height - page.bottom })");
+    expect(Overlay).toContain("view={{ w: root.clientWidth, h: root.clientHeight - kb.bottom }}");
   });
 
   it("is nothing where the keyboard resizes the layout viewport itself (Android)", () => {

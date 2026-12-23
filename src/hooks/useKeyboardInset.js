@@ -1,5 +1,5 @@
 // src/hooks/useKeyboardInset.js
-// v18.3.0 (N1) — `useKeyboardInset()` → `{ bottom, top }` in px: how much of a
+// v18.3.0 (N1) — `useKeyboardInset()` → `{ bottom, top, height }` in px: how much of a
 // full-screen fixed box the on-screen keyboard is covering (`bottom`), and since
 // v18.4.0 how much of it iOS has moved above the visible area (`top`, below). `Overlay` calls
 // it, so every modal keeps its Save above the keyboard, and since v19.0.0 the lock's cover
@@ -117,9 +117,17 @@ export function coveredTopOf(win) {
   return root.clientHeight - vv.height > KB_MIN && top > 0 ? Math.round(top) : 0;
 }
 
+// v19.1.0 (/code-review) — and the page's own height, `clientHeight`, because the iOS
+// keyboard can take its share from the LAYOUT viewport too. Measured in the installed
+// app on the iOS 27.3 simulators: the iPhone's page went from 812 to 442px and the
+// iPad's from 1000 to 502, with `offsetTop` 0, so `bottom` rightly read 0, nothing in
+// this state changed, and a box placed by a height (the WhatsApp inbox at a size of
+// somebody's own) stayed behind the keyboard, reply box included. An iPad sends no
+// window `resize` for it, only the visual viewport's, which is what this hears.
 function readInset() {
   const win = typeof window !== "undefined" ? window : null;
-  return { bottom: keyboardInsetOf(win).bottom, top: coveredTopOf(win) };
+  const root = win && win.document ? win.document.documentElement : null;
+  return { bottom: keyboardInsetOf(win).bottom, top: coveredTopOf(win), height: root ? root.clientHeight : 0 };
 }
 
 export function useKeyboardInset() {
@@ -129,7 +137,7 @@ export function useKeyboardInset() {
     if (!vv) return undefined;
     function measure() {
       const next = readInset();
-      setInset(function (prev) { return prev.bottom === next.bottom && prev.top === next.top ? prev : next; });
+      setInset(function (prev) { return prev.bottom === next.bottom && prev.top === next.top && prev.height === next.height ? prev : next; });
     }
     vv.addEventListener("resize", measure);
     vv.addEventListener("scroll", measure);
