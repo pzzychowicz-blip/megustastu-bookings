@@ -188,7 +188,7 @@ export function TimeZonePicker({ value, onPick, ariaLabel = "Time zone", style }
                 >
                   <span style={{ flex: 1, minWidth: 0, fontSize: T.body, fontWeight: sel ? FW.bold : FW.medium, color: S.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{zoneName(tz)}</span>
                   <span style={{ fontSize: T.body, color: S.muted, flexShrink: 0 }}>{offsets.get(tz)}</span>
-                  {sel ? <span aria-hidden="true" style={{ color: "var(--accent)", display: "flex", flexShrink: 0 }}><CheckIcon size={IC.inline} /></span> : null}
+                  {sel ? <span aria-hidden="true" style={{ color: "var(--accent-text)", display: "flex", flexShrink: 0 }}><CheckIcon size={IC.inline} /></span> : null}
                 </div>
               );
             })}

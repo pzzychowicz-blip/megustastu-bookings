@@ -102,12 +102,13 @@ import { useSettingsPanel } from "./hooks/useSettingsPanel";
 // First component file in the codebase using JSX syntax. App.jsx now also
 // uses JSX (Phase C3b) so the original B1 note about RC()-vs-JSX
 // compatibility no longer applies — both files share a single style.
-import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge } from "./components/atoms";
+import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
 // v17.3.4: the two notification-layout render units (state stays in BookingApp).
 import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
+import { pageW } from "./lib/page-size";
 import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
 import { nextFreeAfter } from "./lib/cell-offer";
@@ -117,6 +118,8 @@ import { movedSlot, movedReplyWords } from "./lib/whatsapp";
 import { planAssign, planReassign, planReshuffle, planUnlock, lockedOn, swapSlot, liveSwap } from "./lib/manual-assign";
 import { planStatus, planCancel, completeCleared, seatClashSnap } from "./lib/status-change";
 import { appBannerSections } from "./components/AppBanners";
+import { FullBar } from "./components/FullBar"; // v19.1.0
+import { FullCardButton } from "./components/FullCardButton";
 import { NotificationStrip } from "./components/NotificationStrip";
 
 
@@ -337,6 +340,7 @@ import { useGeneralSettings } from "./hooks/useGeneralSettings";
 import { useUserPrefs } from "./hooks/useUserPrefs";
 // v18.13.2: the shell's preferences and Split View. `readTlSettings` seeds the zoom,
 // `readThemePref` is what SignedOutTheme mounts with.
+import { useFullCard } from "./hooks/useFullCard"; // v19.1.0
 import { useShellPrefs, readTlSettings, readThemePref } from "./hooks/useShellPrefs";
 import { useLayout } from "./hooks/useLayout";
 import { useSettingsUndo } from "./hooks/useSettingsUndo";
@@ -485,7 +489,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.0.3"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.1.0"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -544,8 +548,8 @@ const DAY_DISMISS_KEYS=Object.freeze(["late","overlap","wait"]);
 // both buttons clear of an iPhone's home indicator, and (v18.3.0, N7) the side
 // insets keep them clear of the notch in landscape; in portrait those are 0.
 const MOBILE_BAR={
-  position:"fixed",left:0,right:0,bottom:0,zIndex:100,
-  display:"flex",gap:8,padding:"8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left))",
+  position:"fixed",left:0,right:0,bottom:0,zIndex:100,visibility:"visible",
+  display:"flex",gap:8,padding:"8px max(12px, var(--side-r)) 8px max(12px, var(--side-l))",
   paddingBottom:"calc(8px + env(safe-area-inset-bottom, 0px))",
   background:"var(--bg-sheet-mobile)",borderTop:"1px solid var(--border-soft)",boxShadow:"var(--shadow-soft)"
 };
@@ -553,6 +557,9 @@ const MOBILE_BAR={
 // minHeight) + the bar's 8px padding top and bottom + its 1px top hairline +
 // the safe area. Measured: the bar stands 61px on a phone with no inset.
 const MOBILE_BAR_SPACER={flexShrink:0,height:"calc("+(H.touch+16+1)+"px + env(safe-area-inset-bottom, 0px))"};
+// v19.1.0: the header while a card fills the screen. Hidden and out of the layout, yet
+// mounted: the phone's bottom bar lives in it and stays (MOBILE_BAR is visible).
+const HEADER_AWAY={position:"absolute",visibility:"hidden",height:0,overflow:"hidden"};
 const CHROME_BTN=mkBtn({
   background:BTN.quiet, width:H.chrome, height:H.chrome, minHeight:H.chrome, padding:0,
   display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0
@@ -1206,7 +1213,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     isOnline, writeWarning, setWriteWarning,
     parkedWrites, retryParked, discardParked,
     loadBannerShown, reconnectShown, resyncing, bookingsReady,
-    loadStalled, readError, hasConnected, forceReconnect,
+    loadStalled, readError, hasConnected, reconnectNow, reconnectState, retryLoad, loadRetry,
     firstLoadCount, readDatabaseRoot,
   } = usePersistence({ autoOptimizer, nowMins });
 
@@ -1530,6 +1537,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.13.2: the shell's preferences and Split View, out of this body. Below
   // `setSplitMenuFor` for `confirmSplit`, above `activeView` for `split`: a hook's
   // arguments are read at the call, and its outputs are not hoisted.
+  // v19.1.0: the full-screen card. Above useShellPrefs, which pins the shell for it.
+  const {full,setFullCard,notesOpen,setNotesOpen,shellRef}=useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length});
+  const [barSlot,setBarSlot]=useState(null);
   const {
     themePref,isDark,onToggleDark,onToggleAutoTheme,
     appWidth,onSetAppWidth,
@@ -1540,6 +1550,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     navLocked,onToggleNavLock,
     splitEnabled,onToggleSplitEnabled,
     swEnabled,onToggleSw,
+    fitHeight,onSetFitHeight,canFit,
+    rows,onSetRowSize,planFits,onSetPlanWide,
     tlSettings,onSetTlSetting,
     largeText,onToggleLargeText,
     indoorTint,onToggleIndoorTint,
@@ -1551,13 +1563,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     confirmSplit,swapSides,toggleSplitDir,exitSplit,setSplitRatio,
     splitSideBySideOk,canTurnSplit,shellFixed,
   }=useShellPrefs({
-    bookingsReady,flashRefusal,isMobile,prefsLoaded,saveUserPrefs,
-    setSplitMenuFor,setTimelineZoom,setView,userPrefs,winW,
+    bookingsReady,flashRefusal,full,isMobile,prefsLoaded,saveUserPrefs,
+    setSplitMenuFor,setTimelineZoom,setView,userPrefs,view,winW,
   });
   // Which view the keyboard acts on: the focused pane's in a split, else `view`.
   // Declared HERE, not next to `pickView` further down, because
   // useKeyboardShortcuts' ctx object is built mid-render and a `const` used
   // before its declaration is a TDZ ReferenceError, not a hoist.
+  // Full screen keeps a split as it is (v19.1.0, Patryk).
   const activeView=split?split[focusedPane]:view;
   // v18.13.0 (#28): which view a crash happened in, kept where it outlives this tree.
   // In the render and not an effect: a view that throws as it opens never commits, so
@@ -2150,6 +2163,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       reduceMotion:["app:reduceMotion",onToggleReduceMotion], sw:["app:swEnabled",onToggleSw],
       planGestures:["app:planGestures",onTogglePlanGestures], planAvail:["app:planAvail",onTogglePlanAvail],
       navLock:["app:navLocked",onToggleNavLock], splitEnabled:["app:splitEnabled",onToggleSplitEnabled],
+      fitHeight:["app:fitHeight",onSetFitHeight],
       tlSetting:["app:timeline",onSetTlSetting], largeText:["app:largeText",onToggleLargeText],
       indoorTint:["app:indoorTint",onToggleIndoorTint], cellBook:["app:cellBook",onToggleCellBook],
       vibrate:["app:vibrateOnDrag",onToggleVibrate], dragHold:["app:dragHold",onSetDragHold],
@@ -2756,7 +2770,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function flashRefusal(text){flashPerm({text:text});}
   function flashPerm(msg){
     const el=toastAnchorRef.current;
-    setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,window.innerWidth)));
+    setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,pageW(window))));
     clearTimeout(permMsgTimer.current);
     permMsgTimer.current=setTimeout(function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},3500);
   }
@@ -3049,6 +3063,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // the FOCUSED pane, not on the stale single-view `view`. Passing activeView
     // here means the whole hook is split-aware without touching each branch.
     view:activeView,setView:setView,goView:pickView,
+    full:full,toggleFull:toggleFull,
     viewDate:viewDate,
     timelineZoom:timelineZoom,setTimelineZoom:setTimelineZoomManual,tlFollowZoom:tlSettings.followZoom,tlMaxZoom:tlSettings.maxZoom,
     followNow:followNow,setFollowNow:setFollowNow,
@@ -3871,6 +3886,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       loadFailed:!bookingsReady&&loadStalled,
       readError:readError,
       hasConnected:hasConnected,
+      loadRetry:loadRetry,
+      onRetryLoad:retryLoad,
       dayClosed:dayClosed,
       // v18.10.0: a special day's note, or null on a weekday's closing.
       closedSpecial:viewHours.special?viewHours.note:null
@@ -4065,7 +4082,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only the code's own change resumes; the door is read from its ref, and both doors read the form from formRef
   useEffect(function(){const door=resumeDoorRef.current;if(!door)return;resumeDoorRef.current=null;if(door==="waitlist") addFormToWaitlist();else doSave();},[form.phone]);
   const viewActionsRef=useRef({});
-  viewActionsRef.current={openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
+  viewActionsRef.current={full,setFullCard,onSetRowSize,onSetPlanWide,openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
     // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
     // the rows `laterOn` reads, and the dialog's answer.
     bookings,openNewWith,doSave,saveWalkin,doSaveWalkin,forceReshuffle,delBooking,reassignBooking,assignFromPicker,addBlock,removeBlock,addDraftToWaitlist,addFormToWaitlist,addWalkinToWaitlist,removeWaiting,clearAndSeat,openSettle,settleAsked,carryAsked,settleBackAsked,settingsSave:settingsUndo.save,
@@ -4112,6 +4129,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // whole block layout on every keystroke: the exact failure CLAUDE.md
       // records for `liveBookings`.
       onSetZoom:function(z){R.current.setTimelineZoomManual(z);},
+      onFull:function(fromKey){R.current.setFullCard(true,fromKey);},
+      onRowSize:function(v){R.current.onSetRowSize(v);},
+      onPlanWide:function(v){R.current.onSetPlanWide(v);},
       // v18.4.0: Print opens the chooser (day sheet, timeline, both).
       // Through the ref, like every wrapper here: this object is built once,
       // and the range it opens with is the VIEWED day's.
@@ -4136,10 +4156,23 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // CLAUDE.md's gotcha describes, and caught by loading the page.
   const emptyWalkin=isViewToday?VA.onWalkin:null;
 
+  // v19.1.0: each card's full-screen button, or the header's where the header has the
+  // cards' controls; none while a card is full, whose bar has the way back. A split has
+  // ONE, with its tools in the header (ViewSwitcher), because it fills with both views.
+  const headFull=compact&&!split&&!full;
+  // A phone's stands beside the connection dot, in the one row that always has the room: on
+  // a card it took a line of its own, and on the date row it did whenever somebody waited.
+  const titleFull=isMobile&&!full;
+  const onFull=full||headFull||titleFull||split?null:VA.onFull;
   const planView=<PlanView
+    full={full}
+    onFull={onFull}
     bookings={bookings}
     date={viewDate}
     layout={layout}
+    fitRoom={planFits}
+    canFit={canFit}
+    onWide={VA.onPlanWide}
     blocks={tableBlocks}
     nowMins={nowMins}
     late={lateMap}
@@ -4215,7 +4248,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     onReshuffle={VA.onReshuffle}
     reshuffleOn={!!reshuffleBtn}
     reshuffleLit={!!reshuffleBtn&&reshuffleBtn.lit}
-    toolbarFolded={toolbarFolded}
+    toolbarFolded={toolbarFolded||full}
+    full={full}
+    barSlot={full?barSlot:null}
+    onFull={onFull}
+    fitRows={rows.fit}
+    canFit={canFit}
+    minRow={fitHeight?fitHeight.minRow:undefined}
+    rowSize={rows.hand}
+    onRowSize={VA.onRowSize}
+    showRowBtns={full||!isMobile} zoomMark={full&&!isMobile}
     largeText={largeText}
     indoorTint={indoorTint}
     turnBuffer={turnBuffer}
@@ -4266,13 +4308,19 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     onToggleFinished={VA.onToggleFinished}
     tagFilter={listTagFilter}
     onTagFilter={VA.onTagFilter}
+    onFull={onFull}
     onNew={VA.onNew}
     emptyWalkin={emptyWalkin}
     isEmpty={isEmptyDay}
     dayClosed={dayClosed}
     currency={generalSettings.currency} />;
+  // The strip in full screen waits behind the bar's bell. FullBar adds up what it holds:
+  // a `reduce` over the sections HERE makes the React Compiler give up on this component.
+  const stripShown=notifSections.length>0&&(!full||notesOpen);
+  // The last one has gone: the next waits behind the bell again, like any other.
+  if(notesOpen&&!notifSections.length) setNotesOpen(false);
   const viewEl={timeline:timelineEl,list:listEl,plan:planView};
-  const mainView=viewEl[view];
+  const mainView=viewEl[activeView];
 
   // ── v17.5.0: Split View handlers ────────────────────────────────────────────
   // A plain tap on a view button REPLACES the focused pane; if that view is
@@ -4280,6 +4328,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // occupy both (which would collide on the singleton timelineZoom /
   // selectedListId / showFinished state). Outside a split it's the original
   // behaviour, slide direction included.
+  function toggleFull(){setFullCard(!full,true);}
   function pickView(v){
     if(split){
       const other=focusedPane==="a"?"b":"a";
@@ -4305,6 +4354,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.14.0 (L5): where the Summary's opened body draws, the row under the date
   // row. State, not a ref: the Summary is memoised and has to hear when it exists.
   const [summaryBodySlot,setSummaryBodySlot]=useState(null);
+  // v19.1.0: Settings' tab bar is drawn in its window's pinned header, which is
+  // App's, while the bar is the lazy SettingsContent's: the same portal.
+  const [settingsTabsSlot,setSettingsTabsSlot]=useState(null);
   const summaryPanel=<Summary
     bookings={bookings}
     date={viewDate}
@@ -4494,7 +4546,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     online={pinOnline}
     onApproved={function(by){actionsRef.current.approved(by);}}
     onClose={function(){setApproveAsk(null);}} /></Suspense>:null}</ModalPresence></div>;
-  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={forceReconnect} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
+  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={reconnectNow} reconnecting={reconnectState} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
 
   // v17.1.0: Suspense INSIDE the ModalPresence (fallback null) so the open/close
   // animation contract is untouched — on first open the lazy chunk pops in a
@@ -4508,13 +4560,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
 
   return (
     <div
+      ref={shellRef}
       style={Object.assign({background:"var(--bg-app)",
         // v18.3.0 (N7): a phone's side paddings clear the notch in landscape;
-        // the side insets are 0 in portrait, so portrait is unchanged.
+        // the side insets are 0 in portrait, so portrait is unchanged. v19.1.0: asked by
+        // the compact layout, which is what a phone on its side gets (874px is no `isMobile`).
         // v18.14.2: no shell's top padding may be under .mgt-edge's 12px. An
         // installed app paints that strip OVER whatever sits in it, and compact's
         // 8px left the top 4px of the header's buttons under it.
-        padding:isMobile?"12px max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))":compact?"12px 16px 0":"16px",fontFamily:"var(--font-app)",color:S.text,boxSizing:"border-box"},
+        padding:isMobile?"12px max(12px, var(--side-r)) calc(12px + env(safe-area-inset-bottom)) max(12px, var(--side-l))":compact?"12px max(16px, var(--side-r)) 0 max(16px, var(--side-l))":"16px",fontFamily:"var(--font-app)",color:S.text,boxSizing:"border-box"},
         /* v17.5.0: shellFixed → a 100dvh flex column whose inner region scrolls,
            so the header + date rows stay put. Off = the original growing block.
            v17.5.0 correction: NO overflow:hidden here. It clipped the List
@@ -4523,7 +4577,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
            whereas normally that lift just bleeds to the window edge. It was
            only ever belt-and-braces: html+body are already overflow:hidden in
            this mode (see the body effect above), so nothing can scroll here. */
-        shellFixed?{height:"100dvh",display:"flex",flexDirection:"column"}:{minHeight:"100dvh"})}><div style={Object.assign({maxWidth:appWidthFit?"none":appWidth,margin:"0 auto"},shellFixed?{flex:1,minHeight:0,width:"100%",display:"flex",flexDirection:"column"}:null)}>{/* v17.0.0 correction: adjustable per-device width (Settings→General; was fixed 1000, then 1600). v18.18.0: none while Fit to screen is on, the default on every device. */}
+        shellFixed?{height:"100dvh",display:"flex",flexDirection:"column"}:{minHeight:"100dvh"})}><div style={Object.assign({maxWidth:appWidthFit?"none":appWidth,margin:"0 auto"},shellFixed?{flex:1,minHeight:0,width:"100%",display:"flex",flexDirection:"column"}:null)}>{/* v17.0.0 correction: adjustable per-device width (Settings→General; was fixed 1000, then 1600). v18.18.0: none while Fit width is on, the default on every device. */}
           {/* v17.14.0: the skip link. v17.12.0 added the landmarks, which are the
               programmatic bypass and cost nothing visually; this is the one for
               sighted keyboard users, in an app that is explicitly keyboard-driven
@@ -4547,11 +4601,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               It is deliberately outside <header>, so `inert` while a modal is
               open does not reach it — a skip link inside an inert subtree is
               silently unfocusable, the same trap as a live region in one. */}
-          <a className="mgt-skip" href="#mgt-main" title="Jump past the header to the bookings">Skip to bookings</a><header
+          <a className="mgt-skip" href="#mgt-main" title="Jump past the header to the bookings">Skip to bookings</a><header className="mgt-top-row"
           /* v17.12.0: `inert` while a modal is open — see the <main> note below. */
           inert={anyModal}
           ref={headerRef}
-          style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:compact?8:12,flexWrap:"wrap",gap:8,flexShrink:0}}>{/* v17.9.0 (Patryk): the cog leads the title block. The two lines
+          style={full?HEADER_AWAY:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:compact?8:12,flexWrap:"wrap",gap:8,flexShrink:0}}>{/* v17.9.0 (Patryk): the cog leads the title block. The two lines
               beside it ARE the restaurant's configuration read back — its name,
               its table counts, its opening hours — and the control that edits
               all three now sits against them instead of across the row in a
@@ -4565,7 +4619,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               style={GEAR_BTN}><CogIcon size={IC.chrome} /><CountBadge n={crashes.count} plus={crashes.more} float background="var(--app-danger-solid)" /></button><div style={{minWidth:0}}><h1 style={{fontSize:isMobile||compact?T.title:T.display,fontWeight: FW.bold,margin:0,whiteSpace:compact?"nowrap":undefined}}>{generalSettings.restaurantName}</h1>{compact?null:<div style={{fontSize: T.body,color:S.text,fontWeight: FW.medium}}>{/* v18.2.0: separators. The double spaces between the three facts were
                 collapsed by HTML to one, so it read "4 indoor 9 outdoor 13:00 -
                 22:00" — one run of numbers (the design critique). A middle dot
-                between facts, an en dash in the range. */}{INDOOR.length+" indoor · "+OUTDOOR.length+" outdoor · "+(dayClosed?"Closed":hourLabel(OPEN)+"–"+hourLabel(CLOSE))+(viewHours.special?" · "+(viewHours.note||"special day"):"")}</div>}</div>{isMobile?<div style={{marginLeft:"auto",flexShrink:0}}>{connStatus}</div>:null}</div><div ref={headCtrlRef} style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",justifyContent:"flex-end",flexGrow:1,minWidth:0}}>{/* v18.14.0 (H7): Follow and zoom on a short screen, easing out with the
+                between facts, an en dash in the range. */}{INDOOR.length+" indoor · "+OUTDOOR.length+" outdoor · "+(dayClosed?"Closed":hourLabel(OPEN)+"–"+hourLabel(CLOSE))+(viewHours.special?" · "+(viewHours.note||"special day"):"")}</div>}</div>{isMobile?<div style={{marginLeft:"auto",flexShrink:0,display:"flex",alignItems:"center",gap:SP.snug}}>{titleFull?<FullCardButton onPress={function(k){setFullCard(true,k);}} />:null}{connStatus}</div>:null}</div><div ref={headCtrlRef} style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",justifyContent:"flex-end",flexGrow:1,minWidth:0}}>{/* v18.14.0 (H7): Follow and zoom on a short screen, easing out with the
               Timeline when the view changes. v18.18.0 (Patryk): first in this group,
               before Timeline/List/Plan, as on a big screen they sit on the right. He
               chose it knowing that where the group takes a line of its own (today,
@@ -4574,7 +4628,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               buttons stay put and the edge wipes them (atoms.jsx, Reveal). The
               `flexShrink: 0` box keeps the fold from squeezing them first: without
               it "· Whole day" (a Reveal, minimum width 0) gave up its 68px and "−"
-              slid 69px right, measured at 998 x 507. */}<Reveal horizontal end speed="move" show={toolbarFolded}>{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls zoom={timelineZoom} setZoom={VA.onSetZoom} maxZoom={tlSettings.maxZoom} followZoom={tlSettings.followZoom} followNow={followNow} setFollowNow={setFollowNow} isToday={viewDate===todayStr()} /></div>:null}</Reveal><ViewSwitcher
+              slid 69px right, measured at 998 x 507. `terse` (v19.1.0) leaves those
+              words out here: with WhatsApp's button in the row they wrapped it, and a
+              zoom moved the Timeline 44px. */}<Reveal horizontal end speed="move" show={toolbarFolded}>{toolbarFolded?<div style={{flexShrink:0}}><TimelineZoomControls terse zoom={timelineZoom} setZoom={VA.onSetZoom} maxZoom={tlSettings.maxZoom} followZoom={tlSettings.followZoom} followNow={followNow} setFollowNow={setFollowNow} isToday={viewDate===todayStr()} /></div>:null}</Reveal>{headFull?<FullCardButton onPress={function(k){setFullCard(true,k);}} />:null}<ViewSwitcher
               view={view}
               split={split}
               focusedPane={focusedPane}
@@ -4585,6 +4641,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               onSwapSides={swapSides}
               onToggleDir={toggleSplitDir}
               canTurn={canTurnSplit}
+              onFull={function(k){setFullCard(true,k);}}
               onExitSplit={exitSplit} />{/* v18.4.0: the actions are ONE group, so on a line of their own
               they sit right as a group and, where even that line is too short,
               wrap under the switcher together and stay right (wrapped one by
@@ -4650,7 +4707,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
              never moves, and the drop holds. See DATE_CTRL_DROP for the numbers. */
           inert={anyModal}
           ref={dateRowRef}
-          style={{display:"flex",alignItems:"flex-start",gap:8,marginBottom:compact?8:12,flexWrap:"wrap",flexShrink:0}}><nav aria-label="Date" ref={dateNavRef} style={{display:"flex",gap:4,alignItems:"center",transform:dateCtrlShift,transition:dateCtrlMotion}}><button
+          style={{display:full?"none":"flex",alignItems:"flex-start",gap:8,marginBottom:compact?8:12,flexWrap:"wrap",flexShrink:0}}><nav aria-label="Date" ref={dateNavRef} style={{display:"flex",gap:4,alignItems:"center",transform:dateCtrlShift,transition:dateCtrlMotion}}><button
               onClick={function(){goToDate(stepDate(viewDate,-1));}}
               className="mgt-hover-scale"
               style={mkBtn({minHeight:40,minWidth:40,padding:"6px 10px",fontSize: T.title,background:BTN.quiet})}
@@ -4709,7 +4766,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               gone — both buttons moved up into the header row above, each to the
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
-              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} inert={anyModal} style={shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{/* v17.5.0: in the fixed shell everything from here down lives in ONE
+              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} data-summary-body="" inert={anyModal} style={full?{display:"none"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{full?<FullBar
+              date={viewDate} onDate={goToDate} isToday={isViewToday} onToday={function(){goToDate(todayStr());}} slotRef={setBarSlot} isMobile={isMobile} inert={anyModal}
+              sections={notifSections} notesOpen={notesOpen} onNotes={function(){setNotesOpen(!notesOpen);}}
+              unread={whatsappOn?wa.unreadCount:0} onInbox={function(){setShowInbox(true);}}
+              view={activeView} onView={pickView} split={split}
+              onSwapSides={swapSides} onToggleDir={toggleSplitDir} canTurn={canTurnSplit} onExitSplit={exitSplit}
+              onWalkin={openWalkin} onNew={openNew} onExit={function(k){setFullCard(false,k);}} />:null}{/* v17.5.0: in the fixed shell everything from here down lives in ONE
             scroll region, so the two rows above stay pinned. The banners scroll
             away with the content — they're the pinning scope Patryk chose, and
             several open at once (a 3+ row late banner) would eat the viewport.
@@ -4746,15 +4809,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                   the same reason: a floating status layer pinned ABOVE the
                   dialog is not "the page behind the dialog", which is the only
                   thing `inert` is meant to describe. This is the same finding
-                  as notifAnnounce living outside <main>, one level down. */}<div inert={anyModal}><Reveal speed="move" show={notifSections.length>0}>{/* null, not an empty strip: Reveal caches its last truthy
+                  as notifAnnounce living outside <main>, one level down. */}<div inert={anyModal}><Reveal speed="move" show={stripShown}>{/* null, not an empty strip: Reveal caches its last truthy
                   children, so the pane fades out fully drawn instead of blanking a
-                  frame and then collapsing an empty box. */}{notifSections.length?<NotificationStrip sections={notifSections} collapseMax={generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                  frame and then collapsing an empty box. */}{stripShown?<NotificationStrip sections={notifSections} collapseMax={full?Infinity:generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
                 anchorRef={toastAnchorRef}
                 /* v19.0.0: 6 and the pill's own 6 clear .mgt-edge's 12px, the
                    installed app's strip over the top of a scrolled page. */
                 stickAt={split?0:SP.snug}
                 bookingsReady={bookingsReady}
                 loadStalled={loadStalled}
+                reloading={loadRetry==="asking"}
                 resyncing={resyncing}
                 reconnectShown={reconnectShown}
                 syncFix={syncFix}
@@ -4917,7 +4981,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         // legend row or by pressing `?` anywhere no modal is open.
         // v14 preview 7: now tabbed (General / Reminders / Shortcuts). Tab state
         // resets to 'general' on close so reopens feel fresh.
-        showSettings?<Overlay /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} anchor="top" footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
+        showSettings?<Overlay /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} header={<><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><div ref={setSettingsTabsSlot} style={{marginTop:12}} /></>} footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
               dialog while it fits and Close keeps the right column; the pill never
               covers it.
               v18.20.0 (Patryk): on a phone the row is always the height of a
@@ -4927,7 +4991,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               className="mgt-hover-scale"
               style={{...mkBtn({minHeight:40,padding:"8px 18px",background:BTN.quiet}),gridColumn:3,justifySelf:"end"}}
               title={"Close Settings, asking first if a box holds an unsaved change"+keyHint("close")}
-              onClick={requestCloseSettings}>Close</button></div>}><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><Suspense fallback={null}><SettingsContent
+              onClick={requestCloseSettings}>Close</button></div>}><Suspense fallback={null}><SettingsContent
+            tabsSlot={settingsTabsSlot}
             appVersion={__APP_SIGNATURE__.version}
             onDirty={setSettingsDirty}
             isDark={isDark}
@@ -4950,6 +5015,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
             planAvail={planAvail}
             onTogglePlanAvail={settingsUndo.save.planAvail}
             onTogglePlanGestures={settingsUndo.save.planGestures}
+            fitHeight={fitHeight}
+            onSetFitHeight={settingsUndo.save.fitHeight}
             tlSettings={tlSettings}
             onSetTlSetting={settingsUndo.save.tlSetting}
             largeText={largeText}
@@ -5234,7 +5301,7 @@ export default function App(){
   // uid also feeds useUserPrefs' per-account node.
   if(user) app=<BookingApp uid={user.uid} key={user.uid} locked={pin.covered} pinOn={pin.pinOn} pinHeld={pin.held} pinOnline={pin.online} onDraft={setDraft} />;
   else if(pin.pinOn) app=null;
-  else if(checking) app=<div style={BOOT_STYLE}>Loading...</div>;
+  else if(checking) app=<div style={BOOT_STYLE}><BusyMark />Loading…</div>;
   else app=<LoginScreen />;
   return (
     <>
@@ -5245,7 +5312,7 @@ export default function App(){
       <ModalPresence show={pin.covered}>{pin.covered?(
         <LockCover fadeIn={!bootCover&&!pin.held}>{pin.screen?(
           <Suspense fallback={null}><LockScreen state={pin.state} user={user} online={pin.online} draft={draftNow} /></Suspense>
-        ):<div style={COVER_WAIT}>{pin.held?"Reconnecting…":"Loading..."}</div>}</LockCover>
+        ):<div style={COVER_WAIT}><BusyMark />{pin.held?"Reconnecting…":"Loading…"}</div>}</LockCover>
       ):null}</ModalPresence>
     </>
   );

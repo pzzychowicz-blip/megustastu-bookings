@@ -5,8 +5,8 @@
 // the dialog's footer (SettingsUndoToast) names the step an Undo press would
 // take back, and each press takes back one, back to when Settings opened. WHAT
 // is recorded, merged and refused is `lib/settings-undo.js`, what a step is
-// called `lib/settings-undo-labels.js`; this keeps the stack, the pill and the
-// key.
+// called `lib/settings-undo-labels.js`, which comes with Settings' chunk (never
+// import it here); this keeps the stack, the pill and the key.
 //
 // `nodes` maps a node FAMILY to its adapter (`lib/settings-undo.js` says what
 // a node id is: "settings/general", or a family and a key, "voucher:1234"):
@@ -49,8 +49,7 @@
 // typing (a text box's own undo is the browser's), not while a modal sits over
 // Settings, and only with a step to take back.
 import { useEffect, useState } from "react";
-import { recordStep, undoStep, undoRefused, pillText } from "../lib/settings-undo";
-import { describeStep } from "../lib/settings-undo-labels";
+import { recordStep, undoStep, undoRefused, pillText, stepLabel } from "../lib/settings-undo";
 import { isTyping } from "../lib/keyboard";
 import { SETTINGS_TABS } from "../components/SettingsChrome";
 
@@ -97,7 +96,7 @@ export function useSettingsUndo({ open, onTop, tab, nodes, savers }) {
       if (after == null) return ret;
       const step = { node: id, tab: tab, via: via, before: before, after: after, ctx: ad.context ? ad.context(key, args) : undefined };
       setU(function (s) {
-        const stack = recordStep(s.stack, step, describeStep);
+        const stack = recordStep(s.stack, step, stepLabel);
         if (stack === s.stack) return s;
         if (stack.length) return { stack: stack, text: s.text, undo: true, show: true, notice: 0 };
         // A tap that took the only step back (a switch flipped back): the pill

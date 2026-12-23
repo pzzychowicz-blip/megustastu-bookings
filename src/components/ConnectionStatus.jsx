@@ -22,6 +22,7 @@
 //   myKey      (string)  — v17.3.0: this connection's presence key ("This device")
 //   onReconnect (fn)    — v17.10.1: usePersistence's forceReconnect. Renders a
 //                          "Reconnect now" button, but only while disconnected.
+//   reconnecting (string) — v19.1.0: null | "asking" | "failed", that button's press
 //   onLock    (fn)      — v19.0.0 phase 8: on a PIN device, Log out becomes
 //                          Lock. Logging out there would leave every PIN sign-in
 //                          on the device and show the lock screen anyway, only
@@ -37,7 +38,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { S, R, BTN, M, T, FW } from "../lib/constants";
-import { mkBtn, Presence } from "./atoms";
+import { mkBtn, Presence, BusyMark } from "./atoms";
 
 // Rendered popover width: minWidth 260 + 2×12 padding + 2×1 border.
 const POPOVER_W = 286;
@@ -60,7 +61,7 @@ function sinceText(ts, offset) {
   return Math.floor(hrs / 24) + "d ago";
 }
 
-export function ConnectionStatus({ connected, hasConnected, userEmail, userName, devices, myKey, onLogout, onLock, onReconnect, offset = 0 }) {
+export function ConnectionStatus({ connected, hasConnected, userEmail, userName, devices, myKey, onLogout, onLock, onReconnect, reconnecting = null, offset = 0 }) {
   const [open, setOpen] = useState(false);
   const [alignRight, setAlignRight] = useState(true);
   const wrapRef = useRef(null);
@@ -155,6 +156,7 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, userName,
         }}
       >
         <span
+          className={connecting ? "mgt-dot-pulse" : undefined}
           style={{
             display: "inline-block",
             width: 12,
@@ -225,6 +227,7 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, userName,
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, justifyContent: "space-between" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
               <span
+                className={connecting ? "mgt-dot-pulse" : undefined}
                 style={{
                   display: "inline-block",
                   width: 10,
@@ -260,8 +263,11 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, userName,
               </button>
             ) : null}
           </div>
-          <div style={{ fontSize: T.small, marginBottom: 8, color: S.muted }}>
-            {connecting
+          {/* v19.1.0: a live region, since "Reconnect now" answers here. */}
+          <div role="status" style={{ fontSize: T.small, marginBottom: 8, color: S.muted }}>
+            {reconnecting === "failed"
+              ? "Tried again, still no answer from the server. The app keeps trying by itself."
+              : connecting
               ? "Establishing the first connection to the server…"
               : connected
                 ? "Connected to the server."
@@ -286,10 +292,11 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, userName,
               type="button"
               className="mgt-hover-scale"
               onClick={onReconnect}
-              title="Try to reach the database again now, without waiting"
+              aria-disabled={reconnecting === "asking" || undefined}
+              title={reconnecting === "asking" ? "Trying to reach the database" : "Try to reach the database again now, without waiting"}
               style={mkBtn({ fontSize: T.body, minHeight: 32, padding: "6px 12px", background: BTN.quiet, marginBottom: 8 })}
             >
-              Reconnect now
+              {reconnecting === "asking" ? <><BusyMark />Reconnecting…</> : "Reconnect now"}
             </button>
           ) : null}
           <div style={{ borderTop: "1px solid var(--border-soft)", paddingTop: 8 }}>

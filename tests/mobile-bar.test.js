@@ -54,7 +54,8 @@ describe("the connection dot on a phone", () => {
   it("is built once and placed by width: the title row on a phone, the controls on a tablet", () => {
     expect((App.match(/<ConnectionStatus /g) || []).length, "one element, two places").toBe(1);
     expect(App).toMatch(/const connStatus=<ConnectionStatus /);
-    expect(App).toMatch(/\{isMobile\?<div style=\{\{marginLeft:"auto",flexShrink:0\}\}>\{connStatus\}<\/div>:null\}<\/div>/);
+    // v19.1.0: the full-screen button stands before it (tests/full-card.test.js).
+    expect(App).toMatch(/\{isMobile\?<div style=\{\{marginLeft:"auto",flexShrink:0,[^}]*\}\}>\{titleFull\?.*?:null\}\{connStatus\}<\/div>:null\}<\/div>/);
     expect(App).toMatch(/\{isMobile\?null:connStatus\}<\/div>/);
     // The title block takes the whole first row on a phone, so the dot ends it.
     // v18.4.0: it carries the ref the header's own-line measurement reads.

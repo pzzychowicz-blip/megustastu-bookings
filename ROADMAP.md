@@ -104,11 +104,13 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
   a tablet check. firebase 13.1 pins the same `@grpc/grpc-js` `~1.9.0`, so it does not
   clear that package's two advisories (`npm audit` counts them as five packages).
 
-- **Trim DESIGN.md to the nested-notes standard (#33).** After go-live (Patryk). It
-  held 159,990 characters on 2026-10-30, up 43% in five weeks, and every visual session
-  pays to read it. The 2026-10-27 trim covered only the nested notes.
+- **Trim DESIGN.md and the four nested CLAUDE.md files (#33, #44).** A docs PR of its own,
+  straight after v19.1.0 (Patryk, 2026-12-22). Each keeps the rule and a short reason, and
+  each gets a size test like the root file's, so it cannot grow back unnoticed. Characters
+  on 2026-12-22: DESIGN.md 223,901 (159,990 on 2026-10-30), `src/` 81,170, `src/components/`
+  115,931, `src/hooks/` 61,528, `src/lib/` 92,194.
 
-- **Make `InboxPanel.onKey` a table (#32).** Complexity 56 on 2026-10-30. The `lib/shortcuts.js`
+- **Make `InboxPanel.onKey` a table (#32).** Complexity 60 on 2026-12-22 (56 on 2026-10-30). The `lib/shortcuts.js`
   pattern, after go-live.
 
 - **Two June worktrees are left from the #37 sweep.** `awesome-meninsky-14260e` and

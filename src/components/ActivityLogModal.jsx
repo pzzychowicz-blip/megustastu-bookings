@@ -31,7 +31,7 @@
 // with it.
 import { useId, useMemo, useState } from "react";
 import { S, T, FW, SP, R, H, IC, BTN } from "../lib/constants";
-import { Overlay, ModalTitle, OutlineChip, DateField, SearchField, mkInp, mkSel, mkBtn, mkDangerBtn, AutoHeight, Reveal, RowSlot, CountBadge } from "./atoms";
+import { Overlay, ModalTitle, OutlineChip, DateField, SearchField, mkInp, mkSel, mkBtn, mkDangerBtn, AutoHeight, Reveal, RowSlot, CountBadge, BusyMark } from "./atoms";
 import { rowText, activityCsv, activityCsvName, goneNames } from "../lib/activity";
 // v18.0.0 session 11: the same index the Customers tab is built from, so "can
 // this row lead anywhere" is answered by the thing that would have to answer it
@@ -248,11 +248,10 @@ export function ActivityLogModal({
           title={"Close the activity log" + keyHint("close")}
           style={mkBtn({ background: BTN.quiet })}>Done</button>
       </div>
-    }>
-      {/* A read surface, so the pill takes the neutral — ModalTitle's colour
-          rule, and the same one the Settings overlay this opens from wears. */}
-      <ModalTitle background="var(--app-btn-grey-strong)">Activity log</ModalTitle>
-
+    }
+      // A read surface, so the pill takes the neutral — ModalTitle's colour rule,
+      // and the same one the Settings overlay this opens from wears.
+      header={<ModalTitle background="var(--app-btn-grey-strong)">Activity log</ModalTitle>}>
       {/* v18.0.0 session 11: FROM and TO, each independently clearable. The
           quick chips below are not a third mode — they write the same two
           fields, so there is exactly one place the window is stated and the
@@ -370,7 +369,7 @@ export function ActivityLogModal({
                 display: "inline-flex", alignItems: "center", gap: SP.snug,
                 opacity: crashBusy ? 0.5 : 1,
               })}
-            ><DownloadIcon size={IC.control} />{crashBusy ? "Reading…" : "Download crash data"}</button>
+            >{crashBusy ? <BusyMark slot={IC.control} /> : <DownloadIcon size={IC.control} />}{crashBusy ? "Reading…" : "Download crash data"}</button>
           </div>
         ) : null}
       </Reveal>
@@ -405,7 +404,7 @@ export function ActivityLogModal({
               {backwards ? "That range ends before it starts." : "Finish typing the date."}
             </div>
           ) : loading ? (
-            <div style={{ fontSize: T.body, color: S.muted, padding: SP.wide + "px 0" }}>Loading…</div>
+            <div style={{ fontSize: T.body, color: S.muted, padding: SP.wide + "px 0" }}><BusyMark />Loading…</div>
           ) : shown.length === 0 ? (
             <div style={{ fontSize: T.body, color: S.muted, padding: SP.wide + "px 0" }}>
               {rows && rows.length
@@ -495,7 +494,7 @@ export function ActivityLogModal({
                 title="Show the next older entries"
                 disabled={loadingMore}
                 style={mkBtn({ background: BTN.quiet, minHeight: H.compact, fontSize: T.body })}
-              >{loadingMore ? "Loading…" : "Load older"}</button>
+              >{loadingMore ? <><BusyMark />Loading…</> : "Load older"}</button>
             </div>
           ) : null}
         </div>
@@ -565,7 +564,7 @@ export function ActivityLogModal({
                 fontSize: T.body, minHeight: H.compact, padding: SP.base + "px " + SP.pane + "px",
                 opacity: allTime || clearBusy || badDay || backwards ? 0.5 : 1,
               })}
-            >{clearBusy ? "Clearing…" : armed ? "Confirm — delete this range" : "Clear this range"}</button>
+            >{clearBusy ? <><BusyMark gap={0} />Clearing…</> : armed ? "Confirm — delete this range" : "Clear this range"}</button>
             <RowSlot show={allTime} gap={SP.base}>
               {allTime ? (
                 <span style={{ fontSize: T.micro, color: S.muted }}>

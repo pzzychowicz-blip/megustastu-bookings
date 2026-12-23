@@ -74,6 +74,11 @@
      named exemption (EXEMPT_FLOOR in tests/contrast.test.js). Its copies moved with
      it: the hover wash, the toggle, the halo, the active WhatsApp row. */
   --accent: #0066d6;
+  /* v19.1.0: the accent as an INK, for a blue word on a pale surface. --accent is
+     a fill, a rim and a ring: as text it read 3.37:1 on the fullest day of the
+     month (its number, over the accent's own wash), and in Dark 2.2 to 3.8:1
+     everywhere. This is the least step that reaches 4.5:1 there, in each theme. */
+  --accent-text: #0053ae;
   /* v17.8.0: the keyboard focus ring. Its own token rather than --accent
      because it must stay legible on accent-filled buttons too, where an
      accent ring would vanish. Deliberately NOT the same value as the
@@ -561,8 +566,9 @@
      tied to their zone and both flip for dark, where the originals were
      near-unreadable on the dark sheet.
      v18.14.0 (correction 11): one step darker, 4.46 → 4.53:1 on a dialog's sheet,
-     where both pickers draw it. */
-  --tbl-out-text: #3e7e8b;
+     where both pickers draw it.
+     v19.1.0: another, 4.14 → 4.55:1 on a PHONE's sheet, which is greyer. */
+  --tbl-out-text: #3a7783;
   --tbl-ind-text: #7c3aed;
   /* Saturated action fills (white text — read on both themes) */
   --app-walkin: #387d54;                    /* Walk-in button */
@@ -603,6 +609,7 @@
   --wa-panel-bg: rgba(248, 250, 253, 0.96);    /* inbox panel card */
   --wa-header-bg: rgba(255, 255, 255, 0.55);   /* panel/conversation header strips */
   --wa-list-bg: rgba(248, 250, 253, 0.55);     /* conversation-list pane */
+  --wa-reply-ground: rgb(248, 249, 253);       /* the reply bar as it is drawn, solid: under an iPhone's keyboard bar */
   --wa-row-bg: rgba(255, 255, 255, 0.55);
   --wa-row-bg-hover: rgba(213, 224, 242, 0.96);   /* clearly-visible cool tint (white-on-white was too faint) */
   --wa-row-active-bg: rgba(0, 102, 214, 0.12);
@@ -624,20 +631,13 @@
      tests/contrast.test.js reads a declaration as name-colon-value-semi
      over the RAW block, comments included, so a sentence in that shape
      eats the real declaration that follows it. It caught this one.)
-     --wa-draft-border survives only as the shimmer bar's fill in the
-     "Reading the message…" card, where it is decoration, not a rim.
      The --wa-accept and --wa-teal families are GONE. The accepted-booking
      notice, the linked-booking card and the past-bookings disclosure all
      follow the WAITLIST palette now (--suggest-bg-soft, --suggest-border,
      --success-text), so no token named "teal" is left holding a green
      value — the two-names-for-one-concept trap CLAUDE.md names, and the
      reason a green surface could sit outside the green family's audit. */
-  --wa-draft-bg: rgba(254, 252, 232, 0.6);  --wa-draft-border: rgba(253, 224, 71, 0.65);  --wa-draft-text: #854d0e;  --wa-draft-text-dim: #713f12;
-  /* v18.8.0 follow-up: the parsing sweep's highlight, the draft ink so it
-     reads on the bar. It was read with a fallback and never defined (Patryk:
-     "parsing should show that something is working"); see .mgt-shimmer for
-     why the old sweep drew nothing at all. */
-  --wa-shimmer: rgba(133, 77, 14, 0.45);
+  --wa-draft-bg: rgba(254, 252, 232, 0.6);  --wa-draft-text: #854d0e;  --wa-draft-text-dim: #713f12;
   /* v18.14.0 (M1): these two darken in BOTH themes: one value each, read in both,
      4.02 and 3.74 under white. */
   --wa-btn-open: rgb(0, 102, 214);
@@ -785,6 +785,7 @@
      4.53:1, and the pill still reads as inactive beside a live primary. */
   --btn-disabled-ink: #e4e4e8;
   --accent: #0a84ff;
+  --accent-text: #8fc7ff;                          /* v19.1.0: see :root */
   --focus-ring: #ffffff;
   /* Status chip text -> light variants for dark surfaces. */
   --status-confirmed-text: #fcd9a0;
@@ -952,6 +953,7 @@
   --wa-panel-bg: rgba(36, 36, 38, 0.97);
   --wa-header-bg: rgba(255, 255, 255, 0.06);
   --wa-list-bg: rgba(255, 255, 255, 0.03);
+  --wa-reply-ground: rgb(49, 49, 51);
   --wa-row-bg: rgba(255, 255, 255, 0.05);
   --wa-row-bg-hover: rgba(255, 255, 255, 0.09);
   --wa-row-active-bg: rgba(10, 132, 255, 0.22);
@@ -959,8 +961,7 @@
   --wa-row-active-glow: 0 2px 8px rgba(0, 122, 255, 0.12); /* v18.14.0 (M1): the value Dark used to inherit */
   --wa-divider: rgba(255, 255, 255, 0.1);
   --wa-bubble-in: rgba(255, 255, 255, 0.1);   --wa-bubble-in-border: rgba(255, 255, 255, 0.14);
-  --wa-draft-bg: rgba(72, 60, 15, 0.3);  --wa-draft-border: rgba(253, 224, 71, 0.4);  --wa-draft-text: #fde68a;  --wa-draft-text-dim: #fcd34d;
-  --wa-shimmer: rgba(253, 230, 138, 0.6);
+  --wa-draft-bg: rgba(72, 60, 15, 0.3);  --wa-draft-text: #fde68a;  --wa-draft-text-dim: #fcd34d;
   /* v17.9.1: light halo on the dark plan (see :root for the reasoning) */
   --glyph-halo: drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
 }
@@ -1298,12 +1299,17 @@ html[data-holding] * {
    v17.8.0: these were `linear`, the one curve that reads as nothing
    physical — a sheet sliding up at a constant speed has no mass. In and
    out now take the two direction curves like everything else. */
+/* v19.1.0 (the review, A6): an exit starts from what is drawn, which Overlay hands over
+   as these two. Unset (every other user of the pair), it starts from full view.
+   Not inherited, or a window inside a leaving one would start from its numbers. */
+@property --from-o { syntax: "*"; inherits: false; }
+@property --from-t { syntax: "*"; inherits: false; }
 @keyframes mgt-scrim-in  { from { opacity: 0; } to { opacity: 1; } }
-@keyframes mgt-scrim-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mgt-scrim-out { from { opacity: var(--from-o, 1); } to { opacity: 0; } }
 @keyframes mgt-card-in   { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
-@keyframes mgt-card-out  { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes mgt-card-out  { from { opacity: var(--from-o, 1); transform: var(--from-t, none); } to { opacity: 0; transform: translateY(8px) scale(.97); } }
 @keyframes mgt-sheet-in  { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes mgt-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@keyframes mgt-sheet-out { from { transform: var(--from-t, translateY(0)); } to { transform: translateY(100%); } }
 .mgt-scrim-in  { animation: mgt-scrim-in var(--t-move) var(--ease-out) both; }
 .mgt-scrim-out { animation: mgt-scrim-out var(--t-move) var(--ease-in) both; }
 .mgt-card-in   { animation: mgt-card-in var(--t-move) var(--ease-out) both; }
@@ -1576,6 +1582,24 @@ button:active:not(:disabled):not(.mgt-nopress),
   .mgt-split-hit { display: block; }
 }
 
+/* v19.1.0 (Patryk): the edges and corners a window is sized by (PanelFrame.jsx). They
+   draw nothing: the cursor says it, as a Mac's do. `--out` past the window's edge, `--in`
+   over it, wider for a finger, most of it outside, where nothing else is pressed. The
+   corners come later in the page, so they win where they meet an edge. */
+.mgt-panel-grip { --out: 6px; --in: 4px; --corner: 10px; position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; z-index: 3; }
+@media (any-pointer: coarse) { .mgt-panel-grip { --out: 16px; --in: 8px; --corner: 14px; } }
+.mgt-panel-grip-n, .mgt-panel-grip-s { left: 0; right: 0; height: calc(var(--out) + var(--in)); }
+.mgt-panel-grip-w, .mgt-panel-grip-e { top: 0; bottom: 0; width: calc(var(--out) + var(--in)); }
+.mgt-panel-grip-n { top: calc(-1 * var(--out)); }
+.mgt-panel-grip-s { bottom: calc(-1 * var(--out)); }
+.mgt-panel-grip-w { left: calc(-1 * var(--out)); }
+.mgt-panel-grip-e { right: calc(-1 * var(--out)); }
+.mgt-panel-grip-nw, .mgt-panel-grip-ne, .mgt-panel-grip-sw, .mgt-panel-grip-se { width: calc(var(--out) + var(--corner)); height: calc(var(--out) + var(--corner)); }
+.mgt-panel-grip-nw, .mgt-panel-grip-ne { top: calc(-1 * var(--out)); }
+.mgt-panel-grip-sw, .mgt-panel-grip-se { bottom: calc(-1 * var(--out)); }
+.mgt-panel-grip-nw, .mgt-panel-grip-sw { left: calc(-1 * var(--out)); }
+.mgt-panel-grip-ne, .mgt-panel-grip-se { right: calc(-1 * var(--out)); }
+
 /* v18.10.0 (the mobile-native audit): a text field drawn smaller than 16px
    for a compact desktop row takes 16px under a finger. iOS zooms the page
    into a field under 16px on focus. The zoom lock (DESIGN.md, "The zoom
@@ -1640,6 +1664,9 @@ main:focus { outline: none; }
    never be reached by Tab, so a ring here would only ever appear as an
    unexplained box after a ghost vanished. */
 .mgt-tl-scroll:focus { outline: none; }
+/* v19.1.0: a window is the third. `useDialog` gives it focus as it opens, so the first Tab
+   lands inside it, and opened by a key the ring stood round all of it. */
+[role="dialog"][tabindex="-1"]:focus { outline: none; }
 
 /* ── v17.8.0: the keyboard focus ring ───────────────────────────────────
    The app had NO :focus or :focus-visible rule anywhere, so a focused
@@ -1833,6 +1860,10 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
 @keyframes mgt-ghost-out { to { opacity: 0; } }
 .mgt-fade-in { animation: mgt-fade-in var(--t-shift) var(--ease-out) both; }
 .mgt-appear  { animation: mgt-appear  var(--t-move) var(--ease-out); }
+/* v19.1.0 (commit 19): words that say "this is taking a moment". The delay is the grace:
+   an answer inside it never shows them. An ANIMATION, not a timer, because what they
+   announce blocks the main thread, and an opacity animation runs without it. */
+.mgt-wait-in { animation: mgt-appear var(--t-move) var(--ease-out) var(--t-tap) both; }
 /* (.mgt-fade-in-slow is GONE — 17.8.0 sweep.) It existed only to run 50%
    longer than a 180ms .mgt-fade-in, so that the Inbox⇄Archived swap — the
    whole list pane, not a tab body — had time to read. v17.8.0 moved
@@ -1848,44 +1879,6 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
    .4,0,.2,1 at 200ms — one of the five curves v17.8.0 collapsed). */
 @keyframes mgt-bubble-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
 .mgt-bubble-in { animation: mgt-bubble-in var(--t-move) var(--ease-out) both; }
-/* Parsing/typing indicator (WA inbox): a sweeping highlight across a muted
-   track while the inbound message is being parsed (Gemini round-trip). The
-   reduced-motion guard below stops the sweep.
-   Keeps ease-in-out, and the duration stays a literal: this is a LOOP, so
-   nothing arrives and nothing leaves and neither direction curve describes
-   it — the same documented exception as .mgt-dot-pulse. Same for mgt-spin
-   below, which is linear for the same reason. */
-/* v18.8.0 follow-up: the highlight is a ::after band 40% of the bar wide,
-   moved by TRANSFORM from just off the left edge to just off the right one
-   (250% of its own width = the bar's full width).
-   The old sweep was a background-image on the element itself, and BOTH of
-   its users carry an inline `background` (the bar's fill, the chip's
-   transparent): the shorthand resets background-image, and an inline style
-   beats a class, so it never painted at all (/code-review, measured: the old
-   rule under an inline background computes `background-image: none`). A
-   pseudo-element is out of reach of the host's inline style.
-   `isolation: isolate` + `z-index: -1` paint the band above the host's own
-   fill and BELOW its content, so on the row's "parsing…" chip it passes
-   behind the word rather than over it. At rest (and once reduced motion has
-   collapsed the loop, measured) the band sits off the left edge, so a
-   stopped sweep leaves a plain bar and the words. */
-@keyframes mgt-shimmer { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-.mgt-shimmer { position: relative; overflow: hidden; isolation: isolate; }
-.mgt-shimmer::after {
-  content: "";
-  position: absolute; top: 0; bottom: 0; left: 0; width: 40%; z-index: -1;
-  background-image: linear-gradient(90deg, transparent 0%, var(--wa-shimmer) 50%, transparent 100%);
-  transform: translateX(-100%);
-  pointer-events: none;
-  animation: mgt-shimmer 1100ms ease-in-out infinite;
-}
-
-/* Manual re-check (WA inbox): the ⟳✓ button's icon spins while the LLM
-   round-trip is in flight. Same reduced-motion guard as the shimmer —
-   the button is also disabled + dimmed, so the state stays legible with
-   the spin stopped. */
-@keyframes mgt-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-
 .mgt-ghost-out { animation: mgt-ghost-out var(--t-move) var(--ease-in) forwards; }
 
 /* Accessibility + weak-hardware opt-out: collapse every animation/transition
@@ -1964,11 +1957,55 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
      modal layer (the Overlay scrim is 200, the skip link 200): with a scrim
      up, the scrim is what the probe finds, which is also a plain colour. */
 .mgt-edge { display: none; }
+/* v19.1.0: the same strip for a phone's window (Overlay), in the window's colour. With
+   the window's own full-screen box at the edge iOS kept the colour it had, so a change
+   of theme made in Settings left the strip round the camera in the old one until the
+   app was restarted (iPhone 18 Pro Simulator, iOS 27.3). 12px works and 6px does not.
+   In a browser tab too: Safari does the same with its own bars. It lies over the
+   window's top padding, so no phone window's may be under its 12px. */
+.mgt-sheet-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 2;
+}
+/* And at the window's bottom: Safari colours the page behind its own bar the same way, so
+   Dark mode switched on in Settings left that part light under a dark window until it was
+   closed (iPhone 18 Pro Simulator, iOS 27.3). Masked out: iOS reads its colour all the same,
+   and drawn it cut the Undo pill's shadow. An installed app has no bar there. */
+.mgt-sheet-foot { top: auto; bottom: 0; mask-image: linear-gradient(transparent, transparent); }
+/* v19.1.0 (/code-review): an iPhone's keyboard takes its room from the page (iOS 27), and
+   what shows round the bar over its keys is <body>: a band of the page's colour under a
+   window's buttons. So <body> takes the colour of the phone surface on top, and these stand
+   in their order: the inbox, a window, the lock's cover. Nothing else shows it: the app's
+   own ground is the shell's, which covers the page. */
+body:has([data-ground="inbox"]) { background: var(--wa-reply-ground); }
+body:has([data-ground="window"]) { background: var(--bg-sheet-mobile); }
+body:has([data-ground="lock"]) { background: var(--bg-app); }
 /* v19.0.0: how much of the top of the PAGE the strip covers, for what sticks there
    while the page itself is what scrolls: with Lock navigation off, half of the
    Timeline's hour labels were under it. A shell that scrolls inside `main` starts
    below the header, so App sets this back to 0 there. */
 :root { --edge-h: 0px; }
+/* v19.1.0: what a page or a window keeps clear at its two sides, the notch or the island of
+   a phone on its side. iOS gives the inset to both sides at once, so the one without an
+   island takes it back (src/lib/island-side.js). 0 upright and on every tablet. */
+:root {
+  --side-l: env(safe-area-inset-left, 0px);
+  --side-r: env(safe-area-inset-right, 0px);
+}
+:root[data-island="left"] { --side-r: 0px; }
+:root[data-island="right"] { --side-l: 0px; }
+/* v19.1.0: a count on a button's corner (CountBadge) reaches 6px over the button,
+   which in the page's first row is under the strip: "13" on the cog lost its top
+   in the installed app. The rows that can stand there bring theirs down by the
+   overlap, and by nothing in a browser tab. */
+.mgt-top-row { --badge-top: calc(var(--edge-h) / 2 - 6px); }
+/* Its last group with nothing waiting in it, on a phone: a line of no height still brings
+   the row's gap (v19.1.0). `!important` over the inline `display`. */
+.mgt-gone-empty:empty { display: none !important; }
 @media (display-mode: standalone) {
   :root { --edge-h: 12px; }
   .mgt-edge {
@@ -1981,6 +2018,7 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
     background: var(--bg-app);
     z-index: 150;
   }
+  .mgt-sheet-foot { display: none; }
 }
 
 @media print {
@@ -2026,3 +2064,8 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
   }
   @page mgt-timeline { size: A4 landscape; margin: 10mm; }
 }
+
+/* v19.1.0: a view that has just been measured is drawn at its size, not eased to it
+   (hooks/useFitRoom.js, gone two frames later), and so is the whole page while a card
+   goes to full screen and back (hooks/useFullCard.js). */
+.mgt-still, .mgt-still * { transition: none !important; }

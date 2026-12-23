@@ -180,9 +180,9 @@ export function SearchPanel({ bookings, todayStr, isMobile, guestTags, tagList, 
   );
 
   return (
-    <Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}>
-      <ModalTitle background="var(--app-btn-grey-strong)">Find a booking</ModalTitle>
-      <input
+    <Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}
+      header={<ModalTitle background="var(--app-btn-grey-strong)">Find a booking</ModalTitle>}
+      headerKeep={<input
         ref={inputRef}
         aria-label="Search bookings by name, phone number or tag"
         title="Type part of a guest's name, phone number or tag: every date is searched, upcoming first"
@@ -190,9 +190,9 @@ export function SearchPanel({ bookings, todayStr, isMobile, guestTags, tagList, 
         onChange={function (e) { setQuery(e.target.value); }}
         placeholder="Search by name, phone or tag, any date…"
         className="mgt-hover-scale"
-        style={mkInp()} />
+        style={mkInp()} />}>
       <AutoHeight>
-        <div style={{ marginTop: 12 }}>
+        <div>
           {query.trim()
             ? (rows.length ? rows : <div style={{ textAlign: "center", padding: "18px 0", color: S.muted, fontSize: T.body }}>No bookings match.</div>)
             : <div style={{ textAlign: "center", padding: "16px 0", color: S.muted, fontSize: T.body }}>Type a name, a phone number or a tag to search every date.</div>}

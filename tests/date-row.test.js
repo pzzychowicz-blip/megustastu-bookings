@@ -66,7 +66,7 @@ describe("App's date-nav row", () => {
   });
 
   it("wires the three refs to the row, the date nav and the Summary's slot", () => {
-    expect(App).toMatch(/ref=\{dateRowRef\}\s+style=\{\{display:"flex",alignItems:"flex-start",gap:8,marginBottom:compact\?8:12,flexWrap:"wrap",flexShrink:0\}\}><nav aria-label="Date" ref=\{dateNavRef\}/);
+    expect(App).toMatch(/ref=\{dateRowRef\}\s+style=\{\{display:full\?"none":"flex",alignItems:"flex-start",gap:8,marginBottom:compact\?8:12,flexWrap:"wrap",flexShrink:0\}\}><nav aria-label="Date" ref=\{dateNavRef\}/);
     expect(App).toMatch(/<div ref=\{summarySlotRef\} style=\{\{flexGrow:1,flexShrink:1,flexBasis:"auto",minWidth:0\}\}>\{summaryPanel\}<\/div>/);
   });
 
@@ -103,7 +103,7 @@ describe("the Summary's opened body is its own row under the date row", () => {
   it("the slot follows the date row, and is as inert as the row it came from", () => {
     const close = App.indexOf("{summaryPanel}</div>");
     // v18.18.0: a column that may shrink in the pinned layout (tests/day-notes.test.js).
-    const slot = App.indexOf("<div ref={setSummaryBodySlot} inert={anyModal} style={shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />");
+    const slot = App.indexOf("<div ref={setSummaryBodySlot} data-summary-body=\"\" inert={anyModal} style={full?{display:\"none\"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />");
     expect(close).toBeGreaterThan(-1);
     expect(slot).toBeGreaterThan(close);
     expect(App.slice(close, slot), "nothing but the row's close between them").not.toMatch(/<[a-zA-Z]/);

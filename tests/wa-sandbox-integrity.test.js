@@ -76,17 +76,16 @@ describe("WA sandbox — edits to shared PROD files survive a sync", () => {
     ).toBe(true);
   });
 
-  it("both Reveal branches constrain BOTH axes", () => {
-    // The original defect was an ASYMMETRY: the horizontal branch set minWidth
-    // and minHeight, the vertical one set only minHeight. Stating the symmetry
-    // catches the next version of this rather than only the last one.
+  it("both Reveal branches hold their width, and only the horizontal one its height", () => {
+    // The original defect was the vertical branch without `minWidth`, so both are
+    // asked. Until v19.1.0 this asked both for `minHeight` too, and on iOS that zero
+    // is what kept an open Reveal at its old height when the width changed
+    // (tests/fold-width.test.js): a vertical fold needs only its `overflow: hidden`.
     const atoms = read("src/components/atoms.jsx");
     const arms = atoms.match(/[?:]\s*\{\s*overflow:\s*isRevealed[^}]*\}/g) || [];
     expect(arms.length, "expected exactly two Reveal inner-style arms").toBe(2);
-    arms.forEach((arm) => {
-      expect(/minWidth:\s*0/.test(arm) && /minHeight:\s*0/.test(arm),
-        "a Reveal inner track constrains one axis but not the other: " + arm).toBe(true);
-    });
+    arms.forEach((arm) => expect(/minWidth:\s*0/.test(arm), "a Reveal inner track lost its width: " + arm).toBe(true));
+    expect(arms.map((arm) => /minHeight/.test(arm)), "horizontal, then vertical").toEqual([true, false]);
   });
 
   it("the I and X shortcuts exist, and each is gated on the RIGHT thing", () => {

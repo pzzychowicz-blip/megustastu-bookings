@@ -68,6 +68,7 @@ export function LockCover({ fadeIn, children }) {
     <div
       ref={ref}
       tabIndex={-1}
+      data-ground="lock"
       aria-hidden={leaving ? true : undefined}
       className={leaving ? "mgt-scrim-out" : enter ? "mgt-scrim-in" : undefined}
       style={{

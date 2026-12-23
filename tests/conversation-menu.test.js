@@ -42,7 +42,7 @@ describe("what the ⋯ holds", () => {
     // v18.16.0 (follow-up): or above a row that asks for one (`rule`), the inbox mark's Simulator.
     expect(Menu).toContain("const rule = i > 0 && (it.rule || (it.danger && !items[i - 1].danger));");
     expect(Menu).toContain('{rule ? <div role="separator" style={RULE} /> : null}');
-    expect(Menu).toContain(`querySelectorAll('[role="menuitem"], [role="menuitemradio"]')`);
+    expect(Menu).toContain(`querySelectorAll('[role^="menuitem"]')`);
   });
 });
 
@@ -78,15 +78,15 @@ describe("it is a menu, and says so", () => {
     expect(Menu).toContain("aria-expanded={open}");
     // The ⋯ has no words, so it carries the label; a trigger with words is named by them.
     expect(Menu).toContain('label = "More actions"');
-    expect(Menu).toContain("aria-label={trigger ? undefined : label}");
+    expect(Menu).toContain("aria-label={trigger ? name : label}");
   });
   it("the rows are menuitems Tab leaves rather than walks", () => {
     expect(Menu).toContain('role="menu"');
-    expect(Menu).toContain('role="menuitem"');
+    expect(Menu).toContain(': "menuitem"}');
     expect(Menu).toContain("tabIndex={-1}");
   });
   it("a state on a row is aria-disabled, because Chrome blurs a disabled control", () => {
-    expect(Menu).toContain('aria-disabled={it.inactive ? "true" : undefined}');
+    expect(Menu).toContain('aria-disabled={it.inactive || it.refused ? "true" : undefined}');
     expect(Menu).not.toMatch(/(?<!-)disabled=\{/);
     expect(Menu).toMatch(/function pick\(it\) \{\s*if \(it\.inactive\) return;/);
   });
@@ -160,7 +160,7 @@ describe("one menu, two triggers: the ⋯ and the inbox's mark", () => {
   });
   it("a choice of one is menuitemradio rows, the tick in the icon's slot", () => {
     expect(Menu).toContain('const radio = typeof it.checked === "boolean";');
-    expect(Menu).toContain('role={radio ? "menuitemradio" : "menuitem"}');
+    expect(Menu).toContain('role={radio ? (it.many ? "menuitemcheckbox" : "menuitemradio") : "menuitem"}');
     expect(Menu).toContain("aria-checked={radio ? it.checked : undefined}");
     expect(Menu).toContain("{it.checked ? <CheckIcon size={IC.control} /> : null}");
   });

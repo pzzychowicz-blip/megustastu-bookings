@@ -38,6 +38,7 @@
 //     colour alone to convey state.
 
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useImperativeHandle, memo, Fragment } from "react";
+import { createPortal } from "react-dom";
 import {
   OPEN, GRID_CLOSE, QUARTER_HOURS,
   ROW_H, LABEL_W, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
@@ -49,6 +50,9 @@ import { FoldRows } from "./FoldRows";
 import { noShowMap, identityKey, bookingTags, tagLine } from "../lib/customers";
 import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES } from "./atoms";
 import { TimelineZoomControls } from "./TimelineZoomControls";
+import { TimelineRowControls } from "./TimelineRowControls"; // v19.1.0
+import { RowEdge } from "./RowEdge"; // v19.1.0
+import { FullCardButton } from "./FullCardButton"; // v19.1.0
 import { OptimiserControls } from "./OptimiserControls";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { useEnterLeave } from "../hooks/useEnterLeave";
@@ -62,8 +66,10 @@ import { dragHoldMs } from "../lib/drag-hold";
 import { EmptyDay } from "./EmptyDay";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
 import { visibleRail, twoLineBlock } from "../lib/block-layout";
+import { useRowFit } from "../hooks/useRowFit";
+import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
-import { edgeVelocity, edgeStep, scrollParentY, scrollBounds, scrollBoundsX, rowProbeY } from "../lib/edge-scroll";
+import { edgeVelocity, edgeStep, scrollParentY, scrollBounds, scrollBoundsX, rowProbeY, dropY, rowTopOf } from "../lib/edge-scroll";
 import { afterFrame, everyFrame, pageHidden } from "../lib/after-frame";
 import { CELL_MINS, cellAt, cellOffer, dragAxis, draggedStart } from "../lib/cell-offer";
 
@@ -148,16 +154,29 @@ const CELL_CHIP_PX = 78;
 // own geometry and is not touched.
 const TL_NORMAL = {
   rowH: ROW_H, name: T.small, time: T.micro, timeLine: 12, label: T.small, note: T.micro, legend: T.small,
-  ring: 18, ringStyle: null,
+  ring: 18, ringStyle: null, twoLineRow: 41,
   chipPx: CHIP_PX, ringPx: RING_PX, freePx: FREE_PX, nameMinPx: NAME_MIN_PX, lineTwoPx: LINE_TWO_PX,
   cellChipPx: CELL_CHIP_PX, nowClear: 38
 };
 const TL_LARGE = {
   rowH: 52, name: T.lead, time: T.body, timeLine: 14, label: T.lead, note: T.small, legend: T.body,
-  ring: 22, ringStyle: { width: 22, height: 22, fontSize: T.body },   /* @canvas */
+  ring: 22, ringStyle: { width: 22, height: 22, fontSize: T.body }, twoLineRow: 49,   /* @canvas */
   chipPx: 49, ringPx: 28, freePx: 44, nameMinPx: 70, lineTwoPx: 58,
   cellChipPx: 86 /* 77.3 measured, plus the gap */, nowClear: 44
 };
+
+// v19.1.0: `twoLineRow` is the shortest row a two-line block fits: the name's line
+// (13 / 17), line 2 (`ring`), its 2px, and the 8 a block leaves of its row. Under
+// Fit height a row can be shorter, and there every block is one line (`short`).
+
+// One object per height, kept, so every block's `sz` holds its identity between
+// renders. Not a useMemo: the React Compiler cannot keep one here, and skips the view.
+const SIZED = new Map();
+function sizedTo(textSz, rowH) {
+  const key = textSz.rowH + "|" + rowH;
+  if (!SIZED.has(key)) SIZED.set(key, { ...textSz, rowH: rowH, short: rowH < textSz.twoLineRow });
+  return SIZED.get(key);
+}
 
 // v17.9.1: the rail's flags as DATA, so "how many fit" and "which ones
 // survive" are two questions with two separate answers.
@@ -187,6 +206,18 @@ const TL_LARGE = {
 function chipRoomFor(b, noShows, warn, clash, sz) {
   const flags = railFlagsOf(b, noShows, warn, "").length;
   return sz.chipPx + HANDLE_PX + sz.ringPx + sz.nameMinPx + STATUS_PX + (clash ? CLASH_PX : 0) + FLAG_PX * flags;
+}
+
+// v19.1.0 (Patryk): a short row has one line, so what does not fit there leaves in
+// this order: the Assign button first, then the flags (`visibleRail`), and the start
+// time last, because the block's place under the hours still tells it. At the
+// tablet's 1.5x a 90-minute block is 162px and the four parts that stay fit it.
+// Tables are still assigned by dragging, or from the booking.
+const SHORT_NAME = 0.85;   // of the name's floor: Larger text needs 9px less than it
+const SHORT_END = 6;       // what the button leaves behind it, between the status and the edge
+const waiting = (b) => b.status === "confirmed" || b.status === "pending";
+function shortChipFits(widthPx, clash, sz) {
+  return widthPx >= sz.chipPx + sz.nameMinPx * SHORT_NAME + sz.ringPx + STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0);
 }
 
 // v17.9.1: what a block can afford to show at its current width is decided by
@@ -253,6 +284,10 @@ function BlockFlag({ title, children }) {
     }}>{children}</span>
   );
 }
+
+// The fingers that came down on this block, first one first. `e.touches` is every finger
+// on the glass, a thumb holding the tablet among them.
+const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.contains(t.target));
 
 // v18.3.0 (O1): `leaving` draws a booking that has just left the day (a no-show,
 // a cancel, a delete, a change from another device) from its last snapshot, on
@@ -340,14 +375,17 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   // v18.14.0 (D1): a two-line block's name has a line to itself, so line 2's start
   // takes the name's place in this sum, and the ring and flags still drop in the
   // ladder's order.
-  const twoLine = twoLineBlock(b.status, showChip);
+  const twoLine = !sz.short && twoLineBlock(b.status, showChip);
+  const hasHandle = !sz.short || !waiting(b) || d * pxPerMin >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz);
+  const handlePx = hasHandle ? HANDLE_PX : SHORT_END;
+  const nameFloor = hasHandle ? sz.nameMinPx : sz.nameMinPx * SHORT_NAME;
   // On two lines the name starts where the fold is, and its inset is the one-line
   // block's (Patryk), so the fold gives way. A 3px border takes it further in,
   // because the fold is clipped to the padding box while the name moves with it.
   const fold = !twoLine ? 14 : rim ? 8 : 11;
   const { showRing, flags: railFlags } = visibleRail(
     d * pxPerMin,
-    HANDLE_PX + (twoLine ? sz.lineTwoPx : sz.nameMinPx + (showChip ? sz.chipPx : 0)) + (freeMin != null ? sz.freePx : 0)
+    handlePx + (twoLine ? sz.lineTwoPx : nameFloor + (showChip ? sz.chipPx : 0)) + (freeMin != null ? sz.freePx : 0)
       + STATUS_PX + (clash ? CLASH_PX : 0),
     sz.ringPx, FLAG_PX, allFlags
   );
@@ -585,6 +623,14 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   function dragDyOf(d) {
     return d.lastY - d.y0 + (d.sc ? d.sc.scrollTop - d.s0 : 0);
   }
+  // v19.1.0 (/code-review): the row a drag is over is the one its block is DRAWN over.
+  // It was the one under the finger, and a notice opening above the grid during the
+  // hold slides another row under a finger that never moved: letting go then seated
+  // the party there (measured on the tablet, table 3 to 2). The hover asks this too,
+  // so the row that lights is the row the release takes.
+  function rowUnder(d, y) {
+    return tableAtY(dropY(y, d.row0, rowTopOf(d.el), d.sc ? d.sc.scrollTop - d.s0 : 0));
+  }
   // v18.3.1 (A5): one frame of the edge scroll. Runs while an armed drag's
   // finger is inside the band at the scrollport's top or bottom edge (the
   // ROADMAP entry: an armed drag blocks the page's own scroll, so i3/i4 on the
@@ -621,7 +667,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
         // the rows are moving under it, so this is a table drag from here on.
         if (!d.axis) d.axis = "y";
         setDragDy(dragDyOf(d));
-        if (setDragHover) setDragHover(tableAtY(d.lastY), b.id, homeTable, d.lastY);
+        if (setDragHover) setDragHover(rowUnder(d, d.lastY), b.id, homeTable, d.lastY);
       }
     }
     edgeRafRef.current = requestAnimationFrame(edgeFrame);
@@ -720,6 +766,11 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     escRef.current = null;
   }
   function onDragPointerDown(e) {
+    // v19.1.0 (/code-review): the finger that holds the block has it. A second one on the
+    // same block replaced the drag: the carried booking froze where it was and letting go
+    // dropped nothing. A lone finger is always primary, so a press whose release never
+    // arrived cannot shut the block.
+    if (dragRef.current && e.pointerId !== dragRef.current.pid && !e.isPrimary) return;
     // v17.16.12: the click-suppression flag is re-armed HERE — on the one event
     // every input path fires, and ABOVE the early returns. It was set in
     // `beginDrag` and cleared ONLY in `onTouchStart`, so a MOUSE drag set it and
@@ -736,7 +787,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     didLong.current = false;
     if (!onDropOnTable || !tableAtY) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    dragRef.current = { y0: e.clientY, x0: e.clientX, pid: e.pointerId, el: e.currentTarget, active: false, axis: null };
+    dragRef.current = { y0: e.clientY, x0: e.clientX, row0: rowTopOf(e.currentTarget), pid: e.pointerId, el: e.currentTarget, active: false, axis: null };
     if (e.pointerType !== "mouse") {
       clearTimeout(dragHoldTimer.current);
       // v18.17.0 (H): how long the hold is, is this device's choice, read as the
@@ -769,7 +820,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   }
   function onDragPointerMove(e) {
     const d = dragRef.current;
-    if (!d) return;
+    if (!d || e.pointerId !== d.pid) return;
     if (!d.active) {
       // v18.16.0: 6px either way starts a mouse drag where a time drag exists;
       // elsewhere only a vertical 6px does, as before.
@@ -794,10 +845,11 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
       if (dd.axis === "x") { stepX(dd); return; }
       if (dd.axis !== "y") return;
       setDragDy(dragDyOf(dd));
-      if (setDragHover) setDragHover(tableAtY(dd.lastY), b.id, homeTable, dd.lastY);
+      if (setDragHover) setDragHover(rowUnder(dd, dd.lastY), b.id, homeTable, dd.lastY);
     });
   }
   function endDrag(e, commit) {
+    if (e && dragRef.current && e.pointerId !== dragRef.current.pid) return;   // a second finger lifting
     disarmEscape();
     clearTimeout(dragHoldTimer.current);
     if (dragRafRef.current) { cancelAnimationFrame(dragRafRef.current); dragRafRef.current = 0; }
@@ -817,8 +869,10 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     // makes the block's resting state independent of whether the drop succeeds.
     // The target is READ before the clear (it measures live row geometry, which
     // the pending setState has not touched yet) and USED after it.
+    // v19.1.0 (/code-review): only a block that was carried somewhere is dropped. One
+    // with no axis, or drawn on its own row still (`dragDyOf` 0), goes home.
     const timeDrag = !!d && d.axis === "x";
-    const target = d && d.active && commit && !timeDrag ? tableAtY(e.clientY) : null;
+    const target = d && d.active && commit && d.axis === "y" && dragDyOf(d) ? rowUnder(d, e.clientY) : null;
     // v18.16.0: a time drag's answer, read before the clear for the same reason:
     // the start the finger reached, at the release point itself.
     if (timeDrag && commit && Number.isFinite(e.clientX)) d.lastX = e.clientX;
@@ -883,8 +937,10 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     // controls could not be enough. Self-terminating on release, so there is no
     // matching call here or on any of the four other paths out of a hold.
     beginHold();
+    const on = touchesOn(e);
+    if (on.length > 1) return;             // the hold is the first finger's
     didLong.current = false;
-    const t = e.touches[0];
+    const t = on[0];
     touchStartPos.current = { x: t.clientX, y: t.clientY };
     const el = e.currentTarget;
     pressTimer.current = setTimeout(() => {
@@ -895,7 +951,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   }
   function onTouchMove(e) {
     if (!touchStartPos.current) return;
-    const t = e.touches[0];
+    const t = touchesOn(e)[0];
     const dx = Math.abs(t.clientX - touchStartPos.current.x);
     const dy = Math.abs(t.clientY - touchStartPos.current.y);
     if (dx > 8 || dy > 8) {
@@ -1243,14 +1299,19 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
           here is unchanged from the span, `borderLeft` included. */}
       <button /* @no-lift the block already lifts as a group (data-bk) — a nested lift double-scales */
         type="button"
-        tabIndex={leaving ? -1 : undefined}
+        tabIndex={leaving || !hasHandle ? -1 : undefined}
+        aria-hidden={hasHandle ? undefined : true}
         onClick={leaving ? undefined : (e) => { e.stopPropagation(); onManual(b.id); }}
         title={"Choose tables for " + (b.name || "(no name)") + " by hand"}
         aria-label={"Assign tables for " + b.name}
         style={{
-          padding: "0 6px", cursor: "pointer", position: "relative",
-          marginLeft: 4, flexShrink: 0,
-          background: "none", border: 0, borderLeft: "2px solid var(--blk-rule)",
+          // Always mounted, and folded to nothing where the row is short (`hasHandle`),
+          // so it eases with the row that made or took its room.
+          paddingBlock: 0, paddingInline: hasHandle ? 6 : 0, cursor: "pointer", position: "relative",
+          marginLeft: hasHandle ? 4 : SHORT_END, flexShrink: 0, overflow: "hidden",
+          opacity: hasHandle ? 1 : 0, visibility: hasHandle ? "visible" : "hidden",
+          transition: ["width", "padding", "margin", "border-width", "opacity", "visibility"].map((k) => k + " " + M.shift).join(", "),
+          background: "none", border: 0, borderLeft: (hasHandle ? 2 : 0) + "px solid var(--blk-rule)",
           font: "inherit", color: "inherit",
           // A <button> resolves `min-width` against its BORDER box where the
           // <span> resolved it against its content box, so without this the
@@ -1258,7 +1319,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
           // the one property a UA button stylesheet changes that the visual
           // reset above does not cover.
           boxSizing: "content-box",
-          height: "100%", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 28
+          height: "100%", display: "flex", alignItems: "center", justifyContent: "center", width: hasHandle ? 28 : 0
         }}
       >
         <AssignIcon size={IC.control} />
@@ -1897,6 +1958,12 @@ export const TimelineView = memo(function TimelineView({
   layoutSig = null,
   // v18.14.0 (H7): App draws this card's toolbar elsewhere (lib/compact-shell.js).
   toolbarFolded = false,
+  rowSize = null, onRowSize, showRowBtns = false, zoomMark = false,   // v19.1.0
+  // v19.1.0: `full` is the full-screen card, whose controls draw in the bar's slot.
+  full = false, barSlot = null, onFull = null,
+  // v19.1.0: Fit height, this device's (hooks/useRowFit.js), and its smallest row.
+  // Scalars, so the memo holds.
+  fitRows = false, canFit = false, minRow = FIT_ROW_MIN.def,
   // v18.14.0 (H2): Larger text, this device's setting. A scalar, so the memo holds.
   largeText = false,
   // v18.14.0 (correction 2): Tint indoor tables, the same kind of setting.
@@ -1909,7 +1976,7 @@ export const TimelineView = memo(function TimelineView({
   // `onDropPreview` / `onDropCheck` are for a drop on another table.
   onRetime = null, onRetimePreview = null, onRetimeCheck = null,
 }) {
-  const sz = largeText ? TL_LARGE : TL_NORMAL;
+  const textSz = largeText ? TL_LARGE : TL_NORMAL;
   const scrollRef = useRef(null);
   // v18.14.0 (H6): the sticky ruler and its clipped inner, which `syncRuler` holds
   // at the grid's scrollLeft.
@@ -2163,11 +2230,6 @@ export const TimelineView = memo(function TimelineView({
     if (kind === "mouse") { cellRef.current.hide(); onNewAt(c.tableId, c.time); }
     else cellRef.current.show({ ...c, tap: true });
   }
-  // What the marker was placed against has changed: the day, the grid's width (a
-  // zoom is easing), the text size, or what is booked or blocked under it.
-  useEffect(() => {
-    if (cellRef.current) cellRef.current.hide();
-  }, [date, gridW, sz, bookings, blocks, cellOn]);
 
   const day = bookings.filter((b) => b.date === date && b.status !== "cancelled");
 
@@ -2275,6 +2337,30 @@ export const TimelineView = memo(function TimelineView({
   // Rows sit below the header strip AND, when it is there, below the Unplaced
   // row — `tableForClientY` needs the offset, or every drop lands rows low.
   const UNPLACED_GAP = 4;
+  // v19.1.0: the row's height is the text size's, or what lets every row fit the
+  // screen. One object still, so nothing on the grid can disagree with its row.
+  const cardRef = useRef(null);
+  const rowsRef = useRef(null);
+  const keyBoxRef = useRef(null);
+  const keyRef = useRef(null);
+  // A height set by hand replaces the fit, and the one being dragged replaces both.
+  const [dragRow, setDragRow] = useState(null);
+  const handRow = dragRow != null ? dragRow : rowSize;
+  // The middle button, and a double-click on the edge: the fit from any other height, and
+  // from the fit the normal height (Patryk). Where nothing can fit it is only the second.
+  const pressRow = () => onRowSize(canFit && !fitRows ? "fit" : "base");
+  const rowCount = TIMELINE_TABLES.length + unplacedLanes.length;
+  const { rowH, showKey, still } = useRowFit({
+    on: fitRows, rows: rowCount, hand: handRow, noKey: full,
+    gap: unplacedLanes.length ? UNPLACED_GAP : 0, base: textSz.rowH, min: minRow,
+    cardRef, rowsRef, gridRef: scrollRef, keyBoxRef, keyRef, layout: toolbarFolded
+  });
+  const sz = sizedTo(textSz, rowH);
+  // What the marker was placed against has changed: the day, the grid's width (a
+  // zoom is easing), the row's height or text size, or what is booked or blocked under it.
+  useEffect(() => {
+    if (cellRef.current) cellRef.current.hide();
+  }, [date, gridW, sz, bookings, blocks, cellOn]);
   const unplacedH = unplacedHeight(unplacedLanes.length, sz.rowH, UNPLACED_GAP);
   // v18.3.2 (O4): the row EASES to that height, in both columns at once, so
   // the table rows below it, their labels and their blocks travel together.
@@ -2398,6 +2484,12 @@ export const TimelineView = memo(function TimelineView({
   const chipsOn = confirmedDay.length > 0 && confirmedDay.every(function (b) {
     return liveBarDur(b, nowMins, today) * pxPerMin >= chipRoomFor(b, nsMap[identityKey(b)] || 0, warnings[b.id], !!clashes[b.id], sz);
   });
+  // v19.1.0: a short row has no second line to put the time on, so there each block
+  // answers for itself (`shortChipFits`).
+  function chipFor(b) {
+    if (!waiting(b)) return false;
+    return chipsOn || (sz.short && shortChipFits(liveBarDur(b, nowMins, today) * railPxPerMin, !!clashes[b.id], sz));
+  }
 
   // ── v18.3.0 (O1): a booking leaving or joining the day fades ────────────────
   // "No show" took a block from full opacity to gone between two frames, and
@@ -2423,13 +2515,13 @@ export const TimelineView = memo(function TimelineView({
   // changed, and a booking leaving then faded in the wrong lane or not at all.
   const { leaving: leavingCells, arriving } = useEnterLeave(
     date + (bookingsReady ? "" : "|loading"),
-    [bookings, late, warnings, clashes, freeing, chipsOn, layoutSig, nowMins],
+    [bookings, late, warnings, clashes, freeing, chipsOn, sz.short, layoutSig, nowMins],
     function () {
       const laneOf = new Map();
       unplacedLanes.forEach((lane, li) => { lane.forEach((b) => { laneOf.set(b.id, li); }); });
       return new Map(day.map((b) => [b.id, {
         b: b, late: late[b.id] || null, warnings: warnings, clash: clashes[b.id] || null,
-        noShows: nsMap[identityKey(b)] || 0, chip: chipsOn && (b.status === "confirmed" || b.status === "pending"),
+        noShows: nsMap[identityKey(b)] || 0, chip: chipFor(b),
         freeMin: freeing[b.id] != null ? freeing[b.id] : null,
         lane: laneOf.has(b.id) ? laneOf.get(b.id) : null
       }]));
@@ -2457,15 +2549,17 @@ export const TimelineView = memo(function TimelineView({
   // since the last pass: `flipSig` is the assignment the last commit drew, and
   // it is written in a passive effect, after useFlip's layout effect has read it.
   const flipSig = useRef(assignSig);
-  const flipRef = useFlip([assignSig, unplacedRow.moving], function () { return flipSig.current === assignSig; });
+  // v19.1.0: a row height that eases moves every row the same way.
+  const rowsMoving = unplacedRow.moving || sizeEasing;
+  const flipRef = useFlip([assignSig, rowsMoving], function () { return flipSig.current === assignSig; });
   useEffect(function () { flipSig.current = assignSig; }, [assignSig]);
   // While the row moves, the baseline follows it a frame at a time (useFlip's
   // `rebase`), so a table change landing mid-way slides only the blocks it
   // moved; the settle pass above still takes the final tops.
   useEffect(function () {
-    if (!unplacedRow.moving) return undefined;
+    if (!rowsMoving) return undefined;
     return everyFrame(function () { if (flipRef.rebase) flipRef.rebase(); });
-  }, [unplacedRow.moving, flipRef]);
+  }, [rowsMoving, flipRef]);
   // v18.3.0 (M1): a drop hands useFlip its release position (see useFlip's
   // `seed`). Reads the method at CALL time: it is attached in an effect, after
   // the first render.
@@ -2568,7 +2662,8 @@ export const TimelineView = memo(function TimelineView({
   // ── Labels column (left) — sticky table IDs + optional Unplaced row ──────
   const labelCol = (
     // v18.14.0 (H6): its corner of the header moved to the ruler strip.
-    <div style={{ width: LABEL_W + "px", flexShrink: 0 }}>
+    <div style={{ width: LABEL_W + "px", flexShrink: 0, position: "relative" }}>
+      <RowEdge rowH={sz.rowH} rows={rowCount} onDrag={setDragRow} onSet={onRowSize} onPress={pressRow} />
       {/* v18.2.0: the Unplaced row leads, directly under the header — it holds
           the bookings the rows below cannot show, so it is the first thing to
           read rather than the last thing below eleven rows of tables.
@@ -2744,7 +2839,7 @@ export const TimelineView = memo(function TimelineView({
       <Fragment key={b.id}>
         {tail}
         {ghost}
-        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipsOn && (b.status === "confirmed" || b.status === "pending")} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} />
+        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} />
       </Fragment>
     );
   }
@@ -2818,7 +2913,7 @@ export const TimelineView = memo(function TimelineView({
         {leavingCells.filter((s) => (s.b.tables || []).includes(id)).map((s) => cellFor(s.b, id, s))}
         {/* LAST in the row, so it paints over the blocks — the whole point is
             that it marks the span the later block is hiding the earlier one on. */}
-        <ClashBands spans={clashSpans[id] || NO_SPANS} totalMins={totalMins} twoLine={!chipsOn} date={date} quiet={catchingUp} />
+        <ClashBands spans={clashSpans[id] || NO_SPANS} totalMins={totalMins} twoLine={!chipsOn && !sz.short} date={date} quiet={catchingUp} />
       </div>
     );
   });
@@ -2839,7 +2934,7 @@ export const TimelineView = memo(function TimelineView({
       <div style={unplacedEdge}>{unplacedLine}<GridLines /></div>
       {Array.from({ length: heldLanes }, (_, li) => unplacedLanes[li] || []).map((lane, li) => (
         <div key={"ul" + li} style={{ height: sz.rowH + "px", position: "relative", boxSizing: "border-box", transition: "height " + M.shift }}>
-          {lane.map((b) => <TimelineBlock sz={sz} key={b.id} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primaryGridTable(b, gridIds) ? null : b.id} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipsOn && (b.status === "confirmed" || b.status === "pending")} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={null} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} />)}
+          {lane.map((b) => <TimelineBlock sz={sz} key={b.id} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primaryGridTable(b, gridIds) ? null : b.id} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={null} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} />)}
           {/* v18.3.0 (O1): a booking that left while in THIS lane. v18.3.2
               (O4): a lane the row is easing away from is still drawn, so the
               last booking leaving it fades there while the row shrinks. */}
@@ -2975,10 +3070,13 @@ export const TimelineView = memo(function TimelineView({
   // this card: Follow and zoom for App's header, Optimiser for the Summary.
   // `toolbarFolded` is App's, and the state they drive was App's already.
   const zoomBtns = (
-    <TimelineZoomControls
+    <TimelineZoomControls terse={full} mark={zoomMark}
       zoom={zoom} setZoom={setZoom} maxZoom={maxZoom} followZoom={followZoom}
       followNow={followNow} setFollowNow={setFollowNow} isToday={isToday} />
   );
+  const rowBtns = showRowBtns ? (
+    <TimelineRowControls rowH={sz.rowH} fit={fitRows && dragRow == null} canFit={canFit} onRowSize={onRowSize} onPress={pressRow} />
+  ) : null;
   // v18.18.0 commit 16: on today and every later day (App decides, `reshuffleOn`);
   // the Optimiser toggle inside it is today's alone.
   const optBtns = reshuffleOn ? (
@@ -3049,7 +3147,7 @@ export const TimelineView = memo(function TimelineView({
 
   // ── Final assembly ───────────────────────────────────────────────────────
   return (
-    <div style={{
+    <div ref={cardRef} className={still ? "mgt-still" : undefined} style={{
       background: "var(--tl-card-bg)",
       // v18.3.0 (A9): no backdrop blur. The card sits over the flat --bg-app, where a
       // blur changes nothing (≤5/255 measured), and it spent the tablet's ≤4 budget.
@@ -3058,6 +3156,7 @@ export const TimelineView = memo(function TimelineView({
       padding: toolbarFolded ? "4px 12px" : "10px 12px",
       boxShadow: "var(--shadow-soft)"
     }}>
+      {barSlot ? createPortal(<>{zoomBtns}{rowBtns}</>, barSlot) : null}
       {toolbarFolded ? null : (
         <div style={{
           display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -3066,7 +3165,7 @@ export const TimelineView = memo(function TimelineView({
           {optBtns || <div />}
           {/* v18.14.2 (Patryk): on a phone this wraps to a line of its own, where
               `space-between` has nothing to spread it against and leaves it left. */}
-          <div style={{ marginLeft: "auto" }}>{zoomBtns}</div>
+          <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>{zoomBtns}{rowBtns}{onFull ? <FullCardButton onPress={onFull} /> : null}</div>
         </div>
       )}
       {/* v17.8.0: the "Closed this day" notice that used to sit here moved to
@@ -3080,12 +3179,22 @@ export const TimelineView = memo(function TimelineView({
       {/* v17.15.0: eased, not snapped — same `Reveal` as the notification strip.
           The `null` on the false branch is what lets the exit animate at all
           (Reveal caches only truthy children and collapses that cache). */}
-      <Reveal show={isEmpty}>{isEmpty ? <EmptyDay closed={dayClosed} onNew={onNew} onWalkin={emptyWalkin} /> : null}</Reveal>
+      {/* The plain box is what useRowFit watches: a closed Reveal is no box at all. */}
+      <div><Reveal show={isEmpty}>{isEmpty ? <EmptyDay closed={dayClosed} onNew={onNew} onWalkin={emptyWalkin} /> : null}</Reveal></div>
       {ruler}
-      <div style={{ display: "flex" }}>
+      <div ref={rowsRef} style={{ display: "flex" }}>
         {labelCol}
         {gridCol}
       </div>
+      {/* v19.1.0 (Patryk): the legend and the hint fold away where the rows would have
+          to shrink for them. A fold of its own rather than a Reveal, because it stays
+          mounted: useRowFit asks its natural height while it is shut. */}
+      <div ref={keyBoxRef} aria-hidden={showKey ? undefined : true} style={{
+        display: "grid", gridTemplateRows: showKey ? "1fr" : "0fr", opacity: showKey ? 1 : 0,
+        transition: "grid-template-rows " + M.shift + ", opacity " + M.shift
+      }}>
+      <div style={{ overflow: "hidden", paddingInline: SP.tight, marginInline: -SP.tight }}>
+      <div ref={keyRef} style={{ display: "flow-root" }}>
       <div style={{
         marginTop: 10, display: "flex", gap: 8, alignItems: "center",
         justifyContent: "space-between", flexWrap: "wrap"
@@ -3129,6 +3238,9 @@ export const TimelineView = memo(function TimelineView({
             <span>tap an empty cell to book</span>
           </>
         ) : null}
+      </div>
+      </div>
+      </div>
       </div>
       {quickPopup}
     </div>

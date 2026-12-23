@@ -53,8 +53,8 @@ describe("Admin", () => {
   it.each([
     ["a module's question", ADMIN, ">Keep it on</button>", "off anyway</button>"],
     ["turning PIN login off", PIN, ">Keep it on</button>", ">Turn PIN login off</button>"],
-    ["Add someone", PIN, ">Cancel</button>", '"Adding…" : "Add"}</button>'],
-    ["a new PIN", PIN, ">Cancel</button>", '"Saving…" : "Save PIN"}</button>'],
+    ["Add someone", PIN, ">Cancel</button>", 'Adding…</> : "Add"}</button>'],
+    ["a new PIN", PIN, ">Cancel</button>", 'Saving…</> : "Save PIN"}</button>'],
   ])("%s: the answer that acts is last, at the right", (_, code, calm, act) => {
     const i = code.indexOf(act);
     expect(i).toBeGreaterThan(0);

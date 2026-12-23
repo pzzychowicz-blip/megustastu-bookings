@@ -215,6 +215,8 @@ export const SHORTCUT_LAYERS = [
   { name: "global", rows: [
     { id: "viewTimeline", keys: ["t"], caps: ["T"], label: "Timeline view", run: () => goView("timeline") },
     { id: "viewList", keys: ["l"], caps: ["L"], label: "List view", run: () => goView("list") },
+    // v19.1.0: before the Timeline's F, whose row does not look at Shift.
+    { id: "fullCard", keys: ["f"], shift: true, caps: ["⇧F"], label: "Fill the screen with the view, or leave full screen", run: () => hit((K) => K.toggleFull()) },
     { id: "viewPlan", keys: ["p"], caps: ["P"], label: "Plan (floor) view", run: () => goView("plan") },
     { id: "today", keys: ["d"], caps: ["D"], label: "Jump to today", run: (K, ev, env) => hit((K2) => K2.goToDate(env.today)) },
     { id: "prevDay", keys: ["ArrowLeft"], caps: ["←"], label: "Previous / next day", run: () => hit((K) => K.goToDate(stepDate(K.viewDate, -1))) },
@@ -378,7 +380,7 @@ export const OWN_SHORTCUT_SECTIONS = [
     { id: "settingsUndo", caps: ["Ctrl+Z", "⌘Z"], label: "Undo the last change in Settings" },
   ] },
   { title: "Universal", rows: [
-    { id: "close", caps: ["Esc"], label: "Close current window (or clear the List selection)" },
+    { id: "close", caps: ["Esc"], label: "Close current window (or leave full screen, or clear the List selection)" },
     { id: "confirm", caps: ["Enter"], label: "Confirm primary action" },
   ] },
 ];

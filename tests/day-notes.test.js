@@ -171,7 +171,7 @@ describe("the Summary lists them, and a row opens its booking", () => {
     // Measured at 998×507 before this (v18.18.0): a day with notes put Print and
     // More 63px below the screen, out of reach, because the slot never shrank.
     expect(tag).toContain("fit={shellFixed}");
-    expect(app).toContain("style={shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}}");
+    expect(app).toContain('style={full?{display:"none"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}}');
     expect(app).toContain('const SUMMARY_SLOT_FIT={flexShrink:1,minHeight:0,display:"flex",flexDirection:"column"};');
     // The scroller is the flex item that shrinks, and it WRAPS the Reveal: a
     // Reveal made a flex item sizes its fr row against its own flexed height.

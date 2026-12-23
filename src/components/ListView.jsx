@@ -29,6 +29,7 @@
 // exclude the hidden cards while the disclosure is closed. The card JSX is
 // unchanged, just hoisted into renderCard() so both groups share it.
 
+import { FullCardButton } from "./FullCardButton";
 import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { S, BLOCK_BG, BLOCK_INK, STATUS_BTN_BG, STATUS_COLORS, BTN, R, T, FW, IC, SP, M, ROW_FOLD } from "../lib/constants";
 import { pendingWipe, wipeOpen, armWipe } from "../lib/wipe-window";
@@ -41,7 +42,8 @@ import { EmptyDay } from "./EmptyDay";
 import { noShowMap, identityKey, formatPhone, bookingTags } from "../lib/customers";
 import { filterByTags, dayTagChips, toggleTagId, tagNames, liveTagIds } from "../lib/tag-filter";
 import { TagChips } from "./TagChips";
-import { SBadge, SBADGE_W, TBadge, SizeRing, mkBtn, Collapsible, Reveal, RowSlot, useFlip, InlineAlert, ALERT_TONES, textWidth, reduceMotionOn, ModalPresence } from "./atoms";
+import { SBadge, SBADGE_W, TBadge, SizeRing, mkBtn, Collapsible, Reveal, RowSlot, useFlip, InlineAlert, ALERT_TONES, textWidth, ModalPresence } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { AssignIcon, BookAgainIcon, NoShowIcon, StarIcon, StatusIcon, OverlapIcon, LockIcon, DepositIcon, ClashIcon, VoucherIcon, MoreIcon, IndoorIcon, OutdoorIcon } from "./Icons";
 import { QuickStatusPopup } from "./QuickStatusPopup";
 // v18.19.0: the Book again slot names its key (B on a selected card).
@@ -335,6 +337,7 @@ export const ListView = memo(function ListView({
   // leaving or arriving then is a change nobody watched, so it does not fold
   // (useRevealRows' `quiet`; TimelineView's prop of the same name).
   catchingUp = false,
+  onFull = null,   // v19.1.0: the full-screen card
   currency = "€"
 }) {
   // v17.0.0 round 8 (Patryk): the 🔍/⚙ pair moved OUT to App's date-nav row
@@ -1163,11 +1166,18 @@ export const ListView = memo(function ListView({
           day has (plus any still chosen), so a day with none has no row. In a
           Reveal, as the prompt above: the row arrives and leaves with the first
           and last tagged booking. `TagChips` is the form's chip, pressed = on. */}
+      {/* v19.1.0: the full-screen button ends this row, so the chips give it the
+          right-hand end instead of the List growing a second row. */}
+      <div style={{ display: "flex", alignItems: "center", gap: SP.base }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
       <Reveal show={tagChips.length > 0}>{tagChips.length > 0 ? (
         <div role="group" aria-label="Show only bookings tagged">
           <TagChips tags={tagChips} on={tagFilter} description={function (label) { return "Show only bookings tagged " + label + ", or stop filtering by it"; }} onToggle={function (id) { onTagFilter(toggleTagId(tagFilter, id)); }} />
         </div>
       ) : null}</Reveal>
+        </div>
+        {onFull ? <FullCardButton onPress={onFull} /> : null}
+      </div>
       {/* v18.6.0: in a Reveal, as the two rows above, so the line folds in and
           out; it used to appear and vanish in one commit. And not on an empty
           day: the prompt above already says nothing is booked, and the two sat

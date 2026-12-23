@@ -15,7 +15,7 @@ import { useWaMedia } from "../../hooks/useWaMedia";
 import { formatClockTime, mediaLabel } from "../../lib/whatsapp";
 import { BTN, S, R, T, FW, SP, IC } from "../../lib/constants";
 import { keyHint } from "../../lib/shortcuts";
-import { Overlay, AutoHeight, mkBtn } from "../atoms";
+import { Overlay, AutoHeight, BusyMark, mkBtn } from "../atoms";
 import { PhotoIcon } from "./WaIcons";
 
 // The saved file's extension, from what the server says the photo is.
@@ -48,13 +48,14 @@ export function PhotoViewer({ photo, onClose }) {
   if (m.status === "ready") {
     body = <img src={m.url} alt={caption || "Photo"} style={{ display: "block", maxWidth: "100%", maxHeight: "70dvh", margin: "0 auto", borderRadius: R.inset }} />;
   } else {
-    const line = m.status === "loading" || m.status === "idle" ? "Loading the photo…"
+    const waiting = m.status === "loading" || m.status === "idle";
+    const line = waiting ? "Loading the photo…"
       : m.status === "expired" ? "This photo is no longer on WhatsApp."
         : m.status === "toolarge" ? "Too large to open here — open WhatsApp on the phone." : "Couldn’t load the photo.";
     body = (
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: SP.base, paddingTop: SP.xl, paddingBottom: SP.xl, color: S.muted, fontSize: T.body }}>
         <PhotoIcon size={IC.chrome} />
-        <span>{line}</span>
+        <span>{waiting ? <BusyMark /> : null}{line}</span>
       </div>
     );
   }

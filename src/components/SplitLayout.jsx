@@ -55,7 +55,7 @@ const CORNERS = [
 
 export function SplitLayout({ dir = "v", ratio = 0.5, onRatio, focused = "a", onFocus, paneA, paneB }) {
   const wrapRef = useRef(null);
-  const draggingRef = useRef(false);
+  const dragId = useRef(null);  // the pointer that has the divider: a second finger does nothing
   const grabRef = useRef(0);
   // Local ratio so the drag is smooth without writing to localStorage per frame;
   // null = "no drag in progress, use the committed prop".
@@ -82,8 +82,8 @@ export function SplitLayout({ dir = "v", ratio = 0.5, onRatio, focused = "a", on
     // otherwise arm a drag whose pointerup lands on the portalled menu scrim,
     // leaving the divider armed for the next stray move (the v17.0.0 round-8
     // lesson, CLAUDE.md's portalled-scrim row).
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    draggingRef.current = true;
+    if (dragId.current != null || (e.pointerType === "mouse" && e.button !== 0)) return;
+    dragId.current = e.pointerId;
     // v18.3.0 (A7): remember how far from the rule the press landed. Until
     // then the divider jumped to the press point, which on a 10px target was
     // at most 5px; on the H.touch hit area a press at its edge moved the rule
@@ -99,7 +99,7 @@ export function SplitLayout({ dir = "v", ratio = 0.5, onRatio, focused = "a", on
     setDragRatio(r);
   }
   function onDividerMove(e) {
-    if (!draggingRef.current) return;
+    if (dragId.current == null || e.pointerId !== dragId.current) return;
     // A mouse move with no button held can't be a drag — belt-and-braces for a
     // pointerup we never saw.
     if (e.pointerType === "mouse" && e.buttons === 0) { endDrag(e, true); return; }
@@ -110,8 +110,8 @@ export function SplitLayout({ dir = "v", ratio = 0.5, onRatio, focused = "a", on
   // release position, so the last position we actually tracked is the honest
   // answer there.
   function endDrag(e, fromEvent) {
-    if (!draggingRef.current) return;
-    draggingRef.current = false;
+    if (dragId.current == null || e.pointerId !== dragId.current) return;
+    dragId.current = null;
     try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
     // v17.5.0 review fix: commit the ratio from the RELEASE event rather than
     // from `dragRatio`, which is render state. If a pointermove and the
@@ -138,6 +138,8 @@ export function SplitLayout({ dir = "v", ratio = 0.5, onRatio, focused = "a", on
       //     had to be hand-scaled by the pane's share — which was only right for
       //     side-by-side and left top/bottom panes clipping the List cards.
       <div
+        // v19.1.0: Fit height finds the pane it is in (hooks/useRowFit.js).
+        data-split-pane=""
         // Capture phase: a child that stops propagation must not be able to
         // swallow the focus change.
         onPointerDownCapture={() => { if (onFocus) onFocus(key); }}

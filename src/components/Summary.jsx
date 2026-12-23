@@ -447,7 +447,7 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
             background: "transparent", border: "none", cursor: "pointer", textAlign: "left"
           }}
         >
-          <span style={{ fontSize: T.lead, fontWeight: FW.bold, color: "var(--accent)" }}>{coversLabel(s.totalCovers)}</span>
+          <span style={{ fontSize: T.lead, fontWeight: FW.bold, color: "var(--accent-text)" }}>{coversLabel(s.totalCovers)}</span>
           <span style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-muted)" }}>{bookingsLabel(s.totalBookings)}</span>
           {/* v18.2.0: said only when it differs. The headline counted 12
               bookings while the grid drew 4 and nothing reconciled the two;

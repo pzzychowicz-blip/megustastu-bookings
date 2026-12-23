@@ -23,7 +23,7 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { BTN, R, T, FW, SP, H, IC } from "../lib/constants";
 import { FoldRows } from "./FoldRows";
-import { Section, Collapsible, Toggle, InlineAlert, ALERT_TONES, OutlineChip, Overlay, ModalTitle, Reveal, AutoHeight, mkInp, mkBtn, mkSolidBtn, mkSel, mkDangerBtn, CountBadge } from "./atoms";
+import { Section, Collapsible, Toggle, InlineAlert, ALERT_TONES, OutlineChip, Overlay, ModalTitle, Reveal, AutoHeight, mkInp, mkBtn, mkSolidBtn, mkSel, mkDangerBtn, CountBadge, BusyMark } from "./atoms";
 import { TrashIcon } from "./Icons";
 import { CAPABILITIES, CAP_GROUPS, ROLES, ROLE_GRANTS, RULE_ENFORCED, capState, isGranted, effectiveRole, displayName, cleanPersonName, personNameChange, emailFirstPart, PERSON_NAME_MAX } from "../lib/roles";
 import { MODULES, moduleOn } from "../lib/modules";
@@ -251,7 +251,7 @@ function IntegrationsSection() {
         To add or change one: open{" "}
         <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer noopener"
           title="Open Vercel's dashboard in a new tab"
-          style={{ color: "var(--accent)", fontWeight: FW.semi }}>
+          style={{ color: "var(--accent-text)", fontWeight: FW.semi }}>
           Vercel
         </a>
         , pick this restaurant&rsquo;s project, then Settings &rarr; Environment
@@ -287,7 +287,7 @@ function IntegrationsSection() {
           ? "Couldn\u2019t reach the server to check which of these are set, so none of them are marked either way. That is expected on a local dev server, which runs no server-side functions."
           : status
             ? "Set or not set only \u2014 the server never sends a value, so nothing on this screen can leak one."
-            : "Checking which of these are set\u2026"}
+            : <><BusyMark />Checking which of these are set…</>}
       </div>
     </Section>
   );
@@ -351,7 +351,7 @@ function CellGlyph({ state, muted }) {
   // the timeline block (v17.11.0), and `--accent` at 0.45 is under 3:1 besides.
   if (state === "level") {
     return <span aria-hidden="true" style={{
-      color: muted ? "var(--text-muted)" : "var(--accent)", fontWeight: FW.bold,
+      color: muted ? "var(--text-muted)" : "var(--accent-text)", fontWeight: FW.bold,
     }}>✓</span>;
   }
   if (state === "extra") {
@@ -468,7 +468,7 @@ function CapabilityGrid({ row, myUid, onToggleCap }) {
                 // the grid gets. A tick needs 60.
                 padding: SP.tight, width: 60,   /* @canvas */
                 textAlign: "center",
-                color: isTheirs ? "var(--accent)" : "var(--text-muted)",
+                color: isTheirs ? "var(--accent-text)" : "var(--text-muted)",
                 fontWeight: isTheirs ? FW.bold : FW.semi,
                 borderTop: isTheirs ? "1px solid var(--accent)" : "none",
                 ...colEdge(col),
@@ -624,15 +624,10 @@ export function RolesModal({ rows, selectedUid, myUid, onSelect, onToggleCap, on
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <button className="mgt-hover-scale" onClick={onClose} title={"Close the capabilities" + keyHint("close")} style={mkSolidBtn(BTN.quiet)}>Done</button>
       </div>
-    }>
-      {/* `background` is REQUIRED and has no default — omitting it rendered
-          `--text-on-accent` (white) on a TRANSPARENT pill, i.e. an invisible
-          heading, which is what the atom's "no default" rule exists to make
-          impossible to do quietly. It takes the same neutral as the Settings
-          pill it opens from: ModalTitle's colour rule is that a create/act
-          surface wears its action's own colour and a configure/read surface
-          wears a neutral. */}
-      <ModalTitle background="var(--app-btn-grey-strong)">Capabilities</ModalTitle>
+    }
+      // The neutral of the Settings pill it opens from: ModalTitle's colour rule is
+      // that a configure/read surface wears one (`background` has no default).
+      header={<ModalTitle background="var(--app-btn-grey-strong)">Capabilities</ModalTitle>}>
       <p style={{ margin: 0, marginBottom: SP.wide, color: "var(--text-muted)", fontSize: T.body }}>
         A level sets the defaults. Tapping a cell in this person&rsquo;s own
         column switches that one capability on or off for them alone &mdash;
@@ -814,7 +809,7 @@ export function AdminTabContent({
         <div style={{ fontWeight: FW.bold, fontSize: T.body, color: "var(--text-primary)" }}>
           Modules
         </div>
-        <div style={{ fontSize: T.micro, color: "var(--text-muted)", marginTop: 2 }}>
+        <div style={{ fontSize: T.micro, color: "var(--text-muted)", marginTop: 2, marginBottom: SP.base }}>
           Whole features this restaurant uses, or does not. Switching one off hides
           it everywhere for everybody &mdash; it changes nothing in the database, so
           turning it back on restores what was there.

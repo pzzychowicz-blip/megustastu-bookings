@@ -5,7 +5,7 @@
 // is in the startup bundle and the inbox is a lazy chunk, and a static import of
 // anything under whatsapp/ from outside it puts the inbox back in the startup
 // bundle (tests/inbox-lazy.test.js), so the menu lives here and the inbox's file
-// is a wrapper. `busyIcon` is the turning mark the ⋯ swaps to while `busy` (the
+// is a wrapper. `busyIcon` is the mark the ⋯ swaps to while `busy` (the
 // inbox passes its Re-check arrow; this file imports nothing from whatsapp/), and
 // `above` opens the menu upward, for a ⋯ with nothing under it but a footer's edge
 // (the booking form's): it hangs from the button's top on the popover pair that
@@ -55,12 +55,6 @@ import { nextMenuIndex } from "../lib/keyboard";
 import { mkBtn, Presence } from "./atoms";
 import { MoreIcon, CheckIcon } from "./Icons";
 
-// The spin is a LOOP: nothing arrives and nothing leaves, so neither direction
-// curve describes it and it keeps `linear`. A documented exception, alongside
-// .mgt-shimmer and .mgt-dot-pulse, and marked as one so `check:style`'s motion rule
-// reads it as a decision.
-const TURNING = { animation: "mgt-spin 900ms linear infinite" /* @motion */ };
-
 const ROW = {
   display: "flex", alignItems: "center", gap: SP.mid, width: "100%", minHeight: H.touch,
   padding: "0 12px", border: "none", borderRadius: R.inset, fontSize: T.lead, fontWeight: FW.semi,
@@ -83,19 +77,23 @@ function RowBadge({ n, fill }) {
   );
 }
 
-// `items`: { id, label, icon, onPick, title, danger, inactive, turning, checked,
+// `items`: { id, label, icon, onPick, title, danger, inactive, waiting, checked,
 // badge, badgeFill, rule, ariaLabel }. `ariaLabel` (v19.0.3) is for a row whose
 // badge needs words to be heard: the booking form's History says "History, 3
 // entries", its visible words leading. `inactive` is a row that is showing a state
 // ("Checking…"), `aria-disabled` rather than `disabled` because Chrome blurs a
 // focused control that becomes disabled. `checked` (a boolean) makes the row one of
-// a choice (`menuitemradio`), its icon slot the tick. `busy` says the work one of
+// a choice (`menuitemradio`), its icon slot the tick; with `many` more than one may be on
+// (`menuitemcheckbox`, a split's two views). `refused` (v19.1.0) is a row that cannot be
+// done now and says why when it is picked: dimmed, and its `onPick` still runs. `busy` says the work one of
 // them started is still running: the ⋯ shows it, so the answer can be waited for
 // with the menu shut. `trigger`, `triggerStyle`, `label` and `align` are the
 // header's mark's (above); without them this is the ⋯. `trigger` may be a function
 // of `open` (v18.18.0), so the content can show the menu's state: the mark's
-// chevron turns as the menu opens and back as it closes.
-export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, trigger = null, triggerStyle = null, label = "More actions", align = "right", above = false }) {
+// chevron turns as the menu opens and back as it closes. A trigger that is only an icon
+// names nothing, so it brings its `name`; `description` is a hover that says more than
+// the label (v19.1.0, the full-screen bar's view button).
+export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, trigger = null, triggerStyle = null, label = "More actions", name, description = label, align = "right", above = false }) {
   // /code-review: the ⋯ gives way only to a mark that replaces it. `busy` with no
   // `busyIcon` faded the ⋯ out over nothing and left an empty button titled
   // "Checking…"; now it stays the ⋯.
@@ -131,7 +129,7 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
     function onKey(e) {
       if (e.key === "Tab") { close(false); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); return; }
-      const rows = menuRef.current ? Array.from(menuRef.current.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')) : [];
+      const rows = menuRef.current ? Array.from(menuRef.current.querySelectorAll('[role^="menuitem"]')) : [];
       const next = nextMenuIndex(rows.indexOf(document.activeElement), e.key, rows.length);
       if (next === null) return;
       e.preventDefault();
@@ -154,10 +152,10 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
         onClick={toggle}
         // A trigger with content is named by it (the visible words lead the name);
         // the ⋯ has none, so it carries the label.
-        aria-label={trigger ? undefined : label}
+        aria-label={trigger ? name : label}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={swapped ? "Checking…" : label}
+        title={swapped ? "Checking…" : description}
         className="mgt-hover-scale mgt-press"
         style={trigger ? triggerStyle : mkBtn({ background: BTN.quiet, width: H.chrome, height: H.chrome, minHeight: H.chrome, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 })}
       >
@@ -167,7 +165,7 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
              reverses from where it is if the answer comes back quickly. */
           <span aria-hidden="true" style={{ display: "grid" }}>
             <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 0 : 1, transition: "opacity " + M.move }}><MoreIcon size={IC.chrome} /></span>
-            {BusyIcon ? <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 1 : 0, transition: "opacity " + M.move, ...TURNING, animationPlayState: swapped ? "running" : "paused" }}><BusyIcon size={IC.chrome} /></span> : null}
+            {BusyIcon ? <span style={{ gridArea: "1 / 1", display: "flex", opacity: swapped ? 1 : 0, transition: "opacity " + M.move }}><span className="mgt-dot-pulse" style={{ display: "flex", animationPlayState: swapped ? "running" : "paused" }}><BusyIcon size={IC.chrome} /></span></span> : null}
           </span>
         )}
       </button>
@@ -196,20 +194,20 @@ export function ActionMenu({ items, busy = false, busyIcon: BusyIcon = null, tri
                 {rule ? <div role="separator" style={RULE} /> : null}
                 <button /* @no-lift a row as wide as the menu: .mgt-ac-row tints it through --row-bg */
                   type="button"
-                  role={radio ? "menuitemradio" : "menuitem"}
+                  role={radio ? (it.many ? "menuitemcheckbox" : "menuitemradio") : "menuitem"}
                   aria-checked={radio ? it.checked : undefined}
                   tabIndex={-1}
                   autoFocus={byKey && i === 0}
-                  aria-disabled={it.inactive ? "true" : undefined}
+                  aria-disabled={it.inactive || it.refused ? "true" : undefined}
                   aria-label={it.ariaLabel}
                   title={it.title}
                   onClick={function () { pick(it); }}
                   className="mgt-ac-row mgt-nopress"
-                  style={{ ...ROW, cursor: it.inactive ? "default" : "pointer", color: it.danger ? "var(--danger-text)" : it.inactive ? S.muted : S.text }}
+                  style={{ ...ROW, cursor: it.inactive ? "default" : "pointer", color: it.danger ? "var(--danger-text)" : it.inactive ? S.muted : S.text, opacity: it.refused ? 0.45 : 1 }}
                 >
                   {radio
                     ? <span aria-hidden="true" style={{ display: "flex", width: IC.control, height: IC.control }}>{it.checked ? <CheckIcon size={IC.control} /> : null}</span>
-                    : <span aria-hidden="true" style={{ display: "flex", ...(it.turning ? TURNING : null) }}><Icon size={IC.control} /></span>}
+                    : <span aria-hidden="true" className={it.waiting ? "mgt-dot-pulse" : undefined} style={{ display: "flex" }}><Icon size={IC.control} /></span>}
                   {it.label}
                   {it.badge ? <RowBadge n={it.badge} fill={it.badgeFill} /> : null}
                 </button>

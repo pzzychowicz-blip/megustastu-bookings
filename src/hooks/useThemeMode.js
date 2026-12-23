@@ -19,6 +19,7 @@
 // to prevent the wrong-theme flash.
 
 import { useEffect, useState } from "react";
+import { freshEdge } from "../lib/edge-strip.js";
 
 export function useThemeMode(explicitPref) {
   // Initial state mirrors the effect's resolution -> no first-render mismatch
@@ -32,13 +33,16 @@ export function useThemeMode(explicitPref) {
 
   useEffect(function () {
     function apply(dark) {
+      const root = document.documentElement, was = root.dataset.theme;
       setIsDark(dark);
-      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      root.dataset.theme = dark ? "dark" : "light";
       // v18.3.0 (N5): the status bar follows the APP's theme, which can differ
       // from the OS, so both scheme metas carry the resolved --bg-app, read
       // from CSS (no colour literal in JS).
       const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg-app").trim();
       if (bg) document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute("content", bg); });
+      // v19.1.0: an iPad has stopped reading the strip it had (lib/edge-strip.js).
+      if (was && was !== root.dataset.theme) freshEdge(document);
     }
     // Explicit override -> write it, don't listen for OS changes.
     if (explicitPref === true || explicitPref === false) {

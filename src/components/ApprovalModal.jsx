@@ -223,7 +223,7 @@ export default function ApprovalModal({ ask, me, uid, roles, online, onApproved,
       <h2 {...TITLE_ATTR} style={HEAD}>{APPROVAL_TITLE}</h2>
       {ask.about ? <div style={ABOUT}>{ask.about}</div> : null}
       <div style={LINE}>{approvalLine(me, what, kind === "pad" ? name : "")}</div>
-      <PinStatus line={status} tone={blocked ? blocked.tone : null} counting={!!blocked && blocked.counting}
+      <PinStatus line={status} busy={!blocked && kind !== "names" && !!busy} tone={blocked ? blocked.tone : null} counting={!!blocked && blocked.counting}
         refusal={msg} heard={heard} style={STATUS} />
     </div>
   );

@@ -237,7 +237,7 @@ describe("the Unplaced row eases open and shut (v18.3.2, O4)", () => {
   });
 
   it("useFlip re-measures QUIETLY when the row settles, and animates only a table change", () => {
-    expect(TL).toMatch(/const flipRef = useFlip\(\[assignSig, unplacedRow\.moving\], function \(\) \{ return flipSig\.current === assignSig; \}\);/);
+    expect(TL).toMatch(/const flipRef = useFlip\(\[assignSig, rowsMoving\], function \(\) \{ return flipSig\.current === assignSig; \}\);/);
     // Written AFTER the commit's layout effects, so the pass that a table
     // change triggers still sees the previous assignment and animates.
     expect(TL).toMatch(/useEffect\(function \(\) \{ flipSig\.current = assignSig; \}, \[assignSig\]\);/);
@@ -247,7 +247,7 @@ describe("the Unplaced row eases open and shut (v18.3.2, O4)", () => {
     // Measured from where the rows STARTED, a second table change inside the
     // 385ms jumped every block below the row the distance it had covered
     // (43.9px in one frame on DEV).
-    expect(TL).toMatch(/useEffect\(function \(\) \{\s*if \(!unplacedRow\.moving\) return undefined;\s*return everyFrame\(function \(\) \{ if \(flipRef\.rebase\) flipRef\.rebase\(\); \}\);\s*\}, \[unplacedRow\.moving, flipRef\]\);/);
+    expect(TL).toMatch(/useEffect\(function \(\) \{\s*if \(!rowsMoving\) return undefined;\s*return everyFrame\(function \(\) \{ if \(flipRef\.rebase\) flipRef\.rebase\(\); \}\);\s*\}, \[rowsMoving, flipRef\]\);/);
     const atoms = stripComments(readFileSync(join(SRC3, "components/atoms.jsx"), "utf8")).join("\n");
     expect(atoms).toMatch(/ref\.rebase = function \(\) \{[\s\S]*?prevTops\.current = next;\s*\};/);
     // Written in the component, the loop's re-assigned frame id silenced the

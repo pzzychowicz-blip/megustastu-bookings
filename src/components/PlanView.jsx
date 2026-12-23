@@ -37,6 +37,8 @@
 //
 // Blur budget: no backdrop-filter here — popovers use the opaque popup tokens.
 
+import { FullCardButton } from "./FullCardButton";
+import { PlanWidthButton } from "./PlanWidthButton";
 import { useState, useRef, useEffect, memo } from "react";
 import { BTN, S, BLOCK_BG, BLOCK_INK, hoursFor, GRID_CLOSE, R, M, T, FW, IC, RIM_SOLID, exitHold } from "../lib/constants";
 import { toMins, toTime, getBlockSlots, statusOrder, getDur, describeBooking, guestsLabel, firstStartOf, countLabel } from "../lib/booking-logic";
@@ -50,6 +52,7 @@ import { StatusIcon } from "./Icons"; // v17.15.7: the one status→mark source
 import { TimeAxis } from "./TimeAxis"; // v17.5.0: the time-block strip that replaced the slider
 import { mkBtn, Reveal, SBadge, SizeRing, ModalPresence, PopupShell, useModalPresence } from "./atoms";
 import { EmptyDay } from "./EmptyDay";
+import { usePlanFit } from "../hooks/usePlanFit"; // v19.1.0: Fit height
 import { todayStr } from "../lib/day";
 
 // Neutral (free) table fill — theme tokens, matches the editor's look.
@@ -61,6 +64,15 @@ const FREE_STROKE = "var(--fp-outline)";
 // mark ends at y=25: inside the 60cm tables sanitizeFloorPlan actually places,
 // outside the editor's 30cm floor, exactly like the freeing-soon pill above it.
 const MARK_TOP = 11;
+// v19.1.0: a finger's target on a floor drawn small, in screen px.
+const FINGER = 44;
+// Past this much larger, a 60cm table no longer holds the normal sizes. "until 19:30" (54 of
+// its 60) is "to 19:30", and the status mark is a size smaller and a step higher: its feet
+// stood across the table's edge.
+const TIGHT_INK = 1.07;
+// And the word is drawn smaller than the time, which is what is read: at one size the two
+// left 2.3px of a 33px table at either side.
+const UNTIL_TO = 8;
 
 // v17.1.0 perf: React.memo — function props are App's stable VA wrappers.
 // `layout` (the whole config object) is already a prop, so a layout edit busts
@@ -162,7 +174,11 @@ export const PlanView = memo(function PlanView({
   // switch, on by default) and the walk-in party size it measures a visit for
   // (settings/general.defaultWalkinSize — the size the walk-in form opens on).
   // Both scalars, for the React.memo reason above.
-  showAvail = true, walkinSize = 2
+  showAvail = true, walkinSize = 2,
+  // v19.1.0: Fit height, this device's: the floor shrinks until the whole room shows.
+  // `canFit` is whether it may at all; `onWide` is the button that says which.
+  fitRoom = false, canFit = false, onWide,
+  full = false, onFull = null   // v19.1.0: the full-screen card
 }) {
   const fp = (layout && layout.floorPlan) || { room: { w: 900, h: 600 }, tables: {}, walls: [], doors: [] };
   const tables = (layout && Array.isArray(layout.tables)) ? layout.tables : [];
@@ -402,6 +418,14 @@ export const PlanView = memo(function PlanView({
   const svgRef = useRef(null);
   const gRef = useRef(null);          // the zoomed <g>: where a glide has got to (endSettle)
   const wrapRef = useRef(null);       // the HTML wrapper: iOS's touch defences (A1)
+  const cardRef = useRef(null);
+  const keyBoxRef = useRef(null);
+  const keyRef = useRef(null);
+  const { width: floorW, ink, showKey, still } = usePlanFit({
+    on: fitRoom, noKey: full, roomW: fp.room.w, roomH: fp.room.h, cardRef, wrapRef, keyBoxRef, keyRef, layout: h.closed
+  });
+  const tight = ink > TIGHT_INK;
+  const markSize = tight ? IC.inline : IC.control;
   const panRef = useRef(null);        // {x,y,tx,ty} while background-dragging
   const pinchRef = useRef(null);      // {d0,k0,wx,wy} while two-pointer pinching, + {k,m} once it moves
   const pointersRef = useRef({});     // active pointers for pinch
@@ -430,7 +454,9 @@ export const PlanView = memo(function PlanView({
   // INTERSECTION down the chain, so a `none` on the svg would keep a phone's
   // vertical swipe dead on Android.
   const narrow = isMobile;
-  const hits = narrow ? hitBoxes(tables.filter((t) => fp.tables[t.id]).map((t) => ({ id: t.id, ...fp.tables[t.id] })), PHONE_HIT) : null;
+  // v19.1.0: and where Fit height shrank the floor, 44px at the scale it is drawn at.
+  const hitSize = narrow ? PHONE_HIT : floorW != null ? FINGER * fp.room.w / floorW : 0;
+  const hits = hitSize ? hitBoxes(tables.filter((t) => fp.tables[t.id]).map((t) => ({ id: t.id, ...fp.tables[t.id] })), hitSize) : null;
   const touchAct = !gesturesEnabled ? "auto" : narrow ? "pan-y" : "none";
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -491,6 +517,9 @@ export const PlanView = memo(function PlanView({
 
   function onWheel(e) {
     if (!gesturesEnabled) return; // no preventDefault → the page scrolls normally
+    // A scroll that began above the floor and brought it under the pointer: the page
+    // is already moving and cannot be held, so it is not a zoom.
+    if (!e.cancelable) return;
     e.preventDefault();
     endSettle();
     const p = toSvg(e);
@@ -503,6 +532,15 @@ export const PlanView = memo(function PlanView({
       return clampPan({ k: k, tx: p.x - k * wx, ty: p.y - k * wy }, fp.room);
     });
   }
+  // v19.1.0: a native listener, not the svg's `onWheel` prop. React attaches `wheel`
+  // as passive, where preventDefault does nothing, so a wheel zoomed the floor AND
+  // scrolled the page under it. No dependency list: `onWheel` is this render's.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  });
   function bgPointerDown(e) {
     // v17.0.0 round 8 (Patryk): a NON-PRIMARY button never arms a pan. The RMB
     // press used to arm one, and its pointerUP then landed on the popup's scrim
@@ -736,7 +774,7 @@ export const PlanView = memo(function PlanView({
   ));
 
   return (
-    <div style={{
+    <div ref={cardRef} className={still ? "mgt-still" : undefined} style={{
       background: "var(--tl-card-bg)",
       // v18.3.0 (A9): no backdrop blur. The card sits over the flat --bg-app, where a
       // blur changes nothing (≤5/255 measured), and it spent the tablet's ≤4 budget.
@@ -749,7 +787,8 @@ export const PlanView = memo(function PlanView({
       {/* v17.15.0: eased, not snapped — same `Reveal` as the notification strip.
           The `null` on the false branch is what lets the exit animate at all
           (Reveal caches only truthy children and collapses that cache). */}
-      <Reveal show={isEmpty}>{isEmpty ? <EmptyDay closed={dayClosed} onNew={onNew} onWalkin={emptyWalkin} /> : null}</Reveal>
+      {/* v19.1.0: the plain box is what usePlanFit watches: a closed Reveal is none. */}
+      <div><Reveal show={isEmpty}>{isEmpty ? <EmptyDay closed={dayClosed} onNew={onNew} onWalkin={emptyWalkin} /> : null}</Reveal></div>
       {/* v17.5.0: Now + selected time + legend on one row, the ruler directly
           below it. The ruler is a SIBLING above the <svg>, so it sits outside
           the svg's touchAction:"none" and never fights the plan's pan/pinch
@@ -780,7 +819,7 @@ export const PlanView = memo(function PlanView({
           padding: "2px 10px", borderRadius: R.pill, whiteSpace: "nowrap",
           boxShadow: "var(--shadow-btn)",
         }}>{toTime(slider)}</span>
-        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>{legend}</span>
+        <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>{legend}{canFit ? <PlanWidthButton on={!fitRoom} onPress={onWide} /> : null}{onFull ? <FullCardButton onPress={onFull} /> : null}</span>
       </div>
       {h.closed ? null : (
         <TimeAxis
@@ -798,8 +837,10 @@ export const PlanView = memo(function PlanView({
           and the svg carries the same value for Chrome (see `touchAct`). */}
       <div ref={wrapRef} style={{ borderRadius: R.card, overflow: "hidden", border: "1px solid var(--border-soft)", background: "var(--bg-soft)", touchAction: touchAct }}>
         <svg ref={svgRef} viewBox={"0 0 " + fp.room.w + " " + fp.room.h}
-          style={{ display: "block", width: "100%", touchAction: touchAct }}
-          onWheel={onWheel}
+          /* v19.1.0: narrower than its card where Fit height shrank it. The box keeps
+             the room's proportions, because the pan and the hit test scale by it, and
+             a zoomed floor may draw past it, out to the card's edge. */
+          style={{ display: "block", width: floorW == null ? "100%" : floorW, marginInline: "auto", overflow: "visible", transition: "width " + M.shift, touchAction: touchAct }}
           onPointerDown={bgPointerDown} onPointerMove={bgPointerMove}
           onPointerUp={bgPointerUp} onPointerCancel={bgPointerUp}
           onDoubleClick={gesturesEnabled ? resetView : undefined}>
@@ -875,7 +916,7 @@ export const PlanView = memo(function PlanView({
               // dashed states are told apart by colour AND text.
               const rim = avail && !avail.fits ? { stroke: "var(--warn-text)", dash: "6 4" } : null;
               return (
-                <TableGlyph key={t.id} id={t.id} entry={e} ariaLabel={a11yLabel}
+                <TableGlyph key={t.id} id={t.id} entry={e} ink={ink} ariaLabel={a11yLabel}
                   description={glyphTitle(t.id)}
                   fill={f.fill} stroke={rim ? rim.stroke : f.stroke} strokeWidth={2} strokeDasharray={rim ? rim.dash : f.dash}
                   // v17.1.1: occupancy colour changes fade with the timeline's
@@ -932,9 +973,9 @@ export const PlanView = memo(function PlanView({
                       the fill is mid-way while the mark is already the new one —
                       exactly what the timeline block does. */}
                   {!blocked && markStatus ? (
-                    <g transform={"translate(" + (-IC.control / 2) + "," + MARK_TOP + ")"}
+                    <g transform={"translate(" + (-markSize / 2) + "," + (tight ? MARK_TOP - 1 : MARK_TOP) + ")"}
                       style={{ color: BLOCK_INK[markStatus] || "var(--text-on-accent)", pointerEvents: "none" }}>
-                      <StatusIcon status={markStatus} size={IC.control} />
+                      <StatusIcon status={markStatus} size={markSize} />
                     </g>
                   ) : null}
                   {/* v18.2.0 phase 21: "until 19:30" in the status mark's place
@@ -948,7 +989,9 @@ export const PlanView = memo(function PlanView({
                   {avail && avail.until != null ? (
                     <text x={0} y={MARK_TOP + 9} textAnchor="middle" fontSize={10} fontWeight={600}
                       fill={avail.fits ? "var(--text-secondary)" : "var(--warn-text)"} style={{ pointerEvents: "none" }}>
-                      {"until " + toTime(avail.until)}
+                      {tight
+                        ? <><tspan fontSize={UNTIL_TO}>{"to "}</tspan>{toTime(avail.until)}</>
+                        : "until " + toTime(avail.until)}
                     </text>
                   ) : null}
                   {soon != null ? (
@@ -963,8 +1006,19 @@ export const PlanView = memo(function PlanView({
           </g>
         </svg>
       </div>
+      {/* v19.1.0: the hint folds away where the floor would shrink for it. It stays
+          mounted, as the Timeline's legend does: usePlanFit asks its natural height. */}
+      <div ref={keyBoxRef} aria-hidden={showKey ? undefined : true} style={{
+        display: "grid", gridTemplateRows: showKey ? "1fr" : "0fr", opacity: showKey ? 1 : 0,
+        transition: "grid-template-rows " + M.shift + ", opacity " + M.shift
+      }}>
+      <div style={{ overflow: "hidden" }}>
+      <div ref={keyRef} style={{ display: "flow-root" }}>
       <div style={{ fontSize: T.small, color: "var(--text-faint)", marginTop: 8, textAlign: "center" }}>
         {"scrub the time strip above · tap a table for its bookings · right-click / hold for quick status" + (gesturesEnabled ? " · scroll or pinch to zoom, drag to pan, double-tap to reset" : "")}
+      </div>
+      </div>
+      </div>
       </div>
       {/* v18.3.0 (M3): both popups animate out (ModalPresence + PopupShell). */}
       <ModalPresence show={!!tablePop}>{popover}</ModalPresence>

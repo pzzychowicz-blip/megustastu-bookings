@@ -41,6 +41,7 @@ export function HistoryPopup({ booking, roles, onClose }) {
   const reversed = hist.slice().reverse();
 
   return (
+    // No `header` (v19.1.0, Patryk): this one opens centred, not hung from the top.
     <Overlay /* @static-height the entry list is built once per open — the booking cannot change under it */ onClose={onClose}>
       <h2 style={{ fontSize: T.title, fontWeight: FW.bold, margin: 0, marginBottom: 12, color: S.text }}>
         Booking history
@@ -74,7 +75,7 @@ export function HistoryPopup({ booking, roles, onClose }) {
             >
               <span style={{ fontWeight: FW.semi, color: S.text }}>{dateStr + " " + timeStr}</span>
               {" — "}
-              <span title={typeof h.by === "string" && h.by.indexOf("@") > 0 ? h.by : undefined} style={{ color: "var(--accent)", fontWeight: FW.semi }}>{personName(h.by, roles) || "staff"}</span>
+              <span title={typeof h.by === "string" && h.by.indexOf("@") > 0 ? h.by : undefined} style={{ color: "var(--accent-text)", fontWeight: FW.semi }}>{personName(h.by, roles) || "staff"}</span>
               <div style={{ marginTop: 2, color: S.text }}>{formatDaysIn(h.action)}</div>
             </div>
           );

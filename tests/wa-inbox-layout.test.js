@@ -142,7 +142,7 @@ describe("a conversation on a short screen", () => {
   });
   it("gives the panel the screen, keeping 8px of the day above and below", () => {
     expect(Inbox).toMatch(/const INBOX_PANEL_SHORT_SCREEN = \{ \.\.\.INBOX_PANEL, height: "calc\(100dvh - " \+ 2 \* SP\.base \+ "px\)" \};/);
-    expect(Inbox).toMatch(/panel=\{shortScreen \? INBOX_PANEL_SHORT_SCREEN : INBOX_PANEL\}/);
+    expect(Inbox).toMatch(/panel=\{\{ \.\.\.\(shortScreen \? INBOX_PANEL_SHORT_SCREEN : INBOX_PANEL\), frame \}\}/);
   });
   it("draws the filter controls in one place, the title row, at every size", () => {
     // v18.16.0 (follow-up, Patryk): the short screen's arrangement is every screen's.
@@ -151,7 +151,7 @@ describe("a conversation on a short screen", () => {
     expect(Inbox, "the title row never wraps").not.toMatch(/padding: "10px 14px"[^\n]*flexWrap/);
   });
   it("hands the conversation the one thing it needs to know", () => {
-    expect(Inbox).toMatch(/hideNumber=\{shortScreen\}/);
+    expect(Inbox).toMatch(/hideNumber=\{shortScreen \|\| fits\.includes\("low"\)\}/);
   });
 });
 
@@ -311,8 +311,14 @@ describe("the conversation header has the ⋯ and nothing else", () => {
   it("the header no longer says Booking confirmed: the linked booking's badge does", () => {
     expect(View).not.toMatch(/\bacceptedBadge\b|>Booking confirmed</);
   });
-  it("sits at the header's right, unwrapped", () => {
-    expect(View).toContain('<div style={{ marginLeft: "auto", flexShrink: 0 }}>{headerActionBtns}</div>');
+  // In one wrapping row it was the item that fell off the end: on a phone, and in a small
+  // window, a chat with a phone number and a chip gave it a line of its own (v19.1.0).
+  it("sits at the header's right, and what wraps is what stands between it and Back", () => {
+    const end = View.indexOf("{headerActionBtns}</div>");
+    const row = View.slice(View.lastIndexOf('background: "var(--wa-header-bg)"', end), end);
+    expect(row).toMatch(/background: "var\(--wa-header-bg\)", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 \}\}>/);
+    expect(row.match(/flexWrap: "wrap"/g)).toHaveLength(1);
+    expect(row).toMatch(/<div style=\{\{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", gap: "4px 8px", flexWrap: "wrap" \}\}>[\s\S]*\{windowEl\}\s*<\/div>\s*<div style=\{\{ flexShrink: 0 \}\}>$/);
     expect(header).toContain('<div style={{ display: "flex", gap: 6, flexShrink: 0, justifyContent: "flex-end" }}>');
   });
 });

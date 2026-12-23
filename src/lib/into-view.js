@@ -13,6 +13,10 @@
 
 import { scrollPort } from "./edge-scroll.js";
 
+// On a box that asks for itself (`useIntoView`), so that `Overlay` leaves the field in it
+// alone: two scrolls one after the other are seen as two.
+export const OWN_VIEW_ATTR = "data-own-view";
+
 // How far to scroll so `rect` is inside `top`..`bottom`; 0 where it already is.
 export function nearestScroll(rect, top, bottom) {
   if (rect.top < top) return rect.top - top;

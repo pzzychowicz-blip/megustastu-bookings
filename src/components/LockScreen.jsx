@@ -46,7 +46,7 @@
 // views is `lib/pin-self.js`'s. Both are tested there.
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { S, R, T, FW, SP, H, IC } from "../lib/constants";
-import { mkBtn, mkDangerBtn, useDialog, InlineAlert, ALERT_TONES, Reveal, MODAL_TITLE_ATTR } from "./atoms";
+import { BusyMark, mkBtn, mkDangerBtn, useDialog, InlineAlert, ALERT_TONES, Reveal, MODAL_TITLE_ATTR } from "./atoms";
 import { TrashIcon } from "./Icons";
 import { PinPad, PIN_PAD_HEIGHT } from "./PinPad";
 import { PinStatus } from "./PinStatus";
@@ -474,7 +474,7 @@ export default function LockScreen({ state, user, online, draft }) {
         {header}
         <div style={REASON}>{copy.top}</div>
         <h2 {...TITLE_ATTR} style={HEAD}>{name}</h2>
-        <PinStatus line={status} tone={blocked ? blocked.tone : null} counting={!!blocked && blocked.counting}
+        <PinStatus line={status} busy={!blocked && busy} tone={blocked ? blocked.tone : null} counting={!!blocked && blocked.counting}
           refusal={msg} heard={heard} style={STATUS} />
         {padWarning ? <InlineAlert tone={WARN.tone} tint={WARN.tint} style={{ marginTop: SP.wide }}>{padWarning}</InlineAlert> : null}
         {side ? actions : null}
@@ -505,7 +505,7 @@ export default function LockScreen({ state, user, online, draft }) {
           onClick={function () { removeMe(view); }}
           title={"Take " + name + " off this device's lock screen"}
           style={mkDangerBtn({ width: "100%", marginTop: SP.gutter, minHeight: H.touch })}>
-          <TrashIcon size={IC.control} />{busy ? "Removing…" : "Confirm — remove me"}
+          {busy ? <BusyMark slot={IC.control} /> : <TrashIcon size={IC.control} />}{busy ? "Removing…" : "Confirm — remove me"}
         </button>
         <button type="button" onClick={back} disabled={busy} title={"Keep " + name + " on this device"} className="mgt-hover-scale"
           style={Object.assign(mkBtn({ width: "100%", marginTop: SP.wide, minHeight: H.touch }), busy ? OFF : null)}>Keep me</button>

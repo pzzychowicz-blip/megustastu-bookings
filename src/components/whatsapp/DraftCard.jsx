@@ -6,7 +6,7 @@
 // here — the IntentBanner in ConversationView takes over.
 
 import { useState } from "react";
-import { Reveal, mkSolidBtn, OutlineChip, InlineAlert, IconSwap } from "../atoms";
+import { Reveal, mkSolidBtn, OutlineChip, InlineAlert, IconSwap, BusyMark } from "../atoms";
 import { AlertPanel, AlertRow } from "../AlertPanel";
 import { TimeChip } from "../TimeChip";
 import { clampConfidence, availabilityReply } from "../../lib/whatsapp";
@@ -73,7 +73,7 @@ function DraftCheck({ conv, check, onAcceptAt, onTheWaitlist, onAddToWaitlist, o
       <div role="status" className="mgt-sr-only">{line ? line.text + (offerWaitlist && onTheWaitlist ? ". On the waitlist." : "") : ""}</div>
       <Reveal show={!!(check && check.pending)}>
         <div style={{ display: "flex", alignItems: "center", gap: SP.base, fontSize: T.body, color: "var(--wa-draft-text-dim)", paddingBottom: compact ? 8 : 10 }}>
-          <span aria-hidden="true" className="mgt-dot-pulse" style={{ width: 7, height: 7, borderRadius: R.pill, background: "var(--wa-draft-text-dim)", flexShrink: 0 }} />
+          <BusyMark gap={0} />
           Checking the tables…
         </div>
       </Reveal>
@@ -175,7 +175,7 @@ export function DraftCard({ conv, onAccept, onDismiss, onDismissAcceptedBadge, c
             title="Dismiss"
             aria-label="Dismiss this notice"
             className="mgt-hover-scale mgt-press"
-            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--success-text)", width: 32, height: 32, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1, opacity: 0.6, borderRadius: R.pill, flexShrink: 0 }}
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--success-text)", width: 32, height: 32, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1, borderRadius: R.pill, flexShrink: 0 }}
           ><CloseIcon size={IC.control} /></button>
         }
       >

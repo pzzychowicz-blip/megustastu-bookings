@@ -75,6 +75,8 @@ export function useKeyboardShortcuts(ctx){
       if(k==="Escape"){
         const close=K.topModalId?escapeAction(K,K.topModalId):null;
         if(close){e.preventDefault();close();return;}
+        // v19.1.0: nothing is open over a full-screen card: Escape puts the app back.
+        if(K.full){e.preventDefault();K.toggleFull();return;}
         // v17.3.1: nothing modal is open — Esc drops the List selection (the
         // keyboard counterpart of clicking neutral space). LAST, so Esc still
         // closes a modal first when one is up.

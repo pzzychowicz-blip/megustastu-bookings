@@ -1,7 +1,9 @@
 // ── settings-undo-labels ─────────────────────────────────────────────────────
 // v18.20.0 (Patryk): what Settings' Undo pill calls each step. The history
-// itself is `lib/settings-undo.js`, which takes `describeStep` as an argument
-// so it names no node.
+// itself is `lib/settings-undo.js`, which names no node: Settings.jsx hands it
+// `describeStep` (`setDescriber`). **Import this file from Settings' chunk only**:
+// one static import from App's side puts these sentences back in the first load
+// (v19.1.0, tests/settings-labels-lazy.test.js).
 //
 // Patryk's wording rule (v18.20.0): the control's VISIBLE name, then what
 // happened — changed, added, removed, reordered, paused, resumed, voided. The
@@ -10,7 +12,7 @@
 // `describeStep(node, before, after, paths)`: `node` is the step's node id
 // (`lib/settings-undo.js` says what one is), `before` / `after` the node's two
 // sanitized values and `paths` their `changedPaths`.
-import { stableKey } from "./settings-undo";
+import { stableKey, FALLBACK_LABEL } from "./settings-undo";
 import { formatCode } from "./vouchers";
 import { moduleMeta } from "./modules";
 import { CAPABILITIES } from "./roles";
@@ -289,6 +291,7 @@ const TIMELINE_NAMES = {
   defaultZoom: "Zoom when opening the app", followZoom: "Zoom when Follow turns on",
   followLead: "Time shown behind the now-line", maxZoom: "Maximum zoom",
 };
+const FIT_HEIGHT_NAMES = { on: "Fit height", timeline: "Fit height for the Timeline", plan: "Fit height for the Plan", list: "Fit height for the List", minRow: "Smallest row" };
 export function describeAppStep(before, after, paths, node) {
   const k = node.slice(node.indexOf(":") + 1);
   if (k === "theme") {
@@ -296,9 +299,11 @@ export function describeAppStep(before, after, paths, node) {
     return switchLabel("Dark mode", after === "dark");
   }
   if (k === "appWidth") {
-    return (before || {}).fit !== (after || {}).fit ? switchLabel("Fit to screen", !!(after || {}).fit) : "App width changed";
+    return (before || {}).fit !== (after || {}).fit ? switchLabel("Fit width", !!(after || {}).fit) : "App width changed";
   }
   if (k === "timeline") return keyedLabel(TIMELINE_NAMES, [], "Timeline zoom changed", before, after, paths);
+  // `hand` is the row height the Timeline's switch takes away with it: part of its step.
+  if (k === "fitHeight") return keyedLabel(FIT_HEIGHT_NAMES, ["on", "timeline", "plan", "list"], "Fit height changed", before, after, paths.filter((p) => p !== "hand"));
   if (k === "dragHold") return "Drag hold changed";
   return APP_SWITCHES[k] ? switchLabel(APP_SWITCHES[k], after === true) : FALLBACK_LABEL;
 }
@@ -330,10 +335,10 @@ export function describeRemindersStep(before, after) {
 }
 
 // ── The one entry point ──────────────────────────────────────────────────────
-// A node with no describer of its own says "Setting changed": a step the pill
-// cannot name is still a step it can take back. `tests/settings-undo.test.js`
-// fails any node Settings records that falls through to it.
-export const FALLBACK_LABEL = "Setting changed";
+// A node with no describer of its own says "Setting changed" (`FALLBACK_LABEL`):
+// a step the pill cannot name is still a step it can take back.
+// `tests/settings-undo-coverage.test.js` fails any node Settings records that
+// falls through to it.
 export const DESCRIBERS = {
   "settings/layout": describeLayoutStep,
   "settings/operatingHours": describeHoursStep,

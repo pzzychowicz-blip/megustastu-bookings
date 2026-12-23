@@ -227,19 +227,15 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
     </div>
   );
 
-  // v18.2.0 phase 61 (Patryk): hung from the top like Settings, not centred.
-  // Centred, the card's top moved every time its body changed height — Week
-  // (7 rows) → Month (4–6 week rows) → Stats — so the Week / Month / Stats
-  // control you had just pressed moved out from under the finger, and a month
-  // with a sixth week moved it again. `anchor="top"` holds the top and only the
-  // bottom edge follows the body (DESIGN.md, "Settings hangs from a fixed top").
-  return (
-    <Overlay onClose={onClose} footer={footer} anchor="top">
+  // v19.1.0: the mode control and the period are the window's header, pinned while a
+  // long body scrolls under them.
+  const headerEl = (
+    <>
       {/* v19.0.0 (Patryk): what names this dialog, which had no heading and was
           announced as "Dialog". Hidden: the Week / Month / Stats control is its
           title on screen. "More" is its one name (the button, the Close hint). */}
       <h2 className="mgt-sr-only">More</h2>
-      <div style={{ textAlign: "center", marginBottom: 14 }}>
+      <div style={{ textAlign: "center" }}>
         <div role="group" aria-label="Show" style={SEG_TRACK}>
           {modeBtn("week", "Week")}
           {modeBtn("month", "Month")}
@@ -249,7 +245,17 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
           {isWeek ? weekRangeLabel(weekDates(ref)) : monthLabel(ref)}
         </div>
       </div>
+    </>
+  );
 
+  // v18.2.0 phase 61 (Patryk): hung from the top like Settings, not centred.
+  // Centred, the card's top moved every time its body changed height — Week
+  // (7 rows) → Month (4–6 week rows) → Stats — so the Week / Month / Stats
+  // control you had just pressed moved out from under the finger, and a month
+  // with a sixth week moved it again. So the header holds the top and only the
+  // bottom edge follows the body (DESIGN.md, "Windows hang from a fixed top").
+  return (
+    <Overlay onClose={onClose} footer={footer} header={headerEl}>
       {/* v15.8.0: AutoHeight eases the height when switching Week↔Month. (v17.8.0:
           its `linear` prop is gone — AutoHeight always eases linear now, so this
           call site is byte-identical in behaviour and is the reference the rest
@@ -306,7 +312,7 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
               }}
             >
               <div style={{ minWidth: 56, flexShrink: 0 }}>
-                <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent)" : "var(--text-primary)" }}>{WD[i]}</div>
+                <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent-text)" : "var(--text-primary)" }}>{WD[i]}</div>
                 <div style={{ fontSize: T.small, fontWeight: FW.regular, color: "var(--text-muted)" }}>{dnum + (isToday ? " · today" : "")}</div>
               </div>
               <div style={{ flex: 1, height: 8, background: "var(--bg-stepper)", borderRadius: 4,   /* @canvas */  overflow: "hidden", minWidth: 30 }}>
@@ -314,7 +320,7 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
               </div>
               <div style={{ minWidth: 86, textAlign: "right", flexShrink: 0 }}>
                 <div style={{ fontSize: T.lead, fontWeight: FW.bold, color: "var(--text-primary)" }}>{countLabel(r.covers, "cover", "covers")}</div>
-                <div style={{ fontSize: T.small, fontWeight: FW.regular, color: "var(--text-faint)" }}>{countLabel(r.bookings, "booking", "bookings")}</div>
+                <div style={{ fontSize: T.small, fontWeight: FW.regular, color: "var(--text-muted)" }}>{countLabel(r.bookings, "booking", "bookings")}</div>
               </div>
             </button>
           );
@@ -439,8 +445,8 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
                         the defect this phase fixes (and the paused reminder's
                         rule: fade the content, keep the surface). */}
                     <div style={{ position: "relative", opacity: c.inMonth ? 1 : OUT_OF_MONTH }}>
-                      <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent)" : "var(--text-primary)" }}>{dnum}</div>
-                      <div style={{ fontSize: T.micro, fontWeight: FW.medium, color: cov ? "var(--text-secondary)" : "var(--text-faint)", marginTop: 2 }}>
+                      <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent-text)" : "var(--text-primary)" }}>{dnum}</div>
+                      <div style={{ fontSize: T.micro, fontWeight: FW.medium, color: cov ? "var(--text-secondary)" : "var(--text-muted)", marginTop: 2 }}>
                         {c.inMonth ? cov : ""}
                       </div>
                     </div>

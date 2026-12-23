@@ -40,7 +40,8 @@ import { useState, useEffect, useRef, useId, useSyncExternalStore } from "react"
 import { T, FW, SP, IC, exitHold } from "../lib/constants";
 import { afterFrame } from "../lib/after-frame";
 import { intoView } from "../lib/into-view";
-import { Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn, reduceMotionOn } from "./atoms";
+import { BusyMark, Section, Toggle, InlineAlert, ALERT_TONES, Reveal, RowSlot, mkInp, mkSel, mkBtn, mkSolidBtn, mkDangerBtn } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { TrashIcon, LockIcon } from "./Icons";
 import { FoldRows } from "./FoldRows";
 import { PinField } from "./PinField";
@@ -161,7 +162,7 @@ function ConnectedDevices({ devices, roles, online, onLockAll }) {
           disabled={!online || busy}
           title="Lock every PIN device now, this one too if it is one. Whoever uses one next unlocks it with their PIN."
           style={{ ...mkBtn(), display: "inline-flex", alignItems: "center", gap: SP.snug, marginLeft: "auto", opacity: !online || busy ? 0.6 : 1, cursor: busy ? "wait" : online ? "pointer" : "not-allowed" }}
-        ><LockIcon size={IC.control} />{busy ? "Locking…" : "Lock all PIN devices"}</button>
+        >{busy ? <BusyMark slot={IC.control} /> : <LockIcon size={IC.control} />}{busy ? "Locking…" : "Lock all PIN devices"}</button>
       </div>
       <div role="status">
         <Reveal show={!!note}>
@@ -205,7 +206,7 @@ function LockPolicy({ policy, onSet }) {
         When every PIN device locks by itself. Whoever uses it next unlocks it
         with their own PIN, so what they change carries their name.
       </div>
-      <div style={{ marginTop: SP.tight }}>
+      <div style={{ marginTop: SP.base }}>
         <PolicySwitch k="idleOn" policy={policy} onSet={onSet}
           hint="After a time with nobody touching the screen or the keyboard."
           description="Lock every PIN device after a time with nobody using it">
@@ -337,7 +338,7 @@ function PasswordGate({ onUnlock }) {
           disabled={busy}
           title="Check the password and show this device's PIN login settings"
           style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
-        >{busy ? "Checking…" : "Continue"}</button>
+        >{busy ? <><BusyMark />Checking…</> : "Continue"}</button>
       </div>
       {/* Always mounted, only its child conditional: a live region that
           arrives holding its message announces nothing. */}
@@ -612,7 +613,7 @@ function DevicePanel({ myUid, onDirty }) {
       </div>
       <div role="status">
         <Reveal show={!!note}>
-          {note ? <div style={{ ...HINT, marginTop: SP.base }}>{note}</div> : null}
+          {note ? <div style={{ ...HINT, marginTop: SP.base }}>{busy === "off" ? <BusyMark /> : null}{note}</div> : null}
         </Reveal>
       </div>
 
@@ -661,7 +662,7 @@ function DevicePanel({ myUid, onDirty }) {
                         disabled={busy === "add"}
                         title="Keep your sign-in on this device, so you can unlock it with your own PIN"
                         style={{ ...mkSolidBtn("var(--accent)"), opacity: busy === "add" ? 0.7 : 1, cursor: busy === "add" ? "wait" : "pointer" }}
-                      >{busy === "add" ? "Adding…" : "Add me"}</button>
+                      >{busy === "add" ? <><BusyMark />Adding…</> : "Add me"}</button>
                     : null}
                 </RowSlot>
                 <button
@@ -894,7 +895,7 @@ function AddSomeone({ onAdded, onCancel, onDirty }) {
             disabled={busy}
             title="Sign them in once and keep their sign-in on this device"
             style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
-          >{busy ? "Adding…" : "Add"}</button>
+          >{busy ? <><BusyMark />Adding…</> : "Add"}</button>
         </div>
       </div>
       <div role="alert">
@@ -991,7 +992,7 @@ function PinBoxes({ person, isMe, onSaved, onCancel, onDirty }) {
             disabled={busy}
             title={"Save this PIN for " + label}
             style={{ ...mkSolidBtn("var(--accent)"), opacity: busy ? 0.7 : 1, cursor: busy ? "wait" : "pointer" }}
-          >{busy ? "Saving…" : "Save PIN"}</button>
+          >{busy ? <><BusyMark />Saving…</> : "Save PIN"}</button>
         </div>
       </div>
       <div style={{ ...HINT, marginTop: SP.tight }}>

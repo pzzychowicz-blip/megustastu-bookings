@@ -14,6 +14,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BTN, BLOCK_BG, BLOCK_INK, TBL, S, R, M, T, FW, H, IC, SP, RIM_SOLID, EXIT_MS, exitHold } from "../lib/constants";
+import { PanelFrame } from "./PanelFrame";
 import { isIn, guestsLabel } from "../lib/booking-logic";
 import { weekdayShort } from "../lib/day";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
@@ -22,8 +23,11 @@ import { afterFrame, pageHidden } from "../lib/after-frame";
 import { openerFor } from "../lib/focus-return";
 import { raisesKeyboard } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
+import { pageW } from "../lib/page-size";
 import { addSheet } from "../lib/sheet-room";
 import { scrollPort } from "../lib/edge-scroll";
+import { OWN_VIEW_ATTR } from "../lib/into-view";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, StatusIcon } from "./Icons";
 
 // ── Style-builder helpers ─────────────────────────────────────────────────────
@@ -448,6 +452,10 @@ useEffect(() => {
   }
   return () => {
     const prev = restoreRef.current;
+    // Focus that has already gone elsewhere stays there (v19.1.0): the page takes taps
+    // while this one fades, so another window may have opened and taken it.
+    const at = document.activeElement;
+    if (at && at !== document.body && !(el && el.contains(at))) return;
     // Return focus to whatever opened the modal, so the keyboard lands back
     // where the user left it instead of at the top of the document.
     if (prev && typeof prev.focus === "function" && document.contains(prev)) {
@@ -484,9 +492,35 @@ function onKeyDown(e) {
   return { role: "dialog", "aria-modal": "true", tabIndex: -1, onKeyDown };
 }
 
-// Where an `anchor="top"` card's top edge sits: 5dvh, the top of a centred card
+// Where the top edge of a card with a `header` sits: 5dvh, the top of a centred card
 // at its 90dvh ceiling, less the scrim's 12px padding, never negative.
 const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
+
+// A field as a window brings it into view: with its label (the `Fld` wrapper round it), at
+// the top of the part that scrolls, so a list that opens under it has the rest of it.
+function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }
+function fieldToTop(sc, el) {
+  const d = fieldBox(el).getBoundingClientRect().top - sc.getBoundingClientRect().top - SP.base;
+  if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
+}
+
+// v19.1.0 (the review, A6): what the exit starts from. The keyframes began at a window in
+// full view, so one closed while it was still arriving jumped there first (0.80 to 1,
+// and Find closed before it was drawn appeared whole). So the entrance class stays for the
+// one render that reads what is drawn, and the exit class comes with it, before a paint.
+function drawnNow(el) {
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  return { "--from-o": cs.opacity, "--from-t": cs.transform };
+}
+
+// Where the press that closed the window was, as a box a finger covers. Null for one a
+// key closed: a press older than this is not what closed it.
+const SPOT_MS = 1000;
+function spotOf(press) {
+  if (!press || performance.now() - press.t > SPOT_MS) return null;
+  return { left: press.x - H.touch / 2, top: press.y - H.touch / 2, width: H.touch, height: H.touch };
+}
 
 // `panel` (17.15.0-wa-sandbox) — a dialog that brings its OWN body.
 //
@@ -501,11 +535,14 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // to reach it.
 //
 // So this is ONE prop and one concept, not a styling API. `panel` takes
-// `{ maxWidth, height, background, blur }`; Overlay keeps the scrim, the card
+// `{ maxWidth, height, background, blur, frame }`; Overlay keeps the scrim, the card
 // and sheet classes, the mobile full-screen branch, and the whole dialog
 // contract, and simply does not wrap the children in a scroll port. Omitted —
 // which is every caller in prod — nothing here runs and the four branches are
 // byte-for-byte what they were.
+//
+// `frame` (v19.1.0, Patryk) makes a window of it, sized and moved by its edges and its
+// title bar (PanelFrame.jsx). It is a behaviour the card has or has not, no style.
 //
 // It deliberately does NOT accept arbitrary style. A caller that needs more
 // than a size and a surface is describing a different component, and the next
@@ -516,32 +553,73 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // three sat out of sight (the design critique, S1). A number, not a style, for
 // the same reason as `panel`; the phone sheet is full-width either way.
 //
-// `anchor="top"` (v18.2.0) — the desktop card hangs from a fixed top instead of
-// being centred. A centred card that changes height moves its TOP, and with it
-// everything along the top: Settings' tab bar sat at 120 · 205 · 120 · 120 ·
-// 186 · 280px for six tabs in a row (the design critique, S2), so after one
-// click the next tab was no longer under the finger. The top is 5dvh, where a
-// centred card already sits at its 90dvh ceiling, so the tallest tabs do not
-// move at all and the shorter ones stop moving; only the bottom edge follows
-// the content. The phone sheet is full-screen and has no top to move.
+// `header` (v19.1.0, Patryk) — the window's title and the controls that belong to
+// it, PINNED above the part that scrolls, as `footer` is under it. **Having one is
+// also what hangs the desktop card from a fixed top** (TOP_ANCHOR) instead of
+// centring it, so the two cannot disagree: a WINDOW has a header and only its
+// bottom edge follows the content; a small question (the discard confirm, "Cancel
+// booking?") has none and stays centred over what it asks about.
+//   Hanging was `anchor="top"`, Settings' and More's alone (v18.2.0): a centred
+// card that changes height moves its TOP, and Settings' tab bar sat at 120 · 205 ·
+// 120 · 120 · 186 · 280px for six tabs in a row (the design critique, S2). The top
+// is 5dvh, where a centred card already sits at its 90dvh ceiling. The phone sheet
+// is full-screen: its top never moved, and its header pins like the card's.
+//   While `tight` (typing on a short screen) the header FOLDS, so the fields keep
+// the room they had when the title scrolled away. `headerKeep` is the part that
+// stays: Find a booking's search box, which is what is being typed into. The fold
+// keeps its content MOUNTED (`inert`), never a Reveal: useDialog names the dialog
+// once, by the title element's id, and a title mounted again would not have it.
 // v19.0.3 /code-review: `covered` — another Overlay stands over this one (the
 // booking form under Settings, opened by its "+ N earlier"). Its scrim and card
 // stop blurring: the Overlay above blurs everything under it anyway, and a
 // third surface opened over Settings (the discard confirm, a special day, the
 // activity log) would otherwise make six blurs against the tablet's four
 // (root CLAUDE.md, tests/blur-budget.test.js).
-export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, footerYields, covered = false }) {
+//
+// `waiting` (v19.1.0, commit 19) — the words to say while a window works out what it will
+// show, e.g. "Checking the tables…". The page dims at once and the card waits, laid out but
+// not drawn, so it opens at the size it keeps; null (or a prop never passed) draws it. It is
+// for a FOOTED window's OPENING: once drawn, a window never goes back to waiting.
+export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
-  const mob = typeof window !== "undefined" && window.innerWidth < 600;
+  const mob = typeof window !== "undefined" && pageW(window) < 600;
   const scrollRef = useRef(null);
   const scrollApi = useRef({ scrollToTop: function () { if (scrollRef.current) scrollRef.current.scrollTop = 0; } });
   // v15.8.0: symmetric open/close animation. `leaving` comes from the wrapping
   // <ModalPresence> (default false when there's no provider → enter-only). Mobile
   // = slide-up/down sheet; desktop = scrim fade + card fade/scale. See index.html.
   const { leaving } = useModalPresence();
-  const sheetCls = leaving ? "mgt-sheet-out" : "mgt-sheet-in";
-  const scrimCls = leaving ? "mgt-scrim-out" : "mgt-scrim-in";
-  const cardCls = leaving ? "mgt-card-out" : "mgt-card-in";
+  const [drawn, setDrawn] = useState(!waiting);
+  if (!waiting && !drawn && !leaving) setDrawn(true);
+  // Not drawn yet: no entrance class, and none of the exit's either when it is closed
+  // meanwhile, because the exit starts from a card in full view. Opacity, not
+  // `visibility`: the dialog takes the focus as it mounts.
+  // An answer that lands while it leaves draws nothing either.
+  const unseen = !drawn && (!!waiting || leaving);
+  const scrimRef = useRef(null);
+  const dialogRef = useRef(null);
+  const [from, setFrom] = useState(null);
+  const press = useRef(null);
+  useLayoutEffect(function () {
+    if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current), spot: spotOf(press.current) });
+  }, [leaving]);
+  const out = leaving && !!from;
+  const scrimFrom = out ? from.scrim : null;
+  const cardFrom = out ? from.card : null;
+  const sheetCls = unseen ? undefined : out ? "mgt-sheet-out" : "mgt-sheet-in";
+  const scrimCls = out ? "mgt-scrim-out" : "mgt-scrim-in";
+  const cardCls = unseen ? undefined : out ? "mgt-card-out" : "mgt-card-in";
+  const unseenCard = unseen ? { opacity: 0, pointerEvents: "none" } : null;
+  // v19.1.0 (the review, A1): a leaving card lets taps through to the page, as PopupShell
+  // does: its scrim took every tap for the 240ms of the exit. A phone's sheet still takes
+  // them. It covers the page while it slides, so a second tap on Save would press
+  // "+ New", which stands under that very spot and cannot be seen.
+  const tapsPass = leaving && !mob ? "none" : undefined;
+  // And on any screen the spot that closed it takes them until it has gone (/code-review):
+  // a double tap on Save or Close went on to what lay under the button, on the tablet the
+  // table picker of whoever was booked there.
+  const notePress = function (e) { press.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; };
+  const spot = tapsPass && out && from.spot ? <div aria-hidden="true" style={{ position: "absolute", ...from.spot, pointerEvents: "auto" }} /> : null;
   // v18.3.0 (N1): how much of the screen the on-screen keyboard covers (0 when
   // there is none). A fixed box follows the LAYOUT viewport, which the iOS
   // keyboard does not shrink, so Save sat behind it. Every box below stays
@@ -588,12 +666,23 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
     if (!tight || kb.bottom || !field) return undefined;
     return afterFrame(function () {
       const sc = scrollRef.current;
-      if (!sc || !sc.contains(field)) return;
-      const box = field.closest("[" + FLD_ATTR + "]") || field;
-      const d = box.getBoundingClientRect().top - sc.getBoundingClientRect().top - SP.base;
-      if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
+      if (sc && sc.contains(field)) fieldToTop(sc, field);
     }, exitHold("shift"));
   }, [tight, kb.bottom, field]);
+  // v19.1.0 (/code-review): an iPad's keyboard shrinks the page as Android's does, and what
+  // is left (502px on its side, 941 upright) is not a short screen. So nothing above moved,
+  // and a field low in the form (Deposit) stood under the keyboard until the first key.
+  // It goes to the same place, and only if the keyboard took it out of sight.
+  const pageH = useRef(kb.height);
+  useEffect(function () {
+    const shorter = kb.height < pageH.current;
+    pageH.current = kb.height;
+    const sc = scrollRef.current, el = document.activeElement;
+    if (!shorter || tight || kb.bottom || !sc || !sc.contains(el) || !raisesKeyboard(el)) return;
+    if (el.closest("[" + OWN_VIEW_ATTR + "]")) return;
+    const box = fieldBox(el).getBoundingClientRect(), port = sc.getBoundingClientRect();
+    if (box.top < port.top || box.bottom > port.bottom) fieldToTop(sc, el);
+  }, [kb.height, kb.bottom, tight]);
 
   // v18.4.2: a count and a class (lib/scroll-lock.js), not a saved inline
   // value, which went stale whenever two sheets were open at once.
@@ -613,8 +702,37 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
   // ── v17.9.1 (audit P1): dialog semantics ───────────────────────────────────
   // The behaviour lives in useDialog (above), so the WA inbox panel — which is
   // not an Overlay — can take the identical contract.
-  const dialogRef = useRef(null);
   const dialogProps = useDialog(dialogRef);
+
+  // The pinned header (`header`, above). `side` and the top insets are the phone's
+  // safe areas; the fold's clip box reaches the card's edges, padding included, so
+  // no hover lift in the header is cut by it.
+  function headEl(side, safeTop) {
+    if (!header) return null;
+    const pad = mob ? SP.wide : SP.gutter;
+    return (
+      <div style={{ flexShrink: 0, paddingTop: safeTop, boxSizing: "border-box", borderBottom: "1px solid", borderBottomColor: tight && !headerKeep ? "transparent" : "var(--border-soft)", transition: "border-color " + M.shift }}>
+        <div inert={tight} style={{ display: "grid", gridTemplateRows: tight ? "0fr" : "1fr", transition: "grid-template-rows " + M.shift }}>
+          <div style={{ overflow: "hidden" }}>
+            <div style={{ ...side, paddingTop: safeTop ? "max(0px, calc(" + pad + "px - " + safeTop + "))" : pad, paddingBottom: SP.wide }}>{header}</div>
+          </div>
+        </div>
+        {headerKeep ? <div style={{ ...side, paddingTop: tight ? SP.wide : 0, paddingBottom: SP.wide, transition: "padding " + M.shift }}>{headerKeep}</div> : null}
+      </div>
+    );
+  }
+
+  // v19.1.0: a phone's window has a strip of its own at the screen's top edge, in its
+  // own colour (index.css, .mgt-sheet-edge): iOS colours the strip round the camera
+  // from a thin fixed box there, and never from one as tall as the screen.
+  // And one at its bottom, for the bar of a browser on a phone. Not while `tight`: the
+  // footer has less than its 12px under it then, and it takes the taps it covers.
+  const sheetEdge = (background) => (
+    <>
+      <div className="mgt-sheet-edge" data-ground="window" aria-hidden="true" style={{ background }} />
+      {tight ? null : <div className="mgt-sheet-edge mgt-sheet-foot" aria-hidden="true" style={{ background }} />}
+    </>
+  );
 
   // One provider around every branch, so a child can reset the scroll port that
   // actually mounted without knowing which of the four it is.
@@ -630,28 +748,34 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
   // to reset and a provider promising one would be a lie a child could call.
   if (panel) {
     const pw = panel.maxWidth || 1200;
-    // The keyboard inset: the phone's full-screen card pads its own content, the
+    const root = document.documentElement;
+    // The sides keep clear of an iPhone's island (v19.1.0): the panel is as wide as the
+    // page there. The keyboard inset: the phone's full-screen card pads its own content, the
     // desktop scrim pads so the card centres in what is visible and may take all of it.
     const scrimPad = mob ? 0 : SP.gutter;
     return (
       <div
+        ref={scrimRef}
         className={scrimCls}
-        style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
+        style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: scrimPad, paddingLeft: mob ? 0 : "max(16px, var(--side-l))", paddingRight: mob ? 0 : "max(16px, var(--side-r))", paddingBottom: scrimPad + (mob ? 0 : kb.bottom), boxSizing: "border-box" }}
+        onPointerDownCapture={notePress}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
-        <div
-          ref={dialogRef}
-          {...dialogProps}
-          className={mob ? sheetCls : cardCls}
-          style={{
+        <PanelFrame
+          frame={panel.frame}
+          view={{ w: root.clientWidth, h: root.clientHeight - kb.bottom }}
+          mob={mob}
+          width={pw}
+          height={mob ? "100dvh" : (kb.bottom ? "100%" : (panel.height || "min(900px, 90dvh)"))}
+          cardRef={dialogRef}
+          cardProps={mob ? { ...dialogProps, "data-ground": "inbox" } : dialogProps}
+          cardClass={mob ? sheetCls : cardCls}
+          cardStyle={{
+            ...cardFrom,
             background: panel.background || "var(--bg-sheet)",
             backdropFilter: blurIf(panel.blur || 16),
             WebkitBackdropFilter: blurIf(panel.blur || 16),
-            borderRadius: mob ? 0 : R.sheet,
             border: "1px solid var(--border-sheet)",
-            width: "100%",
-            maxWidth: mob ? "none" : pw,
-            height: mob ? "100dvh" : (kb.bottom ? "100%" : (panel.height || "min(900px, 90dvh)")),
             paddingBottom: mob ? kb.bottom : 0,
             // v18.4.0: and by what iOS moved above the visible area, so the
             // panel's own top row is on screen while its pinned reply box is
@@ -666,7 +790,8 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
           }}
         >
           {children}
-        </div>
+        </PanelFrame>
+        {spot}
       </div>
     );
   }
@@ -680,23 +805,30 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
     // insets are 0 in portrait, so portrait is unchanged).
     if (footer) {
       return wrap(
-        <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
-          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", boxSizing: "border-box" }}>
+        <>
+        {/* A sheet has no scrim, so one stands in for it until it has slid over it. */}
+        <Presence show={unseen && !leaving} inClass="mgt-scrim-in" outClass="mgt-scrim-out" style={{ position: "fixed", inset: 0, zIndex: 200, background: "var(--scrim)" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
+        <div ref={dialogRef} {...dialogProps} {...typingProps} className={sheetCls} style={{ ...cardFrom, ...unseenCard, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, paddingBottom: kb.bottom, zIndex: 200, background: "var(--bg-sheet-mobile)", display: "flex", flexDirection: "column" }}>
+          {sheetEdge("var(--bg-sheet-mobile)")}
+          {headEl({ paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))" }, "env(safe-area-inset-top)")}
+          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: "16px 18px", paddingTop: header ? SP.roomy : "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))", boxSizing: "border-box" }}>
             {children}
           </div>
-          <div style={{ flexShrink: 0, padding: "12px 18px", paddingTop: tight ? SP.snug : SP.wide, paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", paddingBottom: kb.bottom ? SP.wide : (tight ? SP.snug : "max(12px, env(safe-area-inset-bottom))"), transition: "padding " + M.shift, borderTop: "1px solid var(--border-sheet)", background: "var(--bg-sheet-mobile)", boxSizing: "border-box" }}>
+          <div style={{ flexShrink: 0, padding: "12px 18px", paddingTop: tight ? SP.snug : SP.wide, paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))", paddingBottom: kb.bottom ? SP.wide : (tight ? SP.snug : "max(12px, env(safe-area-inset-bottom))"), transition: "padding " + M.shift, borderTop: "1px solid var(--border-sheet)", background: "var(--bg-sheet-mobile)", boxSizing: "border-box" }}>
             {footer}
           </div>
         </div>
+        </>
       );
     }
     // No footer: the scroller is absolutely placed, which padding cannot move,
     // so the keyboard insets the scroller itself and the sheet paints the same
     // background under it (covered edge to edge, so nothing changes at rest).
     return wrap(
-      <div ref={dialogRef} {...dialogProps} className={sheetCls} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var(--bg-sheet-mobile)" }}>
+      <div ref={dialogRef} {...dialogProps} className={sheetCls} style={{ ...cardFrom, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var(--bg-sheet-mobile)" }}>
+        {sheetEdge("var(--bg-sheet-mobile)")}
         <div ref={scrollRef} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: kb.bottom, background: "var(--bg-sheet-mobile)", overflowY: "scroll", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
-          <div style={{ minHeight: "100%", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, env(safe-area-inset-left))", paddingRight: "max(18px, env(safe-area-inset-right))", paddingBottom: "max(80px, calc(40px + env(safe-area-inset-bottom)))",   /* @canvas */ boxSizing: "border-box" }}>
+          <div style={{ minHeight: "100%", padding: "16px 18px", paddingTop: "max(16px, env(safe-area-inset-top))", paddingLeft: "max(18px, var(--side-l))", paddingRight: "max(18px, var(--side-r))", paddingBottom: "max(80px, calc(40px + env(safe-area-inset-bottom)))",   /* @canvas */ boxSizing: "border-box" }}>
             {children}
           </div>
         </div>
@@ -706,7 +838,7 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
 
   // Desktop centered card. With a footer, the card is a flex column: body
   // scrolls (minHeight:0), footer stays pinned. Without, the whole card scrolls
-  // (exactly as before). `top`: hung from TOP_ANCHOR instead — see `anchor`.
+  // (exactly as before). `top`: hung from TOP_ANCHOR instead — see `header`.
   // With the keyboard up (an iPad), the scrim pads by it so the card centres in
   // what is visible, and the card may fill that instead of 90dvh; a hung card
   // keeps its anchor, so its top does not move when the keyboard rises.
@@ -720,26 +852,52 @@ export function Overlay({ onClose, children, footer, panel, maxWidth, anchor, fo
       {footer}
     </div>
   ) : null;
-  const top = anchor === "top";
+  const top = !!header;
   const cardMaxH = kb.bottom ? (top ? "calc(100% - " + TOP_ANCHOR + ")" : "100%") : "90dvh";
   return wrap(
     <div
+      ref={scrimRef}
       className={scrimCls}
-      style={{ position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingBottom: SP.wide + kb.bottom }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      style={{ ...scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var(--scrim)", backdropFilter: blurIf(8), WebkitBackdropFilter: blurIf(8), display: "flex", alignItems: top ? "flex-start" : "center", justifyContent: "center", zIndex: 200, padding: SP.wide, paddingLeft: "max(12px, var(--side-l))", paddingRight: "max(12px, var(--side-r))", paddingBottom: SP.wide + kb.bottom }}
+      onPointerDownCapture={notePress}
+      onClick={(e) => { if (e.target === e.currentTarget && !unseen) onClose(); }}
     >
+      <Presence show={unseen} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}><WaitPill show={unseen}>{waiting}</WaitPill></Presence>
       {footer ? (
-        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
-          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "24px", boxSizing: "border-box" }}>
+        <div ref={dialogRef} {...dialogProps} {...typingProps} className={cardCls} style={{ ...cardFrom, ...unseenCard, background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
+          {headEl({ paddingLeft: SP.section, paddingRight: SP.section }, 0)}
+          <div ref={scrollRef} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "24px", paddingTop: header ? SP.gutter : SP.section, boxSizing: "border-box" }}>
             {children}
           </div>
           {footerYields ? <Reveal show={!tight} speed="shift" style={{ flexShrink: 0 }}>{cardFoot}</Reveal> : cardFoot}
         </div>
       ) : (
-        <div ref={(n) => { scrollRef.current = n; dialogRef.current = n; }} {...dialogProps} className={cardCls} style={{ background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", padding: "24px", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
+        <div ref={(n) => { scrollRef.current = n; dialogRef.current = n; }} {...dialogProps} className={cardCls} style={{ ...cardFrom, background: "var(--bg-sheet)", backdropFilter: blurIf(20), WebkitBackdropFilter: blurIf(20), borderRadius: R.sheet, border: "1px solid var(--border-sheet)", padding: "24px", width: "100%", maxWidth: maxWidth || 580, maxHeight: cardMaxH, marginTop: top ? TOP_ANCHOR : 0, overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", boxShadow: "var(--shadow-sheet)" }}>
           {children}
         </div>
       )}
+      {spot}
+    </div>
+  );
+}
+
+// The words of an Overlay's `waiting`, in the middle of the screen. It arrives on
+// `.mgt-wait-in` (its grace is there) and leaves from the opacity it had reached, which is
+// what the keyframe pair every other surface leaves on cannot do: it starts from 1, so a
+// window ready within the grace would have flashed words nobody had seen.
+function WaitPill({ show, children }) {
+  const ref = useRef(null);
+  const [said, setSaid] = useState(children); // it fades out with the words it had
+  if (children && children !== said) setSaid(children);
+  useLayoutEffect(function () {
+    const el = ref.current;
+    if (show || !el) return;
+    const from = reduceMotionOn() ? "0" : getComputedStyle(el).opacity;
+    el.animate([{ opacity: from }, { opacity: 0 }], { duration: M.dur.move, easing: M.easeOut, fill: "forwards" });   /* @motion */
+  }, [show]);
+  return (
+    <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div ref={ref} className="mgt-wait-in"><ToastPill busy>{said}</ToastPill></div>
     </div>
   );
 }
@@ -815,7 +973,7 @@ export const FLD_ATTR = "data-mgt-fld";
 // gone, and the colour stays, because it is information (it matches the
 // button that opened the modal — see above). Patryk's call, for every modal
 // at once, since all seven titles come through here.
-export function ModalTitle({ background, marginBottom = 14, children }) {
+export function ModalTitle({ background, marginBottom = 0, children }) {
   return (
     <div style={{ textAlign: "center", marginBottom }}>
       <h2 {...{ [MODAL_TITLE_ATTR]: "" }} style={{
@@ -878,7 +1036,7 @@ export function CountBadge({ n, background, float = false, srText, plus = false,
   if (float) {
     return (
       <Presence show={on} tag="span" inClass="mgt-badge-in" outClass="mgt-badge-out"
-        style={{ position: "absolute", top: -6, right: -6, display: "inline-flex" }}>
+        style={{ position: "absolute", top: "var(--badge-top, -6px)", right: -6, display: "inline-flex" }}>
         {pill}
       </Presence>
     );
@@ -1203,8 +1361,8 @@ export function Collapsible({ title, subtitle, summary, defaultOpen = false, ope
 // The `grid-template-rows: 0fr↔1fr` technique animates to natural height with
 // NO magic max-height number (the reminders stack can be several rows tall).
 // Needs iOS Safari 16+ — the app already relies on dvh/backdrop-filter, so
-// that floor is safe. `overflow:hidden` + `minHeight:0` on the inner track let
-// the row truly collapse to zero (incl. each child's own marginBottom).
+// that floor is safe. `overflow:hidden` on the inner track lets the row truly
+// collapse to zero (incl. each child's own marginBottom).
 // v16.1.1: optional `horizontal` — ease the occupied WIDTH (grid-template-columns
 // 0fr↔1fr, inline-grid) instead of height. Used by the timeline start-time chip so
 // the sibling booking-name span slides in lockstep with the chip instead of
@@ -1373,8 +1531,14 @@ export function Reveal({ show, children, style, horizontal = false, end = false,
   // dropping it below its flex-row siblings (the timeline chip-vs-name misalign).
   const innerStyle = horizontal
     ? { overflow: isRevealed ? "visible" : "hidden", minWidth: 0, minHeight: 0, display: "flex", alignItems: "center", justifyContent: end ? "flex-end" : undefined }
-    // `minWidth: 0` is the horizontal counterpart of the `minHeight: 0` beside
-    // it, and it is load-bearing: the inner track is a GRID ITEM, whose default
+    // NO `minHeight: 0` here, nor on any box that folds by `gridTemplateRows`
+    // (v19.1.0, /code-review). While a grid item has one, iOS does not measure its
+    // row again when the WIDTH changes, so an open Reveal kept the height its content
+    // had before the phone was turned, the split dragged or the inbox sized: the
+    // strip's "Book" was half cut off. Measured on iOS 27.3, iPhone and iPad; Chrome
+    // has no such fault. A hidden box may fold to nothing without it.
+    //
+    // `minWidth: 0` IS load-bearing: the inner track is a GRID ITEM, whose default
     // `min-width: auto` resolves to its content's MIN-CONTENT width. Wrap
     // anything containing `white-space: nowrap` text (the WA conversation rows)
     // and the item refuses to shrink below the full unwrapped text, blowing out
@@ -1389,7 +1553,7 @@ export function Reveal({ show, children, style, horizontal = false, end = false,
     // file, including hunks that never conflicted. Prod's Reveal has never
     // needed this line, so nothing upstream would ever reintroduce it. Guarded
     // now by tests/wa-sandbox-integrity.test.js.
-    : { overflow: isRevealed ? "visible" : "hidden", minHeight: 0, minWidth: 0 };
+    : { overflow: isRevealed ? "visible" : "hidden", minWidth: 0 };
   return (
     <Tag role={presentational ? "presentation" : undefined} inert={inert === true} style={{ ...track, opacity: isOpen ? 1 : 0, ...(style || {}) }}>
       <Tag role={presentational ? "presentation" : undefined} style={innerStyle}>{children || last.current}</Tag>
@@ -1900,23 +2064,6 @@ export function SlideView({ dir, fill = false, children }) {
 // movement WITHIN the container. A whole-container move is the page scrolling
 // or reflowing around it, which is not this hook's business and which the
 // browser has already drawn correctly.
-// ── reduceMotionOn — the WAAPI half of the motion kill-switch (v17.15.0) ────
-// index.html's reduced-motion rules rewrite CSS `animation-duration` and
-// `transition-duration`; NEITHER reaches a Web-Animations `animate()` call, so
-// anything driven from JS has to ask in JS. Two things now do — `useFlip`'s
-// list reorder and `NotificationStrip`'s date swap — which is one more than the
-// number of copies of this expression that may exist.
-//
-// Both inputs matter and they are different intents: `data-motion="reduce"` is
-// the per-device "Reduce animations" toggle, whose stated job is weak tablet
-// hardware where the cheapest frame is no frame; `prefers-reduced-motion` is the
-// OS-level request. Read at call time, never cached — the toggle can flip while
-// the app is running.
-export function reduceMotionOn() {
-  return document.documentElement.dataset.motion === "reduce"
-    || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-}
-
 // `isQuiet` (v17.6.0-wa-sandbox) — an optional PREDICATE that re-measures
 // WITHOUT animating when it returns true. It is NOT superseded by v17.15.0's
 // container-relative measurement above, and the two answer different faults:
@@ -2039,10 +2186,17 @@ export function useFlip(deps, isQuiet) {
 // The value was right since v17.15.0; the moment it was counted from was not.
 // `skip` (ModalPresence's hand-off, below): this close unmounts at once, with
 // no leaving phase at all.
+// v19.1.0 (/code-review): a hold asks `wanted` before it unmounts. Its cleanup takes one
+// more render to run, and a window opened again mid-exit costs more than what is left of
+// the hold: overdue by then, it fired first and unmounted the new one. The modal stack
+// still held it, so the page stayed inert under nothing (Escape then N, or a second tap
+// on the inbox's close; the tablet has no Escape, only a reload).
 function usePresenceLifecycle(show, outMs, skip) {
   const [render, setRender] = useState(show === true);
   const [leaving, setLeaving] = useState(false);
+  const wanted = useRef(show);
   useEffect(function () {
+    wanted.current = show;
     if (show) { setRender(true); setLeaving(false); return; }
     if (!render) return;                    // never shown → nothing to animate out
     if (skip) setRender(false);
@@ -2051,7 +2205,10 @@ function usePresenceLifecycle(show, outMs, skip) {
   }, [show]);
   useEffect(function () {
     if (!leaving) return undefined;
-    return afterFrame(function () { setRender(false); setLeaving(false); }, outMs);
+    return afterFrame(function () {
+      if (wanted.current) return;
+      setRender(false); setLeaving(false);
+    }, outMs);
   }, [leaving, outMs]);
   return [render, leaving];
 }
@@ -2106,13 +2263,31 @@ export function ToastPill({ tone, busy, style, children }) {
       boxShadow: toastShadow,
       ...style
     }}>
-      <span
-        aria-hidden="true"
-        className={busy ? "mgt-dot-pulse" : undefined}
-        style={{ width: 8, height: 8, borderRadius: "50%", background: tone, flexShrink: 0 }} />
+      <BusyMark tone={tone} gap={0} on={!!busy} />
       <span style={{ minWidth: 0 }}>{children}</span>
     </div>
   );
+}
+
+// ── BusyMark — the one sign that something is being waited for (v19.1.0) ─────
+// A dot that breathes, before the words that say what is awaited ("Loading bookings…",
+// "Saving…"): a toast, a line and a pressed button alike (Patryk). The WORDS carry the
+// state, since Reduce animations stops the breath and leaves the dot. The loop is
+// `.mgt-dot-pulse`; nothing in the app turns or sweeps.
+//   tone — the dot's colour; the words' own unless a toast has one.
+//   gap  — its space before the words; 0 in a row that has a `gap`.
+//   slot — the size of the icon it stands in for, in a button that has one: the dot is
+//          centred in that room, so the words do not move.
+//   on   — false holds the dot still, for one that stays mounted.
+const DOT = 8;
+export function BusyMark({ tone = "currentColor", gap = SP.snug, slot, on = true }) {
+  const dot = (
+    <span
+      aria-hidden="true"
+      className="mgt-dot-pulse"
+      style={{ display: "inline-block", width: DOT, height: DOT, borderRadius: R.pill, background: tone, flexShrink: 0, verticalAlign: "middle", marginRight: slot ? 0 : gap, animationPlayState: on ? "running" : "paused" }} />
+  );
+  return slot ? <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: slot, height: slot, flexShrink: 0 }}>{dot}</span> : dot;
 }
 
 // ── ModalPresence — exit animation for Overlay-based modals (v15.8.0) ──────────
@@ -2160,9 +2335,15 @@ export function ModalPresence({ show, children, outMs = EXIT_MS, handoff = false
   if (show && instant) setInstant(false);
   const skip = instant || handoff;
   const [render, leaving] = usePresenceLifecycle(show, outMs, skip);
+  // v19.1.0: opened again before it had gone is a new opening, so it is a new instance.
+  // The old one would hand on what it held: the table picker's picks for the last
+  // booking, to the next.
+  const [shown, setShown] = useState(show);
+  const [turn, setTurn] = useState(0);
+  if (shown !== show) { setShown(show); if (show && render) setTurn(turn + 1); }
   if (!render || (!show && skip)) return null;
   return (
-    <PresenceContext.Provider value={{ leaving: leaving, skipExit: function () { setInstant(true); } }}>
+    <PresenceContext.Provider key={turn} value={{ leaving: leaving && !show, skipExit: function () { setInstant(true); } }}>
       {children || last.current}
     </PresenceContext.Provider>
   );
@@ -2191,6 +2372,9 @@ export function ModalPresence({ show, children, outMs = EXIT_MS, handoff = false
 // there would eat the tap after every status change. While it fades, a tap
 // falls through to what is underneath, and it is `aria-hidden`.
 //
+// `data-popup` says one is open: `useFullCard` leaves the full-screen card where it is
+// when the browser takes its own Escape or Back with a popup up (v19.1.0).
+//
 // The no-select trio is on the scrim for the reason QuickStatusPopup gave in
 // v17.16.12: a hold opens this, the finger is still down, and the scrim is most
 // of the screen. A scrim is never a copy target.
@@ -2202,6 +2386,7 @@ export function PopupShell({ onScrimClick, cardRef, cardStyle, children }) {
     <div
       onClick={onScrimClick}
       className={leaving ? "mgt-scrim-out" : "mgt-scrim-in"}
+      data-popup={leaving ? undefined : ""}
       aria-hidden={leaving ? true : undefined}
       inert={underLock}
       style={{

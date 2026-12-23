@@ -329,8 +329,11 @@ describe("describeStep: Settings → App", () => {
     expect(say("app:theme", "dark", "auto")).toBe("Automatic dark mode switched on");
     expect(say("app:theme", "auto", "light")).toBe("Automatic dark mode switched off");
     expect(say("app:appWidth", { width: 1200, fit: false }, { width: 1250, fit: false })).toBe("App width changed");
-    expect(say("app:appWidth", { width: null, fit: true }, { width: 1300, fit: false })).toBe("Fit to screen switched off");
+    expect(say("app:appWidth", { width: null, fit: true }, { width: 1300, fit: false })).toBe("Fit width switched off");
     expect(say("app:reduceMotion", false, true)).toBe("Reduce animations switched on");
+    // The Timeline's switch takes a row height set by hand with it, in one step.
+    const fit = { on: true, timeline: false, plan: true, list: true, minRow: 32, hand: 60 };
+    expect(say("app:fitHeight", fit, { ...fit, timeline: true, hand: null })).toBe("Fit height for the Timeline switched on");
     expect(say("app:cellBook", true, false)).toBe("Tap an empty cell to book switched off");
     const tl = { defaultZoom: 2, followZoom: 3, followLead: 30, maxZoom: 6 };
     expect(say("app:timeline", tl, { ...tl, followLead: 45 })).toBe("Time shown behind the now-line changed");

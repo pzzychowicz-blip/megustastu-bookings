@@ -445,7 +445,7 @@ describe("the wiring", () => {
   });
   it("App draws the hold as its cover, at once and blank but for what it waits for", () => {
     expect(app).toContain("<LockCover fadeIn={!bootCover&&!pin.held}>{pin.screen?(");
-    expect(app).toContain('<div style={COVER_WAIT}>{pin.held?"Reconnecting…":"Loading..."}</div>');
+    expect(app).toContain('<div style={COVER_WAIT}><BusyMark />{pin.held?"Reconnecting…":"Loading…"}</div>');
     const PIN = read("hooks/usePinLock.js");
     expect(PIN).toContain("const hold = useSyncExternalStore(subscribeHold, holdUp, holdUp);");
     expect(PIN).toContain("const cover = withHold(coverOf(state, user, checking), hold);");

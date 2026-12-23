@@ -3,7 +3,8 @@
 // one step at a time, back to when Settings opened. v18.20.0 (Patryk): every
 // tab, in ONE history for the whole dialog. The pure core of that history;
 // `useSettingsUndo` keeps the stack, the pill and the key, and what each step
-// is called is `lib/settings-undo-labels.js`.
+// is called is `lib/settings-undo-labels.js`, which comes with Settings' own
+// chunk (`setDescriber`, below).
 //
 // A step is `{node, tab, before, after, label, paths}`:
 //  • `node` — WHAT the step changed, one node per step (Patryk, v18.20.0: no
@@ -109,9 +110,22 @@ function slotComesOrGoes(path, values) {
   return values.some(function (v) { return asStored(valueAt(v, path)) === undefined; });
 }
 
+// v19.1.0: what a step is called is 22 kB of sentences only Settings needs, and
+// this file is App's (the hook sits there), so they load with Settings' chunk,
+// which hands `describeStep` in as it arrives. Nothing is recorded before that:
+// every save the hook wraps is made by a control that chunk draws, or by a
+// window opened from one (tests/settings-labels-lazy.test.js). The fallback is
+// for a node with no sentence of its own.
+export const FALLBACK_LABEL = "Setting changed";
+let describer = null;
+export function setDescriber(fn) { describer = fn; }
+export function stepLabel(node, before, after, paths, ctx) {
+  return describer ? describer(node, before, after, paths, ctx) : FALLBACK_LABEL;
+}
+
 // The stack after a save. `step` is `{node, tab, before, after, ctx?, via?}`;
-// `describe` is `(node, before, after, paths, ctx) → label` (`describeStep` in
-// lib/settings-undo-labels.js; passed in so this file names no node). `ctx` is
+// `describe` is `(node, before, after, paths, ctx) → label` (`stepLabel` above;
+// passed in so this function names no node). `ctx` is
 // what a label needs that the node does not hold (a guest's name, a tag's
 // label), taken when the save was made; a merge keeps the first. `via` names
 // the saver that made it (the hook's saver name), so two controls writing one

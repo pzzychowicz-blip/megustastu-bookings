@@ -181,7 +181,7 @@ describe("exit holds outlast their animations", () => {
     const tl = code(join(ROOT, "src/components/TimelineView.jsx"), "utf8");
     expect(tl).toMatch(/useEnterLeave\([\s\S]*?\{ speed: "move"(, quiet: catchingUp)? \}\s*\)/);
     // /code-review: the snapshots' lanes follow the layout and the clock too.
-    expect(tl).toMatch(/\[bookings, late, warnings, clashes, freeing, chipsOn, layoutSig, nowMins\],/);
+    expect(tl).toMatch(/\[bookings, late, warnings, clashes, freeing, chipsOn, sz\.short, layoutSig, nowMins\],/);
     expect(token("t-move")).toBe(M.dur.move);
   });
 
@@ -193,10 +193,44 @@ describe("exit holds outlast their animations", () => {
     const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
     const body = atoms.slice(atoms.indexOf("function usePresenceLifecycle("), atoms.indexOf("export function Presence("));
     expect(body.length).toBeGreaterThan(0);
-    expect(body).toMatch(/if \(!leaving\) return undefined;\s*return afterFrame\(function \(\) \{ setRender\(false\); setLeaving\(false\); \}, outMs\);\s*\}, \[leaving, outMs\]\)/);
+    expect(body).toMatch(/if \(!leaving\) return undefined;\s*return afterFrame\(function \(\) \{\s*if \(wanted\.current\) return;\s*setRender\(false\); setLeaving\(false\);\s*\}, outMs\);\s*\}, \[leaving, outMs\]\)/);
     expect(body, "no hold started in the effect that sets leaving").not.toMatch(/setTimeout\(/);
     const lib = code(join(ROOT, "src/lib/after-frame.js"), "utf8");
     expect(lib).toMatch(/requestAnimationFrame\(function \(\) \{ t = setTimeout\(fn, ms\); \}\)/);
+  });
+
+  // v19.1.0 (the review, A1): a tap on the page 0 to 260ms after Done did nothing, because
+  // the leaving scrim took it. Three things have to hold for the tap to be right.
+  it("a leaving card lets taps through, and what it opens is new", () => {
+    const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
+    const overlay = atoms.slice(atoms.indexOf("export function Overlay("), atoms.indexOf("function WaitPill("));
+    expect(overlay, "a phone's sheet keeps them: + New stands under Save").toContain('const tapsPass = leaving && !mob ? "none" : undefined;');
+    expect(overlay.match(/style=\{\{ \.\.\.scrimFrom, pointerEvents: tapsPass, position: "fixed", inset: 0, background: "var\(--scrim\)"/g) || []).toHaveLength(2);
+    // /code-review: all but the second half of a double tap, which came through the button
+    // that closed the window and pressed what lay under it.
+    expect(overlay.match(/onPointerDownCapture=\{notePress\}/g), "the panel and the card").toHaveLength(2);
+    expect(overlay.match(/\{spot\}\s*<\/div>/g), "last in each, over the card").toHaveLength(2);
+    expect(overlay).toContain('const spot = tapsPass && out && from.spot ? <div aria-hidden="true" style={{ position: "absolute", ...from.spot, pointerEvents: "auto" }} /> : null;');
+    expect(atoms, "a window opened again mid-exit holds nothing of the last").toContain("if (shown !== show) { setShown(show); if (show && render) setTurn(turn + 1); }");
+    expect(atoms).toContain("<PresenceContext.Provider key={turn} value={{ leaving: leaving && !show,");
+    expect(atoms, "the leaving one does not take focus back from it").toContain("if (at && at !== document.body && !(el && el.contains(at))) return;");
+  });
+
+  // v19.1.0 (the review, A6): the exits began at full view, so a window closed while it was
+  // arriving jumped there first (0.80 to 1). Overlay reads what is drawn and hands it over.
+  it("a window's exit starts from what is drawn", () => {
+    const css = readFileSync(join(ROOT, "src/index.css"), "utf8");
+    expect(css).toContain("@keyframes mgt-scrim-out { from { opacity: var(--from-o, 1); }");
+    expect(css).toContain("@keyframes mgt-card-out  { from { opacity: var(--from-o, 1); transform: var(--from-t, none); }");
+    expect(css).toContain("@keyframes mgt-sheet-out { from { transform: var(--from-t, translateY(0)); }");
+    for (const v of ["--from-o", "--from-t"]) expect(css, v + " must not reach a window inside a leaving one").toContain("@property " + v + ' { syntax: "*"; inherits: false; }');
+    const atoms = code(join(ROOT, "src/components/atoms.jsx"), "utf8");
+    const overlay = atoms.slice(atoms.indexOf("export function Overlay("), atoms.indexOf("function WaitPill("));
+    expect(overlay).toContain("if (leaving) setFrom({ scrim: drawnNow(scrimRef.current), card: drawnNow(dialogRef.current), spot: spotOf(press.current) });");
+    expect(overlay, "the exit class waits for it").toContain("const out = leaving && !!from;");
+    for (const c of ["sheet", "scrim", "card"]) expect(overlay).toContain('out ? "mgt-' + c + '-out" : "mgt-' + c + '-in"');
+    expect(overlay.match(/\.\.\.cardFrom/g), "the panel, both sheets, both cards").toHaveLength(5);
+    expect(overlay, "one never drawn leaves unseen").toContain("const unseen = !drawn && (!!waiting || leaving);");
   });
 
   // /review-animations: a popup closed by a PICK hands off to its result (the
@@ -457,7 +491,7 @@ describe("a count badge arrives and leaves", () => {
   const badge = atoms.slice(atoms.indexOf("export function CountBadge"), atoms.indexOf("export function InlineAlert"));
 
   it("float rides a Presence on the badge pair, positioned on the wrapper", () => {
-    expect(badge).toMatch(/<Presence show=\{on\} tag="span" inClass="mgt-badge-in" outClass="mgt-badge-out"\s+style=\{\{ position: "absolute", top: -6, right: -6, display: "inline-flex" \}\}>\s*\{pill\}\s*<\/Presence>/);
+    expect(badge).toMatch(/<Presence show=\{on\} tag="span" inClass="mgt-badge-in" outClass="mgt-badge-out"\s+style=\{\{ position: "absolute", top: "var\(--badge-top, -6px\)", right: -6, display: "inline-flex" \}\}>\s*\{pill\}\s*<\/Presence>/);
   });
 
   it("inline rides a horizontal span Reveal, so the label beside it eases", () => {

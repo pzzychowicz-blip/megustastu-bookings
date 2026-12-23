@@ -31,7 +31,8 @@
 // the strip as a whole, so the setting keeps working and gains reach.
 
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { Reveal, reduceMotionOn } from "./atoms";
+import { Reveal } from "./atoms";
+import { reduceMotionOn } from "../lib/reduce-motion";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { R, M, T, FW, IC } from "../lib/constants";
 import { ChevronDownIcon } from "./Icons";
@@ -379,7 +380,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
           </span>
         ) : (
           <span style={{
-            fontSize: T.small, fontWeight: FW.bold, color: top.tone, opacity: 0.75,
+            fontSize: T.small, fontWeight: FW.bold, color: top.tone,
             fontVariantNumeric: "tabular-nums", flexShrink: 0,
             transition: "color " + M.move
           }}>{total}</span>
@@ -390,7 +391,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
             that moves, which is also what the panel below is doing. Matches the
             Collapsible atom's ›, which has turned since v15.8.0. */}
         <span aria-hidden="true" style={{
-          fontSize: T.micro, color: top.tone, opacity: 0.6, fontWeight: FW.bold, flexShrink: 0,
+          fontSize: T.micro, color: top.tone, fontWeight: FW.bold, flexShrink: 0,
           display: "inline-block", lineHeight: 1,
           transform: open ? "rotate(180deg)" : "rotate(0deg)",
           transition: "transform " + M.move + ", color " + M.move
@@ -458,7 +459,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
                         <span style={{ fontSize: T.body, fontWeight: FW.bold, color: s.tone, flex: 1, minWidth: 0 }}>{s.title}</span>
                         {s.count > 1 ? (
                           <span style={{
-                            fontSize: T.small, fontWeight: FW.bold, color: s.tone, opacity: 0.75,
+                            fontSize: T.small, fontWeight: FW.bold, color: s.tone,
                             fontVariantNumeric: "tabular-nums", flexShrink: 0
                           }}>{s.count}</span>
                         ) : null}

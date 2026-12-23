@@ -24,6 +24,8 @@
 //
 // Props (all scalars/strings/small objects — no derivations in here):
 //  bookingsReady   — usePersistence: false until the first bookings snapshot
+//  reloading       — v19.1.0: "Reload" was pressed on "Couldn't load bookings" and
+//                    the server has not answered yet
 //  loadStalled     — v17.5.1: the first read has exceeded the 15s watchdog, so
 //                    the "⟳ Loading bookings…" toast becomes a NAMED failure
 //                    with a Reload button. The two are mutually exclusive.
@@ -96,7 +98,7 @@ function toast(tone, body, opts) {
   return <ToastPill tone={tone} busy={busy} style={styleOverrides}>{body}</ToastPill>;
 }
 
-export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
+export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
   // v17.8.0: the "Couldn't load bookings" node USED to live here. It moved to
   // NotificationStrip (see appBannerSections) in the strip audit: it is the one
   // message this layer carried that neither passes on its own nor can be acted
@@ -115,6 +117,10 @@ export function StatusToasts({bookingsReady,loadStalled,resyncing,reconnectShown
     // user already reads in the connection dot.
     {key:"loading",on:!bookingsReady&&!loadStalled,
       node:toast("var(--status-connecting)","Loading bookings…",{busy:true})},
+    // v19.1.0: the banner's Reload at work. The button turns too, but this layer is
+    // the live region, and the strip can be folded or behind a full-screen card.
+    {key:"reloading",on:reloading,
+      node:toast("var(--status-connecting)","Reloading bookings…",{busy:true})},
     {key:"resync",on:resyncing,
       node:toast("var(--status-connecting)","Syncing the latest data — this device may have been asleep. Your changes are saved and will finish syncing in a moment.",{busy:true,maxWidth:340})},
     {key:"reconnect",on:reconnectShown,

@@ -306,6 +306,20 @@ explaining why is usually the one to read.
   **Opacity conflates QUIET with FAINT; weight separates them** — and the chip
   was only ever "too loud" relative to a NAME sitting at 1.86–2.97:1, so dimming
   it was levelling down to the illegible element rather than fixing it.
+  **Since v19.1.0 no ink is faded with a fixed `opacity`, and a test says so.** The
+  review of 2026-12-22 found two more by eye, a notice's count (3.5–4.3:1 in Light) and
+  the waitlist's "#1" (4.39), and a sweep of every style object found four: the notices'
+  arrow (2.6), a draft card's × (2.8), a sent file's size line (3.4 in both themes) and
+  the request banner's line. All six are drawn at full strength, the "#1" in the muted
+  ink. A refused control's fade is the exception (WCAG 1.4.3 leaves it out).
+- **A blue WORD is `--accent-text`, never `--accent` (v19.1.0).** The accent is a fill, a
+  rim and a ring. As text it was asked about once, on a card in Light, and passed; on the
+  fullest day of the month today's number read 3.37:1 over the accent's own wash, and in
+  Dark every blue word 2.2–3.8:1, on a quiet button ("copy → all", "+ Add tier") worst.
+  `--accent-text` is the least step that reaches 4.5:1 on that fullest day, #0053ae in
+  Light and #8fc7ff in Dark, so it clears every paler ground too. Today still stands out
+  among the black numbers beside it (looked at on the tablet). The same test holds the
+  token on all five grounds and fails a style that writes a word in `--accent`.
 - **Increase Contrast is a third and fourth theme state (v18.3.0, A10).** iOS's
   Increase Contrast turns on `(prefers-contrast: more)`. It is the query that
   reaches the restaurant's phones: `prefers-reduced-transparency` did not match
@@ -585,20 +599,27 @@ explaining why is usually the one to read.
   Measured from the labels in the platform's font, not by breakpoint. A grid is
   rounded rectangles in a rounded rectangle, `R.inset` inside `R.card` with the
   4px padding between, so the corners are concentric; pills stay for one row.
-- **Settings hangs from a fixed top (v18.2.0, S2).** A centred card that
-  changes height moves its top, and Settings' tab bar sat at 120, 205, 120,
-  120, 186 and 280px for six tabs in a row, so after one click the next tab had
-  moved from under the finger. `Overlay`'s `anchor="top"` hangs the desktop
-  card at 5dvh, where a centred card already sits at its 90dvh ceiling: the
-  tallest tabs do not move and the others stop moving; only the bottom edge
-  follows the content. **Any modal whose body swaps while its top holds
-  controls wants the same.** The phone sheet is full-screen and unaffected.
-  **More is the second (phase 61, Patryk):** centred, its measured heights
-  (Week 623, Month 552, Stats 684px on the 1280×800 tablet) put its top — and
-  the Week / Month / Stats control on it — at 88, 124 and 58px; hung, the top
-  measures 40 in all three and only the bottom edge moves. Its `AutoHeight`
-  takes Settings' `watch`, because every mode switch and month step replaces
-  the body.
+- **Windows hang from a fixed top, with their title pinned (v19.1.0, Patryk).** A
+  centred card that changes height moves its TOP: Settings' tab bar sat at 120, 205,
+  120, 120, 186 and 280px for six tabs in a row, so after one click the next tab had
+  moved from under the finger (v18.2.0, S2, which hung Settings, then More). Since
+  v19.1.0 every window does it, through one prop: **`Overlay`'s `header` is the title
+  and the controls that belong to it, pinned above the part that scrolls, and having
+  one is what hangs the card** at 5dvh, where a centred card already sits at its 90dvh
+  ceiling. Only the bottom edge follows the content. Measured, every window at one
+  line: 51px at 1366×1024, 25px at 998×507, whatever its height.
+  - **What is pinned is the title AND its controls**: Settings' tabs, More's Week /
+    Month / Stats and the period, Find a booking's search box, Assign's Selected line.
+    A plain form pins its title.
+  - **A small question has no header and stays centred**, over what it asks about:
+    Unsaved changes, Cancel booking?, the seat note. **So does Booking history**
+    (Patryk): it was hung with the rest for one commit and read as stuck to the top
+    of the screen, being short and only for reading. **And the block table window**
+    (Patryk), short too. `tests/window-header.test.js` holds the list. The inbox and the photo viewer keep a layout of their own.
+  - The phone's sheet is full-screen, so its top never moved; its header pins too.
+  - A hairline under it, the footer's own, so what scrolls is seen to go under.
+  - More's `AutoHeight` takes Settings' `watch`, because every mode switch and month
+    step replaces the body.
 - **Every Settings tab is drawn on the same cards (v18.2.0, S8).** Shortcuts
   was the one tab on the bare sheet, with blue uppercase headings of its own;
   its sections are `Section` cards now, titled in the Collapsible header's type
@@ -1206,7 +1227,8 @@ explaining why is usually the one to read.
 - **Every modal is a real dialog (v17.9.1).** `Overlay` carries `role="dialog"` +
   `aria-modal="true"`, focuses its own container on open (`tabIndex -1`, not the
   first control — focusing an input pops the tablet keyboard, focusing the first
-  button puts a destructive action one Enter away), restores focus to the opener
+  button puts a destructive action one Enter away; that box wears no ring, since a ring
+  says which control a key would work, and the first Tab puts it on one), restores focus to the opener
   on close, and traps Tab. **Escape is deliberately NOT handled there** —
   `useKeyboardShortcuts` owns the app-wide Escape z-order chain. The accessible
   NAME is resolved **from the DOM**, not a prop: `#mgt-modal-title` (rendered by
@@ -1265,7 +1287,7 @@ explaining why is usually the one to read.
   later in React is exactly the flash that script exists to prevent.
 - **Persistence is per-device `localStorage["mgt-theme"]`** (`"dark"|"light"|`absent), NOT Firebase (theme is per-device by design; the `settings/operatingHours` node added v14.4.0 is restaurant-wide config only). `readThemePref()` (module scope in `useShellPrefs.js`) feeds the hook; the Settings General-tab `Toggle` (`onToggleDark`) writes the key. The no-flash script reads the SAME key — **keep the value convention in sync across all three.**
 - **No rgba/hex literals in JS — every colour references `var(--…)`.** Migrated token-by-token in waves. **v14.2.0:** core `S` set + app background (`--bg-app`). **v14.2.1:** `constants.js` colour sets — `STATUS_COLORS` + `TBL` as **RGB-channel triplets** composed `rgba(var(--…-rgb), a)`; `BLOCK_BG` + `BTN` direct tokens (theme-invariant saturated fills; only status-chip **text** flips). **v14.2.2:** `atoms.jsx` + the full **modal/form subsystem** (every `Overlay` modal, `Section`, inputs, steppers, `Toggle`, `Kbd`, the Settings `TabBar`, in-modal banners) — surfaces + their text flip together (coupling: the shared `Overlay` backs 7 modals, so a dark sheet needs dark-themed content). Then **v14.2.3** `TimelineView` · **v14.2.4** `ListView` · **v14.2.5** the main-screen banners in `App.jsx` (offline/reconnect/load/overlap/reshuffle) completed the migration — **every in-app surface is now themed** (timeline/list canvas included; the login screen followed in v14.4.0).
-- **Token families** (`src/index.css`): surfaces `--bg-sheet`/`-sheet-mobile`/`-soft`/`-input`/`-stepper`/`-tabbar`/`-tab-active`/`-card`; borders `--border-sheet`/`-soft`/`-input`/`-kbd`/`-glass`; `--scrim`; semantic text `--text-primary`/`-secondary`/`-muted`/`-faint`/`-required`/`-on-accent` + `--warn-text`/`--danger-text`/`--success-text`; banner trios `--warn-*`/`--danger-*`/`--suggest-*` (bg+border+text move together); shadows `--shadow-sheet`/`-soft`/`-input`/`-btn`. **Dialog sheets use the near-opaque `--bg-sheet`** (dark = 0.85), per the opaque-popover rule. `ReminderEditor` has its **own** modal (not `Overlay`) — theme its scrim/card directly.
+- **Token families** (`src/index.css`): surfaces `--bg-sheet`/`-sheet-mobile`/`-soft`/`-input`/`-stepper`/`-tabbar`/`-tab-active`/`-card`; borders `--border-sheet`/`-soft`/`-input`/`-kbd`/`-glass`; `--scrim`; semantic text `--text-primary`/`-secondary`/`-muted`/`-faint`/`-required`/`-on-accent` + `--accent-text` + `--warn-text`/`--danger-text`/`--success-text`; banner trios `--warn-*`/`--danger-*`/`--suggest-*` (bg+border+text move together); shadows `--shadow-sheet`/`-soft`/`-input`/`-btn`. **Dialog sheets use the near-opaque `--bg-sheet`** (dark = 0.85), per the opaque-popover rule. `ReminderEditor` has its **own** modal (not `Overlay`) — theme its scrim/card directly.
 - The PDF/print path stays light regardless of in-app theme (currently no in-app PDF/export exists; keep it light if one is added).
 
 ### Hover affordance — COMPLETE (v14.3.0 → v14.3.2; see `MGT_Bookings_hover-scale_PORT_INSTRUCTIONS.md`)
@@ -1763,13 +1785,13 @@ external link at all**, and the skip link is the only internal one — so there
 was no answer to "what does a link look like here" and the next one would have
 invented a second.
 
-**It is `color: var(--accent)` + `FW.semi` inside body copy, and nothing else** —
+**It is `color: var(--accent-text)` + `FW.semi` inside body copy, and nothing else** —
 no underline, no icon, no chip. That is not a new treatment: it is the emphasis
 treatment three surfaces already use for a name inside a sentence
 (`HistoryPopup`'s author, `Settings`' count pill, `LayoutSettings`' add button),
 so a link inherits a shape the app already reads as "this word matters" rather
-than adding a fourth. `--accent` on a card is already registered against both
-themes by those call sites.
+than adding a fourth. (`--accent-text` since v19.1.0: `--accent` itself read 3.3:1 on a
+card in Dark.)
 
 **Always `target="_blank"` with `rel="noreferrer noopener"`.** This app is a
 staff tool held open across a whole service on one tablet; a link that navigated
@@ -1822,9 +1844,15 @@ the keyboard goes.
   sheet has no scrim, so its footer stays.
 - **A footed dialog** (`Overlay`, so every form) slims its Save row and scrolls the
   focused field to the top of its body with its label, which is also what gives a
-  list opening under the field (names, phones, vouchers) room. The title pill is
-  not hidden: that scroll already moves it out of view. The scroll runs only where
-  the keyboard resized the layout (Android); iOS places the field itself.
+  list opening under the field (names, phones, vouchers) room. The scroll runs only
+  where the keyboard resized the layout, which is Android; iOS places the field itself.
+  **An iPad's installed app is between the two** (v19.1.0): its page gets shorter and is
+  still not short, so nothing folds, and the field goes to the top only when the keyboard
+  took it out of sight.
+- **The pinned title folds with it** (v19.1.0, Patryk): it is ~65px of the tablet's
+  ~208, and the fields keep the room they had when it scrolled away. `headerKeep` is
+  the part that stays, Find a booking's search box. It folds MOUNTED, never as a
+  `Reveal`: the dialog is named by that title.
 - **What opens under a row and is typed into brings itself into view** (`useIntoView`,
   v19.0.0): Settings' PIN boxes and Add someone, which on a phone opened under the fold.
   Nothing on the tablet, where the rule above places the field.
@@ -1935,6 +1963,15 @@ shows its time.**
   tables to opacity 0 in the frame the check starts, holds their room so nothing beside
   them moves, and fades the next answer in where they stood on `M.move`. A sentence that
   depends on the answer ("was:") waits for it, as the availability line's band does.
+  Where the answer would stand it says "Checking…", past the grace (v19.1.0), unless the
+  availability line is saying it. **A check never opens a row of its own**: the one the
+  forms had, "Checking table availability…", moved everything under it twice a check.
+- **A window opens at the height it keeps (v19.1.0, Patryk).** Where what it shows waits on
+  a slow answer, the page dims at once and the card stays undrawn (`Overlay`'s `waiting`)
+  until the answers are in, then arrives whole. Past `--t-tap` the words say what is
+  awaited, in the middle of the screen; a quick open shows none. The wait has a ceiling
+  (`OPEN_WAIT_MAX`, 1s), and what is still missing then has its room kept ("Looking for
+  other times…"). A new window whose height follows an answer does the same.
 - **A typed 60-minute booking at 1×** (about 79px) has less room than the chip, which
   is cut at the handle rather than dropped. It is the one place a time is cut.
 
@@ -2062,6 +2099,69 @@ not inherit it from the tablet, and no field joins the stored prefs.
   change replaces the list. The note corner leads it (`NoteCornerIcon`: the corner is
   white on the block, so the legend draws it in ink).
 
+### Fit height (v19.1.0)
+
+A view can take the height the screen has. **While Fit height is on, the title bar and date row stay in place in every
+view at every size** (Patryk), so changing the size never moves them. The Timeline fits with its ROWS, in full screen from
+the start and in the normal view when asked, because the normal view opens at the 44px rows it always had (Patryk): from the device's Smallest row (32, settable 28 to 44) to 72, where they stop rather than draw huge blocks. **The normal
+row, 44 (52 with Larger text), is where the legend goes**: it stays while the rows can keep that height beside it and
+folds away when they cannot. **Under 41 (49) a row is short and its block has one line.** What no longer fits leaves in
+this order (Patryk): the Assign handle, the flags, and the start time last. Nothing else on the block changes size, so a
+name reads the same in a 32px row as in a 72px one.
+
+**The Plan does it with its scale**: the floor is drawn as large as the height or the width allows, and stops where a
+60cm table is 33px, the smallest a finger should aim at; past that the view scrolls (Patryk). What is written in a table
+is drawn up to 1.3 times larger to make up for the scale, and "until 19:30" is then "to 19:30", the word at 8 units beside the
+time's 10: the time is what is read, and at one size the two filled a small table from side to side. The status mark is then
+`IC.inline`, or its feet stand across a 60cm table's edge. **A button beside the legend draws it at the width of its card
+instead** (Patryk), as it was before Fit height, and the view scrolls: a toggle, dark while on as Follow is, kept apart for
+full screen, and gone where nothing is fitted (a phone, Fit height off), since the floor is that wide there already. The List only pins its header, and its bookings scroll.
+
+**A height set by hand wins** (Patryk): − and + step the rows by 4px between 28 and 96, and the lower edge of the table
+column drags them. **The button between them swaps two answers**, Fit from any height and the normal height from Fit; so
+does a double-click on the edge, and Settings' Timeline switch is the same thing. Kept on the device, apart for full screen.
+In the full-screen bar the zoom's − and + stand right beside these, so each middle button carries the way it stretches: ↕ for
+the rows, the same mark turned (↔, `WidthIcon`) for the hours. Not on a phone, whose bar it would make a line taller at 390px.
+
+**What nobody asked for resizes the rows, what somebody opened does not**: a notice does, once it has finished folding,
+on `M.shift`; the Summary does not. **The rows never move under a finger.**
+
+### The full-screen card (v19.1.0, Patryk)
+
+An expand button makes one card, or a split's two, the whole screen, and the same button, Escape or a tablet's Back puts it back (⇧F both
+ways). What stays is one thin bar of `H.chrome` controls: day, Today on any other day (in Follow's place,
+which only today has), the Timeline's own, a bell and a chat mark with their
+counts, the view button, Walk-in, + New, the way out. **The view button** (Patryk) is one round button wearing the current
+view's mark over a menu of the three, because the tablet's bar has 70px free and the header's three words need 220. It
+stands after what is waiting, so an arriving notice never moves it, and in the same place in all three views; on a phone it
+is beside the way out, on a first line that holds the day and those two alone, so the corner is the exit on every day. **A split keeps both views** (Patryk) and has one button, a 40px circle after its
+tools in the header, never one per pane; the view button's menu then ticks both and holds those tools under a line. The bell and the chat mark are there only with something waiting, and the notices
+open under the bar on the bell's tap, all of them whatever the fold limit in the normal view. **A save that did not land opens them by itself**, and
+they fold again once it is settled: the booking has just gone back on screen to what it was, and one more on a count says nothing. No legend and no hint, whatever the height. It is another page rather than a move,
+so it fades in on `M.dur.move` in both directions, as a day change does, and **nothing else moves**: the page holds
+`mgt-still` for 600ms, from the press and again from the browser's own resize, so the rows are drawn at their new height. **An iPad's Safari keeps its own bars** and the card fills its page: Safari's
+full screen draws a ✕ and the clock over the bar's first two buttons. **The button takes no line of its own where it
+can be helped**: a card's last control, the header's on the compact layout, beside the connection dot on a phone. The List has no
+toolbar, so there it ends the tag chips' row.
+
+### The strip round an iPhone's camera (v19.1.0)
+
+iOS gives it the colour of a THIN fixed box at the screen's top edge, and where it can read none it keeps the last one
+until the app restarts. `.mgt-edge` is that box for the page. **A phone's window brings its own** (`.mgt-sheet-edge`, 12px
+in the window's fill, over padding that is there anyway), because a box as tall as the screen gives no colour; at 6px it did
+not work. **Nothing as wide as the screen and transparent waits at the top edge**: the refusal toast's layer did, and hid the
+real one, so it rests 12px down (`EDGE_CLEAR`). So a new full-screen surface on a phone brings a strip, and its top padding is
+never under 12px. The WhatsApp inbox has none, since its title bar starts 10px down. **Safari does the same behind its own bar at
+the bottom**, so a phone's window has one there too (`.mgt-sheet-foot`), masked out: iOS reads the colour and nothing is drawn.
+
+**Round its keyboard bar it is `<body>` that shows**, 79px of it between a form's buttons and the keys. So `<body>` takes
+the fill of the phone surface on top (`data-ground`: the inbox, a window, the lock's cover), and a new one names its own.
+An iPad's keyboard is as wide as the screen and shows none of it.
+
+**On an iPad the strip is exact at a start and near after a change of theme**: iOS stops reading the box at the first tap, so
+the app puts a new one in place, and iOS then shows the page through with an eighth of the old colour in it, the clock's ink
+turned with it. An exact colour comes back with the next start. Until v19.1.0 the whole strip kept the old theme.
+
 ### The compact layout (v18.14.0)
 Below 640px tall on anything that is not a phone (`isCompact`, `lib/compact-shell.js`)
 the shell gives its height to the grid. The tablet on the pass is 998 × 507 with
@@ -2078,6 +2178,8 @@ the first table row from 253px down to 162, which is 5 tables on opening instead
 - **What moves, on a lone Timeline only** (`toolbarFolded`): Follow and zoom into the
   header, first among its controls, right before Timeline / List / Plan (v18.18.0; after
   the name until then, which put them on the opposite side from every larger screen).
+  There the reset button is "2x" and not "2x · Whole day" (`terse`, v19.1.0): beside WhatsApp's
+  button the words wrapped the header, and a zoom moved the Timeline 44px.
   They ride a horizontal `Reveal` held to its `end`, so they leave and return with the
   view and stay still while their left edge folds. Where the controls take a line of
   their own (today, at 998 × 507) Follow and zoom lead that line, and the switcher
@@ -2372,6 +2474,37 @@ refusal toast (400) and the lock (600) stay above it.
 - **A refusal offline keeps its words and adds why**: "You don't have permission to delete
   bookings. Approvals need a connection."
 
+### A window somebody sizes (v19.1.0, Patryk)
+
+The WhatsApp inbox, on a tablet or a computer: any edge or corner resizes it, the empty
+part of its title bar moves it, and the edges not held stay where they are.
+- **Nothing is drawn for it.** The cursor says it, as a Mac's does, and the bar's hover
+  description. A finger has no cursor, so its grips are wider: 16px outside the edge, 8
+  inside, where a mouse has 6 and 4.
+- It keeps 16px of the app at its sides, as its normal size does, and 8 above and below: a pull
+  that starts within 13px of a tablet's side is Android's Back. It stops at 380 × 420. Under 720 it shows one pane at
+  a time, and a phone's folds once the conversation is under 548.
+- **It opens at the normal size until somebody changes it.** The size is this device's. A
+  double press of the bar goes to the normal size and back to theirs, eased on `--t-shift`
+  both ways.
+- What is behind stays dimmed, and a press outside still closes it.
+
+### Waiting — one sign (v19.1.0, Patryk)
+
+**Every wait is a breathing dot, then the words that say what is awaited**: `BusyMark`
+(`atoms.jsx`) on the `.mgt-dot-pulse` loop, in a toast, a line and a pressed button alike.
+The app had three signs (the dot, a turning ring, a sweeping bar) and a dozen buttons
+with none, and "Reloading bookings…" showed two of them at once.
+- The dot takes the words' own colour. A toast's takes the toast's tone.
+- In a button that has an icon the dot stands in the icon's room (`slot`), so the words
+  do not move.
+- **Where a mark already stands for the thing awaited, that mark breathes instead**: a
+  photo's or a file's icon, a voice note's Play, the draft's, the Re-check arrow in its
+  ⋯, the connection's dot.
+- The words end in "…" and carry the state, since Reduce animations stops the breath.
+- Nothing turns and nothing sweeps. `tests/busy-mark.test.js` fails a second endless
+  animation, and a wait drawn without the dot.
+
 ### Motion — two curves, three durations (v17.8.0)
 
 Tokens in `src/index.css`'s `:root` (theme-agnostic, so NOT duplicated into the
@@ -2384,9 +2517,8 @@ old values. At v18.3.0 it returns seven lines, and every one is expected:
   `:root`;
 - `M.easeOut`, the WAAPI copy of `--ease-out` in `lib/constants.js`, and the
   comment above it;
-- the two LOOPS, which are not transitions and take no token: the WhatsApp
-  shimmer's `1100ms ease-in-out` in `index.css`, and the recheck spinner's
-  `900ms linear` in `ConversationView.jsx` (marked `@motion`);
+- (until v19.1.0, two loops: the WhatsApp shimmer and the re-check spinner. The one
+  loop left is `.mgt-dot-pulse`, written in seconds, so this check does not see it);
 - the motion scale's own history comment in `index.css`, which names the five
   curves it replaced.
 
@@ -2624,10 +2756,18 @@ after, it went from the ~1.69× on screen to 1.95×, one notch).
   `PopupShell` (atoms) now, and every mount site wraps them in `ModalPresence`,
   so they leave the way `Overlay` does (`mgt-scrim-out` / `mgt-card-out`,
   `--ease-in`, held `EXIT_MS`). **A leaving popup is `pointer-events: none`**,
-  scrim and card, and `aria-hidden`. A modal's leaving scrim swallows the next
-  tap (measured in S1: a click 100ms after Escape landed on the booking form's
-  fading scrim and did nothing), and the quick-status card closes after every
-  status change during service. Measured in v18.3.0: a click 80ms into the exit
+  scrim and card, and `aria-hidden`. **So is a leaving window since v19.1.0**
+  (`Overlay`, tablet and computer): its scrim swallowed the next tap for the
+  whole exit, 0 to 260ms. **A phone's sheet still takes them**: it covers the
+  page as it slides, and "+ New" stands under Save, so a double tap would press
+  what nobody can see. **On a tablet or a computer only the spot that closed it
+  still does** (`spotOf`, a finger's 44px): there the second half of a double tap
+  on Save or Close opened whatever lay under the button (measured on the tablet,
+  somebody else's table picker), while a tap anywhere else still lands. The
+  quick-status card closes after every status change
+  during service. **A window's exit starts from what is drawn** (v19.1.0,
+  `drawnNow` → `--from-o` / `--from-t`): the keyframes began at full view, so
+  one closed while still arriving jumped there before it faded. Measured in v18.3.0: a click 80ms into the exit
   opens the block underneath; with the scrim forced back to `pointer-events:
   auto`, the same click is swallowed. The popups' buttons also refuse while
   `leaving`, and the ⋯ card's focus goes back to ⋯ as the exit starts.

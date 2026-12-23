@@ -82,8 +82,12 @@ describe("X3 + S3 — one segmented look, and its state said", () => {
 // 40px through Week (623px tall), Month (552), Stats (684) and a six-week month
 // (610), and only the bottom edge moves.
 describe("phase 61 — More hangs from the top, and its body eases", () => {
-  it("anchors the card to the top, as Settings does", () => {
-    expect(Week).toMatch(/<Overlay onClose=\{onClose\} footer=\{footer\} anchor="top">/);
+  // v19.1.0: a header is what hangs a card, and the mode control is in it.
+  it("anchors the card to the top, its mode control pinned", () => {
+    expect(Week).toMatch(/<Overlay onClose=\{onClose\} footer=\{footer\} header=\{headerEl\}>/);
+    const head = Week.slice(Week.indexOf("const headerEl = ("), Week.indexOf("<Overlay "));
+    expect(head).toMatch(/modeBtn\("week", "Week"\)/);
+    expect(head).toMatch(/weekRangeLabel\(/);
   });
 
   it("re-measures a replaced body before paint (Settings' watch)", () => {

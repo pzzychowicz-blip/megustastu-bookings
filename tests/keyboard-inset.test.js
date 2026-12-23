@@ -139,8 +139,17 @@ describe("N1: the keyboard's inset, from the visual viewport", () => {
   it("v18.4.0: the panel on a phone pads its top by it, and the hook carries both", () => {
     expect(Overlay).toContain("paddingTop: mob ? kb.top : 0,");
     const hook = stripComments(read("src", "hooks", "useKeyboardInset.js")).join("\n");
-    expect(hook).toContain("return { bottom: keyboardInsetOf(win).bottom, top: coveredTopOf(win) };");
-    expect(hook).toContain("prev.bottom === next.bottom && prev.top === next.top ? prev : next");
+    expect(hook).toContain("return { bottom: keyboardInsetOf(win).bottom, top: coveredTopOf(win), height: root ? root.clientHeight : 0 };");
+  });
+  it("v19.1.0: is new state when the page itself got shorter, which an iPad says no other way", () => {
+    // The installed iPad app, iOS 27.3, on its side: the page 1000 → 502 and nothing covered.
+    expect(keyboardInsetOf(win(502, 502, 0))).toEqual({ bottom: 0 });
+    const hook = stripComments(read("src", "hooks", "useKeyboardInset.js")).join("\n");
+    expect(hook).toContain("prev.bottom === next.bottom && prev.top === next.top && prev.height === next.height ? prev : next");
+    // The two places that fit the inbox's own size ask the same height.
+    const Inbox = stripComments(read("src", "components", "whatsapp", "InboxPanel.jsx")).join("\n");
+    expect(Inbox).toContain("fitBox(box, { w: winW, h: page.height - page.bottom })");
+    expect(Overlay).toContain("view={{ w: root.clientWidth, h: root.clientHeight - kb.bottom }}");
   });
 
   it("is nothing where the keyboard resizes the layout viewport itself (Android)", () => {
@@ -164,7 +173,7 @@ describe("N1: every Overlay branch takes the inset as padding", () => {
     // The no-footer sheet: its scroller is absolutely placed (padding cannot
     // move it), so the scroller is inset and the sheet paints under it.
     expect(Overlay).toContain('position: "absolute", top: 0, left: 0, right: 0, bottom: kb.bottom');
-    expect(Overlay).toMatch(/className=\{sheetCls\} style=\{\{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var\(--bg-sheet-mobile\)" \}\}/);
+    expect(Overlay).toMatch(/className=\{sheetCls\} style=\{\{ \.\.\.cardFrom, position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, background: "var\(--bg-sheet-mobile\)" \}\}/);
     // The scrims pad, so a card centres in what is visible.
     expect(Overlay).toContain("paddingBottom: SP.wide + kb.bottom");
     expect(Overlay).toContain("paddingBottom: scrimPad + (mob ? 0 : kb.bottom)");
@@ -237,15 +246,40 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     // once: the sheet's footer is the phone's only way out (no scrim there)
     expect(Overlay.match(/footerYields \?/g)).toHaveLength(1);
     const Search = stripComments(read("src", "components", "SearchPanel.jsx")).join("\n");
-    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}>");
+    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}\n");
+  });
+
+  // v19.1.0 (Patryk): the pinned title folds while typing on a short screen, and
+  // Find's search box, which is what is being typed into, stays.
+  it("folds the pinned header while tight, mounted and inert, and keeps headerKeep", () => {
+    expect(Overlay).toContain('<div inert={tight} style={{ display: "grid", gridTemplateRows: tight ? "0fr" : "1fr", transition: "grid-template-rows " + M.shift }}>');
+    // Never a Reveal: it unmounts, and useDialog names the dialog by the title's id, once.
+    const head = Overlay.slice(Overlay.indexOf("function headEl("), Overlay.indexOf("return wrap(", Overlay.indexOf("function headEl(")));
+    expect(head).not.toMatch(/<Reveal/);
+    const Search = stripComments(read("src", "components", "SearchPanel.jsx")).join("\n");
+    expect(Search).toMatch(/headerKeep=\{<input/);
   });
 
   it("places the focused field with its label, and only where the layout was resized", () => {
     // On iOS the keyboard covers the page and the system places the field
     // (v18.3.5's two ways); a second scroll there was not tried on a device.
     expect(Overlay).toMatch(/if \(!tight \|\| kb\.bottom \|\| !field\) return undefined;/);
-    expect(Overlay).toMatch(/const box = field\.closest\("\[" \+ FLD_ATTR \+ "\]"\) \|\| field;/);
-    expect(Overlay).toMatch(/behavior: reduceMotionOn\(\) \? "auto" : "smooth"/);
+    expect(Overlay).toContain("if (sc && sc.contains(field)) fieldToTop(sc, field);");
+    expect(Atoms).toContain('function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }');
+    expect(Atoms).toMatch(/fieldBox\(el\)\.getBoundingClientRect\(\)\.top - sc\.getBoundingClientRect\(\)\.top - SP\.base/);
+    expect(Atoms).toMatch(/behavior: reduceMotionOn\(\) \? "auto" : "smooth"/);
     expect(Atoms).toMatch(/\{\.\.\.\{ \[FLD_ATTR\]: "" \}\}\s*role=\{single \? undefined : "group"\}/);
+  });
+
+  // v19.1.0 (/code-review): an iPad's keyboard shrinks the page and what is left, 502 or
+  // 941px, is not short. Deposit stood under it until the first key.
+  it("on an iPad, brings back the field the keyboard took out of sight, and only that one", () => {
+    expect(Overlay).toMatch(/const shorter = kb\.height < pageH\.current;\s*pageH\.current = kb\.height;/);
+    expect(Overlay).toContain("if (!shorter || tight || kb.bottom || !sc || !sc.contains(el) || !raisesKeyboard(el)) return;");
+    expect(Overlay).toContain("if (box.top < port.top || box.bottom > port.bottom) fieldToTop(sc, el);");
+    expect(Overlay).toContain("}, [kb.height, kb.bottom, tight]);");
+  });
+  it("leaves the field in a box that brings itself into view", () => {
+    expect(Overlay).toContain('if (el.closest("[" + OWN_VIEW_ATTR + "]")) return;');
   });
 });

@@ -117,7 +117,7 @@ export function WaitlistPanel({ entries, availability, date, onBook, onRemove, o
     return (
       <div
         style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",padding:"10px 12px",borderRadius:R.card,background:"var(--bg-soft)",border:"1px solid "+(avail?"var(--suggest-border)":"var(--border-soft)"),marginBottom:8,boxShadow:"var(--shadow-input)"}}><span
-          style={{fontSize: T.body,fontWeight: FW.bold,color:S.text,minWidth:20,textAlign:"center",opacity:0.6}}>{"#"+(i+1)}</span><div style={{flex:"1 1 160px",minWidth:0}}><div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><span style={{fontSize: T.lead,fontWeight: FW.bold,color:S.text}}>{who}</span><span style={{fontSize: T.body,fontWeight: FW.bold,color:S.text}}>{guestsLabel(w.size)}</span>{/* v18.2.0 phase 68 (L-1): the
+          style={{fontSize: T.body,fontWeight: FW.bold,color:S.muted,minWidth:20,textAlign:"center"}}>{"#"+(i+1)}</span><div style={{flex:"1 1 160px",minWidth:0}}><div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><span style={{fontSize: T.lead,fontWeight: FW.bold,color:S.text}}>{who}</span><span style={{fontSize: T.body,fontWeight: FW.bold,color:S.text}}>{guestsLabel(w.size)}</span>{/* v18.2.0 phase 68 (L-1): the
             zone the party asked for, in the List card's flag look (mark +
             word, secondary ink) — the match now honours it, and the row says
             so. Absent means no preference. */}{w.preference==="indoor"||w.preference==="outdoor"?<span style={ZONE_FLAG}>{w.preference==="indoor"?<IndoorIcon size={IC.control} />:<OutdoorIcon size={IC.control} />}{w.preference==="indoor"?"Indoor":"Outdoor"}</span>:null}{/* v18.11.0: the party's occasions ("Birthday"), in the same flag look, as the List card names them. */}{tagLabels(tagList,"occasion",w.tags).map(function(l){return <span key={l} style={ZONE_FLAG}>{l}</span>;})}{fitChip}</div><div style={{fontSize: T.body,color:S.muted,marginTop:2}}>{(w.phone?formatPhone(w.phone)+"  ·  ":"")+"added "+addedLabel(w.createdAt)+(w.prefTime?"  ·  wants "+w.prefTime:"")}</div>{w.notes?<div style={{fontSize: T.body,color:S.muted,marginTop:2,fontStyle:"italic"}}>{w.notes}</div>:null}</div><div style={{display:"flex",gap:6,flexShrink:0,marginLeft:"auto",justifyContent:"flex-end",minWidth:ACTIONS_W}}><button
@@ -164,7 +164,7 @@ export function WaitlistPanel({ entries, availability, date, onBook, onRemove, o
   // v17.10.0: the title pill follows the button that opens it (ModalTitle's
   // colour rule), and that badge is now the pending amber.
   return (
-    <Overlay onClose={onClose} footer={footerEl}><AutoHeight><ModalTitle marginBottom={16} background={BLOCK_BG.pending}>{"Waitlist — "+formatDay(date)}</ModalTitle>{rows}{/* v18.3.2 (O3): its own Reveal on
+    <Overlay onClose={onClose} footer={footerEl} header={<ModalTitle background={BLOCK_BG.pending}>{"Waitlist — "+formatDay(date)}</ModalTitle>}><AutoHeight>{rows}{/* v18.3.2 (O3): its own Reveal on
         the rows' speed, so the last party leaving and this line arriving are
         one swap (DESIGN.md: one Reveal cannot animate a swap), and gone at once
         when a party arrives (`noneOpen`, above). */}{entries.length?null:<Reveal show={noneOpen} speed={ROW_FOLD}><div

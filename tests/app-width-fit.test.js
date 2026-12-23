@@ -2,7 +2,7 @@
 //
 // ── FIT TO SCREEN ───────────────────────────────────────────────────────────
 // Patryk (2026-11-19, item 3): on a new device the app should fill the screen. A
-// "Fit to screen" switch, ON by default on EVERY device, including one that already
+// "Fit width" switch, ON by default on EVERY device, including one that already
 // stored a width; that width comes back when the switch goes off. What it looks like
 // is in REFACTOR_LOG, because that takes a browser. This holds what fails silently:
 // a switch stored the wrong way round, a stored width that still decides it, a hand-
@@ -87,11 +87,11 @@ describe("while it is on", () => {
 
 describe("in Settings → App", () => {
   it("is one switch, and the App width stepper folds away under it while it is on", () => {
-    expect(settings).toMatch(/<Toggle label="Fit to screen" description="[^"]+" on=\{appWidthFit\} onClick=\{onToggleAppWidthFit\} \/>/);
+    expect(settings).toMatch(/<Toggle label="Fit width" description="[^"]+" on=\{appWidthFit\} onClick=\{onToggleAppWidthFit\} \/>/);
     const fold = settings.slice(settings.indexOf("<Reveal show={!appWidthFit}>"));
     expect(fold.indexOf('<MiniStepper label="app width"')).toBeGreaterThan(0);
     expect(fold.indexOf('<MiniStepper label="app width"')).toBeLessThan(fold.indexOf("</Reveal>"));
-    expect(settings.indexOf('label="Fit to screen"')).toBeLessThan(settings.indexOf("<Reveal show={!appWidthFit}>"));
+    expect(settings.indexOf('label="Fit width"')).toBeLessThan(settings.indexOf("<Reveal show={!appWidthFit}>"));
   });
   it("is handed down from App", () => {
     expect(appCode()).toContain("appWidthFit={appWidthFit}");

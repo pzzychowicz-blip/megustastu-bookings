@@ -16,9 +16,8 @@
 //     to any one setting a keyed node holds is named, never the node's catch-all.
 import { describe, it, expect } from "vitest";
 import { appCode } from "./app-source.js";
-import { stableKey } from "../src/lib/settings-undo";
-import { DESCRIBERS, describeStep, FALLBACK_LABEL } from "../src/lib/settings-undo-labels";
-import { changedPaths } from "../src/lib/settings-undo";
+import { stableKey, changedPaths, FALLBACK_LABEL } from "../src/lib/settings-undo";
+import { DESCRIBERS, describeStep } from "../src/lib/settings-undo-labels";
 import { sanitizeShifts } from "../src/hooks/useDayShifts.js";
 import { sanitizeOptimizer } from "../src/hooks/useOptimizerSettings.js";
 import { sanitizeGeneral } from "../src/hooks/useGeneralSettings.js";
