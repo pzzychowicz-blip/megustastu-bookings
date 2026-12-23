@@ -44873,3 +44873,33 @@ the full-screen bar has ONE view button: on the tablet it has 70px free, and the
 
 *Moved here from `src/CLAUDE.md` on 2026-12-23*: with the keyboard up, the installed app's page on the iPhone 18 Pro simulator goes from 812
 to 442px (`offsetTop` 0), as the iPad's goes from 1000 to 502.
+
+## v19.2.0 — One soft motion for every status change, and the legend in full screen
+
+**Date:** 2026-12-23 · **Branch:** `feat/v19.2.0-status-motion` · **Behavioural change:** yes, listed per commit.
+**No** `SCHEMA` raise, rules change or persisted node.
+
+Patryk's requests: status changes "seem to be a bit chaotic", the colour behind the booking form and the List "very fast
+and sharp", and full screen has no legend. Filmed frame by frame first (headless Chromium on DEV, CDP screencast, writes
+held), then a throwaway lab page with today's motion beside four candidates, then three rounds of questions.
+
+**What the films showed.** One tap on Seated, Confirmed to Seated:
+- **The Timeline block flickered**: green at 62ms, amber again at 102, then the sweep to green. The overlay in the old
+  colour was mounted by a passive effect, one render after the new colour had been painted. 40ms here, 169 at 4x CPU
+  slowdown, 255 at 6x; Completed did the same (173 at 4x).
+- **Five durations on one card** (145, 240, 385, 520, 760ms) and two axes: colour left to right, card or block moving.
+- **The colour was a flash cut away**: the whole card at 50% in one frame, then a hard clip on ease-out, half of a card
+  gone in the first 157 of its 760ms.
+- **No common rule**: on the Timeline Seated swept, Completed faded, Confirmed jumped; in the List a completed card
+  folded away still saying Seated.
+- A moving List card is see-through, so its text mixed with the card it passed.
+- **A double tap on a card's Seated seated the party and completed them** (90, 180 and 300ms apart).
+
+**Commit 1 — the legend in full screen (Patryk).** v19.1.0 dropped it "whatever the height". Measured in full screen, 13
+tables on Fit: rows 72px at 1920x1080, 58 at 1440x900, 48 at 1024x768, 35 at 998x570; legend and hint take 48px. Full
+screen now takes the normal view's own rule (`rowFit`'s `showKey`), so `noKey` is gone from `useRowFit` and `usePlanFit`,
+and with it PlanView's `full` prop.
+Measured after, in full screen on Fit: 1920x1080 rows 68px, 1440x900 54, 1024x768 44, each with the legend; 998x570 (the
+tablet) rows 35 with it folded, as before; a phone shows it under the grid.
+
+*Gate (commit 1):* main entry 578.79 kB / 176.87 kB gz, 6034 tests, lint ✖ 63 (0 errors), check:style OK.

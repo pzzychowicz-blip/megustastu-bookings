@@ -489,7 +489,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.1.0"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.2.0"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -4165,7 +4165,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const titleFull=isMobile&&!full;
   const onFull=full||headFull||titleFull||split?null:VA.onFull;
   const planView=<PlanView
-    full={full}
     onFull={onFull}
     bookings={bookings}
     date={viewDate}

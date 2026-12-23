@@ -1044,7 +1044,9 @@ Back puts it back (⇧F both ways).
 
 - **What stays is one thin bar** of `H.chrome` controls: day, Today on any other day (in Follow's place, which
   only today has), the Timeline's own, a bell and a chat mark with their counts, the view button, Walk-in, +
-  New, the way out. No legend and no hint, whatever the height.
+  New, the way out. **The legend and the hint follow the normal view's rule** (v19.2.0, Patryk; v19.1.0 dropped
+  them at every height): under the grid while the rows can keep their normal height beside them, folded where
+  they cannot, which on Fit is the restaurant tablet.
 - **The view button** (Patryk) is one round button wearing the current view's mark over a menu of the three,
   because the tablet's bar has no room for three words. It stands after what is waiting, so an arriving notice
   never moves it, and in the same place in all three views. On a phone it is beside the way out, on a first

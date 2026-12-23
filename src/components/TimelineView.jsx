@@ -2351,7 +2351,7 @@ export const TimelineView = memo(function TimelineView({
   const pressRow = () => onRowSize(canFit && !fitRows ? "fit" : "base");
   const rowCount = TIMELINE_TABLES.length + unplacedLanes.length;
   const { rowH, showKey, still } = useRowFit({
-    on: fitRows, rows: rowCount, hand: handRow, noKey: full,
+    on: fitRows, rows: rowCount, hand: handRow,
     gap: unplacedLanes.length ? UNPLACED_GAP : 0, base: textSz.rowH, min: minRow,
     cardRef, rowsRef, gridRef: scrollRef, keyBoxRef, keyRef, layout: toolbarFolded
   });
