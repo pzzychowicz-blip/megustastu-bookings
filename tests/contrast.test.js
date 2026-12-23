@@ -704,7 +704,7 @@ function chipOpacity(anchor = /const\s+timeChip\s*=/) {
 
 describe("timeline start-time chip — the hour pill over each block, as rendered", () => {
   it("is full strength on a two-line block too: the ten cases below hold for both chips", () => {
-    expect(chipOpacity(/<Reveal show=\{twoLine\}>/)).toBe(chipOpacity());
+    expect(chipOpacity(/<Reveal speed="shift" show=\{twoLine\}>/)).toBe(chipOpacity());
   });
   for (const theme of ["light", "dark"]) {
     for (const blockTok of BLOCK_FILLS) {

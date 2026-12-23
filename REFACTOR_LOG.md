@@ -44913,3 +44913,16 @@ slowdown, and with the system's "reduce motion", where the colour comes and goes
 
 *Gate (commit 2):* main entry 578.47 kB / 176.82 kB gz, 6041 tests, lint ✖ 61 (0 errors; the two gone are the old
 code's `Date.now()` in render), check:style OK.
+
+**Commit 3 — the Timeline: one soft flow for every change, and colour first, then move (Patryk).** `StatusFlow.jsx`
+covers the block with the old colour from the first frame and sends the new one across; it stays. The block's length,
+start and table wait 324ms (`useStatusBeat`, `lib/status-beat.js`), then ease as they always did, and what folds inside
+it closes with it, on `--t-shift` where it took 520ms. The seated outline is under the block from the tap and fades out
+again at Completed. `wipe-window.js`, `--t-wipe`, the two module maps and the detector are gone. A cancelled booking
+still just fades: it leaves the grid.
+
+Filmed after: Confirmed to Seated, Seated to Completed, Pending to Confirmed, in both themes and at 4x CPU slowdown. The
+old colour never comes back.
+
+*Gate (commit 3):* main entry 579.36 kB / 177.13 kB gz, 6053 tests, lint ✖ 60 (0 errors; the third `Date.now()` in render),
+check:style OK.

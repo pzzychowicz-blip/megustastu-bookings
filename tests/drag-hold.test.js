@@ -65,7 +65,7 @@ describe("where it is wired", () => {
     expect(View).not.toMatch(/\},\s*800\)/);
   });
   it("the status card's timer stays at 400ms", () => {
-    expect(View).toMatch(/setQuickStatus\(\{ booking: b, x: rect\.left, y: rect\.top, w: rect\.width, h: rect\.height \}\);\s+\}, 400\);/);
+    expect(View).toMatch(/setQuickStatus\(\{ booking: live, x: rect\.left, y: rect\.top, w: rect\.width, h: rect\.height \}\);\s+\}, 400\);/);
   });
   it("is per device, never an account pref", () => {
     const hook = code("hooks/useShellPrefs.js");

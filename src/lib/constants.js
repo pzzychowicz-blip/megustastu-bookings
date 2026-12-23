@@ -816,8 +816,6 @@ export var M={
   // timeout cannot read a CSS var (the same constraint as M.dur/M.easeOut).
   reveal:"var(--t-reveal) var(--ease-out)",
   status:"var(--t-status) var(--ease-out)",
-  // v18.3.0 (M5): the status wipe's curve (.mgt-wipe-ltr), here so M.dur.wipe has its CSS pair.
-  wipe:"var(--t-wipe) var(--ease-out)",
   // v19.2.0: the status colour (StatusWash, and the timeline block's fill). The front's
   // curve is --ease-through, which is neither an arrival nor a departure (index.css).
   flow:"var(--t-flow) var(--ease-through)",
@@ -832,10 +830,10 @@ export var M={
   // the only consumer; anything that travels still takes move/shift.
   resize:"var(--t-shift) linear",
   // Raw values — WAAPI only (plus `reveal`, which `Reveal` needs as a NUMBER to
-  // time its mount/settle timeouts against, and — v18.3.0 — `wipe`, which the
-  // three status-wipe sites need for their hold, `exitHold("wipe")`). Keep
+  // time its mount/settle timeouts against, and — v19.2.0 — `wash`, which
+  // STATUS_BEAT is a share of, lib/status-beat.js). Keep
   // identical to index.html's :root — these are the only values here that can drift.
-  dur:{tap:145,move:240,shift:385,reveal:520,wipe:760,flow:560,wash:900},
+  dur:{tap:145,move:240,shift:385,reveal:520,flow:560,wash:900},
   easeOut:"cubic-bezier(0.33, 1, 0.68, 1)"   /* @motion */
 };
 

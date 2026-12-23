@@ -242,7 +242,7 @@ extensions**, or the backend breaks, and neither the build nor the app shows it:
 
 - **leaving-order.js** — `placeLeaving`: a folding row goes straight after the nearest row drawn before it last time, runs keep their order, and a live id not yet mounted is left out. It replaces `rank - 0.5` (DESIGN.md), which misplaces the second of two departures. `tests/leaving-order.test.js`.
 
-- **wipe-window.js** — how long a status-change overlay stays mounted, **counted from the moment the overlay MOUNTS** (`armWipe` from its ref callback; idempotent), not from the effect. `tests/wipe-window.test.js`.
+- **status-beat.js** (v19.2.0, Patryk) — "colour first, then move": which bookings are still drawn as they were after a status change (`heldAfter`: those that changed and those they moved with them), for `STATUS_BEAT`. **`NOT_HELD` is one identity, and a change with no status in it hands back the SAME Map**, or a running beat would start again. `tests/status-beat.test.js`.
 
 - **print-end.js** — `onPrintEnd`: when a print is really over (`afterprint` on desktop; on iOS the first pointer or key event back). `printOrReport`: a Home Screen app on iOS drops `window.print()`, so it waits `PRINT_IGNORED_MS` for `beforeprint` and reports; it asks the event, never the platform.
 

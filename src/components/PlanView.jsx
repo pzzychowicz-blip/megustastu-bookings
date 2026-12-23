@@ -920,7 +920,7 @@ export const PlanView = memo(function PlanView({
                   description={glyphTitle(t.id)}
                   fill={f.fill} stroke={rim ? rim.stroke : f.stroke} strokeWidth={2} strokeDasharray={rim ? rim.dash : f.dash}
                   // v17.1.1: occupancy colour changes fade with the timeline's
-                  // Seated→Completed timing (.mgt-fade-overlay). CSS can't
+                  // own speed for a status (--t-status). CSS can't
                   // interpolate the blocked url(#pv-blocked) pattern fill, so
                   // entering/leaving a table block snaps — accepted.
                   // v17.9.1: `filter` is in the list because the hover halo

@@ -743,15 +743,8 @@
                 `Reveal`'s `speed` prop. A Reveal is still a disclosure by
                 DEFAULT; that call site is the exception this paragraph
                 exists to justify.
-     --t-status the status colour change, shared by TimelineView and
-                PlanView. Its own token precisely BECAUSE two files must
-                agree; a shared number needs a shared name.
-     --t-wipe   the left-to-right status wipe. Its overlay window — the
-                timeline's, the List card's and the form's flash — is
-                `exitHold("wipe")`, DERIVED from this (v18.3.0), so raising
-                it moves all three; M.dur.wipe is the hand-kept mirror and
-                tests/motion.test.js binds it.
-
+     --t-status a floor-plan table's fill changing with its status
+                (PlanView), and the Timeline's where less motion is asked for.
      --t-flow   (v19.2.0, Patryk's pick) the time the colour's soft front
                 takes to cross a card or a timeline block.
      --t-wash   (v19.2.0, his too) the whole of the colour behind a List
@@ -767,7 +760,6 @@
   --t-shift: 385ms;
   --t-reveal: 520ms;
   --t-status: 360ms;
-  --t-wipe: 760ms;
   --t-flow: 560ms;
   --t-wash: 900ms;
 }
@@ -1798,24 +1790,15 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
 .mgt-dot-pulse { animation: mgt-dot-pulse 1.4s ease-in-out infinite; }
 
 /* v15.8.0 animation pass #2. */
-/* Status-change colour wipe (v15.9.0: unified left→right everywhere — List
-   card, Edit-booking Status flash, timeline block — and slowed 380→760ms).
-   The overlay of the old/new colour is clipped away from its LEFT edge, so
-   the reveal sweeps left→right. The overlay windows that hold it are
-   exitHold("wipe"), derived from --t-wipe (v18.3.0), so they cannot fall
-   short of it. */
-@keyframes mgt-wipe-ltr { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
-.mgt-wipe-ltr { animation: mgt-wipe-ltr var(--t-wipe) var(--ease-out) both; }
-/* Seated→Completed: the old (seated) colour overlay fades out, revealing completed. */
-@keyframes mgt-fade-overlay { from { opacity: 1; } to { opacity: 0; } }
-.mgt-fade-overlay { animation: mgt-fade-overlay var(--t-status) var(--ease-out) both; }
-/* v19.2.0 (Patryk): the colour behind a card whose status changed (StatusWash.jsx). A
-   band of the new colour, 2.2 times the box, slides in from the left: the first 1/2.2 is
+/* v19.2.0 (Patryk): a status change. Behind a List card and the form's Status section the
+   colour passes (.mgt-wash, StatusWash.jsx); on a Timeline block it stays (.mgt-flow,
+   StatusFlow.jsx). In both a band of the new colour, 2.2 times the box, slides in from the left: the first 1/2.2 is
    solid and the rest is its soft front, so at rest the solid part covers the box exactly.
    It dissolves from the middle of the wash on. At rest a wash is unseen, so one whose
    animation never runs shows nothing. */
 @keyframes mgt-wash { 0%, 50% { opacity: 0.5; } 100% { opacity: 0; } }
 @keyframes mgt-wash-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes mgt-flow-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mgt-wash-glow { 0%, 100% { opacity: 0; } 24%, 45% { opacity: 0.5; } }
 .mgt-wash {
   position: absolute; inset: 0; z-index: 0;
@@ -1823,11 +1806,15 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
   opacity: 0;
   animation: mgt-wash var(--t-wash) linear both;
 }
-.mgt-wash-band {
+.mgt-status-band {
   position: absolute; top: 0; bottom: 0; left: 0; width: 220%;
   background: linear-gradient(90deg, var(--wash) 45.4545%, transparent);
   animation: mgt-wash-in var(--t-flow) var(--ease-through) both;
 }
+/* Over the block's fill and under all it draws, so it repeats the light along the fill's
+   top edge, which it would hide for as long as it runs. */
+.mgt-flow { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; pointer-events: none; }
+.mgt-flow::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-btn-solid); }
 /* Timeline↔List view switch — incoming view slides in (direction by switch). */
 @keyframes mgt-view-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes mgt-view-in-left  { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
@@ -1945,7 +1932,8 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
    the same time. The manual switch below still stops it. */
 @media (prefers-reduced-motion: reduce) {
   .mgt-wash { animation-name: mgt-wash-glow; animation-duration: var(--t-wash) !important; }
-  .mgt-wash-band { animation-name: none; }
+  .mgt-wash > .mgt-status-band { animation-name: none; }
+  .mgt-flow > .mgt-status-band { animation-name: mgt-flow-fade; animation-duration: var(--t-status) !important; }
 }
 :root[data-motion="reduce"] *,
 :root[data-motion="reduce"] *::before,

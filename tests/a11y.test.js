@@ -533,8 +533,8 @@ describe("the bookings themselves are reachable (WCAG 2.1.1, 4.1.2)", () => {
     has(Timeline, "the handle is not tabbable", /tabIndex=\{leaving \|\| !hasHandle \? -1 : undefined\}\n\s*aria-hidden=\{hasHandle \? undefined : true\}\n\s*onClick=\{leaving \? undefined :/,
       "a real <button> inside an aria-hidden block would still take focus");
     // v18.17.0 (L): blocks size their rail at the drawn width, `railPxPerMin`.
-    expect(count(Timeline, /<TimelineBlock sz=\{sz\} (?:key=\{"leaving-" \+ s\.b\.id\} )?leaving b=\{s?\.?b\} pxPerMin=\{railPxPerMin\} anim=\{null\} flipId=\{null\}/g),
-      "both leaving sites (a table row, an Unplaced lane) pass no flip id and no status overlay").toBe(2);
+    expect(count(Timeline, /<TimelineBlock sz=\{sz\} (?:key=\{"leaving-" \+ s\.b\.id\} )?leaving b=\{s?\.?b\} pxPerMin=\{railPxPerMin\} flipId=\{null\}/g),
+      "both leaving sites (a table row, an Unplaced lane) pass no flip id").toBe(2);
   });
 
   it("a ghost that leaves while HOLDING focus hands it back", () => {
@@ -1406,6 +1406,7 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
     "components/BookingFormModal.jsx": { marks: 1, what: "the edit form's Status row" },
     "components/QuickStatusPopup.jsx": { marks: 1, what: "the four status buttons" },
     "components/atoms.jsx":            { marks: 1, what: "SBadge" },
+    "components/StatusFlow.jsx":       { marks: 0, what: "none of its own: it is the fill of TimelineBlock, whose rail has the mark" },
   };
 
   // Comments stripped, for this file's standing reason: PlanView's own mark

@@ -43,7 +43,9 @@ import {
   OPEN, GRID_CLOSE, QUARTER_HOURS,
   ROW_H, LABEL_W, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
   S, TBL, TIMELINE_TABLES, R, M, T, FW, IC, SP, RIM_SOLID, exitHold } from "../lib/constants";
-import { pendingWipe, wipeOpen, armWipe } from "../lib/wipe-window";
+import { useStatusBeat } from "../hooks/useStatusBeat";
+import { drawnList } from "../lib/status-beat";
+import { StatusFlow } from "./StatusFlow";
 import { toMins, toTime, isIn, pct, liveBarDur, describeBooking, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
 import { railFlagsOf, dayFlagsOf, hasNoteCorner, RAIL_KEYS } from "./blockFlags";
 import { FoldRows } from "./FoldRows";
@@ -233,12 +235,6 @@ function shortChipFits(widthPx, clash, sz) {
 // they disagree, the block wins, because an unreadable block is not consistent
 // with anything.
 
-// v15.8.0: module-level status-change animation state (survives the inline Block
-// remount + any TimelineView remount during the save flow). Single timeline, so
-// module scope is safe; entries are keyed by booking id and expire by timestamp.
-let __prevStatus = null;
-const __statusAnims = {};
-
 // v17.11.0: the word for each status, for the status mark's accessible name and
 // hover title. It is the LIST CARD's vocabulary, not a new one — the badge there
 // has always said "Seated" / "Confirmed", and the whole point of putting a mark
@@ -257,7 +253,7 @@ const STATUS_LABEL = {
 // every render (new function identity) — so its DOM node was recreated each time,
 // breaking CSS position transitions and per-instance long-press refs. As a stable
 // module-level component the node persists, so `transition: left/width` eases a
-// reposition (seated-shift / reshuffle) and the wipe/fill overlays + long-press
+// reposition (seated-shift / reshuffle) and the status colour + long-press
 // work reliably. Former closures are now props.
 // v17.9.0: one wrapper for every marker on the block's right-hand flag rail.
 // Module scope, per the inline-sub-component rule — a component declared inside
@@ -294,13 +290,17 @@ const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.con
 // the waitlist ghost's exit, and INERT: WaitGhost's `leaving` branch, property
 // for property. `arriving` puts a booking new to the day on the ghost's entrance.
 // TimelineView's useEnterLeave decides both; see there.
-function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null }) {
+// v19.2.0 (Patryk): `live` is the booking as it is, `b` the shape it is drawn in. They
+// differ for STATUS_BEAT after a status change (useStatusBeat): the colour, the status
+// mark and what a tap opens are the live one's, and the block keeps its old length and
+// place until the colour is under way. `quiet` is TimelineView's catch-up window.
+function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null }) {
   const d = liveBarDur(b, nowMins, today);
   const sm = toMins(b.time) - OPEN * 60;
   const left = pct(OPEN * 60 + sm);
   const w = Math.max((d / totalMins) * 100, 0.5) + "%";
   const warn = warnings[b.id];
-  const bgc = BLOCK_BG[b.status] || BLOCK_BG.confirmed;
+  const bgc = BLOCK_BG[live.status] || BLOCK_BG.confirmed;
   // v16.1.0: running-late amber border (confirmed booking past its time — the
   // `late` prop is "warn"/"noshow" from App's lateMap). Seated-overstay
   // warnings keep precedence (they carry the more urgent red tier).
@@ -400,7 +400,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   // flexbox reserved/released the chip's width in one frame and the sibling name
   // span SNAPPED. With the width easing, the flex:1 name slides in lockstep.
   const timeChip = (
-    <Reveal show={showChip} horizontal style={{ pointerEvents: "none" }}>
+    <Reveal show={showChip} horizontal speed="shift" style={{ pointerEvents: "none" }}>
       {/* v17.8.0 correction (Patryk): the chip now matches the HOUR PILLS on the
           ruler above the grid — same --tl-hour-pill fill, same white text, same
           radius. It used to be a translucent white wash, which meant its
@@ -472,19 +472,20 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
             for the first stretch of every visit — i.e. exactly while the party is
             being seated. `role="img"` + `aria-label` come from BlockFlag, so the
             status finally reaches the accessibility tree too. */}
-        <BlockFlag title={STATUS_LABEL[b.status] || b.status}>
-          <StatusIcon status={b.status} size={IC.control} />
+        <BlockFlag title={STATUS_LABEL[live.status] || live.status}>
+          <StatusIcon status={live.status} size={IC.control} />
         </BlockFlag>
         {/* v18.14.0 (correction 23, Patryk): a slot per flag, in rail order, so one
             that arrives or leaves opens sideways and the name slides with it.
             Mapped from `railFlags` they snapped, on a save and on a zoom, while the
-            chip beside them eased. They take the chip's speed, which is what keeps
-            the two in step on a zoom. A flag gone from the list leaves on the copy
+            chip beside them eased. Everything that folds in a block takes the speed
+            its width changes at (v19.2.0: they took --t-reveal's 520ms, so a seated
+            block had closed 135ms before what was folding inside it). A flag gone from the list leaves on the copy
             its Reveal kept. */}
         {RAIL_KEYS.map((k) => {
           const f = railFlags.find((x) => x.k === k);
           return (
-            <Reveal key={k} horizontal show={!!f} style={{ flexShrink: 0 }}>
+            <Reveal key={k} horizontal speed="shift" show={!!f} style={{ flexShrink: 0 }}>
               {f ? <BlockFlag title={f.title}>{f.icon}</BlockFlag> : null}
             </Reveal>
           );
@@ -497,7 +498,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
             `railFlags` because it is never dropped; the title names the other
             party, which is the question anyone who sees this marker asks next and
             the one thing the stripe cannot say. */}
-        <Reveal horizontal show={!!clash} style={{ flexShrink: 0 }}>
+        <Reveal horizontal speed="shift" show={!!clash} style={{ flexShrink: 0 }}>
           {clash ? (
             <BlockFlag title={"Double-booked with " + clash.names.join(", ")
               + (clash.tables.length ? " on " + (clash.tables.length === 1 ? "table " : "tables ") + clash.tables.join(", ") : "")}>
@@ -913,24 +914,6 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     }
   }
 
-  // v15.8.0: status-change overlay. `anim` ('wipe' Confirmed→Seated / 'fill'
-  // Seated→Completed) is detected at the TimelineView level and passed in; the
-  // overlay of the OLD colour animates away (keyframe on mount), revealing the new
-  // status colour underneath. wipe = left-to-right clip (v15.9.0: unified with
-  // the List/form wipes — ltr, 760ms); fill = fade-out.
-  // v18.3.0: the overlay starts its own window as it attaches (armWipe), so the
-  // hold counts from the keyframe's first frame — lib/wipe-window.js.
-  const animOverlay = anim ? (
-    <div
-      ref={function (el) { if (el) armWipe(__statusAnims[b.id]); }}
-      className={anim === "wipe" ? "mgt-wipe-ltr" : "mgt-fade-overlay"}
-      style={{
-        position: "absolute", inset: 0, borderRadius: 10, pointerEvents: "none",   /* @canvas */
-        background: anim === "wipe" ? BLOCK_BG.confirmed : BLOCK_BG.seated
-      }}
-    />
-  ) : null;
-
   function onTouchStart(e) {
     // v17.16.12: nothing in the document is selectable for the duration of this
     // hold — see lib/holdSelection for why the at-rest `user-select` rule on
@@ -946,7 +929,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     pressTimer.current = setTimeout(() => {
       didLong.current = true;
       const rect = el.getBoundingClientRect();
-      setQuickStatus({ booking: b, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
+      setQuickStatus({ booking: live, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
     }, 400);
   }
   function onTouchMove(e) {
@@ -975,11 +958,11 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     e.preventDefault();
     if (dragRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    setQuickStatus({ booking: b, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
+    setQuickStatus({ booking: live, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
   }
   function handleClick() {
     if (didLong.current) return;
-    onEdit(b);
+    onEdit(live);
   }
   // v17.2.0: group hover-lift — a multi-table booking renders one cell per row;
   // toggle .mgt-group-hover (index.css, hover-capable media guard) on ALL cells
@@ -1007,7 +990,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   // clauses are local, and correctly so: they describe how this block is being
   // drawn right now, not what the booking is.
   const a11yLabel =
-    describeBooking(b) +
+    describeBooking(live) +
     // v18.5.0: the booking's tags ("Allergy, VIP · Birthday"), which the block
     // draws no mark for (Patryk): they are here and in the hover title only.
     // Every " · " becomes a comma, not the first: `replace` with a string stops
@@ -1092,7 +1075,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
         // currentColor. Every fill takes white today (see BLOCK_INK) — the
         // indirection is here because fill and ink are ONE decision, not
         // because the values currently differ.
-        color: BLOCK_INK[b.status] || BLOCK_INK.confirmed,
+        color: BLOCK_INK[live.status] || BLOCK_INK.confirmed,
         display: "flex", alignItems: "center", boxSizing: "border-box",
         cursor: lifted ? "grabbing" : "pointer",
         // v18.3.0 (O1): the other half of "inert while leaving", as on the
@@ -1132,7 +1115,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
         transition: tx ? "transform " + M.tap : lifted ? "none" : settling ? TL_SETTLE : TL_MOVE
       }}
     >
-      {animOverlay}
+      <StatusFlow status={live.status} quiet={quiet} />
       {/* v15.8.2: top-LEFT dog-ear note marker (clear of the right-edge "=" handle). The
           block's overflow:hidden + borderRadius clip it into a clean folded corner. The
           white triangle (14px) sits in the top ~14px of the 36px block, so it never
@@ -1181,7 +1164,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
           `1 1 0%` the name group used to take against the handle, and the name
           group keeps that basis inside it, so the grow/shrink distribution is
           arithmetically what it was. The absolutely-positioned children (the
-          status overlay, the note dog-ear) stay OUTSIDE it — they are painted
+          status colour, the note dog-ear) stay OUTSIDE it — they are painted
           against the block's own box and have nothing to do with its name.
           Enter and Space go through `handleClick`, so they inherit its
           `didLong` guard and cannot fire the edit form on the tail of a
@@ -1237,7 +1220,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
               line 2 eases, so without it line 2 steps 2.5px as the Reveal goes.
               `overflowX: clip` above is for the same reason: `hidden` would cut the
               ring's top and bottom off, where `clip` leaves the other axis alone. */}
-          <Reveal horizontal show={showRing && !twoLine} style={{ flexShrink: 0, marginBlock: -2.5 /* @canvas */ }}>
+          <Reveal horizontal speed="shift" show={showRing && !twoLine} style={{ flexShrink: 0, marginBlock: -2.5 /* @canvas */ }}>
             <SizeRing n={b.size} style={{ marginLeft: 6, ...sz.ringStyle }} />
           </Reveal>
         </span>
@@ -1248,7 +1231,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
             own left edge. A change of zoom eases: this line opens as the one-line
             rail and chip close, and the name rises with it because the group is
             centred in the block. */}
-        <Reveal show={twoLine}>
+        <Reveal speed="shift" show={twoLine}>
           <span style={{
             display: "flex", alignItems: "center",
             height: sz.ring, marginBottom: 2
@@ -1258,19 +1241,19 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
               fontSize: sz.time, flexShrink: 0, lineHeight: sz.timeLine + "px", fontWeight: FW.medium,
               pointerEvents: "none"
             }}>{b.time}</span>
-            <Reveal horizontal show={showRing} style={{ flexShrink: 0 }}>
+            <Reveal horizontal speed="shift" show={showRing} style={{ flexShrink: 0 }}>
               <SizeRing n={b.size} style={{ marginLeft: 4, ...sz.ringStyle }} />
             </Reveal>
             {marks}
           </span>
         </Reveal>
       </div>
-      <Reveal horizontal show={!twoLine} style={{ flexShrink: 0 }}>{marks}</Reveal>
+      <Reveal horizontal speed="shift" show={!twoLine} style={{ flexShrink: 0 }}>{marks}</Reveal>
       {/* v16.3.0: table-turn countdown pill — a seated block within ~15 min of
           its scheduled end shows "~Nm" (translucent, like the start-time chip).
           Flex item before the assign handle (no absolute overlap of the name); the
           seated block is near full width this late, so there's room. */}
-      <Reveal horizontal show={freeMin != null} style={{ flexShrink: 0 }}>
+      <Reveal horizontal speed="shift" show={freeMin != null} style={{ flexShrink: 0 }}>
         {freeMin != null ? (
           <span style={{
             flexShrink: 0, marginRight: 2, padding: "2px 4px", borderRadius: R.pill,
@@ -2231,7 +2214,13 @@ export const TimelineView = memo(function TimelineView({
     else cellRef.current.show({ ...c, tap: true });
   }
 
-  const day = bookings.filter((b) => b.date === date && b.status !== "cancelled");
+  // v19.2.0 (Patryk): colour first, then move. `dayNow` is the day as it is; `day`, which
+  // everything below is drawn from, keeps a booking whose status has just changed in its
+  // old shape for a beat. `liveOf` is what a block's colour and its taps read.
+  const dayNow = useMemo(() => bookings.filter((b) => b.date === date && b.status !== "cancelled"), [bookings, date]);
+  const held = useStatusBeat(dayNow, date, catchingUp);
+  const day = useMemo(() => drawnList(dayNow, held), [dayNow, held]);
+  const liveOf = (b) => (held.has(b.id) ? dayNow.find((x) => x.id === b.id) || b : b);
 
   // ── v18.2.0: open the day where its bookings are ─────────────────────────
   // A day opened wherever the LAST day was scrolled — for a future evening
@@ -2515,7 +2504,7 @@ export const TimelineView = memo(function TimelineView({
   // changed, and a booking leaving then faded in the wrong lane or not at all.
   const { leaving: leavingCells, arriving } = useEnterLeave(
     date + (bookingsReady ? "" : "|loading"),
-    [bookings, late, warnings, clashes, freeing, chipsOn, sz.short, layoutSig, nowMins],
+    [day, late, warnings, clashes, freeing, chipsOn, sz.short, layoutSig, nowMins],
     function () {
       const laneOf = new Map();
       unplacedLanes.forEach((lane, li) => { lane.forEach((b) => { laneOf.set(b.id, li); }); });
@@ -2564,42 +2553,6 @@ export const TimelineView = memo(function TimelineView({
   // `seed`). Reads the method at CALL time: it is attached in an effect, after
   // the first render.
   const seedFlip = useCallback(function (id, top) { if (flipRef.seed) flipRef.seed(id, top); }, [flipRef]);
-
-  // ── Status-change animations (v15.8.0) ──────────────────────────────────
-  // Detection uses MODULE-level maps (__prevStatus / __statusAnims) so a stamp
-  // survives the inline `Block` remounting AND any TimelineView re-render/remount
-  // during the multi-commit save flow. On a confirmed→seated / seated→completed
-  // transition we stamp `id → {type, until}` and pass `anim` to that Block for
-  // ~700ms; the Block plays a keyframe overlay (fires on mount). bumpAnim forces
-  // the render that first shows it + a timeout forces one render to clear it.
-  const [, bumpAnim] = useState(0);
-  useEffect(function () {
-    const prev = __prevStatus;
-    function rerender() { bumpAnim(function (n) { return n + 1; }); }
-    if (prev) {
-      let changed = false;
-      day.forEach(function (b) {
-        const p = prev[b.id];
-        // v15.9.0: the window must outlive the wipe keyframe (an early unmount
-        // would pop the last sliver of the old colour off). v18.3.0 (M5): it is
-        // DERIVED from --t-wipe (exitHold("wipe")), where it was a hand-typed 800
-        // (and 820 for the re-render) that nothing bound to the token — and it
-        // starts when the overlay MOUNTS (armWipe, above), not here, one render
-        // earlier. lib/wipe-window.js has the measurement.
-        if (p === "confirmed" && b.status === "seated") { __statusAnims[b.id] = pendingWipe({ type: "wipe" }, rerender); changed = true; }
-        else if (p === "seated" && b.status === "completed") { __statusAnims[b.id] = pendingWipe({ type: "fill" }, rerender); changed = true; }
-      });
-      if (changed) rerender();
-    }
-    const m = {};
-    day.forEach(function (b) { m[b.id] = b.status; });
-    __prevStatus = m;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the bookings array
-  }, [bookings]);
-  function statusAnimOf(id) {
-    const a = __statusAnims[id];
-    return wipeOpen(a, Date.now()) ? a.type : null;
-  }
 
   // GridLines / BlockBar / TimelineBlock are all HOISTED to module scope (top
   // of file) so their DOM nodes persist across TimelineView re-renders — the
@@ -2800,28 +2753,30 @@ export const TimelineView = memo(function TimelineView({
         />
       );
     }
-    let ghost = null;
-    if (b.status === "seated") {
-      const origD = b.originalDuration || b.duration;
-      const sm = toMins(b.time) - OPEN * 60;
-      const gLeft = pct(OPEN * 60 + sm);
-      const gW = Math.max((origD / totalMins) * 100, 0.5) + "%";
-      ghost = (
-        <div
-          className={"mgt-tlghost" + (fx ? " " + fx : "")}
-          // Never on a leaving copy: one element per id in useFlip's map.
-          data-flip-id={primary && !snap ? b.id + "__ghost" : undefined}
-          style={{
-            position: "absolute", top: 3, height: (sz.rowH - 8) + "px",
-            left: gLeft, width: gW,
-            background: "transparent", borderRadius: 10,   /* @canvas */
-            border: "2px dashed " + BLOCK_BG.seated,
-            boxSizing: "border-box", pointerEvents: "none",
-            transition: TL_MOVE
-          }}
-        />
-      );
-    }
+    // v19.2.0: always there, and seen only while the party sits, so it fades both ways.
+    // It is up from the tap, under the block that still covers it, so what uncovers it is
+    // the block drawing back.
+    const sits = (snap ? b : liveOf(b)).status === "seated" || b.status === "seated";
+    const origD = b.originalDuration || b.duration;
+    const sm = toMins(b.time) - OPEN * 60;
+    const gLeft = pct(OPEN * 60 + sm);
+    const gW = Math.max((origD / totalMins) * 100, 0.5) + "%";
+    const ghost = (
+      <div
+        className={"mgt-tlghost" + (fx ? " " + fx : "")}
+        // Never on a leaving copy: one element per id in useFlip's map.
+        data-flip-id={primary && !snap && sits ? b.id + "__ghost" : undefined}
+        style={{
+          position: "absolute", top: 3, height: (sz.rowH - 8) + "px",
+          left: gLeft, width: gW,
+          background: "transparent", borderRadius: 10,   /* @canvas */
+          border: "2px dashed " + BLOCK_BG.seated,
+          boxSizing: "border-box", pointerEvents: "none",
+          opacity: sits ? 1 : 0,
+          transition: TL_MOVE + ", opacity " + M.move
+        }}
+      />
+    );
     // A leaving copy is keyed apart from the live block, so React never hands
     // one's instance (its drag, its settle, its timers) to the other. It wears
     // its snapshot's marks, no status overlay and no flip id, and takes no
@@ -2831,7 +2786,7 @@ export const TimelineView = memo(function TimelineView({
         <Fragment key={"leaving-" + b.id}>
           {tail}
           {ghost}
-          <TimelineBlock sz={sz} leaving b={b} pxPerMin={railPxPerMin} anim={null} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={snap.warnings} clash={snap.clash} currency={currency} late={snap.late} noShows={snap.noShows} showChip={snap.chip} freeMin={primary ? snap.freeMin : null} />
+          <TimelineBlock sz={sz} leaving b={b} pxPerMin={railPxPerMin} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={snap.warnings} clash={snap.clash} currency={currency} late={snap.late} noShows={snap.noShows} showChip={snap.chip} freeMin={primary ? snap.freeMin : null} />
         </Fragment>
       );
     }
@@ -2839,7 +2794,7 @@ export const TimelineView = memo(function TimelineView({
       <Fragment key={b.id}>
         {tail}
         {ghost}
-        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} />
+        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} />
       </Fragment>
     );
   }
@@ -2934,11 +2889,11 @@ export const TimelineView = memo(function TimelineView({
       <div style={unplacedEdge}>{unplacedLine}<GridLines /></div>
       {Array.from({ length: heldLanes }, (_, li) => unplacedLanes[li] || []).map((lane, li) => (
         <div key={"ul" + li} style={{ height: sz.rowH + "px", position: "relative", boxSizing: "border-box", transition: "height " + M.shift }}>
-          {lane.map((b) => <TimelineBlock sz={sz} key={b.id} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primaryGridTable(b, gridIds) ? null : b.id} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={null} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} />)}
+          {lane.map((b) => <TimelineBlock sz={sz} key={b.id} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primaryGridTable(b, gridIds) ? null : b.id} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={null} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} />)}
           {/* v18.3.0 (O1): a booking that left while in THIS lane. v18.3.2
               (O4): a lane the row is easing away from is still drawn, so the
               last booking leaving it fades there while the row shrinks. */}
-          {leavingCells.filter((s) => s.lane === li).map((s) => <TimelineBlock sz={sz} key={"leaving-" + s.b.id} leaving b={s.b} pxPerMin={railPxPerMin} anim={null} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={s.warnings} clash={s.clash} currency={currency} late={s.late} noShows={s.noShows} showChip={s.chip} />)}
+          {leavingCells.filter((s) => s.lane === li).map((s) => <TimelineBlock sz={sz} key={"leaving-" + s.b.id} leaving b={s.b} pxPerMin={railPxPerMin} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={s.warnings} clash={s.clash} currency={currency} late={s.late} noShows={s.noShows} showChip={s.chip} />)}
         </div>
       ))}
     </>

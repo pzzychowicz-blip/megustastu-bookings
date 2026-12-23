@@ -1357,9 +1357,8 @@ it returns six expected lines: the three curve tokens and the scale's own histor
 - **Diagnose "it jumps" by sampling the intermediate positions before touching the duration**: the curve may
   be the fault. A quint (`0.22,1,0.36,1`) spends ~90% of the distance in the first third of the time, right
   for a press dip and wrong for anything crossing a distance.
-- Two durations sit outside the scale on purpose: `--t-status`, which exists *because* TimelineView and
-  PlanView must agree on it, and `--t-wipe`, which three overlay windows depend on (the timeline block's, the
-  List card's and the form's flash), all three through `exitHold("wipe")`.
+- Three durations sit outside the scale on purpose, all of them a status's colour: `--t-status` (a floor-plan
+  table's fill), and `--t-flow` and `--t-wash` (A status change, below).
 - **Three exceptions to the two curves.** `.mgt-dot-pulse` keeps `ease-in-out`: a loop has no arrival and no
   departure. **`M.resize` (`--t-shift linear`) is `AutoHeight`, and only `AutoHeight`** (v17.8.0): a box
   conforming to content that already changed is not travelling either, so ease-out only front-loads it into a
@@ -1415,8 +1414,16 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   the booking form's Status section, covers it, then dissolves (`StatusWash`): `--t-wash` 900ms in all, the
   front across in `--t-flow` 560ms, at half strength. Never a colour that covers a box in one frame, and never
   a hard edge. In both themes the same.
-- A change during a wash starts a second one over the first, which goes on fading.
-- With less motion asked for by the system the colour comes and goes in place; Reduce animations stops it.
+- **On a Timeline block the same front crosses in the same time, and the colour stays** (`StatusFlow`), because
+  a block is its status. One rule for every change of status.
+- **Colour first, then move.** The colour answers the tap; what follows from it (a block's new length, its
+  start, another table) waits `STATUS_BEAT`, about a third of the wash, and travels on `--t-shift` as ever.
+  Until then everything is drawn as it was but the colour and the status mark (`useStatusBeat`).
+- **What folds inside a block closes on `--t-shift`, with its width**, never on a `Reveal`'s own 520ms.
+- The seated outline is under the block from the tap, so the block uncovers it as it draws back.
+- A change during a wash or a flow starts a second one over the first, so nothing jumps back.
+- With less motion asked for by the system the colour comes and goes in place, or cross-fades on a block, and
+  nothing waits; Reduce animations stops it.
 
 ### Adding motion to something that has none
 

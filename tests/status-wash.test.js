@@ -25,7 +25,7 @@ describe("StatusWash", () => {
     expect(src).toContain("if (e.target === e.currentTarget) done(r.n);");
   });
   it("covers the box with its solid part once the band is in", () => {
-    const band = rule(".mgt-wash-band");
+    const band = rule(".mgt-status-band");
     const width = Number(band.match(/width: (\d+)%/)[1]);
     const solid = Number(band.match(/var\(--wash\) ([\d.]+)%/)[1]);
     expect(width * solid / 100).toBeCloseTo(100, 1);
@@ -38,7 +38,7 @@ describe("StatusWash", () => {
   it("comes and goes in place where less motion is asked for", () => {
     const at = css.indexOf(".mgt-wash { animation-name: mgt-wash-glow; animation-duration: var(--t-wash) !important; }");
     expect(at).toBeGreaterThan(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(css.slice(at, at + 200)).toContain(".mgt-wash-band { animation-name: none; }");
+    expect(css.slice(at, at + 200)).toContain(".mgt-wash > .mgt-status-band { animation-name: none; }");
     expect(at, "the manual switch comes after it").toBeLessThan(css.indexOf(':root[data-motion="reduce"] *,'));
   });
 });

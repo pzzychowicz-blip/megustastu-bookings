@@ -160,10 +160,10 @@ describe("the fixture matches the component (v18.2.0 phase 22)", () => {
   });
 
   it("the flags, the clash mark, the ring and the pill open sideways, and none snaps", () => {
-    expect(tv).toMatch(/<Reveal key=\{k\} horizontal show=\{!!f\} style=\{\{ flexShrink: 0 \}\}>/);
-    expect(tv).toMatch(/<Reveal horizontal show=\{!!clash\} style=\{\{ flexShrink: 0 \}\}>/);
-    expect(tv).toMatch(/<Reveal horizontal show=\{showRing\} style=\{\{ flexShrink: 0 \}\}>/);
-    expect(tv).toMatch(/<Reveal horizontal show=\{freeMin != null\} style=\{\{ flexShrink: 0 \}\}>/);
+    expect(tv).toMatch(/<Reveal key=\{k\} horizontal speed="shift" show=\{!!f\} style=\{\{ flexShrink: 0 \}\}>/);
+    expect(tv).toMatch(/<Reveal horizontal speed="shift" show=\{!!clash\} style=\{\{ flexShrink: 0 \}\}>/);
+    expect(tv).toMatch(/<Reveal horizontal speed="shift" show=\{showRing\} style=\{\{ flexShrink: 0 \}\}>/);
+    expect(tv).toMatch(/<Reveal horizontal speed="shift" show=\{freeMin != null\} style=\{\{ flexShrink: 0 \}\}>/);
     expect(tv).not.toContain("railFlags.map(");
   });
 });
@@ -199,8 +199,8 @@ describe("two-line blocks", () => {
     expect(49 + 70 * 0.85 + 28 + 18 + 6).toBeLessThanOrEqual(162);
   });
   it("the status mark and the flags are on one of the two lines, never neither", () => {
-    expect(tv).toMatch(/<Reveal show=\{twoLine\}>[\s\S]*?\{marks\}[\s\S]*?<\/Reveal>/);
-    expect(tv).toMatch(/<Reveal horizontal show=\{!twoLine\} style=\{\{ flexShrink: 0 \}\}>\{marks\}<\/Reveal>/);
+    expect(tv).toMatch(/<Reveal speed="shift" show=\{twoLine\}>[\s\S]*?\{marks\}[\s\S]*?<\/Reveal>/);
+    expect(tv).toMatch(/<Reveal horizontal speed="shift" show=\{!twoLine\} style=\{\{ flexShrink: 0 \}\}>\{marks\}<\/Reveal>/);
   });
   it("the ring on the name's row does not make that row taller", () => {
     expect(tv).toMatch(/show=\{showRing && !twoLine\} style=\{\{ flexShrink: 0, marginBlock: -2\.5/);

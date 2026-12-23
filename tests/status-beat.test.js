@@ -1,0 +1,107 @@
+// tests/status-beat.test.js — v19.2.0 (Patryk): colour first, then move.
+
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { stripComments } from "../scripts/strip-comments.mjs";
+import { NOT_HELD, STATUS_BEAT, drawnList, heldAfter } from "../src/lib/status-beat.js";
+import { M } from "../src/lib/constants.js";
+
+const code = (p) => stripComments(readFileSync(p, "utf8")).join("\n");
+const b = (id, status, more) => ({ id, status, time: "20:00", duration: 90, tables: ["2"], ...more });
+
+describe("which bookings are drawn as they were", () => {
+  it("one whose status changed", () => {
+    const was = b("a", "confirmed"), is = b("a", "seated", { time: "20:05", duration: 85 });
+    const held = heldAfter(NOT_HELD, [was, b("x", "confirmed")], [is, b("x", "confirmed")]);
+    expect(Array.from(held)).toEqual([["a", was]]);
+    expect(drawnList([is], held)).toEqual([was]);
+  });
+  it("and every one it moved with it, or they would set off before the colour", () => {
+    const x = b("x", "confirmed", { tables: ["7"] });
+    const held = heldAfter(NOT_HELD, [b("a", "seated"), x], [b("a", "completed"), b("x", "confirmed", { tables: ["2"] })]);
+    expect(held.get("x")).toBe(x);
+  });
+  it("nobody for a change with no status in it, however far it moves", () => {
+    expect(heldAfter(NOT_HELD, [b("a", "confirmed")], [b("a", "confirmed", { time: "21:00", tables: ["9"] })])).toBe(NOT_HELD);
+  });
+  it("a hold that is running keeps its identity through such a change, so its clock does not start again", () => {
+    const held = heldAfter(NOT_HELD, [b("a", "confirmed")], [b("a", "seated")]);
+    expect(heldAfter(held, [b("a", "seated")], [b("a", "seated", { duration: 91 })])).toBe(held);
+  });
+  it("a second change within the beat keeps the FIRST shape, the one on the screen", () => {
+    const first = b("a", "confirmed");
+    const held = heldAfter(NOT_HELD, [first], [b("a", "seated")]);
+    const again = heldAfter(held, [b("a", "seated")], [b("a", "completed")]);
+    expect(again).not.toBe(held);
+    expect(again.get("a")).toBe(first);
+  });
+  it("lets go of one that has left, and of nobody else", () => {
+    const list = [b("a", "confirmed"), b("c", "confirmed")];
+    const held = heldAfter(NOT_HELD, list, [b("a", "seated"), b("c", "seated")]);
+    expect(Array.from(heldAfter(held, [b("a", "seated"), b("c", "seated")], [b("c", "seated")]).keys())).toEqual(["c"]);
+    expect(heldAfter(heldAfter(NOT_HELD, [list[0]], [b("a", "seated")]), [b("a", "seated")], [])).toBe(NOT_HELD);
+  });
+  it("a booking new to the list is not a change of status", () => {
+    expect(heldAfter(NOT_HELD, [], [b("a", "seated")])).toBe(NOT_HELD);
+  });
+  it("hands back the SAME list when nobody is held", () => {
+    const list = [b("a", "confirmed")];
+    expect(drawnList(list, NOT_HELD)).toBe(list);
+  });
+});
+
+describe("the beat", () => {
+  it("is over while the wash still runs, and before its colour starts to go", () => {
+    expect(STATUS_BEAT).toBeGreaterThan(M.dur.move);
+    expect(STATUS_BEAT).toBeLessThan(M.dur.wash / 2);
+  });
+  it("is diffed during render and timed from the frame that shows the colour", () => {
+    const hook = code("src/hooks/useStatusBeat.js");
+    expect(hook).toContain("if (seen.list !== list || seen.key !== resetKey) {");
+    expect(hook).toMatch(/return afterFrame\(function \(\) \{[\s\S]*?\}, STATUS_BEAT\);/);
+    expect(hook).not.toMatch(/setTimeout/);
+  });
+  it("a new day, a catch-up, a hidden page and reduced motion hold nobody", () => {
+    expect(code("src/hooks/useStatusBeat.js")).toContain("const still = seen.key !== resetKey || quiet || pageHidden() || reduceMotionOn();");
+  });
+});
+
+describe("the Timeline", () => {
+  const tl = code("src/components/TimelineView.jsx");
+  it("draws the day from the held shapes, in lists that keep their identity", () => {
+    expect(tl).toMatch(/const dayNow = useMemo\(\(\) => bookings\.filter\([\s\S]*?\), \[bookings, date\]\);/);
+    expect(tl).toContain("const held = useStatusBeat(dayNow, date, catchingUp);");
+    expect(tl).toContain("const day = useMemo(() => drawnList(dayNow, held), [dayNow, held]);");
+  });
+  it("a block's colour, its mark, its name and what a tap opens are the LIVE booking's", () => {
+    expect(tl.match(/live=\{liveOf\(b\)\} quiet=\{catchingUp\}/g)).toHaveLength(2);
+    for (const s of ["BLOCK_BG[live.status]", "BLOCK_INK[live.status]", "<StatusIcon status={live.status}", "describeBooking(live)", "onEdit(live)", "<StatusFlow status={live.status} quiet={quiet} />"]) expect(tl).toContain(s);
+    expect(tl.match(/setQuickStatus\(\{ booking: live,/g)).toHaveLength(2);
+  });
+  it("what folds in a block closes with its width, not after it", () => {
+    const block = tl.slice(tl.indexOf("function TimelineBlock("), tl.indexOf("function ClashBand"));
+    expect(block.length).toBeGreaterThan(0);
+    const reveals = block.match(/<Reveal\b[^>]*/g);
+    expect(reveals.length).toBeGreaterThanOrEqual(8);
+    for (const r of reveals) expect(r).toContain('speed="shift"');
+  });
+  it("the seated outline is always there, so it fades both ways", () => {
+    expect(tl).toContain("opacity: sits ? 1 : 0,");
+    expect(tl).toContain('transition: TL_MOVE + ", opacity " + M.move');
+  });
+});
+
+describe("StatusFlow", () => {
+  const src = code("src/components/StatusFlow.jsx");
+  const css = readFileSync("src/index.css", "utf8");
+  it("covers the block with the OLD colour from the first frame, seen during render", () => {
+    expect(src).toContain("under: shows ? seen.under || fillOf(seen.status) : null,");
+    expect(src).not.toMatch(/useEffect|useLayoutEffect|setTimeout/);
+  });
+  it("goes when the last colour has crossed, not the first", () => {
+    expect(src).toContain("return n === s.n ?");
+  });
+  it("cross-fades where less motion is asked for, so it still ends", () => {
+    expect(css).toContain(".mgt-flow > .mgt-status-band { animation-name: mgt-flow-fade; animation-duration: var(--t-status) !important; }");
+  });
+});
