@@ -44761,3 +44761,14 @@ the iPad [1376, 502] before, [1376, 1000] after; the phone's late pair came agai
 new reader of the window's own numbers.
 
 *Gate (commit 56):* main entry 599.90 kB / 181.94 kB gz, 6002 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 57 — small texts that read too pale (A7, off the ROADMAP).** The review of 2026-12-22 measured four texts under 4.5:1 in Light: a notice's
+count, the pickers' group titles, the waitlist's "#1" and today's number in the month. Two causes, both swept for in every style object. A fixed
+`opacity` on an ink: gone from all six places that had one (the count in both files, the lid's arrow, the "#1", a draft card's ×, a sent file's size
+line at 3.43:1 in both themes, the request banner's line). And the accent used as a word: it is a fill, registered as one, and in Dark it read 2.2 to
+3.8:1 as text, so blue words have a token of their own, `--accent-text`, in the ten places that write one. `--tbl-out-text` is a step darker for the
+phone's greyer sheet (4.14 → 4.55), and an empty day's 0 and a week day's bookings take the muted ink (4.12 → 4.53 in Dark).
+`tests/contrast.test.js` holds the token on five grounds in four themes and fails a new faded ink or a new word in `--accent`; six old values put
+back turned it red. Looked at on the tablet: the month in Light, Settings in Dark.
+
+*Gate (commit 57):* main entry 599.86 kB / 181.93 kB gz, 6013 tests, lint ✖ 63 (0 errors), check:style OK.

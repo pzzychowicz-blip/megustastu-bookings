@@ -251,7 +251,7 @@ function IntegrationsSection() {
         To add or change one: open{" "}
         <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer noopener"
           title="Open Vercel's dashboard in a new tab"
-          style={{ color: "var(--accent)", fontWeight: FW.semi }}>
+          style={{ color: "var(--accent-text)", fontWeight: FW.semi }}>
           Vercel
         </a>
         , pick this restaurant&rsquo;s project, then Settings &rarr; Environment
@@ -351,7 +351,7 @@ function CellGlyph({ state, muted }) {
   // the timeline block (v17.11.0), and `--accent` at 0.45 is under 3:1 besides.
   if (state === "level") {
     return <span aria-hidden="true" style={{
-      color: muted ? "var(--text-muted)" : "var(--accent)", fontWeight: FW.bold,
+      color: muted ? "var(--text-muted)" : "var(--accent-text)", fontWeight: FW.bold,
     }}>✓</span>;
   }
   if (state === "extra") {
@@ -468,7 +468,7 @@ function CapabilityGrid({ row, myUid, onToggleCap }) {
                 // the grid gets. A tick needs 60.
                 padding: SP.tight, width: 60,   /* @canvas */
                 textAlign: "center",
-                color: isTheirs ? "var(--accent)" : "var(--text-muted)",
+                color: isTheirs ? "var(--accent-text)" : "var(--text-muted)",
                 fontWeight: isTheirs ? FW.bold : FW.semi,
                 borderTop: isTheirs ? "1px solid var(--accent)" : "none",
                 ...colEdge(col),

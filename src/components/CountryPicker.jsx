@@ -244,7 +244,7 @@ export function CountryPicker({ iso, onPick, pinned, exclude, ariaLabel = "Count
                     <span aria-hidden="true" style={{ fontSize: T.lead, flexShrink: 0 }}>{flagOf(r.c.iso)}</span>
                     <span style={{ flex: 1, minWidth: 0, fontSize: T.body, fontWeight: sel ? FW.bold : FW.medium, color: S.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.c.name}</span>
                     <span style={{ fontSize: T.body, color: S.muted, flexShrink: 0 }}>{dialLabel(r.c)}</span>
-                    {sel ? <span aria-hidden="true" style={{ color: "var(--accent)", display: "flex", flexShrink: 0 }}><CheckIcon size={IC.inline} /></span> : null}
+                    {sel ? <span aria-hidden="true" style={{ color: "var(--accent-text)", display: "flex", flexShrink: 0 }}><CheckIcon size={IC.inline} /></span> : null}
                   </div>
                 </div>
               );

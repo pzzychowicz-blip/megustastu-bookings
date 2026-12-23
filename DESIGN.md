@@ -306,6 +306,20 @@ explaining why is usually the one to read.
   **Opacity conflates QUIET with FAINT; weight separates them** — and the chip
   was only ever "too loud" relative to a NAME sitting at 1.86–2.97:1, so dimming
   it was levelling down to the illegible element rather than fixing it.
+  **Since v19.1.0 no ink is faded with a fixed `opacity`, and a test says so.** The
+  review of 2026-12-22 found two more by eye, a notice's count (3.5–4.3:1 in Light) and
+  the waitlist's "#1" (4.39), and a sweep of every style object found four: the notices'
+  arrow (2.6), a draft card's × (2.8), a sent file's size line (3.4 in both themes) and
+  the request banner's line. All six are drawn at full strength, the "#1" in the muted
+  ink. A refused control's fade is the exception (WCAG 1.4.3 leaves it out).
+- **A blue WORD is `--accent-text`, never `--accent` (v19.1.0).** The accent is a fill, a
+  rim and a ring. As text it was asked about once, on a card in Light, and passed; on the
+  fullest day of the month today's number read 3.37:1 over the accent's own wash, and in
+  Dark every blue word 2.2–3.8:1, on a quiet button ("copy → all", "+ Add tier") worst.
+  `--accent-text` is the least step that reaches 4.5:1 on that fullest day, #0053ae in
+  Light and #8fc7ff in Dark, so it clears every paler ground too. Today still stands out
+  among the black numbers beside it (looked at on the tablet). The same test holds the
+  token on all five grounds and fails a style that writes a word in `--accent`.
 - **Increase Contrast is a third and fourth theme state (v18.3.0, A10).** iOS's
   Increase Contrast turns on `(prefers-contrast: more)`. It is the query that
   reaches the restaurant's phones: `prefers-reduced-transparency` did not match
@@ -1272,7 +1286,7 @@ explaining why is usually the one to read.
   later in React is exactly the flash that script exists to prevent.
 - **Persistence is per-device `localStorage["mgt-theme"]`** (`"dark"|"light"|`absent), NOT Firebase (theme is per-device by design; the `settings/operatingHours` node added v14.4.0 is restaurant-wide config only). `readThemePref()` (module scope in `useShellPrefs.js`) feeds the hook; the Settings General-tab `Toggle` (`onToggleDark`) writes the key. The no-flash script reads the SAME key — **keep the value convention in sync across all three.**
 - **No rgba/hex literals in JS — every colour references `var(--…)`.** Migrated token-by-token in waves. **v14.2.0:** core `S` set + app background (`--bg-app`). **v14.2.1:** `constants.js` colour sets — `STATUS_COLORS` + `TBL` as **RGB-channel triplets** composed `rgba(var(--…-rgb), a)`; `BLOCK_BG` + `BTN` direct tokens (theme-invariant saturated fills; only status-chip **text** flips). **v14.2.2:** `atoms.jsx` + the full **modal/form subsystem** (every `Overlay` modal, `Section`, inputs, steppers, `Toggle`, `Kbd`, the Settings `TabBar`, in-modal banners) — surfaces + their text flip together (coupling: the shared `Overlay` backs 7 modals, so a dark sheet needs dark-themed content). Then **v14.2.3** `TimelineView` · **v14.2.4** `ListView` · **v14.2.5** the main-screen banners in `App.jsx` (offline/reconnect/load/overlap/reshuffle) completed the migration — **every in-app surface is now themed** (timeline/list canvas included; the login screen followed in v14.4.0).
-- **Token families** (`src/index.css`): surfaces `--bg-sheet`/`-sheet-mobile`/`-soft`/`-input`/`-stepper`/`-tabbar`/`-tab-active`/`-card`; borders `--border-sheet`/`-soft`/`-input`/`-kbd`/`-glass`; `--scrim`; semantic text `--text-primary`/`-secondary`/`-muted`/`-faint`/`-required`/`-on-accent` + `--warn-text`/`--danger-text`/`--success-text`; banner trios `--warn-*`/`--danger-*`/`--suggest-*` (bg+border+text move together); shadows `--shadow-sheet`/`-soft`/`-input`/`-btn`. **Dialog sheets use the near-opaque `--bg-sheet`** (dark = 0.85), per the opaque-popover rule. `ReminderEditor` has its **own** modal (not `Overlay`) — theme its scrim/card directly.
+- **Token families** (`src/index.css`): surfaces `--bg-sheet`/`-sheet-mobile`/`-soft`/`-input`/`-stepper`/`-tabbar`/`-tab-active`/`-card`; borders `--border-sheet`/`-soft`/`-input`/`-kbd`/`-glass`; `--scrim`; semantic text `--text-primary`/`-secondary`/`-muted`/`-faint`/`-required`/`-on-accent` + `--accent-text` + `--warn-text`/`--danger-text`/`--success-text`; banner trios `--warn-*`/`--danger-*`/`--suggest-*` (bg+border+text move together); shadows `--shadow-sheet`/`-soft`/`-input`/`-btn`. **Dialog sheets use the near-opaque `--bg-sheet`** (dark = 0.85), per the opaque-popover rule. `ReminderEditor` has its **own** modal (not `Overlay`) — theme its scrim/card directly.
 - The PDF/print path stays light regardless of in-app theme (currently no in-app PDF/export exists; keep it light if one is added).
 
 ### Hover affordance — COMPLETE (v14.3.0 → v14.3.2; see `MGT_Bookings_hover-scale_PORT_INSTRUCTIONS.md`)
@@ -1770,13 +1784,13 @@ external link at all**, and the skip link is the only internal one — so there
 was no answer to "what does a link look like here" and the next one would have
 invented a second.
 
-**It is `color: var(--accent)` + `FW.semi` inside body copy, and nothing else** —
+**It is `color: var(--accent-text)` + `FW.semi` inside body copy, and nothing else** —
 no underline, no icon, no chip. That is not a new treatment: it is the emphasis
 treatment three surfaces already use for a name inside a sentence
 (`HistoryPopup`'s author, `Settings`' count pill, `LayoutSettings`' add button),
 so a link inherits a shape the app already reads as "this word matters" rather
-than adding a fourth. `--accent` on a card is already registered against both
-themes by those call sites.
+than adding a fourth. (`--accent-text` since v19.1.0: `--accent` itself read 3.3:1 on a
+card in Dark.)
 
 **Always `target="_blank"` with `rel="noreferrer noopener"`.** This app is a
 staff tool held open across a whole service on one tablet; a link that navigated

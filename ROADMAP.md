@@ -118,10 +118,6 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
   each are evicted by iCloud, so they could not be archived and were not removed. Download them or
   decide they can go. Their `.env.local` files differ from the main checkout's.
 
-- **Four small texts under 4.5:1 in Light (A7).** Measured 2026-12-22: the count on a notice
-  3.6, the table group titles in the pickers 4.14 (`--tbl-out-text`), the waitlist's "#1" 4.37,
-  today's number in the month 4.44. Darken each slightly and register the pair.
-
 - **Load `settings-undo-labels.js` with Settings (#47).** 10 kB (before compression) at every
   start, needed only once Settings is open. The first load has grown 19% since 2026-10-30.
 

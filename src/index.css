@@ -74,6 +74,11 @@
      named exemption (EXEMPT_FLOOR in tests/contrast.test.js). Its copies moved with
      it: the hover wash, the toggle, the halo, the active WhatsApp row. */
   --accent: #0066d6;
+  /* v19.1.0: the accent as an INK, for a blue word on a pale surface. --accent is
+     a fill, a rim and a ring: as text it read 3.37:1 on the fullest day of the
+     month (its number, over the accent's own wash), and in Dark 2.2 to 3.8:1
+     everywhere. This is the least step that reaches 4.5:1 there, in each theme. */
+  --accent-text: #0053ae;
   /* v17.8.0: the keyboard focus ring. Its own token rather than --accent
      because it must stay legible on accent-filled buttons too, where an
      accent ring would vanish. Deliberately NOT the same value as the
@@ -561,8 +566,9 @@
      tied to their zone and both flip for dark, where the originals were
      near-unreadable on the dark sheet.
      v18.14.0 (correction 11): one step darker, 4.46 → 4.53:1 on a dialog's sheet,
-     where both pickers draw it. */
-  --tbl-out-text: #3e7e8b;
+     where both pickers draw it.
+     v19.1.0: another, 4.14 → 4.55:1 on a PHONE's sheet, which is greyer. */
+  --tbl-out-text: #3a7783;
   --tbl-ind-text: #7c3aed;
   /* Saturated action fills (white text — read on both themes) */
   --app-walkin: #387d54;                    /* Walk-in button */
@@ -779,6 +785,7 @@
      4.53:1, and the pill still reads as inactive beside a live primary. */
   --btn-disabled-ink: #e4e4e8;
   --accent: #0a84ff;
+  --accent-text: #8fc7ff;                          /* v19.1.0: see :root */
   --focus-ring: #ffffff;
   /* Status chip text -> light variants for dark surfaces. */
   --status-confirmed-text: #fcd9a0;

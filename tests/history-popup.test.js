@@ -15,7 +15,7 @@ function authors(...bys) {
   const history = bys.map((by, i) => ({ at: "2026-11-30T10:0" + i + ":00Z", by, action: "Moved" }));
   const booking = { id: "b1", name: "Guest", date: "2026-11-30", time: "20:00", history };
   const html = renderToString(createElement(HistoryPopup, { booking, roles, onClose() {} }));
-  return [...html.matchAll(/<span(?: title="([^"]*)")? style="color:var\(--accent\)[^"]*">([^<]*)<\/span>/g)]
+  return [...html.matchAll(/<span(?: title="([^"]*)")? style="color:var\(--accent-text\)[^"]*">([^<]*)<\/span>/g)]
     .map((m) => [m[2], m[1]]);
 }
 

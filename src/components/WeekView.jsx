@@ -312,7 +312,7 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
               }}
             >
               <div style={{ minWidth: 56, flexShrink: 0 }}>
-                <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent)" : "var(--text-primary)" }}>{WD[i]}</div>
+                <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent-text)" : "var(--text-primary)" }}>{WD[i]}</div>
                 <div style={{ fontSize: T.small, fontWeight: FW.regular, color: "var(--text-muted)" }}>{dnum + (isToday ? " · today" : "")}</div>
               </div>
               <div style={{ flex: 1, height: 8, background: "var(--bg-stepper)", borderRadius: 4,   /* @canvas */  overflow: "hidden", minWidth: 30 }}>
@@ -320,7 +320,7 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
               </div>
               <div style={{ minWidth: 86, textAlign: "right", flexShrink: 0 }}>
                 <div style={{ fontSize: T.lead, fontWeight: FW.bold, color: "var(--text-primary)" }}>{countLabel(r.covers, "cover", "covers")}</div>
-                <div style={{ fontSize: T.small, fontWeight: FW.regular, color: "var(--text-faint)" }}>{countLabel(r.bookings, "booking", "bookings")}</div>
+                <div style={{ fontSize: T.small, fontWeight: FW.regular, color: "var(--text-muted)" }}>{countLabel(r.bookings, "booking", "bookings")}</div>
               </div>
             </button>
           );
@@ -445,8 +445,8 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
                         the defect this phase fixes (and the paused reminder's
                         rule: fade the content, keep the surface). */}
                     <div style={{ position: "relative", opacity: c.inMonth ? 1 : OUT_OF_MONTH }}>
-                      <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent)" : "var(--text-primary)" }}>{dnum}</div>
-                      <div style={{ fontSize: T.micro, fontWeight: FW.medium, color: cov ? "var(--text-secondary)" : "var(--text-faint)", marginTop: 2 }}>
+                      <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent-text)" : "var(--text-primary)" }}>{dnum}</div>
+                      <div style={{ fontSize: T.micro, fontWeight: FW.medium, color: cov ? "var(--text-secondary)" : "var(--text-muted)", marginTop: 2 }}>
                         {c.inMonth ? cov : ""}
                       </div>
                     </div>

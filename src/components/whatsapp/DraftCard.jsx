@@ -175,7 +175,7 @@ export function DraftCard({ conv, onAccept, onDismiss, onDismissAcceptedBadge, c
             title="Dismiss"
             aria-label="Dismiss this notice"
             className="mgt-hover-scale mgt-press"
-            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--success-text)", width: 32, height: 32, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1, opacity: 0.6, borderRadius: R.pill, flexShrink: 0 }}
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--success-text)", width: 32, height: 32, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1, borderRadius: R.pill, flexShrink: 0 }}
           ><CloseIcon size={IC.control} /></button>
         }
       >

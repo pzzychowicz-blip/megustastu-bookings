@@ -480,7 +480,7 @@ function DayHoursRow({ label, day, onChange, onCopyAll }) {
           properties exist to be. */}
       <button onClick={onCopyAll} className="mgt-hover-scale" title={"Copy " + label + "'s hours to every day"}
         aria-label={"copy → all (" + label + ")"}
-        style={{ ...pill, marginLeft: "auto", background: "var(--bg-stepper)", color: "var(--accent)", fontWeight: FW.semi }}>
+        style={{ ...pill, marginLeft: "auto", background: "var(--bg-stepper)", color: "var(--accent-text)", fontWeight: FW.semi }}>
         copy → all
       </button>
     </div>
@@ -1133,7 +1133,7 @@ export function GeneralTabContent({ can = function () { return true; }, appVersi
               className={canAddTier ? "mgt-hover-scale" : undefined}
               style={{
                 background: "var(--bg-stepper)", border: "1px solid var(--border-soft)", borderRadius: R.pill,
-                padding: "8px 14px", fontSize: T.body, fontWeight: FW.semi, color: "var(--accent)",
+                padding: "8px 14px", fontSize: T.body, fontWeight: FW.semi, color: "var(--accent-text)",
                 cursor: canAddTier ? "pointer" : "not-allowed", opacity: canAddTier ? 1 : 0.4,
                 boxShadow: "var(--shadow-btn)"
               }}>+ Add tier</button>

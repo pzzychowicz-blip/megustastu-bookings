@@ -160,7 +160,7 @@ export function AlertPanel({ role = "danger", tone, tint, icon: Icon, title, cou
         row's (the linked card's summary line fills that width). */}
     <span style={{ fontSize: T.body, fontWeight: FW.bold, color: ink, flex: wraps ? "1 1 auto" : 1, minWidth: 0 }}>{title}</span>
     {count > 1 ? (
-      <span style={{ fontSize: T.small, fontWeight: FW.bold, color: ink, opacity: 0.75, flexShrink: 0 }}>{count}</span>
+      <span style={{ fontSize: T.small, fontWeight: FW.bold, color: ink, flexShrink: 0 }}>{count}</span>
     ) : null}
   </>;
   return (

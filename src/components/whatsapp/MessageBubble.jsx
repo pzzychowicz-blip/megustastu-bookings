@@ -237,7 +237,7 @@ function MediaDocument({ phoneKey, msg }) {
       <span className={loading ? "mgt-dot-pulse" : undefined} style={{ display: "flex", flexShrink: 0 }}><FileIcon size={IC.chrome} /></span>
       <span style={{ minWidth: 0, flex: 1 }}>
         <span style={{ display: "block", fontSize: T.body, fontWeight: FW.semi, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-        <span style={{ display: "block", fontSize: T.small, opacity: 0.8 }}>
+        <span style={{ display: "block", fontSize: T.small }}>
           {loading ? "Opening…" : m.status === "error" ? "Couldn’t open — tap to try again" : (size ? size + " · " : "") + "Open"}
         </span>
       </span>

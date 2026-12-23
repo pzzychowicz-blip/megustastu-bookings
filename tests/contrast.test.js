@@ -36,6 +36,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseAst } from "vite";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 
@@ -345,10 +346,11 @@ const FILLS = [
   { fill: "--danger-bg", alpha: null, ink: "--danger-text", role: "label", what: "a busy table in the picker (TableGrid): the number and the word" },
   { fill: "--bg-stepper", alpha: null, ink: "--text-primary", role: "button", what: "stepper ± and Layout's Cancel ×" },
   // v18.2.0 phase 34: the Week / Month / Stats cells, opaque now. Today's
-  // number in --accent is a pre-existing pair left out here: the accent as
-  // small text measured under 4.5:1 when ViewSwitcher first registered it.
+  // number has a test of its own below ("blue words"): the worst ground under it
+  // is the fullest day's wash, which is no token.
   { fill: "--bg-cal-cell", alpha: null, ink: "--text-primary", role: "label", what: "calendar cell: the day, the covers" },
   { fill: "--bg-cal-cell", alpha: null, ink: "--text-secondary", role: "label", what: "calendar cell: a month day's cover count" },
+  { fill: "--bg-cal-cell", alpha: null, ink: "--text-muted", role: "label", what: "calendar cell: an empty day's 0, a week day's bookings (v19.1.0: 4.12 in Dark on the faint ink)" },
 
   // The --app-btn-* family. These were missed by the first pass of this file
   // because the coverage check below only knew the --btn-* prefix, and the one
@@ -1006,18 +1008,79 @@ describe("the conversation menu's words", () => {
 
 // v18.14.0 (correction 11): a heading's ink has no fill of its own, so the registry has
 // no row for it, and the outdoor one read 4.46:1 for as long as nothing asked. Both
-// pickers, the walk-in and Assign, draw it straight on the sheet.
+// pickers, the walk-in and Assign, draw it straight on the sheet. v19.1.0: a phone's sheet
+// is the greyer one, and it read 4.14 there while this asked about the tablet's alone.
 describe("the table picker's group headings on a dialog's sheet", () => {
   const THEMES = { Light: LIGHT_VARS, Dark: DARK_VARS, "Light, Increase Contrast": LIGHT_MORE_VARS, "Dark, Increase Contrast": DARK_MORE_VARS };
   for (const [theme, vars] of Object.entries(THEMES)) {
     for (const ink of ["--tbl-out-text", "--tbl-ind-text"]) {
       it(`${ink} reads in ${theme}`, () => {
-        const sheet = over(parse(vars["--bg-sheet"]), parse(vars["--bg-app"]));
-        const got = +ratio(parse(vars[ink]), sheet).toFixed(2);
-        expect(got, `${ink} in ${theme}: ${got}:1`).toBeGreaterThanOrEqual(NEED.label);
+        for (const k of ["--bg-sheet", "--bg-sheet-mobile"]) {
+          const got = +ratio(parse(vars[ink]), over(parse(vars[k]), parse(vars["--bg-app"]))).toFixed(2);
+          expect(got, `${ink} on ${k} in ${theme}: ${got}:1`).toBeGreaterThanOrEqual(NEED.label);
+        }
       });
     }
   }
+});
+
+// v19.1.0: the two ways an ink slips past the registry above, both found as one small text
+// at a time. A blue WORD took --accent, which is registered as a fill (3.65 in Dark, by
+// exemption) and so was never asked about as an ink. And a text faded with `opacity` is
+// drawn at a contrast its token does not have.
+describe("blue words, and inks at full strength", () => {
+  const THEMES = { Light: LIGHT_VARS, Dark: DARK_VARS, "Light, Increase Contrast": LIGHT_MORE_VARS, "Dark, Increase Contrast": DARK_MORE_VARS };
+  const WEEK_SRC = stripComments(readFileSync("src/components/WeekView.jsx", "utf8")).join("\n");
+  const HEAT = Number(/const HEAT = ([\d.]+);/.exec(WEEK_SRC)[1]);
+  for (const [theme, vars] of Object.entries(THEMES)) {
+    it(`--accent-text reads wherever a blue word stands in ${theme}`, () => {
+      const app = parse(vars["--bg-app"]);
+      for (const k of ["--bg-sheet", "--bg-sheet-mobile"]) {
+        const sheet = over(parse(vars[k]), app);
+        const section = over(parse(vars["--bg-soft"]), sheet);
+        const SURFACES = {
+          "a dialog's sheet": sheet,
+          "a Section": section,
+          "a quiet button in a Section": over(parse(vars["--bg-stepper"]), section),
+          "the Summary card": over(parse(vars["--bg-soft"]), app),
+          "the fullest day of the month": over({ ...parse(vars["--accent"]), a: HEAT }, parse(vars["--bg-cal-cell"])),
+        };
+        for (const [what, bg] of Object.entries(SURFACES)) {
+          const got = +ratio(parse(vars["--accent-text"]), bg).toFixed(2);
+          expect(got, `on ${what} (${k}) in ${theme}: ${got}:1`).toBeGreaterThanOrEqual(NEED.label);
+        }
+      }
+    });
+  }
+
+  // Read off the tree, not the text: a style object is any object with a type key in it.
+  const styled = [];
+  const files = readdirSync("src", { recursive: true }).map(String).filter((f) => /\.jsx?$/.test(f));
+  for (const f of files) {
+    const src = readFileSync(join("src", f), "utf8");
+    const walk = (node, off) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) { node.forEach((n) => walk(n, off)); return; }
+      // A control that is refused is outside the bar (WCAG 1.4.3): its fade says so.
+      if (node.type === "JSXOpeningElement") off = node.attributes.some((a) => a.name && a.name.name === "disabled");
+      if (node.type === "ObjectExpression") {
+        const p = Object.fromEntries(node.properties.filter((q) => q.key).map((q) => [q.key.name || q.key.value, src.slice(q.value.start, q.value.end)]));
+        if ("color" in p || "fontSize" in p || "fontWeight" in p) styled.push({ at: f + ":" + src.slice(0, node.start).split("\n").length, p, off });
+      }
+      for (const k in node) if (k !== "type") walk(node[k], off);
+    };
+    walk(parseAst(src, { lang: "jsx" }), false);
+  }
+  it("finds the styles it checks", () => {
+    expect(styled.length).toBeGreaterThan(500);
+  });
+  it("no word is written in --accent", () => {
+    expect(styled.filter((s) => /--accent\)/.test(s.p.color || "")).map((s) => s.at)).toEqual([]);
+  });
+  it("no ink is faded with a fixed opacity: a quieter ink, or a lighter weight", () => {
+    const faded = styled.filter((s) => !s.off && Number(s.p.opacity) > 0 && Number(s.p.opacity) < 1);
+    expect(faded.map((s) => s.at + " at " + s.p.opacity)).toEqual([]);
+  });
 });
 
 // v19.0.0: the PIN screens' status line (PinStatus.jsx) is ink on the card itself: the

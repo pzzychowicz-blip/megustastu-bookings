@@ -138,7 +138,7 @@ export function IntentBanner({ intent, linkedBooking, phoneKey, draftData, onMar
         <Reveal show={!collapsed}>
           {hasBody ? (
             <AlertRow first>
-              {subtitle ? <div style={{ color, opacity: 0.85 }}>{subtitle}</div> : null}
+              {subtitle ? <div style={{ color }}>{subtitle}</div> : null}
               {showApply ? <div style={{ color, fontWeight: FW.semi }}>{"Requested: " + reqParts.join(" · ")}</div> : null}
             </AlertRow>
           ) : null}
