@@ -113,20 +113,34 @@ export function useFitRoom({ on, answer, cardRef, boxRef, frameRef, keyBoxRef, k
     }
     if (port) ro.observe(port);
     if (keyRef.current) ro.observe(keyRef.current);
-    function down(e) { touching.current = card.contains(e.target); }
-    function up(e) {
-      if (e.touches && e.touches.length) return;
-      if (touching.current) { touching.current = false; soon(); }
-    }
     const opts = { capture: true, passive: true };
     const ups = ["touchend", "touchcancel", "mouseup"];
+    // A lift is told to what the touch began on, wherever that is by then. A block dropped
+    // on another table has left the page, so the window never hears of it and the rows
+    // stopped following the screen until the next touch: the node is asked as well.
+    const pressed = new Set();
+    function down(e) {
+      if (!card.contains(e.target)) return;
+      touching.current = true;
+      pressed.add(e.target);
+      ups.forEach(function (t) { e.target.addEventListener(t, up, opts); });
+    }
+    function letGo() {
+      pressed.forEach(function (n) { ups.forEach(function (t) { n.removeEventListener(t, up, opts); }); });
+      pressed.clear();
+      touching.current = false;
+    }
+    function up(e) {
+      if (e.touches && e.touches.length) return;
+      if (touching.current) { letGo(); soon(); }
+    }
     window.addEventListener("touchstart", down, opts);
     window.addEventListener("mousedown", down, opts);
     ups.forEach(function (t) { window.addEventListener(t, up, opts); });
     return function () {
       clearTimeout(timer);
       ro.disconnect();
-      touching.current = false;
+      letGo();
       window.removeEventListener("touchstart", down, opts);
       window.removeEventListener("mousedown", down, opts);
       ups.forEach(function (t) { window.removeEventListener(t, up, opts); });

@@ -44682,3 +44682,12 @@ with a thumb resting on the tablet a slide across the Timeline opened the status
 the card with the thumb down.
 
 *Gate (commit 47):* main entry 599.28 kB / 181.70 kB gz, 5975 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 48 — the rows follow the screen again after a drop (/code-review).** Fit height holds the rows still while a finger is on them. The
+hold ended on a `touchend` heard by the window, and a touch's end goes only to the element the touch began on: a booking dropped on another
+table is drawn anew on its new row, so the one under the finger had left the page and its lift was never heard. On the tablet, in full screen,
+the notices opened after such a drop over rows that stayed at 39px, and nothing resized until the next touch on the Timeline. `useFitRoom` now
+listens on the pressed element as well. Repeated on the tablet: 39 to 32px as the notices open after a drop, and back.
+`tests/fit-room-hold.test.js` runs the hook itself; two of its five fail on the old one.
+
+*Gate (commit 48):* main entry 599.46 kB / 181.74 kB gz, 5980 tests, lint ✖ 63 (0 errors), check:style OK.
