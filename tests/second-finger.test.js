@@ -1,7 +1,7 @@
 // tests/second-finger.test.js — v19.1.0 (/code-review): a drag belongs to the finger that
 // started it. On the tablet a second finger on the Timeline's row edge grew every row, on
-// the split's divider it took the divider with it, and lifting it ended the first one's
-// drag. The components' own handlers run here, on a small React.
+// the split's divider it took the divider with it, and lifting it, there and on the inbox's
+// edge, ended the first one's drag. The components' own handlers run here, on a small React.
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stripComments } from "../scripts/strip-comments.mjs";
@@ -12,10 +12,12 @@ vi.mock("react", async (orig) => {
   return Object.assign({}, await orig(), {
     useRef: (v) => h.cells[cell({ current: v })],
     useState: (v) => { const k = cell(v); return [h.cells[k], (n) => { h.cells[k] = n; }]; },
+    useLayoutEffect: () => {},
   });
 });
 const { RowEdge } = await import("../src/components/RowEdge.jsx");
 const { SplitLayout } = await import("../src/components/SplitLayout.jsx");
+const { PanelFrame } = await import("../src/components/PanelFrame.jsx");
 
 beforeEach(() => { h.cells = []; h.i = 0; });
 const target = { setPointerCapture: () => {}, releasePointerCapture: () => {} };
@@ -70,6 +72,46 @@ describe("the split's divider", () => {
     divider().onPointerMove(at(1, 600));
     divider().onPointerUp(at(1, 600));
     expect(kept).toEqual([0.6]);
+  });
+});
+
+describe("the inbox's window", () => {
+  const kept = [];
+  const parts = () => {
+    h.i = 0;
+    const frame = { box: null, onBox: (b) => kept.push(b), onSwap: null, onLive: () => {} };
+    const root = PanelFrame({ frame, view: { w: 998, h: 507 }, mob: false, width: 1060, height: 491, children: null });
+    h.cells[0].current = { getBoundingClientRect: () => ({ left: 16, top: 8, width: 966, height: 491 }) };
+    return { bar: root.props.children[0].props, edge: root.props.children[1].find((g) => g.key === "e").props };
+  };
+  const onBar = { setPointerCapture: () => {}, hasAttribute: () => true, closest: (q) => (q === "[data-panel-bar]" ? onBar : null) };
+  const press = (id, x) => ({ ...at(id, x), clientY: 20, target: onBar });
+  beforeEach(() => { kept.length = 0; });
+  it("an edge goes on with its finger once a second one has lifted", () => {
+    parts().edge.onPointerDown(at(1, 982));
+    parts().edge.onPointerMove(at(1, 942));
+    parts().edge.onPointerDown(at(2, 942));
+    parts().edge.onPointerMove(at(2, 800));
+    parts().edge.onPointerUp(at(2, 800));
+    parts().edge.onLostPointerCapture(at(2, 800));
+    expect(kept, "nothing ended").toEqual([]);
+    parts().edge.onPointerMove(at(1, 902));
+    parts().edge.onPointerUp(at(1, 902));
+    expect(kept.map((b) => b.w)).toEqual([886]);
+  });
+  it("and so does the bar, when the browser takes the second one for its own", () => {
+    parts().edge.onPointerDown(at(1, 982)); // smaller first, or the window has nowhere to go
+    parts().edge.onPointerMove(at(1, 782));
+    parts().bar.onPointerDown(press(3, 300));
+    parts().bar.onPointerCancel(press(3, 300));
+    parts().edge.onPointerUp(at(1, 782));
+    expect(kept.map((b) => b.w)).toEqual([766]);
+    parts().bar.onPointerDown(press(4, 300));
+    parts().bar.onPointerCancel(press(5, 500));
+    parts().bar.onLostPointerCapture(press(5, 500));
+    expect(h.cells[1].current, "the first still has it").toMatchObject({ id: 4 });
+    parts().bar.onPointerCancel(press(4, 300));
+    expect(h.cells[1].current).toBe(null);
   });
 });
 

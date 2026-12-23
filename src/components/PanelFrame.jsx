@@ -95,7 +95,11 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
     if (still && t - lastPress.current < DOUBLE_MS) { lastPress.current = 0; swap(); }
     else lastPress.current = still ? t : 0;
   }
-  function lost(e) { if (e.target === e.currentTarget) end(); }
+  // The finger that holds it is the one whose lift ends it: a second one's, on the same
+  // edge, left the first pulling at nothing.
+  const mine = (e) => !!grab.current && e.pointerId === grab.current.id;
+  function up(e) { if (mine(e)) end(); }
+  function lost(e) { if (e.target === e.currentTarget) up(e); }
 
   const barOf = (e) => {
     const bar = e.target.closest ? e.target.closest("[data-panel-bar]") : null;
@@ -107,8 +111,8 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
     onPointerDown: (e) => { const bar = barOf(e); if (bar) down({ pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, clientX: e.clientX, clientY: e.clientY, currentTarget: bar }, null); },
     onPointerMove: (e) => { if (grab.current && !grab.current.edge) move(e); },
     onPointerUp: (e) => { if (grab.current && !grab.current.edge) barUp(e); },
-    onPointerCancel: () => { if (grab.current && !grab.current.edge) end(); },
-    onLostPointerCapture: (e) => { if (grab.current && !grab.current.edge && e.target.hasAttribute("data-panel-bar")) end(); },
+    onPointerCancel: (e) => { if (grab.current && !grab.current.edge) up(e); },
+    onLostPointerCapture: (e) => { if (grab.current && !grab.current.edge && e.target.hasAttribute("data-panel-bar")) up(e); },
   } : null;
 
   const place = box
@@ -126,8 +130,8 @@ export function PanelFrame({ frame, view, mob, width, height, cardRef, cardProps
           className={"mgt-panel-grip mgt-panel-grip-" + edge}
           onPointerDown={(e) => down(e, edge)}
           onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={end}
+          onPointerUp={up}
+          onPointerCancel={up}
           onLostPointerCapture={lost}
           style={{ cursor: CURSOR[edge] }}
         />

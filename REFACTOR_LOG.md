@@ -44676,8 +44676,8 @@ between the taps: the second is taken every time, and the window is gone 410ms a
 finger on the Timeline's row edge, a second one put beside it and moved UP grew every row (49 to 54px); on the split's divider the second
 finger took the divider with it (406 to 368px) and lifting it ended the first one's drag. The same gap was in the floor plan editor and, on
 main too, in the Timeline's own drag: a second finger on a carried booking froze it where it was, and letting go dropped nothing. Each drag now
-keeps the pointer that started it and ignores the others (`RowEdge`, `SplitLayout`, `FloorPlanEditor`, `TimelineBlock`); the inbox's window and
-the drag-to-reorder lists already did. With it, the hold on a block reads the finger on the block: it read the first finger on the glass, so
+keeps the pointer that started it and ignores the others (`RowEdge`, `SplitLayout`, `FloorPlanEditor`, `TimelineBlock`); the
+drag-to-reorder lists already did (the inbox's window: commit 49). With it, the hold on a block reads the finger on the block: it read the first finger on the glass, so
 with a thumb resting on the tablet a slide across the Timeline opened the status card. All five repeated on the tablet, and the hold still opens
 the card with the thumb down.
 
@@ -44691,3 +44691,11 @@ listens on the pressed element as well. Repeated on the tablet: 39 to 32px as th
 `tests/fit-room-hold.test.js` runs the hook itself; two of its five fail on the old one.
 
 *Gate (commit 48):* main entry 599.46 kB / 181.74 kB gz, 5980 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 49 — a second finger's lift leaves the inbox's edge to the first (/code-review).** Commit 47's five drags were repeated with a real
+lift of the second finger (the test tool had been told to lift it in a way that lifts nothing). Four held. On the inbox's edge the second
+finger's moves were ignored and its lift was not: the window stopped at 926px with the first finger still pulling. `PanelFrame` now ends a drag
+only at the lift, cancel or lost capture of the finger that holds it, on the edges and the bar: 926 to 886px on the tablet as the first goes on.
+Two more tests in `tests/second-finger.test.js`, both failing on the old frame.
+
+*Gate (commit 49):* main entry 599.46 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.
