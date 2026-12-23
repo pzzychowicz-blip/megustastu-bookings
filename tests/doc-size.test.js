@@ -41,7 +41,7 @@ describe("the root CLAUDE.md stays under the size every session pays for", () =>
 
 const TRIMMED = [
   ["DESIGN.md", 138000],
-  ["src/CLAUDE.md", 85000],
+  ["src/CLAUDE.md", 83000],
   ["src/components/CLAUDE.md", 98000],
   ["src/hooks/CLAUDE.md", 56000],
   ["src/lib/CLAUDE.md", 72000],
