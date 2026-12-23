@@ -1969,6 +1969,9 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
    in the installed app. The rows that can stand there bring theirs down by the
    overlap, and by nothing in a browser tab. */
 .mgt-top-row { --badge-top: calc(var(--edge-h) / 2 - 6px); }
+/* Its last group with nothing waiting in it, on a phone: a line of no height still brings
+   the row's gap (v19.1.0). `!important` over the inline `display`. */
+.mgt-gone-empty:empty { display: none !important; }
 @media (display-mode: standalone) {
   :root { --edge-h: 12px; }
   .mgt-edge {

@@ -5,11 +5,14 @@
 // `slotRef` is where the Timeline draws Follow, zoom and row height (a portal: the row
 // height it steps from is the view's own). On a phone + New and Walk-in stay in the
 // bar at the bottom, under the thumb, so they are not repeated here, and the slot's two
-// groups are the bar's own items (`contents`): the way out ends the date's line and what
-// is waiting ends the last one, which makes three lines where whole groups made four.
+// groups are the bar's own items (`contents`), which makes three lines where whole groups
+// made four. **A phone's first line is the day and the way out, and nothing else**
+// (/code-review): with Today or the bell let onto it, the exit moved out of the corner as
+// the day changed, and a tap there went to today instead.
 // Today comes with any other day, where Follow stands on today (the Timeline takes Follow
 // away then), so the bar keeps its line. It leaves OUT of the row (`absolute`), because
-// Follow is back at once and the two together would wrap the tablet's bar for a moment. A phone's has room for both.
+// Follow is back at once and the two together would wrap the tablet's bar for a moment. A
+// phone's has room for both.
 // The view button stands after what is waiting, so nothing that arrives moves it (Patryk),
 // and on a phone beside the way out, where it adds no line.
 
@@ -48,7 +51,8 @@ export function FullBar({
       display: "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base, flexShrink: 0,
       marginBottom: split ? SP.snug : 0   // clear of the focused pane's corner marks
     }}>
-      <nav aria-label="Date" style={{ display: "flex", alignItems: "center", gap: SP.tight, order: isMobile ? -2 : 0 }}>
+      <div style={isMobile ? { flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "space-between" } : { display: "contents" }}>
+      <nav aria-label="Date" style={{ display: "flex", alignItems: "center", gap: SP.tight }}>
         <button onClick={() => onDate(stepDate(date, -1))} className="mgt-hover-scale" style={ROUND}
           aria-label="Previous day" title={"Go to the day before" + keyHint("prevDay")}><ChevronLeftIcon size={IC.chrome} /></button>
         <button onClick={() => onDate(stepDate(date, 1))} className="mgt-hover-scale" style={ROUND}
@@ -64,11 +68,13 @@ export function FullBar({
             color: S.text, boxShadow: "var(--shadow-input)"
           }} />
       </nav>
+      {isMobile ? <div style={{ display: "flex", gap: SP.base }}>{viewMenu}<FullCardButton exit onPress={onExit} /></div> : null}
+      </div>
       {isMobile ? todayBtn : (
         <span style={{ position: "relative", display: "inline-flex", height: H.chrome, marginLeft: isToday ? -SP.base : 0 }}>{todayBtn}</span>
       )}
       <div ref={slotRef} style={{ display: isMobile ? "contents" : "flex", flexWrap: "wrap", alignItems: "center", gap: SP.base }} />
-      <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: SP.base }}>
+      <div className="mgt-gone-empty" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: SP.base }}>
         <RowSlot show={notes > 0} gap={SP.base}>{notes > 0 ? (
           <button onClick={onNotes} aria-expanded={notesOpen} className="mgt-hover-scale" style={ROUND}
             aria-label={countLabel(notes, "notice", "notices")}
@@ -96,7 +102,6 @@ export function FullBar({
         )}
         {isMobile ? null : <FullCardButton exit onPress={onExit} />}
       </div>
-      {isMobile ? <div style={{ order: -1, marginLeft: "auto", display: "flex", gap: SP.base }}>{viewMenu}<FullCardButton exit onPress={onExit} /></div> : null}
     </div>
   );
 }

@@ -44624,3 +44624,12 @@ window's normal size has there (Overlay's `SP.gutter`), so sizing it for the fir
 A pull that starts at the very bottom of the screen is Android's too, and no margin helps there: that edge is taken from inside the window.
 
 *Gate (commit 41):* main entry 598.60 kB / 181.48 kB gz, 5958 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 42 — a phone's way out of full screen stays in its corner (/code-review).** On a phone the bar's groups wrap as they fit, and on any day but
+today Today fitted on the first line after the exit: on the iPhone 18 Pro (402px) the view button and the exit slid 71px left and Today took
+the corner, so Next day and then a tap at the corner went back to today. In the List and the Plan the bell could do the same as a notice
+came. The first line is now a box of its own with the day, the view button and the exit, in the order they are read. Measured in all three
+views, today and the next day, at 360, 375 and 440px in the tablet's Chrome and at 402 on the iPhone: the exit and the date never move, and
+the bar keeps its height when the day changes (it went from 124 to 80px).
+
+*Gate (commit 42):* main entry 598.74 kB / 181.48 kB gz, 5959 tests, lint ✖ 63 (0 errors), check:style OK.

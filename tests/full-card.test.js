@@ -281,6 +281,16 @@ describe("how it is wired", () => {
     expect(bar.indexOf("{isMobile ? todayBtn :")).toBeGreaterThan(bar.indexOf("</nav>"));
     expect(bar.indexOf("{isMobile ? todayBtn :")).toBeLessThan(bar.indexOf("<div ref={slotRef}"));
   });
+  it("gives a phone's first line to the day and the way out alone, so the corner is always the exit", () => {
+    const bar = code("components/FullBar.jsx");
+    const line = bar.split('{ flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "space-between" } : { display: "contents" }')[1];
+    const first = line.slice(0, line.indexOf("{isMobile ? todayBtn :"));
+    expect(first).toContain('<nav aria-label="Date"');
+    expect(first).toMatch(/\{viewMenu\}<FullCardButton exit onPress=\{onExit\} \/><\/div> : null\}\s*<\/div>\s*$/);
+    expect(first).not.toMatch(/BellIcon|ChatIcon/);
+    expect(bar, "nothing is put before it by hand").not.toMatch(/\border:/);
+    expect(readFileSync(new URL("../src/index.css", import.meta.url), "utf8")).toContain(".mgt-gone-empty:empty { display: none !important; }");
+  });
   it("counts the notices in the bar, never in App's render", () => {
     expect(app).not.toMatch(/notifSections\.reduce/);
     expect(code("components/FullBar.jsx")).toContain("sections.reduce(");

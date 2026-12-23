@@ -2112,7 +2112,7 @@ which only today has), the Timeline's own, a bell and a chat mark with their
 counts, the view button, Walk-in, + New, the way out. **The view button** (Patryk) is one round button wearing the current
 view's mark over a menu of the three, because the tablet's bar has 70px free and the header's three words need 220. It
 stands after what is waiting, so an arriving notice never moves it, and in the same place in all three views; on a phone it
-is beside the way out, where it adds no line. **A split keeps both views** (Patryk) and has one button, a 40px circle after its
+is beside the way out, on a first line that holds the day and those two alone, so the corner is the exit on every day. **A split keeps both views** (Patryk) and has one button, a 40px circle after its
 tools in the header, never one per pane; the view button's menu then ticks both and holds those tools under a line. The bell and the chat mark are there only with something waiting, and the notices
 open under the bar on the bell's tap, all of them whatever the fold limit in the normal view. **A save that did not land opens them by itself**, and
 they fold again once it is settled: the booking has just gone back on screen to what it was, and one more on a count says nothing. No legend and no hint, whatever the height. It is another page rather than a move,
