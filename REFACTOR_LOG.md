@@ -44616,3 +44616,11 @@ screen with the card still up; it now closes the card, as it did for the List's 
 (the bars come back, both cards stay), Escape (the status card goes), Escape (full screen goes); and Back with nothing open still leaves.
 
 *Gate (commit 40):* main entry 598.60 kB / 181.45 kB gz, 5956 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 41 — a sized window's edge is out of Android's Back (/code-review).** A window moved against the side of the tablet's screen stood 8px from
+it, and a pull that starts within 13px of the side is Android's Back: pulling that edge left full screen, or closed the app to the launcher.
+Measured on the tablet, both sides: 12 and 13 are Back, 14, 15 and 16 are the edge's. The margin at the sides is now 16, which is what the
+window's normal size has there (Overlay's `SP.gutter`), so sizing it for the first time still moves nothing. Above and below stay at 8.
+A pull that starts at the very bottom of the screen is Android's too, and no margin helps there: that edge is taken from inside the window.
+
+*Gate (commit 41):* main entry 598.60 kB / 181.48 kB gz, 5958 tests, lint ✖ 63 (0 errors), check:style OK.

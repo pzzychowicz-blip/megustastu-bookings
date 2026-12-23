@@ -4,9 +4,10 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { PANEL_EDGES, PANEL_MARGIN as M, PANEL_MIN_H, PANEL_MIN_W, fitBox, moveBox, panelFit, readPanel, resizeBox, sameBox } from "../src/lib/panel-box.js";
+import { PANEL_EDGES, PANEL_MARGIN as M, PANEL_MIN_H, PANEL_MIN_W, PANEL_SIDE as MX, fitBox, moveBox, panelFit, readPanel, resizeBox, sameBox } from "../src/lib/panel-box.js";
 import { INBOX_COMPACT_HEIGHT, INBOX_TWO_PANE_BREAKPOINT } from "../src/lib/whatsapp.js";
 import { COMPACT_HEIGHT } from "../src/lib/compact-shell.js";
+import { SP } from "../src/lib/constants.js";
 
 const code = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
 const view = { w: 1400, h: 900 };
@@ -23,9 +24,9 @@ describe("an edge moves alone", () => {
       if (!edge.includes("s")) expect(bottom(b)).toBe(bottom(box));
       expect(b.w).toBeGreaterThanOrEqual(PANEL_MIN_W);
       expect(b.h).toBeGreaterThanOrEqual(PANEL_MIN_H);
-      expect(b.x).toBeGreaterThanOrEqual(M);
+      expect(b.x).toBeGreaterThanOrEqual(MX);
       expect(b.y).toBeGreaterThanOrEqual(M);
-      expect(right(b)).toBeLessThanOrEqual(view.w - M);
+      expect(right(b)).toBeLessThanOrEqual(view.w - MX);
       expect(bottom(b)).toBeLessThanOrEqual(view.h - M);
     }
   });
@@ -34,20 +35,35 @@ describe("an edge moves alone", () => {
     expect(resizeBox(box, "nw", -50, 25, view)).toEqual({ x: 150, y: 125, w: 1050, h: 675 });
   });
   it("a screen smaller than the smallest window never makes it jump", () => {
-    const small = { x: 8, y: 8, w: 700, h: 300 };
-    expect(resizeBox(small, "s", 0, 0, { w: 716, h: 316 })).toEqual(small);
-    expect(resizeBox(small, "n", 0, 0, { w: 716, h: 316 })).toEqual(small);
+    const small = { x: 16, y: 8, w: 700, h: 300 };
+    expect(resizeBox(small, "s", 0, 0, { w: 732, h: 316 })).toEqual(small);
+    expect(resizeBox(small, "n", 0, 0, { w: 732, h: 316 })).toEqual(small);
+  });
+  // On the tablet the normal size stands at 16, 8 and fills the rest (measured).
+  it("the normal size, sized for the first time, moves nothing it was not asked to", () => {
+    const tablet = { w: 998, h: 507 }, normal = { x: 16, y: 8, w: 966, h: 491 };
+    expect(fitBox(normal, tablet)).toEqual(normal);
+    expect(fitBox(resizeBox(normal, "s", 0, -40, tablet), tablet)).toEqual({ ...normal, h: 451 });
+    expect(code("components/atoms.jsx"), "the panel's own space").toContain("const scrimPad = mob ? 0 : SP.gutter;");
+    expect(SP.gutter).toBe(MX);
+  });
+  it("no edge ends where Android's Back begins", () => {
+    expect(MX).toBeGreaterThan(13);
+    for (const dx of [-9999, 9999]) {
+      const b = moveBox({ ...box, w: 500 }, dx, 0, view);
+      expect(Math.min(b.x, view.w - right(b))).toBe(MX);
+    }
   });
 });
 
 describe("moving, and another screen", () => {
   it("keeps the size and stays on the screen", () => {
     expect(moveBox(box, 40, -30, view)).toEqual({ ...box, x: 240, y: 70 });
-    expect(moveBox(box, -9999, 9999, view)).toEqual({ ...box, x: M, y: view.h - M - box.h });
+    expect(moveBox(box, -9999, 9999, view)).toEqual({ ...box, x: MX, y: view.h - M - box.h });
   });
   it("fits a smaller screen, and is itself again on the bigger one", () => {
     const b = fitBox(box, { w: 998, h: 507 });
-    expect(b).toEqual({ x: M, y: M, w: 982, h: 491 });
+    expect(b).toEqual({ x: MX, y: M, w: 966, h: 491 });
     expect(fitBox(box, view)).toEqual(box);
   });
   it("says when nothing changed", () => {

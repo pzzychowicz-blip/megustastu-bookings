@@ -2450,7 +2450,8 @@ part of its title bar moves it, and the edges not held stay where they are.
 - **Nothing is drawn for it.** The cursor says it, as a Mac's does, and the bar's hover
   description. A finger has no cursor, so its grips are wider: 16px outside the edge, 8
   inside, where a mouse has 6 and 4.
-- It keeps 8px of the app round it and stops at 380 × 420. Under 720 it shows one pane at
+- It keeps 16px of the app at its sides, as its normal size does, and 8 above and below: a pull
+  that starts within 13px of a tablet's side is Android's Back. It stops at 380 × 420. Under 720 it shows one pane at
   a time, and a phone's folds once the conversation is under 548.
 - **It opens at the normal size until somebody changes it.** The size is this device's. A
   double press of the bar goes to the normal size and back to theirs, eased on `--t-shift`
