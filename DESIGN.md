@@ -1434,7 +1434,7 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   minutes it has been there, so both stand in the outline of the booked time. The button is at the booked end,
   where it was before the tap, and stays there to the bill: the block grows under it and its icon turns white
   where the green has reached it. The name makes room for the button, as on every block; only where fewer than
-  three letters would be left does the button wait. Both take the List card's ink, because they stand on the
+  three letters would fit beside it as the party sits down does the button wait. Both take the List card's ink, because they stand on the
   card. The name goes inside once it fits there, or once there is more room inside than out; it fades in after
   the block has drawn back, and out at once. The whole outline is the block's to tap.
 - **A block narrower than a finger takes 44px of taps** (Patryk; `tapPads`), the height of its row, and looks the

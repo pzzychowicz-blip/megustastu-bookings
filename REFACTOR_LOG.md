@@ -45023,3 +45023,11 @@ Measured on a drag to a free table, a swap and a refused drop: in every frame af
 the button are at the block's own height.
 
 *Gate (commit 16):* main entry 582.85 kB / 178.29 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 17 — a party seated late has its button too.** Whether the button fits is asked of the moment they sat down, not
+of the tightest moment of the visit: 22 minutes late at 1.5x, a 90-minute booking has 122px left, and the button waited
+there. The name stands on whichever side has more room for it. (Commit 15's copy of this file lacks its earlier versions,
+a slip in staging it; commit 16 has them back.)
+
+*Gate (commit 17):* main entry 582.87 kB / 178.29 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK. Not checked: the
+restaurant's tablet and a real iPhone.

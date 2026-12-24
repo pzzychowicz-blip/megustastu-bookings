@@ -230,6 +230,8 @@ const NOT_SEATED = { nameOut: false, button: true, handleIn: HANDLE_PX, outPx: 0
 const HANDLE_W = 42;
 const HANDLE_GAP = 4;
 const NO_PAD = { left: 0, right: 0 };
+// A seated block is drawn at no less than this (`liveBarDur`).
+const SEATED_MIN = 15;
 function HandleFace({ show, right, ink, rule }) {
   return (
     <div aria-hidden="true" style={{
@@ -412,7 +414,7 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
   const restPx = !seated ? 0 : Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin);
   const fullName = nameWidth(b.name, sz.name);
   const { nameOut, button, handleIn, outPx } = !seated ? NOT_SEATED : seatedLayout(
-    blockPx, restPx, STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0), freeMin != null ? sz.freePx : 0,
+    blockPx, restPx, SEATED_MIN * pxPerMin, STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0), freeMin != null ? sz.freePx : 0,
     HANDLE_PX, OUT_GAP, fullName
   );
   // The ring goes where the whole name still fits beside it, or where the name is cut anyway.

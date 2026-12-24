@@ -118,13 +118,15 @@ const NAME_OUT_MIN = 24;
  * The button stands at the end of the BOOKED time from the tap to the bill, where it stood
  * before the party sat: in the outline while the block is short, and the block grows under
  * it. So only what the block has already reached of it (`handleIn`) takes the block's room.
- * The name is cut shorter to make room for it. On a very short booking, where there would
- * be a moment with fewer than three letters, the button waits. That is asked of the BOOKED
- * length, which is the same all visit: asked of the room of the minute, the button left
- * for a minute or two half way through, as the name changed sides.
+ * The name is cut shorter to make room for it, and stands on the side with more of it.
+ * Only where not even three letters would have fitted beside the button as they SAT DOWN
+ * (an hour's booking at 1x) does the button wait. That is asked of the start, which is the
+ * same all visit: asked of the room of the minute, the button left for a minute or two
+ * half way through, as the name changed sides.
  *
  * @param {number} blockPx   the block's width
  * @param {number} restPx    the outline past the block's end (0 once they have overstayed)
+ * @param {number} startPx   the block's width as a party sits down
  * @param {number} fixedPx   what the block's lasting parts take (mark, clash marker, edge)
  * @param {number} pillPx    the "~Nm" pill, which comes late
  * @param {number} handlePx  the button's width
@@ -132,17 +134,16 @@ const NAME_OUT_MIN = 24;
  * @param {number} namePx    the name's full width
  * @returns {{nameOut:boolean, button:boolean, handleIn:number, outPx:number}}
  */
-export function seatedLayout(blockPx, restPx, fixedPx, pillPx, handlePx, insetPx, namePx) {
+export function seatedLayout(blockPx, restPx, startPx, fixedPx, pillPx, handlePx, insetPx, namePx) {
   const handleIn = Math.max(0, handlePx - restPx);
   const inside = blockPx - fixedPx - pillPx - handleIn;
   const alone = restPx - 2 * insetPx;
   const beside = alone - handlePx;
-  // The name is at its shortest where it changes sides, with half of this sum's slack.
-  const roomy = blockPx + restPx >= fixedPx + 2 * insetPx + handlePx + 2 * NAME_OUT_MIN;
-  if (!roomy && inside < Math.min(NAME_OUT_MIN, namePx) && nameOutside(inside + handleIn, alone, namePx)) {
+  const fits = blockPx + restPx - startPx - 2 * insetPx - handlePx >= NAME_OUT_MIN;
+  if (!fits && inside < Math.min(NAME_OUT_MIN, namePx) && nameOutside(inside + handleIn, alone, namePx)) {
     return { nameOut: true, button: false, handleIn: 0, outPx: alone };
   }
-  const nameOut = nameOutside(inside, beside, namePx);
+  const nameOut = inside < namePx && beside > Math.max(0, inside);
   return { nameOut, button: true, handleIn, outPx: nameOut ? beside : 0 };
 }
 

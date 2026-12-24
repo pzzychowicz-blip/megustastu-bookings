@@ -216,23 +216,24 @@ describe("two-line blocks", () => {
   });
   // The figures are the drawn ones: a 90-minute booking is 162px at 1.5x and 131px at 1x.
   it("the Assign button is at the booked end from the first minute to the last (Patryk)", () => {
-    for (const full of [131, 162, 216]) for (let m = 15; m <= 120; m += 0.5) {
-      const block = (full / 90) * m, rest = Math.max(0, full - block);
-      for (const name of [30, 78, 140]) for (const pill of [0, m >= 75 ? 36 : 0]) {
-        const l = seatedLayout(block, rest, 24, pill, 41, 8, name), what = `${full}px, ${m} min, name ${name}`;
+    // 122px: seated 22 minutes late at 1.5x (the booked end does not move).
+    for (const [full, px] of [[131, 131 / 90], [162, 1.8], [122, 1.8], [216, 2.4]]) for (let m = 15; m <= 120; m += 0.5) {
+      const block = px * m, rest = Math.max(0, full - block);
+      for (const name of [30, 78, 140]) for (const pill of [0, rest < 15 * px ? 36 : 0]) {
+        const l = seatedLayout(block, rest, 15 * px, 24, pill, 41, 8, name), what = `${full}px, ${m} min, name ${name}`;
         expect(l.button, what).toBe(true);
         expect(l.handleIn, what).toBe(Math.max(0, 41 - rest));
-        const room = l.nameOut ? l.outPx : block - 24 - pill - l.handleIn;
-        if (!pill) expect(room, what).toBeGreaterThanOrEqual(24);
+        const inside = block - 24 - pill - l.handleIn, beside = rest - 57;
+        if (inside < name) expect(l.nameOut ? l.outPx : inside, `${what}: the side with more room`).toBeGreaterThanOrEqual(Math.max(inside, beside));
       }
     }
   });
-  it("on a very short booking it waits for three letters beside it, and once there it stays", () => {
-    expect(seatedLayout(22, 65, 24, 0, 41, 8, 78), "an hour's booking at 1x, just seated").toEqual({ nameOut: true, button: false, handleIn: 0, outPx: 49 });
-    for (const mins of [30, 45, 60, 75]) for (const px of [131 / 90, 1.8, 2.4]) for (const name of [30, 78]) {
+  it("where three letters did not fit beside it as they sat down it waits, and once there it stays", () => {
+    expect(seatedLayout(22, 65, 22, 24, 0, 41, 8, 78), "an hour's booking at 1x, just seated").toEqual({ nameOut: true, button: false, handleIn: 0, outPx: 49 });
+    for (const mins of [30, 45, 60, 68, 75, 90]) for (const px of [1.2, 131 / 90, 1.8, 2.4]) for (const name of [30, 78]) {
       let shown = false;
       for (let m = 15; m <= mins + 20; m += 0.5) {
-        const l = seatedLayout(m * px, Math.max(0, mins - m) * px, 24, m > mins - 15 ? 36 : 0, 41, 8, name);
+        const l = seatedLayout(m * px, Math.max(0, mins - m) * px, 15 * px, 24, m > mins - 15 ? 36 : 0, 41, 8, name);
         if (shown) expect(l.button, `${mins} min at ${px.toFixed(2)}px, ${m} in`).toBe(true);
         shown = shown || l.button;
       }
