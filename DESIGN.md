@@ -1425,6 +1425,10 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   status changed travels over the cards it passes (`data-lead`): see-through, the two texts were one smudge.
 - **A second tap on a List card's status button within half a second does nothing** (`statusTap`), because the
   next status takes the button's place under the finger.
+- **The form's Status section says the status it has** (`StatusNow`), over the buttons that change it: the
+  button that was tapped folds away, and after the colour nothing was left to say which status was chosen.
+- **A button that leaves a row fades first, then its room closes; one that comes gets its room while that closes,
+  then fades in** (`RowSlot`'s `fade`), so no word is cut through and the row keeps its length.
 - **What folds inside a block closes on `--t-shift`, with its width**, never on a `Reveal`'s own 520ms.
 - The seated outline is under the block from the tap, so the block uncovers it as it draws back.
 - A change during a wash or a flow starts a second one over the first, so nothing jumps back.

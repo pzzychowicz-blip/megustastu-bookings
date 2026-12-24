@@ -1416,13 +1416,21 @@ export function Collapsible({ title, subtitle, summary, defaultOpen = false, ope
 // focus and no ARIA of their own, which is exactly the condition under which
 // the role is honoured, and it needs no ids to keep in step.
 //
+// `fade` (v19.2.0, Patryk) — horizontal only: what leaves fades out FIRST and its room
+// closes after it, and what arrives gets its room while that closes and then fades in, so
+// a pill is never cut through its letters, and a row where one replaces another keeps its
+// length. In all --t-tap + --t-move + --t-tap, inside the default speed's hold, which is
+// what it needs (tests/row-slots.test.js holds the sum). The room that opens starts half
+// a tap ahead, because an opening waits two frames: behind, the row was shorter for a
+// moment, and on a phone the pill of the next line hopped up into it and back.
+//
 // `inert` (v18.3.2, O3) — marks the outer wrapper `inert`, for a row that is
 // LEAVING: it stays drawn for the length of its collapse, from the children
 // cached here, and a card on its way out must not take a tap, a focus or a
 // screen reader's attention. One attribute does all three, where the WA list's
 // departing row needed `pointer-events`, a `tabIndex` and a click guard, and
 // was still announced. A real boolean, for App's `anyModal` reason.
-export function Reveal({ show, children, style, horizontal = false, end = false, speed = "reveal", presentational = false, inert = false, tag = "div" }) {
+export function Reveal({ show, children, style, horizontal = false, end = false, speed = "reveal", presentational = false, inert = false, tag = "div", fade = false }) {
   // v18.19.0: `tag="span"` for a Reveal inside phrasing content (a <button>
   // holds no <div>): CountBadge's inline count. Both boxes take it; a
   // horizontal Reveal sets both boxes' `display`, so there the element changes
@@ -1524,7 +1532,9 @@ export function Reveal({ show, children, style, horizontal = false, end = false,
   // the group in a `flexShrink: 0` box. Read every edge: the end you pin cannot
   // move, so it cannot show a squeeze.
   const track = horizontal
-    ? { display: "inline-grid", gridTemplateColumns: isOpen ? "1fr" : "0fr", justifyContent: end ? "end" : undefined, transition: "grid-template-columns " + ease + ", opacity " + ease }
+    ? { display: "inline-grid", gridTemplateColumns: isOpen ? "1fr" : "0fr", justifyContent: end ? "end" : undefined, transition: !fade ? "grid-template-columns " + ease + ", opacity " + ease
+        : isOpen ? "grid-template-columns " + M.move + " calc(var(--t-tap) / 2), opacity " + M.tap + " var(--t-shift)"
+        : "opacity " + M.tap + ", grid-template-columns " + M.move + " var(--t-tap)" }
     : { display: "grid", gridTemplateRows: isOpen ? "1fr" : "0fr", transition: "grid-template-rows " + ease + ", opacity " + ease };
   // v16.1.1: the horizontal inner track is a flex box (align-items:center) so the
   // revealed child is vertically centred without an inherited-font line-box strut
@@ -1606,9 +1616,10 @@ export function TurnChevron({ open, size = IC.control, flip = false }) {
 // open on the list's ROW_FOLD, the row's geometry rather than a disclosure). As
 // the FIRST item of a row it works the same: the slot's own gap then sits in
 // front of the row's padding while it opens, and the row's gap follows it.
-export function RowSlot({ show, gap, children, speed = "reveal" }) {
+// `fade` (v19.2.0) is Reveal's.
+export function RowSlot({ show, gap, children, speed = "reveal", fade = false }) {
   return (
-    <Reveal horizontal show={show} inert={!show} speed={speed} style={{ marginLeft: -gap }}>
+    <Reveal horizontal show={show} inert={!show} speed={speed} fade={fade} style={{ marginLeft: -gap }}>
       {children ? <span style={{ display: "inline-flex", alignItems: "center", flexShrink: 0, whiteSpace: "nowrap", paddingLeft: gap }}>{children}</span> : null}
     </Reveal>
   );

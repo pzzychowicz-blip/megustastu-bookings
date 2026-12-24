@@ -44939,3 +44939,13 @@ two quick taps seated a party and completed them. For 500ms after a tap that car
 Measured on DEV at 90, 180 and 300ms: the party ends seated.
 
 *Gate (commit 5):* main entry 579.74 kB / 177.26 kB gz, 6059 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 6 — the form's Status section says the status it has, and its buttons fade (Patryk).** `StatusNow.jsx`: "Status
+[Confirmed]  Change to:" over the buttons, the badges cross-fading. The buttons no longer slide shut through their
+letters: the tapped one fades, then its room closes while the returning one's opens, then that fades in (`fade` on
+`Reveal` and `RowSlot`). "Change to:" was first at the head of the buttons, as in the lab, where Pending did not fit the
+line and the form below jumped 46px on every change; it ends the line above now. On a phone Cancelled hopped a line up and
+back for some frames, because an opening starts two frames after a closing, so it is given a head start. No hop at 390px
+at 1x and 4x CPU slowdown.
+
+*Gate (commit 6):* main entry 580.47 kB / 177.43 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.

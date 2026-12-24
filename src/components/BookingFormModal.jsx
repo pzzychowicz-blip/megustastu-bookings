@@ -100,6 +100,7 @@ import { cleanTagIds, editTagIds, toggleTagEdit } from "../lib/tags";
 import { keyHint } from "../lib/shortcuts";
 import { TagChips } from "./TagChips";
 import { StatusWash } from "./StatusWash";
+import { StatusNow } from "./StatusNow";
 
 // v16.3.0: weekday names for the "Repeat weekly" hint (UTC getUTCDay order).
 // v18.0.0 session 8: WEEKDAY_NAMES is gone — the list lives in lib/day.js, and
@@ -897,15 +898,15 @@ export function BookingFormModal({
       .filter(function(s){return s!==form.status;})
       .filter(function(s){return s!=="seated"||!noSeat;});
   })();
-  const quickStatusBtns=editId?<Section style={{position:"relative"}}><StatusWash status={form.status} color={STATUS_BTN_BG[form.status]} /><div style={{position:"relative",zIndex:1,display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}><span style={{fontSize: T.body,color:"var(--text-secondary)",fontWeight: FW.medium,marginRight:4}}>Status:</span>{STATUS_ROW.map(function(s){const offered=statusTargets.indexOf(s)>=0;return (
+  const quickStatusBtns=editId?<Section style={{position:"relative"}}><StatusWash status={form.status} color={STATUS_BTN_BG[form.status]} /><div style={{position:"relative",zIndex:1}}><StatusNow status={form.status} all={STATUS_ROW} /><div role="group" aria-label="Change status to" style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>{STATUS_ROW.map(function(s){const offered=statusTargets.indexOf(s)>=0;return (
         // v17.10.0: the per-status mark, from the ONE source in Icons.jsx that
         // this row, the List card and the quick-status popup all read.
-        <RowSlot key={s} show={offered} gap={6}>{offered?<button
+        <RowSlot key={s} show={offered} gap={6} fade>{offered?<button
           className="mgt-hover-scale"
           style={mkBtn({background:STATUS_BTN_BG[s],color:BLOCK_INK[s]||"var(--text-on-accent)",textTransform:"capitalize",minHeight:H.control,display:"inline-flex",alignItems:"center",gap:6})}
           title={s==="cancelled"?"Cancel this booking (asks again first)":"Change this booking's status to "+s+", saved with the booking"}
           onClick={function(){if(s==="cancelled"){onRequestCancel(editId);return;}setForm(function(f){return Object.assign({},f,{status:s});});}}><StatusIcon status={s} size={IC.control} />{s}</button>:null}</RowSlot>
-      );})}</div></Section>:null;
+      );})}</div></div></Section>:null;
 
   // v19.0.3 (Patryk): History and Delete live in one ⋯, "as the one which
   // exists in the WhatsApp inbox" (ActionMenu, the inbox's own menu, shared).
