@@ -164,6 +164,7 @@ describe("a removal the server has not taken", () => {
     h.fn = compile(ROLES, LIFTED, {
       db: null, ref: (db, node) => node, lastStampRef: { current: 0 }, lastPatchSigRef: { current: null },
       console: { warn: () => {} },
+      trackLoose: () => {},   // v19.3.0 (#1)
       setWriteWarning: (t) => { h.warned = t; },
       update: (node, patch) => {
         // What is held by the time the SDK echoes the write on this device.

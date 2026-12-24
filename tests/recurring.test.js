@@ -43,9 +43,13 @@ function doSaveNewBody() {
   return APP.slice(start, end);
 }
 
+const followBody = () => APP.slice(APP.indexOf("function followBooking("), APP.indexOf("function doSaveNew("));
+
 describe("Repeat weekly writes its rule only once the save cannot be refused (B2)", () => {
   it("calls addRule exactly once in doSaveNew", () => {
-    expect(doSaveNewBody().split("addRule(").length - 1).toBe(1);
+    // v19.3.0 (#1): in what its landing calls, which a page opened later calls too.
+    expect(doSaveNewBody()).not.toContain("addRule(");
+    expect(followBody().split("addRule(").length - 1).toBe(1);
   });
 
   // v18.4.6: and only once the booking has LANDED. The one `addRule` is the
@@ -57,10 +61,12 @@ describe("Repeat weekly writes its rule only once the save cannot be refused (B2
     const write = body.indexOf("saveBookings(plan.next,false,");
     expect(lastRefusal).toBeGreaterThan(-1);
     expect(write).toBeGreaterThan(lastRefusal);
-    // v18.4.8: the report carries more than the rule (the waitlist party),
-    // so the rule is one line of `onLanded`, and still the only `addRule`.
-    expect(body.slice(write)).toMatch(/onLanded:function\(\)\{\s*if\(plan\.rule\) addRule\(plan\.rule\);/);
-    expect((body.match(/addRule\(/g) || []).length).toBe(1);
+    // v18.4.8: the report carries more than the rule (the waitlist party).
+    // v19.3.0 (#1): all of it is `followBooking`, from the data kept beside the booking.
+    expect(body).toMatch(/const after=\{id:plan\.id,rule:plan\.rule\|\|null,/);
+    expect(body.slice(write)).toMatch(/onLanded:function\(\)\{followBooking\(after\);\}/);
+    // And never a second rule for one booking, whose answer can be lost and asked again.
+    expect(followBody()).toContain("if(after.rule&&!recurring.rules.some(function(r){return r.id===after.rule.id;})) addRule(after.rule);");
   });
 
   // v18.3.4: the rule and the booking are `buildBooking`'s, so these run it.
@@ -229,7 +235,7 @@ describe("the wiring", () => {
     });
     expect(plan.rule.startDate).toBe("2099-06-17");
     expect(plan.rule.weekday, "a Wednesday").toBe(3);
-    expect(doSaveNewBody()).toMatch(/onLanded:function\(\)\{\s*if\(plan\.rule\) addRule\(plan\.rule\);/);
+    expect(doSaveNewBody()).toMatch(/onLanded:function\(\)\{followBooking\(after\);\}/);
   });
 });
 

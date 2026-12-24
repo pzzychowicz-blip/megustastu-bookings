@@ -26,6 +26,8 @@ export function escapeAction(K,id){
     // The discard confirm is raised BY the surface below it, so Esc dismisses it
     // and returns you to what you were editing — the safe direction.
     case "discard":     return function(){K.setConfirmDiscard(null);};
+    // v19.3.0 (#1): Escape is Stay, and so is Enter: signing out loses the changes.
+    case "logout":      return function(){K.setConfirmLogout(null);};
     case "reminder":    return K.requestCloseReminderEditor;
     case "reminderdel": return function(){K.setConfirmReminderDel(null);};
     // requestCloseSettings owns the tab reset, on both its paths.
@@ -88,7 +90,7 @@ export function escapeAction(K,id){
 // Enter's own order, top-first — see the note at the Enter branch for why it is
 // not MODAL_Z reversed. An id absent from this list falls through to the next
 // one down, which is what the old `if` chain did by simply not mentioning it.
-export const MODAL_ENTER_ORDER=["approve","discard","bothchanged","reminder","reminderdel","manual","kitchen",
+export const MODAL_ENTER_ORDER=["approve","discard","logout","bothchanged","reminder","reminderdel","manual","kitchen",
   "reshuffle","del","prefpicker","walkin","form"];
 // /code-review: a `switch`, like escapeAction above. These two solve the same
 // dispatch problem ten lines apart and were written in two different shapes,
@@ -107,6 +109,7 @@ export function enterAction(K,id,e){
     // dialog rather than a button to keep exactly that from happening. A Discard
     // someone tabbed to still takes its own Enter (`activatesItself`).
     case "discard":     e.preventDefault();K.setConfirmDiscard(null);return;
+    case "logout":      e.preventDefault();K.setConfirmLogout(null);return;
     case "reminder":
       // Save only a valid draft; an invalid one swallows the key rather than
       // letting it reach the surface underneath.

@@ -182,7 +182,7 @@ export const UNDO_THINGS=TOGETHER.concat(BOOKING_FIELDS.map(function(row){return
 function alike(keys,a,b){return keys.every(function(k){return undoValue(a[k])===undoValue(b[k]);});}
 function offTheDay(after,now){return !now||(now.status==="cancelled"&&after.status!=="cancelled");}
 function satSince(after,now){return now.status!==after.status&&(now.status==="seated"||now.status==="completed");}
-function linesBeside(list,other){
+export function linesBeside(list,other){
   return (list||[]).filter(function(h){return !(other||[]).some(function(o){return o&&h&&o.at===h.at&&o.by===h.by&&o.action===h.action;});});
 }
 

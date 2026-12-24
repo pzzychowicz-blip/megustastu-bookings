@@ -96,7 +96,7 @@ describe("where it shows", () => {
     expect(save).toMatch(/const zoneNote=!mt\.length&&edited&&offZone\(edited\)/);
     expect(save).toMatch(/flash:\(needsR\|\|swapAffected\|\|f\.status==="completed"\|\|seatingNow\|\|zoneNote\)\?\{kind:\(seatingNow\|\|!movedOthers\(bookings,fin,\[editId\]\)\)\?"saved":null,note:zoneNote\}:null,/);
     expect(app.match(/if\(plan\.flash&&ok\) flash\(plan\.flash\.kind,plan\.flash\.note\);/g) || []).toHaveLength(2);
-    expect(app).toMatch(/setReshuffledMsg\(savedToast\(k,active\)\+\(note\?" "\+note:""\)\);/);
+    expect(app).toMatch(/setReshuffledMsg\(\(here\|\|savedToast\(k,active\)\)\+\(note\?" "\+note:""\)\);/);
   });
   it("the waitlist no longer filters out the other zone", () => {
     expect(read("lib/waitlist-match.js")).not.toMatch(/inZone/);

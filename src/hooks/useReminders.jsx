@@ -118,7 +118,7 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
     },function(){
       const entry=settingsWriteEntry("reminders",prev,computed,{auto:isSilent===true});
       if(entry) emitActivity([entry]);
-    });
+    },undefined,{loose:!isSilent});
     // v18.20.0: what was stored, for Settings' Undo (null above: a refused
     // save records nothing). The three savers below hand it on.
     return computed;
@@ -131,7 +131,7 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
     const computed=typeof next==="function"?next(reminderFiresRef.current):next;
     reminderFiresRef.current=computed;
     setReminderFires(computed);
-    writeWithRev("reminderFires",computed,reminderFiresRevRef,function(){});
+    writeWithRev("reminderFires",computed,reminderFiresRevRef,function(){},undefined,undefined,{loose:false});
   }
   // Firebase listeners — reminders. Array stored; object-form also tolerated
   // (defensive — matches the tableBlocks pattern).
@@ -264,6 +264,9 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
       const told=keptSentence(REMINDER_MERGE,"Reminder",kept,[],NO_CTX);
       if(told) setWriteWarning(told);
     }
+    // v19.3.0 (#1, Patryk): a save refused before the first read keeps the editor open,
+    // with what was typed in it (`saveReminders` has said why).
+    if(saved===null) return null;
     setReminderEditor(null);
     return saved;
   }

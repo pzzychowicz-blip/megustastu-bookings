@@ -58,6 +58,7 @@ import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
 import { sanitizePinLock } from "../lib/session-lock";
 import { readPinPolicy, writePinPolicy, pinState } from "../lib/pin-store";
 import { isListedLeaver, holdLeavers } from "../lib/pin-roster";
+import { trackLoose } from "../lib/outbox-store";
 import { sanitizeLockAll, withoutLockAll, hearLockAll, pressLockAll } from "../lib/lock-all";
 
 // The flag's node. `v` is the presence marker every settings node carries —
@@ -220,7 +221,9 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
 
     // v18.0.0 session 8: `node` is "roles" or "invites", so one hook point names
     // whichever this call was for. Success path only — `.then` before `.catch`.
-    update(ref(db, node), patch).then(function () {
+    const sent = update(ref(db, node), patch);
+    trackLoose(sent);   // v19.3.0 (#1): lost with the page, so leaving asks first
+    sent.then(function () {
       const entry = settingsWriteEntry(node, prev, computed);
       if (entry) emitActivity([entry]);
     }).catch(function (err) {

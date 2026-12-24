@@ -45,11 +45,14 @@ import { spendApproval } from "../lib/approval";
 // this hook keeps the refs, listeners, effects and setState. See its header.
 import {
   buildPatch, patchSignature, isDuplicatePatch, writeGate,
-  isStaleGap, replayOutcome, tellDiscarded, describeWrite, withWarning, STALE_GAP_MS, MAX_RETRIES,
+  isStaleGap, replayOutcome, tellDiscarded, describeWrite, withWarning, STALE_GAP_MS, MAX_RETRIES, RETRY_MS,
 } from "../lib/write-path";
 import { todayStr } from "../lib/day";
 import { restart } from "../lib/message-time";
 import { useAskAgain } from "./useAskAgain";
+// v19.3.0 (#1): what is not on the server yet is on the device (lib/outbox.js).
+import { rowsBetween, applyKept } from "../lib/outbox";
+import { keepUnsent, forgetUnsent, releaseUnsent, parkUnsent, touchesUnsent, trackLoose } from "../lib/outbox-store";
 
 // v17.10.1: how long `.info/connected` may stay false, with the page in the
 // FOREGROUND, before we reset the SDK's reconnect backoff ourselves.
@@ -214,6 +217,9 @@ export function usePersistence({ autoOptimizer, nowMins }){
   // a string-keyed child is never mixed into the integer-indexed array.
   const arrayShapeRef=useRef(false);
   const migratedRef=useRef(false); // guards the one-time array→keyed migration write
+  // v19.3.0 (#1): false once this hook has gone (another person signed in). What its queue
+  // still holds is on the device, and is let go of for the next page to send.
+  const aliveRef=useRef(false);
   // v15.4.0: auto-retry queue. A user write blocked by the stale gate, or rejected
   // by the server rule, is parked here as its original updater function and replayed
   // on freshly-resynced data after resync() completes (capped at MAX_RETRIES). Only
@@ -247,6 +253,13 @@ export function usePersistence({ autoOptimizer, nowMins }){
   // holds labels only. The two are written together, never separately.
   const parkedRef=useRef([]);
   const [parkedWrites,setParkedWrites]=useState([]);
+  useEffect(function(){
+    aliveRef.current=true;
+    return function(){
+      aliveRef.current=false;
+      pendingRetriesRef.current.concat(parkedRef.current).forEach(function(it){releaseUnsent(it.kept);});
+    };
+  },[]);
   // Bails out of the render when the labels are unchanged — the same
   // return-the-same-reference contract `bookingsAfterAction` and `useDismissals`
   // keep, and the reason `drainPending` can call this unconditionally.
@@ -286,7 +299,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
     const items=parkedRef.current;
     parkedRef.current=[];
     syncParked();
-    items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);});
+    items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);forgetUnsent(it.kept,false);});
   }
   function clearStale(){
     staleRef.current=false;
@@ -316,14 +329,14 @@ export function usePersistence({ autoOptimizer, nowMins }){
       // name computed for the first attempt. That is also what closes the race
       // below — a retry is dispatched from a promise callback, where React
       // defers the render that would compute a fresh one.
-      if(d.action==="retry"){saveBookings(item.fn,false,item.report,d.tries,item.label);}
-      else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);}
+      if(d.action==="retry"){saveBookings(item.fn,false,item.report,d.tries,item.label,item.kept);}
+      else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);forgetUnsent(item.kept,false);}
       // v17.16.9: PARK, don't drop. See parkedRef above for what dropping cost.
       // No `setWriteWarning` here any more: the parked banner carries the message,
       // and a dismissible red banner beside an undismissable one saying the same
       // thing is two notices for one fault. The red banner keeps its other three
       // callers (not loaded, empty-array refusal, blocks rejected) unchanged.
-      else{parkedRef.current=parkedRef.current.concat([item]);}
+      else{parkedRef.current=parkedRef.current.concat([item]);parkUnsent(item.kept);}
     });
     if(refusals.length) setWriteWarning(function(was){return withWarning(was,refusals);});
     syncParked();
@@ -440,18 +453,41 @@ export function usePersistence({ autoOptimizer, nowMins }){
   //                       connection then has no local copy of it to roll back:
   //                       a landing is heard as anybody's write is, and a
   //                       refusal is put right by the resync below, as always
-  function saveBookings(next,isSilent,report,tryN,carriedLabel){
+  //
+  // v19.3.0 (#1): a person's change is put on the device before it is sent, and taken off
+  // when the server has it or never will (lib/outbox.js). `kept` is where, and it rides
+  // with the queued item as the report does. Three keys of the report are for it:
+  //   after, skip         plain data, kept beside the rows for a page that opens after
+  //                       this one has gone (`useOutbox`): what `onLanded` would do, and
+  //                       the standing booking's day to mark before a delete
+  //   keep: false         not kept, as a write with `via` never is
+  function saveBookings(next,isSilent,report,tryN,carriedLabel,kept){
     tryN=tryN||0;
+    const again=!!(report&&report.kept);       // what a page that has gone left behind
+    if(!kept&&again) kept=report.kept;
+    // On the device, as the rows this attempt changes. A write the app makes by itself is
+    // made again by any device, so it is kept only where it stands on something unsent.
+    function keep(prev,computed,label){
+      if(report&&(report.via||report.keep===false)) return false;
+      const rows=rowsBetween(prev,computed);
+      if(!rows.length) return true;
+      if(isSilent&&!touchesUnsent("bookings",rows.map(function(r){return r.id;}))) return true;
+      const id=keepUnsent({node:"bookings",rows:rows,label:label,subject:report&&report.subject!=null?report.subject:null,silent:isSilent===true,after:(report&&report.after)||null,skip:(report&&report.skip)||null},kept);
+      kept=id||kept;
+      return !!id||isSilent===true;
+    }
     // Once per report, whichever attempt lands. In its own try: this runs
     // inside the write's `.then`, where a throw would reach the `.catch`
     // below it and queue a write that landed for a retry.
     function landed(){
-      if(!report||typeof report.onLanded!=="function"||LANDED.has(report)) return;
-      LANDED.add(report);
-      try{report.onLanded();}catch(e){console.warn("[SAFE] a bookings write landed, and what followed it threw.",e);}
+      if(report&&typeof report.onLanded==="function"&&!LANDED.has(report)){
+        LANDED.add(report);
+        try{report.onLanded();}catch(e){console.warn("[SAFE] a bookings write landed, and what followed it threw.",e);}
+      }
+      forgetUnsent(kept,true);
     }
     // v18.4.8: this attempt is the write's last, and it did not land.
-    function dropped(){tellDiscarded(report,LANDED,DISCARDED);}
+    function dropped(){tellDiscarded(report,LANDED,DISCARDED);forgetUnsent(kept,false);}
     // v18.13.0 (#25): every gate below is decided by `writeGate` (lib/write-path.js),
     // which holds their order; this hook carries the verdict out. The first half is
     // asked before `next` runs, the rest once there is a `computed`.
@@ -460,7 +496,8 @@ export function usePersistence({ autoOptimizer, nowMins }){
     // build the database is ahead of would write this booking without the
     // fields it does not know. Not parked: a replay from this build would
     // drop them just the same. App shows the "refresh this device" card.
-    if(early.verdict==="refuse"){dropped();return false;}
+    // v19.3.0: one already on the device stays there, for the build that can send it.
+    if(early.verdict==="refuse"){tellDiscarded(report,LANDED,DISCARDED);releaseUnsent(kept);return false;}
     // v15.2.0/v15.4.0: staleness gate FIRST — hold the SERVER write when the local
     // snapshot may be stale, so a frozen tab's stale data never lands on the server.
     // This is NOT a red error: a user write is PARKED for auto-replay on freshly-
@@ -499,7 +536,9 @@ export function usePersistence({ autoOptimizer, nowMins }){
         // and removing a working defence is not this commit's job.
         const prevHeld=bookingsRef.current;
         const computedHeld=next(prevHeld);
-        const item={fn:next,tries:tryN,label:carriedLabel||describeWrite(prevHeld,computedHeld,report&&report.subject),report:report};
+        const label=carriedLabel||describeWrite(prevHeld,computedHeld,report&&report.subject);
+        keep(prevHeld,computedHeld,label);
+        const item={fn:next,tries:tryN,label:label,report:report,kept:kept};
         pendingRetriesRef.current.push(item);
         // v15.6.0: optimistic show. Apply the user's change to LOCAL state NOW so it's
         // visible immediately — previously a held write stayed invisible until resync
@@ -512,7 +551,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
         setBookings(computedHeld);
         // v19.0.0 phase 10: queued IS the approved action (`spendApproval`, only
         // for a person's first attempt: a replay would spend somebody's next one).
-        if(!tryN) spendApproval();
+        if(!tryN&&!again) spendApproval();
       }
       else dropped();
       markStale();
@@ -520,13 +559,20 @@ export function usePersistence({ autoOptimizer, nowMins }){
     }
     let dispatched=true;
     function persist(prev,computed,gate){
+      // Back in the queue, for the resync that `markStale` starts. A page that has gone
+      // on to somebody else leaves it to the next one (`claimUnsent`).
+      function queueAgain(label){
+        if(aliveRef.current) pendingRetriesRef.current.push({fn:next,tries:tryN,label:label,report:report,kept:kept});
+        else releaseUnsent(kept);
+      }
       // v15.5.0: still on the legacy single-array shape (migration not yet echoed) —
       // hold the write so a string-keyed child is never mixed into the integer array.
       // Treated like the stale gate: queue the user write + kick a resync; once the
       // keyed shape lands (arrayShapeRef clears) the queued retry succeeds.
       if(gate.gate==="array-shape"){
         console.warn("[SAFE] bookings write held — legacy array shape, migration to per-booking nodes pending.");
-        if(typeof next==="function"&&!isSilent) pendingRetriesRef.current.push({fn:next,tries:tryN,label:carriedLabel||describeWrite(prev,computed,report&&report.subject),report:report});
+        const held=carriedLabel||describeWrite(prev,computed,report&&report.subject);
+        if(typeof next==="function"&&!isSilent){keep(prev,computed,held);queueAgain(held);}
         else dropped();
         markStale();
         dispatched=false;return;
@@ -562,7 +608,10 @@ export function usePersistence({ autoOptimizer, nowMins }){
       // FULFILS, so the reverse order would log every refused or parked write
       // as though it had landed, turning the log into a record of what people
       // tried to do. A retry that eventually lands logs once, when it lands.
+      const label=carriedLabel||describeWrite(prev,computed,report&&report.subject);
+      const safe=keep(prev,computed,label);
       const sent=report&&report.via?report.via("bookings",patch):update(ref(db,"bookings"),patch);
+      if(!safe) trackLoose(sent);
       sent.then(function(){
         emitActivity(bookingWriteEntries(prev,computed,{auto:isSilent===true}));
         landed();
@@ -579,7 +628,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
         // parked banner, and the booking drawn from local state with nothing
         // on the server. Cleared only if it is still this patch's.
         if(lastPatchSigRef.current.sig===sig) lastPatchSigRef.current={sig:"",at:0};
-        if(typeof next==="function"&&!isSilent) pendingRetriesRef.current.push({fn:next,tries:tryN,label:carriedLabel||describeWrite(prev,computed,report&&report.subject),report:report});
+        if(typeof next==="function"&&!isSilent) queueAgain(label);
         else dropped();
         markStale();
       });
@@ -622,7 +671,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
     setBookings(computed);
     // v19.0.0 phase 10: a manager's approval covers ONE action, and this is it.
     // Never an auto-effect's write, nor a replay's.
-    if(!isSilent&&!tryN) spendApproval();
+    if(!isSilent&&!tryN&&!again) spendApproval();
     persist(prev,computed,gate);
     return dispatched;
   }
@@ -635,12 +684,18 @@ export function usePersistence({ autoOptimizer, nowMins }){
   // block refused before the first read answered TRUE. `addBlock` / `removeBlock`
   // stop on the answer now and BlockModal says so: not the red banner, which sits
   // collapsed under the dialog's blur (measured), where the sentence cannot be read.
-  function saveBlocks(next,isSilent){
+  //
+  // v19.3.0 (#1): a person's change is kept on the device until the server has it, and one
+  // the server refused, because another device had changed the list, is made again on the
+  // list as it is now (`again`): blocks are only added and removed, so both changes stand.
+  // Said, as before, if that goes on failing.
+  function saveBlocks(next,isSilent,again){
     // v15.2.0/v15.4.0: same staleness gate as saveBookings — held, not errored.
     const early=writeGate({gap:isStaleGap(lastBeatRef.current,Date.now()),stale:staleRef.current});
     if(early.gate==="gap") gapTrip();
     if(early.verdict==="hold"){
       console.warn("[SAFE] tableBlocks write held — local data may be stale; resyncing first.");
+      if(again) releaseUnsent(again.kept);
       markStale();
       return false;
     }
@@ -648,15 +703,27 @@ export function usePersistence({ autoOptimizer, nowMins }){
       // v16.0.0: revision-CAS write (lib/revGuard.js) — a stale device's rev is
       // behind the server's, so its overwrite is rejected server-side; the SDK's
       // rollback echo then restores local state via the onValue listeners.
+      const rows=rowsBetween(prev,computed),tries=(again&&again.tries)||0;
+      const kept=isSilent||!rows.length?null:keepUnsent({node:"tableBlocks",rows:rows,label:"Table blocks"},again&&again.kept);
+      if(again&&!rows.length){forgetUnsent(again.kept,true);return;}   // it had arrived
       writeWithRev("tableBlocks",computed,blocksRevRef,function(){
+        if(kept&&tries<MAX_RETRIES){
+          setTimeout(function(){
+            if(aliveRef.current) saveBlocks(function(now){return applyKept(now,{node:"tableBlocks",rows:rows}).list;},isSilent,{kept:kept,tries:tries+1});
+            else releaseUnsent(kept);
+          },RETRY_MS*(tries+1));
+          return;
+        }
+        forgetUnsent(kept,false);
         if(!isSilent) setWriteWarning("Couldn't save — this device's data was out of date and has been refreshed. Please redo the change.");
       },function(){
+        forgetUnsent(kept,true);
         // `prev` is declared BELOW this function but read only when `persist`
         // is CALLED, which happens after that line has run — so the closure is
         // over an initialised binding, not a TDZ one.
         const entry=settingsWriteEntry("tableBlocks",prev,computed,{auto:isSilent===true});
         if(entry) emitActivity([entry]);
-      });
+      },null,{loose:!isSilent&&!kept,onBlocked:function(){releaseUnsent(kept);}});
     }
     // v17.16.10 (CT-2A-09): same conversion as saveBookings, and it also
     // collapses the two branches — the value form and the function form differ
@@ -669,11 +736,12 @@ export function usePersistence({ autoOptimizer, nowMins }){
     // Asked before the mirror moves, as `saveBookings` does: a refusal changes nothing.
     if(writeGate({loaded:blocksLoaded.current}).verdict==="refuse"){
       console.warn("[SAFE] Refused to write tableBlocks — initial read has not completed yet.");
+      if(again) releaseUnsent(again.kept);
       return false;
     }
     blocksRef.current=computed;
     setTableBlocks(computed);
-    if(!isSilent) spendApproval();
+    if(!isSilent&&!again) spendApproval();
     persist(computed);
     return true;
   }
@@ -1095,6 +1163,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
     retryLoad, loadRetry: askLoad.state,
     // v18.1.1: one read of the whole database, for "Download backup".
     readDatabaseRoot,
+    blocksLoaded,
     // firstLoadCount is exposed as a ref because the load-banner JSX in
     // BookingApp reads .current to show the booking count from the first
     // successful Firebase load. It must remain a ref (not state) so

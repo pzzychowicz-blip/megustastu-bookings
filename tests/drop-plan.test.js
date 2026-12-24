@@ -458,7 +458,7 @@ describe("BookingApp's saveMove", () => {
     expect(fn).toContain("if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(");
   });
   it("keeps the deleted-elsewhere report, and a reshuffle has no subject", () => {
-    expect(fn).toContain("Object.assign(id==null?{}:goneReport(id),{onLanded:");
+    expect(fn).toContain("Object.assign(id==null?{}:goneReport(id),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:");
   });
   it("carries all three kinds of move", () => {
     expect(flat).toContain('saveMove(plan.transform,id,"move",plan.done,');

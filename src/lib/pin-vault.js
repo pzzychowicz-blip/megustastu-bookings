@@ -67,6 +67,7 @@ import { pinState, setPinVault, sanitizePinVault, markUnlocked, clearPinStorage 
 import { shortName } from "./lock-screen";
 import { sessionLine, logSession } from "./session-log";
 import { emitActivity } from "./activitySink";
+import { forgetAllUnsent } from "./outbox-store";
 
 export * from "./pin-store";
 
@@ -536,6 +537,7 @@ export async function removePerson(uid) {
     return { error: "forget" };
   }
   setPinVault(withoutPerson(pinState().vault, uid));
+  forgetAllUnsent(uid);   // v19.3.0 (#1): it names guests, and only they could send it
   return { ok: true };
 }
 

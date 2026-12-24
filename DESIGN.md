@@ -252,7 +252,7 @@ read its reason before simplifying it.
   of Delete, Cancel booking or Archive keeps `Back` on the left and the action on the right, because the
   right-hand button is what you came for. "Unsaved changes" follows a Back, ✕ or outside tap, perhaps by
   mistake, so there the way back takes the right, in solid blue where the thumb goes for Save, Discard the
-  left in its solid red, and Enter and Escape both keep editing. Its title names the situation, and its second
+  left in its solid red, and Enter and Escape both keep editing. Log out's question (v19.3.0) is built the same, with Stay on the right, because it is asked only when unsent changes would be lost. Its title names the situation, and its second
   sentence what the loss costs. The "Couldn't save" banner follows the same rule: Retry on the right, Discard
   on the left in two taps (`PARKED_ARMED_W`), in slate, because a red there would read as cancelling the
   booking.

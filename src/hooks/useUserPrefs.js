@@ -192,7 +192,7 @@ export function useUserPrefs(uid){
     }
     const next = sanitizeUserPrefs({ ...userPrefs, ...(partial || {}) });
     setUP(next);
-    writeWithRev(path, next, revRef);
+    writeWithRev(path, next, revRef, undefined, undefined, undefined, { loose: false });   // this device holds a copy
   }
 
   return { userPrefs, prefsLoaded, saveUserPrefs };

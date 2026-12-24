@@ -92,6 +92,10 @@ import { changedLine, clashAsk, sameAsk, keptSentence } from "./lib/merge-copy";
 import { useFollowRow } from "./hooks/useFollowRow";
 import { useDayTurn } from "./hooks/useDayTurn";
 import { withWarning } from "./lib/write-path";
+// v19.3.0 (#1): what this device still has to send, and what is said about it.
+import { toldSentences, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
+import { unsentState, forgetAllUnsent } from "./lib/outbox-store";
+import { NOT_LOADED_FORM } from "./lib/dbError";
 import { BothChangedModal } from "./components/BothChangedModal";
 import { joinPhone } from "./lib/phone-countries";
 import { sameDraft } from "./lib/drafts";
@@ -303,6 +307,7 @@ import { BookingFormModal } from "./components/BookingFormModal";
 import { useWinW } from "./hooks/useWinW";
 import { useWinH } from "./hooks/useWinH";
 import { useUndoPill } from "./hooks/useUndoPill";
+import { useOutbox } from "./hooks/useOutbox";
 import { isCompact } from "./lib/compact-shell";
 // v18.2.0: whether the Summary shares the date controls' flex line — see
 // DATE_CTRL_DROP and the hook's own header.
@@ -1015,6 +1020,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // callers as of v17.8.0.
   const confirmDiscard = modalOpen.discard || null;
   const setConfirmDiscard = setModalFns.discard;
+  // v19.3.0 (#1, Patryk): Log out with changes not sent yet. Payload: {n}, how many.
+  const confirmLogout = modalOpen.logout || null;
+  const setConfirmLogout = setModalFns.logout;
   // v19.0.0 phase 10: "Approval needed" (ApprovalModal), a refusal a manager on
   // this PIN device can approve. Payload: `refused`'s `how` with the ask.
   const approveAsk = modalOpen.approve || null;
@@ -1237,7 +1245,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     parkedWrites, retryParked, discardParked,
     loadBannerShown, reconnectShown, resyncing, bookingsReady,
     loadStalled, readError, hasConnected, reconnectNow, reconnectState, retryLoad, loadRetry,
-    firstLoadCount, readDatabaseRoot,
+    firstLoadCount, blocksLoaded, readDatabaseRoot,
   } = usePersistence({ autoOptimizer, nowMins });
 
   // v18.14.0 (correction 34, Patryk): the one lazy surface whose frame is drawn before
@@ -1475,13 +1483,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     reminderChanged, reminderGone, reminderAsk,
   } = useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged });
   // ── v16.0.0: Waitlist state ─────────────────────────────────────────────────
-  const { waitlist, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry: holdWaitlistEntry, releaseEntry: releaseWaitlistEntry } = useWaitlist({ setWriteWarning });
+  const { waitlist, waitlistLoaded, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry: holdWaitlistEntry, releaseEntry: releaseWaitlistEntry } = useWaitlist({ setWriteWarning });
   // ── v18.0.0: Gift vouchers ──────────────────────────────────────────────────
   // The email is read during render, the way ConnectionStatus reads it — it is
   // stamped onto `issuedBy`/`by` at write time, and `BookingApp` is keyed on
   // uid, so an account switch remounts the subtree rather than needing this to
   // be reactive.
-  const { vouchers, vouchersByCode, issueVoucher, redeemVoucher, unredeemVoucher, voidVoucher } = useVouchers({
+  const { vouchers, vouchersByCode, vouchersLoaded, saveVouchers, issueVoucher, redeemVoucher, unredeemVoucher, voidVoucher } = useVouchers({
     setWriteWarning,
     userEmail: (auth.currentUser && auth.currentUser.email) || "",
     // v18.2.0 phase 81: the activity log's redemptions carry it ("20 €").
@@ -1515,7 +1523,25 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // the reason `hoursSig`, `layoutSig` and `turnBuffer` are all scalars too.
   const vouchersOn = hasModule("vouchers");
   // ── v16.3.0: Recurring / standing bookings ──────────────────────────────────
-  const { recurring, saveRecurring, addRule, updateRule, removeRule, removeRules, setRulesActive, addSkipDate, setEnabled: setRecurringEnabled, setHorizon: setRecurringHorizon } = useRecurring({ setWriteWarning });
+  const { recurring, recurringLoaded, saveRecurring, addRule, updateRule, removeRule, removeRules, setRulesActive, addSkipDate, setEnabled: setRecurringEnabled, setHorizon: setRecurringHorizon } = useRecurring({ setWriteWarning });
+  // ── v19.3.0 (#1): what this device still has to send ───────────────────────
+  // Below every saver it is handed. What App itself does with an entry goes through
+  // `actionsRef`, so a booking sent minutes after this render is followed by the app as
+  // it is then.
+  const outbox=useOutbox({uid:uid,connected:isOnline&&hasConnected,act:{
+    ready:function(){return firstLoadCount.current!==null&&blocksLoaded.current&&vouchersLoaded.current&&waitlistLoaded.current&&recurringLoaded.current&&(!whatsappOn||wa.conversationsLoaded.current);},
+    saveBookings,saveVouchers,saveWaitlist,saveBlocks,
+    skipDay:function(s){addSkipDate(s.ruleId,s.date,true);},
+    hold:function(a){if(a.waitlist) holdWaitlistEntry(a.waitlist);},
+    drop:function(a){if(a.waitlist) releaseWaitlistEntry(a.waitlist);},
+    follow:function(a,moved){actionsRef.current.followBooking(a,moved);},
+    say:function(told){
+      const said=toldSentences(told,actionsRef.current.mergeCtx);
+      if(said.length) setWriteWarning(function(was){return withWarning(was,said);});
+    },
+  }});
+  // …and waiting for the net, not for a person.
+  const unsentN=outbox.unsent.n-outbox.unsent.stuck;
   // ── v18.0.0 session 8: the activity log ────────────────────────────────────
   // Installing the sink is the whole of the write side here — every writer in
   // the app already emits into it, and until this runs `emitActivity` is a
@@ -1552,7 +1578,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // holds is `armUndo`'s to say; how long it is offered is the hook's.
   const refusalUp = refusalOver(permMsg);
   const { undoInfo, showUndo, noteUndo, dropUndo } = useUndoPill(coversUndo({
-    refusal: refusalUp, reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,
+    refusal: refusalUp, reconnected: reconnectShown||outbox.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,
   }));
   const pendingWaitlistRef = useRef(null); // entry id being converted via Book
   // Derived: bookings with seated-today durations synced to live time.
@@ -1577,7 +1603,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // `setSplitMenuFor` for `confirmSplit`, above `activeView` for `split`: a hook's
   // arguments are read at the call, and its outputs are not hoisted.
   // v19.1.0: the full-screen card. Above useShellPrefs, which pins the shell for it.
-  const {full,setFullCard,notesOpen,setNotesOpen,shellRef}=useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length});
+  const {full,setFullCard,notesOpen,setNotesOpen,shellRef}=useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length+outbox.olderLabels.length});
   const [barSlot,setBarSlot]=useState(null);
   const {
     themePref,isDark,onToggleDark,onToggleAutoTheme,
@@ -1876,12 +1902,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     clearRefusal();
     const k=kind||true;
     const active=optimizerActiveFor(viewDate,autoOptimizer);
-    setReshuffledMsg(savedToast(k,active)+(note?" "+note:""));
+    // v19.3.0 (#1, Patryk): with no connection nothing is saved yet but here.
+    const here=!isOnline&&k!=="unmoved"?(unsentState(uid).n?SAVED_HERE:NOT_KEPT):"";
+    setReshuffledMsg((here||savedToast(k,active))+(note?" "+note:""));
     // Offered to the next `armUndo`, which runs synchronously after every
     // `flash` that arms one. Cleared with the flag so a flash that arms NO undo
     // cannot leave the note lying about for a later pill to pick up — the same
     // 3s bound the old live derivation had, now without the truncation.
-    flashNoteRef.current=(k===true&&active)?"tables re-optimised":"";
+    flashNoteRef.current=here?"not sent yet":(k===true&&active)?"tables re-optimised":"";
     setReshuffled(k);
     restart(reshuffledTimer,function(){setReshuffled(false);flashNoteRef.current="";},3000);
   }
@@ -2032,6 +2060,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     if(refused("waitlistManage",{again:function(){const no=actionsRef.current.addDraftToWaitlist(conv);if(no) flashRefusal(no);},gone:function(){return wa.draftGone(conv);}}))return null;
     const w=waitlistEntry(draftPrefill(conv,bookings,wa.contacts,tagList),{checkPhone:true,pinned:generalSettings.pinnedCountries,prefix:generalSettings.phonePrefix});
     if(w.refusal)return w.refusal;
+    if(!waitlistLoaded.current)return NOT_LOADED_FORM;
     addToWaitlist(w.entry);
     return null;
   }
@@ -2058,6 +2087,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // so the match offers only that zone and the row says it.
     const w=waitlistEntry(formRef.current,{checkPhone:true,pinned:generalSettings.pinnedCountries,prefix:generalSettings.phonePrefix,date:viewDate});
     if(w.refusal){setErrorField("phone");setError(w.refusal);return;}
+    // v19.3.0 (#1, Patryk): refused before the first read, the form stays with what was typed.
+    if(!waitlistLoaded.current){setErrorField(null);setError(NOT_LOADED_FORM);return;}
     addToWaitlist(w.entry);
     saveGuardRef.current=DISPATCHED;
     setShowForm(false);
@@ -2069,6 +2100,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v18.11.0: `waitlistEntry`, with no phone check (the form has no phone
     // field) and no zone, which this door never passed.
     // v18.14.0 (/code-review): `onceWalkin`, the same second tap as the form's.
+    if(!waitlistLoaded.current){setWalkinError(NOT_LOADED_FORM);return;}
     onceWalkin(function(){
       addToWaitlist(waitlistEntry(Object.assign({},walkinForm,{date:todayStr(),preference:undefined}),{prefix:generalSettings.phonePrefix}).entry);
       setShowWalkin(false);
@@ -2271,6 +2303,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     const plan=planCustomerDelete(recurring.rules,bookings,o);
     if(plan.pause.length&&!setRulesActive(plan.pause,false)) return;
     saveBookings(plan.transform,false,{
+      // v19.3.0 (#1): not kept on the device. What it erases after the landing dies with
+      // the page, and half an erasure is worse than one that has to be asked for again.
+      keep:false,
       // Everything below erases with no undo, so none of it runs until the
       // customer's bookings ARE anonymised on the server. Every function here
       // reads refs, so a replay minutes later acts on the lists as they are then.
@@ -2382,7 +2417,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // See ./hooks/useWalkin.js.
   const {
     walkinForm, setWalkinForm,
-    walkinError, walkinDirty,
+    walkinError, setWalkinError, walkinDirty,
     getNextWalkinNum,
     openWalkin: openWalkinRaw, saveWalkin: saveWalkinRaw, doSaveWalkin: doSaveWalkinRaw, onceWalkin,
   } = useWalkin({
@@ -2390,6 +2425,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     setViewDate, getUser,
     confirmKitchen, setConfirmKitchen,
     showWalkin, setShowWalkin,   // v17.14.0: an entry in App's modal stack
+    ready: bookingsReady,        // v19.3.0 (#1): nothing can be saved before it
     defaultWalkinSize: generalSettings.defaultWalkinSize,
   });
   // v18.0.0 phase 3: ONE gated wrapper, because `openWalkin` is reached from
@@ -2435,6 +2471,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     else if(which==="specialday") setSpecialDay(null);
     else if(which==="settings") closeSettings();
   }
+
+  // v19.3.0 (#1, Patryk): Log out takes what is still on this device with it, because it
+  // names guests, so it asks first when something is.
+  function askLogout(){
+    const u=unsentState(uid);
+    if(u.n+u.loose){setConfirmLogout({n:u.n+u.loose});return;}
+    signOut(auth);
+  }
+  function doLogout(){setConfirmLogout(null);forgetAllUnsent(uid);signOut(auth);}
 
   // Tab/window close + reload. Registered ONLY while something is dirty, so the
   // browser never nags on a clean page. Custom text is not possible — every
@@ -2540,7 +2585,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // up to another device are named in the strip: the form is long closed.
     const id=editId;
     let pill=null;
-    const ok=saveBookings(plan.next,false,{subject:id,replayRefusal:plan.replayRefusal,onLanded:function(){
+    const ok=saveBookings(plan.next,false,{subject:id,after:{moved:true},replayRefusal:plan.replayRefusal,onLanded:function(){
       const end=plan.landed();
       const kept=keptSentence(BOOKING_MERGE,[end.after.name,end.after.time].filter(Boolean).join(", "),end.kept,end.by,mergeCtx);
       if(kept) setWriteWarning(function(was){return withWarning(was,[kept]);});
@@ -2579,6 +2624,26 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // Without it the replay wrote nothing and said nothing. Not for a delete,
   // which that leaves done, or an undo, which brings its own (`planUndo`).
   function goneReport(id){return {subject:id,replayRefusal:goneRefusal(id,bookings)};}
+  // What the landing of a booking sets off. `after` is what its save kept beside it: a new
+  // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
+  // then `row` is the booking {before, after} the write. Each step does nothing the second
+  // time, because the server can have taken a booking whose answer never arrived.
+  function followBooking(after,row){
+    if(after.rule&&!recurring.rules.some(function(r){return r.id===after.rule.id;})) addRule(after.rule);
+    if(after.waitlist){removeFromWaitlist(after.waitlist);releaseWaitlistEntry(after.waitlist);}
+    if(after.id){
+      // If this save came from accepting a draft, flip the source
+      // conversation to "accepted" + link the new booking id (no-op
+      // otherwise: the source is only set by handleAcceptDraft).
+      wa.completeDraftAccept(after.id,after.chat);
+      // …and if this NEW booking's phone matches a WhatsApp conversation
+      // that isn't linked yet (booking typed manually, not via Accept &
+      // open), link it so the conversation shows the LinkedBookingCard.
+      wa.linkBookingByPhone(after.id,after.phone);
+    }
+    const said=after.moved&&row?draftMoved(row.after.id,movedSlot(row.before,row.after)):null;
+    if(said) flashDragMsg(said.toast,said.good);
+  }
   function doSaveNew(f0){
     // v18.5.1: THE GUARANTEE that a new booking needs `bookingCreate`. It was
     // asked only by `openNewWith`, one of three doors to this form. Measured on
@@ -2614,21 +2679,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // ref is read and cleared at the dispatch); a dropped write leaves the
     // conversation as it was, its draft still to accept.
     const waSource=wa.takeDraftSource();
+    // v19.3.0 (#1): all of it as DATA, kept on the device beside the booking, so that a
+    // page opened after this one has gone does it when the booking lands there.
+    const after={id:plan.id,rule:plan.rule||null,waitlist:wlId||null,chat:waSource||null,phone:f.phone||""};
     const ok=saveBookings(plan.next,false,{
       // v18.4.9: the booking a parked write is named after (`describeWrite`).
       subject:plan.id,
-      onLanded:function(){
-        if(plan.rule) addRule(plan.rule);
-        if(wlId){removeFromWaitlist(wlId);releaseWaitlistEntry(wlId);}
-        // If this save came from accepting a draft, flip the source
-        // conversation to "accepted" + link the new booking id (no-op
-        // otherwise: the source is only set by handleAcceptDraft).
-        wa.completeDraftAccept(plan.id,waSource);
-        // …and if this NEW booking's phone matches a WhatsApp conversation
-        // that isn't linked yet (booking typed manually, not via Accept &
-        // open), link it so the conversation shows the LinkedBookingCard.
-        wa.linkBookingByPhone(plan.id,f.phone);
-      },
+      after:after,
+      onLanded:function(){followBooking(after);},
       onDiscarded:function(){if(wlId) releaseWaitlistEntry(wlId);}
     });
     if(plan.flash&&ok) flash(plan.flash.kind,plan.flash.note);
@@ -2644,6 +2702,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // lands on a live Save button — see src/lib/submitGuard.js. Checked before
     // validation: a refused save must not depend on the draft being valid.
     if(!mayDispatch(saveGuardRef.current)) return;
+    // v19.3.0 (#1, Patryk): before the bookings have loaded nothing can be saved, and the
+    // form used to close on it. It stays open, with what was typed.
+    if(!bookingsReady){setErrorField(null);setError(NOT_LOADED_FORM);return;}
     phoneDoorRef.current="save";
     // v18.6.0 (#17): the draft this save works on is `draftForSave`
     // (lib/booking-save.js): the pending/confirm status override on a clone,
@@ -2958,7 +3019,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function saveMove(transform,id,kind,sentence,quiet,plan){
     clearRefusal();   // at the press: one raised before the write lands answers a later one
     const move=withUndoDelta(transform,undoDelta);
-    return saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id),{onLanded:function(){
+    const ok=saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:function(){
       const delta=move.delta();
       if(!delta.length){if(quiet)quiet();return;}
       const own=delta.find(function(s){return s.id===id;})||{};
@@ -2966,6 +3027,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,id)+(said?" · "+said.pill:""));
       else if(said) flashDragMsg(said.toast,said.good);
     }},planReplay(id,plan)));
+    // v19.3.0 (#1): the pill waits for the landing, so with no connection a move said nothing.
+    if(ok&&!isOnline&&move.delta().length) flash("saved");
+    return ok;
   }
   // v18.4.5 (#17): WHAT a drop does is `planDrop` (lib/drop-plan.js), which
   // returns its conclusion. App keeps the gate and the two side effects.
@@ -3069,7 +3133,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     const move=via?withUndoDelta(plan.transform,undoDelta):null;
     const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){
       if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta().map(function(s){return s.before;}),move.post(),[id]),move.delta());
-    }}):saveBookings(plan.transform);setConfirmDel(null);
+    }}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);
     // v17.10.0: Delete is now reachable from INSIDE the edit form, so the form
     // has to go with the booking — otherwise you are left editing a record that
     // no longer exists. Deliberately the raw setter, not requestCloseForm: the
@@ -3233,7 +3297,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // confirm needs its own Esc (dismiss) / Enter (discard) branches.
     // v17.5.0 correction: Esc closes the split-setup popup (it has no Cancel).
     setSplitMenuFor:setSplitMenuFor,
-    setConfirmDiscard:setConfirmDiscard,
+    setConfirmDiscard:setConfirmDiscard,setConfirmLogout:setConfirmLogout,
     setApproveAsk:setApproveAsk, // v19.0.0 phase 10: Escape is the approval dialog's Cancel
     requestCloseForm:requestCloseForm,requestCloseWalkin:requestCloseWalkin,requestCloseManual:requestCloseManual,
     // v17.8.0: the three surfaces added to the guard — same reason as above.
@@ -3952,8 +4016,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // second section would have to wear a second mark, and "a write that could
       // not be saved" is not a different category from "couldn't save".
       parkedWrites:parkedWrites,
-      onRetryParked:retryParked,
-      onDiscardParked:discardParked,
+      // v19.3.0 (#1): what is waiting to be sent, and what an older version of the app kept.
+      // Both answers go for the two kinds of held change at once, being one card.
+      waiting:!isOnline||(unsentN&&(outbox.slow||!hasConnected))?waitingText(unsentN,isOnline?0:outbox.unsent.loose):"",
+      waitingCount:unsentN,
+      waitingOthers:othersText(outbox.unsent.others.map(function(o){return {n:o.n,name:personName(o.by,roles)};})),
+      older:outbox.olderLabels.length?olderText(outbox.olderLabels):"",
+      onRetryParked:function(){retryParked();outbox.sendOlder();},
+      onDiscardParked:function(){discardParked();outbox.dropOlder();},
       ineffShow:ineffShow,
       onDismissIneff:function(){setDismissedIneff(viewDate);},
       // v18.18.0 commit 15: through the ref, not `openReshuffle` itself. Bare or
@@ -4172,6 +4242,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
     // the rows `laterOn` reads, and the dialog's answer.
     bookings,openNewWith,doSave,saveWalkin,doSaveWalkin,forceReshuffle,delBooking,reassignBooking,assignFromPicker,addBlock,removeBlock,addDraftToWaitlist,addFormToWaitlist,addWalkinToWaitlist,removeWaiting,clearAndSeat,openSettle,settleAsked,carryAsked,settleBackAsked,settingsSave:settingsUndo.save,
+    followBooking,mergeCtx,   // v19.3.0 (#1): useOutbox's
     waAccept:wa.handleAcceptDraft,waOpenLinked:wa.handleOpenLinkedBooking,waApplyModify:wa.handleApplyModify,approved};
   useLayoutEffect(function(){actionsRef.current=viewActionsRef.current;});
   const [VA]=useState(function(){
@@ -4580,6 +4651,17 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         title={"Go back to the changes, still unsaved"+keyHint("close")}
         onClick={function(){setConfirmDiscard(null);}}>Keep editing</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Unsaved changes</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>{(DISCARD_BODY[confirmDiscard]||"Your changes haven't been saved yet.")+" Discarding can't be undone."}</div></Overlay>:null}</ModalPresence></div>;
 
+  // v19.3.0 (#1, Patryk): Stay is the safe answer and stands where the discard's does.
+  const logoutModal=<ModalPresence show={!!confirmLogout}>{confirmLogout?<Overlay /* @static-height one sentence, fixed for the life of one open */ onClose={function(){setConfirmLogout(null);}} footer={<div style={{display:"flex",justifyContent:"flex-end",gap:8}}><button
+        onClick={function(){if(armSettled())doLogout();}}
+        title="Sign out, and lose the changes that were not sent"
+        className="mgt-hover-scale"
+        style={mkDangerConfirm()}>Log out</button><button
+        className="mgt-hover-scale"
+        style={mkSolidBtn(S.accent)}
+        title={"Stay signed in until they have been sent"+keyHint("close")}
+        onClick={function(){setConfirmLogout(null);}}>Stay</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Not sent yet</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>{logoutText(confirmLogout.n)}</div></Overlay>:null}</ModalPresence>;
+
   // v19.3.0 (#2): over the form that raised it.
   const bothModal=<div style={{position:"relative",zIndex:260}}><ModalPresence show={!!bothChanged}>{bothChanged?<BothChangedModal
     ask={bothChanged}
@@ -4638,7 +4720,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     online={pinOnline}
     onApproved={function(by){actionsRef.current.approved(by);}}
     onClose={function(){setApproveAsk(null);}} /></Suspense>:null}</ModalPresence></div>;
-  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={reconnectNow} reconnecting={reconnectState} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
+  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={reconnectNow} reconnecting={reconnectState} onLogout={askLogout} onLock={pinOn?lockApp:null} />;
 
   // v17.1.0: Suspense INSIDE the ModalPresence (fallback null) so the open/close
   // animation contract is untouched — on first open the lazy chunk pops in a
@@ -4913,7 +4995,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                 loadStalled={loadStalled}
                 reloading={loadRetry==="asking"}
                 resyncing={resyncing}
-                reconnectShown={reconnectShown}
+                reconnect={reconnectShown||outbox.sent?reconnectText(outbox.unsent.late,outbox.sent):""}
                 syncFix={syncFix}
                 waitAddedShown={waitAddedShown}
                 undoInfo={undoInfo}
@@ -5008,7 +5090,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               onRequestCancel={function(id){setConfirmCancel(id);}}
               onRequestDelete={function(id){requestDelete(id);}}
               onAddToWaitlist={addFormToWaitlist}
-              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{bothModal}{discardModal}{approvalModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
+              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{bothModal}{discardModal}{logoutModal}{approvalModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
           tableId={blockTarget}
           date={viewDate}
           blocks={tableBlocks}

@@ -281,7 +281,7 @@ export function useWhatsApp({
         setTemplates(DEFAULT_TEMPLATES);
         if (!templatesSeeded.current) {
           templatesSeeded.current = true;
-          writeWithRev("templates", DEFAULT_TEMPLATES, templatesRevRef);
+          writeWithRev("templates", DEFAULT_TEMPLATES, templatesRevRef, undefined, undefined, undefined, { loose: false });
         }
       }
       templatesLoaded.current = true;
@@ -978,7 +978,7 @@ export function useWhatsApp({
 
   return {
     // data
-    conversations, messagesMap, templates,
+    conversations, conversationsLoaded, messagesMap, templates,
     // v18.9.0: the phone's synced contacts and the Business-app link
     contacts, waLink,
     // savers (used by the simulator core — keyed shape, Phase 1b)

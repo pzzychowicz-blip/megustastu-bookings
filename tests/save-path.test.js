@@ -67,6 +67,7 @@ import * as draftMerge from "../src/lib/draft-merge.js";
 import * as bookingMerge from "../src/lib/booking-merge.js";
 import * as mergeCopy from "../src/lib/merge-copy.js";
 import * as writePath from "../src/lib/write-path.js";
+import * as dbErrorLib from "../src/lib/dbError.js";
 import { appCode } from "./app-source.js";
 
 // ── The lib modules the lifted code may bind, by basename ───────────────────
@@ -92,6 +93,8 @@ const LIB = {
   "booking-merge": bookingMerge,
   "merge-copy": mergeCopy,
   "write-path": writePath,
+  // v19.3.0 (#1): the sentence a form says before the bookings have loaded.
+  "dbError": dbErrorLib,
   // Settled at once: the half second itself is tests/arm-guard.test.js.
   "arm-guard": { armSettled: () => true, markArmed: () => {}, CONFIRM_MODALS: [] },
 };
@@ -114,6 +117,8 @@ const APP_SAVE_NAMES = [
   // v18.16.0: the edit's landing drafts a moved WhatsApp guest's new time.
   "draftMoved",
   "doSaveEdit", "doSaveNew", "doSave", "openEdit",
+  // v19.3.0 (#1): what a new booking's landing sets off, from the data kept beside it.
+  "followBooking",
   "planRefused", "save",
   // v19.3.0 (#2): what Save has to ask first, where both devices changed one field.
   "bothAsk", "answerBoth",
@@ -346,6 +351,8 @@ function appEnv(opts) {
     // refuse nothing, so it is built and thrown away.
     askAbout: () => ({}), later: () => () => {}, laterOn: () => () => {},
     standingOn: () => true,
+    // v19.3.0 (#1): the bookings have loaded, and no rule is there yet (`followBooking`).
+    bookingsReady: opts.ready !== false, recurring: { rules: [] },
     // v19.3.0 (#2): an edit hands over the stored row too, which is what the form is
     // followed from. The snapshots name it; its own test holds which one it is.
     openForm: (draft, row) => { h.openedOn = row; h.calls.push(["openForm", draft].concat(row ? ["row " + row.id] : [])); },
@@ -396,6 +403,7 @@ function walkinEnv(opts) {
   h.env = {
     bookings,
     walkinForm: opts.form || null,
+    ready: opts.ready !== false,   // v19.3.0 (#1): have the bookings loaded?
     walkinGuardRef: h.guardRef,
     setWalkinError: rec("setWalkinError"),
     saveBookings: saver(h, bookings, true),
@@ -2955,6 +2963,7 @@ describe("Add to waitlist is one party for one open of the form", () => {
     const guard = { current: submitGuard.READY };
     const fns = compile(APP, [liftFunction(APP, "addFormToWaitlist")], {
       saveGuardRef: guard, phoneDoorRef: { current: null },
+      waitlistLoaded: { current: !(opts && opts.early) },
       formRef: { current: Object.assign({ name: "Ana", size: 2, date: TODAY, time: "19:30", notes: "", phone: "+34 612345678" }, opts && opts.form) },
       generalSettings: { pinnedCountries: ["ES"], phonePrefix: "+34" }, viewDate: TODAY,
       refused: () => false, later: () => () => {}, addToWaitlist: (e) => added.push(e.name),
@@ -2979,12 +2988,19 @@ describe("Add to waitlist is one party for one open of the form", () => {
     expect(r.calls).toEqual(["setErrorField(phone)", "setError"]);
     expect(r.guard.current).toBe(submitGuard.READY);
   });
+  // v19.3.0 (#1, Patryk): before the waitlist has loaded the party would go nowhere.
+  it("before the first read the form stays, with what was typed, and says so", () => {
+    const r = formTaps({ early: true });
+    r.fns.addFormToWaitlist();
+    expect([r.added, r.calls, r.guard.current]).toEqual([[], ["setErrorField(null)", "setError"], submitGuard.READY]);
+  });
   function walkinTaps(guard) {
     const added = [], calls = [];
     const ref = { current: guard };
     const { onceWalkin } = compile(WALKIN, [liftFunction(WALKIN, "onceWalkin")], { walkinGuardRef: ref });
     const { addWalkinToWaitlist } = compile(APP, [liftFunction(APP, "addWalkinToWaitlist")], {
       onceWalkin, walkinForm: { size: 2, notes: "", tables: [], time: "19:30" },
+      waitlistLoaded: { current: true }, setWalkinError: () => calls.push("setWalkinError"),
       generalSettings: { phonePrefix: "+34" }, refused: () => false, later: () => () => {},
       addToWaitlist: (e) => added.push(e.size),
       setShowWalkin: (v) => calls.push("setShowWalkin(" + v + ")"),
@@ -3004,6 +3020,25 @@ describe("Add to waitlist is one party for one open of the form", () => {
     const r = walkinTaps(submitGuard.DISPATCHED);
     r.addWalkinToWaitlist();
     expect(r.added).toEqual([]);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// v19.3.0 (#1, Patryk). An app opened with no connection has no bookings yet, and Save
+// closed the form on a booking nobody would ever hear of.
+describe("Save before the bookings have loaded", () => {
+  it("keeps the booking form open, a new booking or an edit, and writes nothing", () => {
+    const b = bk("a");
+    for (const o of [{ form: draftOf(b, { name: "Too early" }) }, { bookings: [b], editId: "a", form: draftOf(b, { size: 4 }) }]) {
+      const out = runSave({ ...o, ready: false });
+      expect(out.calls).toEqual(["setErrorField(null)", "setError(" + JSON.stringify(dbErrorLib.NOT_LOADED_FORM) + ")"]);
+      expect([out.writes, out.guard]).toEqual([undefined, submitGuard.READY]);
+    }
+  });
+  it("and the walk-in's", () => {
+    const h = walkinEnv({ ready: false, form: { size: 2, notes: "", tables: ["3"], time: "19:30" } });
+    compile(WALKIN, WALKIN_SAVE, h.env).doSaveWalkin();
+    expect([h.calls, h.guardRef.current]).toEqual([[["setWalkinError", dbErrorLib.NOT_LOADED_FORM]], submitGuard.READY]);
   });
 });
 

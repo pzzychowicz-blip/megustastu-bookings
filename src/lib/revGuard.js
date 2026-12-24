@@ -35,6 +35,7 @@ import { ref, onValue, get, update } from "firebase/database";
 import { db } from "./../firebase";
 import { dbError, describeWriteError } from "./dbError";
 import { writesBlocked } from "./schema";
+import { trackLoose } from "./outbox-store";
 
 // Subscribe `revRef.current` to <path>Rev. Plain assignment (not max): a
 // server rejection's rollback echo must be able to LOWER an optimistically
@@ -93,18 +94,29 @@ export function attachRev(path, revRef){
 // node again (`useRecurring`), and the rev is read again here, because the
 // optimistic one would refuse this device's next write.
 //
+// `opts` (v19.3.0, #1), both optional:
+//   loose: false  this write is not one a person would lose with the page: it is on the
+//                 device (lib/outbox-store.js), or the app makes it by itself. Every other
+//                 is counted until it settles, for the browser's warning on leaving
+//   onBlocked     the schema gate stopped it, so neither callback will run
+//
 // Returns the promise for the write. Its FULFILMENT says nothing about success.
-export function writeWithRev(path, value, revRef, onReject, onDone, via){
+export function writeWithRev(path, value, revRef, onReject, onDone, via, opts){
   // v18.6.0: the schema gate (lib/schema.js). A build the database is ahead of
   // writes nothing here; App is showing the "refresh this device" card. Neither
   // callback runs: the write was not refused by the server, and it did not land.
-  if(writesBlocked(path)) return Promise.resolve();
+  if(writesBlocked(path)){
+    if(opts&&opts.onBlocked) opts.onBlocked();
+    return Promise.resolve();
+  }
   const nextRev = (revRef.current || 0) + 1;
   revRef.current = nextRev; // optimistic — see header
   const patch = {};
   patch[path] = value;
   patch[path + "Rev"] = nextRev;
-  return (via ? via("", patch) : update(ref(db), patch)).then(function(){
+  const sent = (via ? via("", patch) : update(ref(db), patch));
+  if(!opts||opts.loose!==false) trackLoose(sent);
+  return sent.then(function(){
     if(!onDone) return;
     try{ onDone(); }
     catch(e){ console.warn("[activity] "+path+" log entry threw — the write itself landed.",e); }

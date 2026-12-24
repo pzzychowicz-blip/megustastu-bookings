@@ -35,6 +35,15 @@ export function openDb({ uid = "u1", email = "staff@test" } = {}) {
   firebase.db = sdk.getDatabase(app);
   return server;
 }
+// The page closed and opened again: the SDK starts with nothing, so whatever it had not
+// sent is gone, and the server is the one it was.
+export async function reopenDb(server) {
+  const was = app;
+  app = null;
+  await deleteApp(was);
+  app = initializeApp({ databaseURL: "https://" + server.host }, "memory-" + (++made));
+  firebase.db = sdk.getDatabase(app);
+}
 export async function closeDb(server) {
   server.close();
   const was = app;

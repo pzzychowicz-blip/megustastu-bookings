@@ -195,7 +195,7 @@ describe("the full-screen card", () => {
     expect(render(false, { parked: 1 }).notesOpen).toBe(false);
   });
   it("is told what did not save", () => {
-    expect(appCode()).toContain("useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length})");
+    expect(appCode()).toContain("useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length+outbox.olderLabels.length})");
   });
 });
 

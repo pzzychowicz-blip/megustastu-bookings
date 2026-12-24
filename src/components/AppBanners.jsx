@@ -25,6 +25,9 @@
 //  isOnline         — usePersistence connection flag (banner shows when false)
 //  writeWarning     — string | null (the red hard-failure banner)
 //  onDismissWarning — setWriteWarning(null)
+//  waiting          — v19.3.0: what is still to be sent, as a sentence ("" for nothing
+//                     to say), waitingCount how many, waitingOthers somebody else's
+//  older            — …and what an older version of the app kept, or ""
 //  ineffShow        — boolean: show the "could be reshuffled" suggestion
 //  onDismissIneff   — setDismissedIneff(viewDate)
 //  onReshuffle      — setConfirmReshuffle(true)
@@ -79,7 +82,13 @@ function parkedMessage(labels) {
   return (labels[0] || "A change") + " — not saved, and undone.";
 }
 
-export function appBannerSections({ isOnline, writeWarning, onDismissWarning, parkedWrites, onRetryParked, onDiscardParked, ineffShow, onDismissIneff, onReshuffle, loadFailed, readError, hasConnected, loadRetry, onRetryLoad, dayClosed, closedSpecial = null }) {
+// v19.3.0: the section is headed "Couldn't save", and every sentence under it began with
+// the same words. They stay in the sentence, which a form shows with no heading.
+function underTitle(text) {
+  return text.replace(/Couldn't save — (\p{L})/gu, function (_, first) { return first.toUpperCase(); });
+}
+
+export function appBannerSections({ isOnline, writeWarning, onDismissWarning, parkedWrites, older, onRetryParked, onDiscardParked, waiting, waitingCount, waitingOthers, ineffShow, onDismissIneff, onReshuffle, loadFailed, readError, hasConnected, loadRetry, onRetryLoad, dayClosed, closedSpecial = null }) {
   const out = [];
 
   // v17.8.0 (strip audit): this used to be a floating TOAST. It is the one
@@ -122,7 +131,8 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
   // one that persists and the one with actions — and Dismiss appears alongside
   // Retry/Discard whenever there is a warning to dismiss.
   const parked = parkedWrites || [];
-  if (writeWarning || parked.length) out.push({
+  const heldN = parked.length + (older ? 1 : 0);
+  if (writeWarning || heldN) out.push({
     id: "writeError",
     // v17.15.0: was --status-offline, which is #ff3b30 in BOTH themes while
     // --danger-bg inverts — measured 3.03:1 in light and 4.31:1 in dark, i.e.
@@ -130,12 +140,14 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
     // fill it sits on: 7.09:1 / 8.05:1. Same token the modal InlineAlert takes.
     tone: "var(--danger-text)", tint: "var(--danger-bg)",
     icon: AlertIcon,
-    title: "Couldn't save", count: parked.length || 1,
+    title: "Couldn't save", count: heldN || 1,
     node: body(
       <>
         <span style={{ flex: "1 1 200px", minWidth: 0, color: "var(--danger-text)", display: "grid", gap: SP.tight }}>
           {parked.length ? <span>{parkedMessage(parked)}</span> : null}
-          {writeWarning ? <span>{writeWarning}</span> : null}
+          {/* v19.3.0 (#1): kept here by an older version of the app, for a person to send. */}
+          {older ? <span>{older}</span> : null}
+          {writeWarning ? <span>{underTitle(writeWarning)}</span> : null}
         </span>
         {/* Retry takes the banner-primary orange every other in-flow banner
             uses for its act-on-this control (Reassign, Assign, No show).
@@ -145,8 +157,8 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
             disarms it when another write parks, because the armed tap would
             then discard more than the one it was armed for. */}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: "auto" }}>
-          {parked.length ? <ParkedDiscard key={parked.length} onDiscard={onDiscardParked} /> : null}
-          {parked.length ? (
+          {heldN ? <ParkedDiscard key={heldN} onDiscard={onDiscardParked} /> : null}
+          {heldN ? (
             <button
               className="mgt-hover-scale"
               title="Try saving the held change again"
@@ -167,7 +179,9 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
 
   // v19.1.0: not while the load failure's Reload is at work. It drops the connection
   // to open a new one, and the section came and went in the second that took.
-  if (!isOnline && loadRetry !== "asking") out.push({
+  // v19.3.0 (#1, Patryk): with the connection up it says what has still not been sent:
+  // after a restart, before the first connection, and when the server does not answer.
+  if ((!isOnline || waiting || waitingOthers) && loadRetry !== "asking") out.push({
     id: "offline",
     // v17.15.2: was --status-offline, and it is the THIRD section to have worn
     // it. v17.15.0 measured that token on --danger-bg and corrected loadFail
@@ -186,10 +200,10 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
     // under it, which is precisely the rule this change applies here.
     tone: "var(--app-offline-text)", tint: "var(--app-offline-bg)",
     icon: OfflineIcon,
-    title: "Working offline", count: 1,
+    title: isOnline ? "Not sent yet" : "Working offline", count: waitingCount || 1,
     node: body(
       <span style={{ color: "var(--app-offline-text)" }}>
-        Your changes are saved locally and will sync when the connection returns. Keep this tab open.
+        {[waiting, waitingOthers].filter(Boolean).join(" ")}
       </span>
     )
   });

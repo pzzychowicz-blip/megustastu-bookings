@@ -10,7 +10,8 @@
 import { act, createElement, StrictMode, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
-import { closeDb, openDb } from "./memory-db.js";
+import { closeDb, openDb, reopenDb } from "./memory-db.js";
+import { resetUnsent } from "../src/lib/outbox-store.js";
 import { setActivitySink, resetActivitySink } from "../src/lib/activitySink.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -61,6 +62,14 @@ export async function pass(ms) {
   while (!over) await act(async () => { await vi.advanceTimersToNextTimerAsync(); });
 }
 
+// The app closed and opened again: every hook gone, the SDK's memory with them, and only
+// what the device itself keeps still there. The test mounts its hooks again.
+export async function closeApp(server) {
+  for (const rig of mounted.splice(0)) await rig.unmount();
+  await reopenDb(server);
+  resetUnsent();
+}
+
 // The device asleep: the clock moves and nothing on it runs, so no timer fires for the
 // time that went by.
 export const sleep = (ms) => { vi.setSystemTime(Date.now() + ms); };
@@ -75,6 +84,8 @@ export function bench(at) {
   const b = { server: null, logged: [], warned: [], mayError: null };
   beforeEach(() => {
     vi.useFakeTimers({ now: at });
+    localStorage.clear();
+    resetUnsent();
     b.server = openDb();
     b.logged = [];
     b.warned = [];

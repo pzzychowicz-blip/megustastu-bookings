@@ -360,7 +360,7 @@ describe("App calls it where a write has landed, and nowhere else", () => {
   it("one door: draftMoved, which asks nothing without a slot", () => {
     expect(APP).toContain("function draftMoved(id,slot){return slot?movedReplyWords(wa.draftMovedReply(id,slot)):null;}");
     expect((APP.match(/wa\.draftMovedReply\(/g) || []).length).toBe(1);
-    expect((APP.match(/draftMoved\(/g) || []).length, "the declaration, the time drag and the form").toBe(3);
+    expect((APP.match(/draftMoved\(/g) || []).length, "the declaration, the time drag, the form, and what an earlier page left (followBooking)").toBe(4);
   });
   it("the form: inside its write's onLanded, only for an edit that moved the guest's time", () => {
     const fn = APP.slice(APP.indexOf("function doSaveEdit("), APP.indexOf("function standingOn("));

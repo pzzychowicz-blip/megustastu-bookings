@@ -35,7 +35,7 @@
 //  hasConnected    — v17.5.1: has a handshake EVER completed? Separates
 //                    "connected but no data" from "never reached the database"
 //  resyncing       — the v15.2.0 freshness-gate banner flag
-//  reconnectShown  — "✓ Reconnected" flag
+//  reconnect       — "Connected again. 2 changes sent.", or ""
 //  syncFix         — v15.6.1 "Resolved a table conflict after syncing."
 //  waitAddedShown  — v16.0.0 "Added to the waitlist."
 //  undoInfo        — {snapshots, primaryId, kind:"cancel"|"delete"|"edit", noShow} | null
@@ -101,7 +101,7 @@ function toast(tone, body, opts) {
   return <ToastPill tone={tone} busy={busy} style={styleOverrides}>{body}</ToastPill>;
 }
 
-export function StatusToasts({refusal,bookingsReady,loadStalled,reloading,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
+export function StatusToasts({refusal,bookingsReady,loadStalled,reloading,resyncing,reconnect,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
   // v17.8.0: the "Couldn't load bookings" node USED to live here. It moved to
   // NotificationStrip (see appBannerSections) in the strip audit: it is the one
   // message this layer carried that neither passes on its own nor can be acted
@@ -128,8 +128,10 @@ export function StatusToasts({refusal,bookingsReady,loadStalled,reloading,resync
       node:toast("var(--status-connecting)","Reloading bookings…",{busy:true})},
     {key:"resync",on:resyncing,
       node:toast("var(--status-connecting)","Syncing the latest data — this device may have been asleep. Your changes are saved and will finish syncing in a moment.",{busy:true,maxWidth:340})},
-    {key:"reconnect",on:reconnectShown,
-      node:toast("var(--status-online)","Reconnected — changes synced.")},
+    // v19.3.0 (#1, Patryk): it said "changes synced" before any had been. Now what is
+    // going, then what has gone.
+    {key:"reconnect",on:!!reconnect,
+      node:toast("var(--status-online)",reconnect)},
     {key:"syncfix",on:syncFix,
       node:toast("var(--app-saved-text)","Resolved a table conflict after syncing.")},
     {key:"waitadded",on:waitAddedShown,

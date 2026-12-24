@@ -17,6 +17,7 @@ import { compiler, liftFunction } from "./lift.js";
 import { appCode, appSource } from "./app-source.js";
 import { PRINT_IGNORED_TEXT } from "../src/lib/print-end.js";
 import { StatusToasts } from "../src/components/StatusToasts.jsx";
+import * as outbox from "../src/lib/outbox.js";
 import { RefusalToast } from "../src/components/RefusalToast.jsx";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
@@ -24,6 +25,7 @@ const { restart, readingMs, countdown, coversUndo, refusalOver } = messageTime;
 const APP = stripComments(appSource()).join("\n");
 const compile = compiler({
   "message-time": messageTime, "booking-logic": bookingLogic, constants,
+  outbox, "outbox-store": { unsentState: () => ({ n: 1 }) },
   "toast-box": toastBox, "sheet-room": sheetRoom, "page-size": pageSize,
 });
 
@@ -92,6 +94,7 @@ function app() {
     withUndoDelta: () => ({ transform: null, delta: () => ["a"], post: () => [], age: () => 0 }), undoDelta: null,
     saveBookings: (_, silent, report) => { up.landed = report.onLanded; return true; },
     goneReport: () => ({}), planReplay: () => ({}), landedSentence: (plan, sentence) => sentence, draftMoved: () => null, movedSlot: () => null,
+    isOnline: true, uid: "u1",
     generalSettings: {}, clearTimeout: (t) => clearTimeout(t), showUndo: (info) => { up.undo = info; return "pill"; },
   });
   return { up, fns };
@@ -249,7 +252,7 @@ describe("coversUndo: what stands in the Undo pill's place", () => {
   // What App hands StatusToasts, and the same states as it hands them to `coversUndo`.
   const OVER = {
     refusal: [{ refusal: true }, { refusal: true }],
-    reconnect: [{ reconnectShown: true }, { reconnected: true }],
+    reconnect: [{ reconnect: "Connected again." }, { reconnected: true }],
     syncfix: [{ syncFix: true }, { syncFix: true }],
     waitadded: [{ waitAddedShown: true }, { waitAdded: true }],
     dragmsg: [{ dragMsg: { text: "Table 9 is blocked then." } }, { dragMsg: { text: "Table 9 is blocked then." } }],
@@ -295,9 +298,9 @@ describe("coversUndo: what stands in the Undo pill's place", () => {
   it("App asks it of the very states it draws", () => {
     const code = appCode();
     expect(code).toContain("const refusalUp = refusalOver(permMsg);");
-    expect(code).toMatch(/useUndoPill\(coversUndo\(\{\s+refusal: refusalUp, reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,\s+\}\)\);/);
+    expect(code).toMatch(/useUndoPill\(coversUndo\(\{\s+refusal: refusalUp, reconnected: reconnectShown\|\|outbox\.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,\s+\}\)\);/);
     const drawn = code.slice(code.indexOf("<StatusToasts"), code.indexOf("/>", code.indexOf("<StatusToasts")));
-    for (const prop of ["reconnectShown", "syncFix", "waitAddedShown", "dragMsg", "reshuffled", "undoInfo"]) expect(drawn).toContain(prop + "={" + prop + "}");
+    for (const prop of ["syncFix", "waitAddedShown", "dragMsg", "reshuffled", "undoInfo"]) expect(drawn).toContain(prop + "={" + prop + "}");
     expect(drawn).toContain("refusal={refusalUp}");
     expect(code).toContain("<RefusalToast msg={permMsg}");
   });

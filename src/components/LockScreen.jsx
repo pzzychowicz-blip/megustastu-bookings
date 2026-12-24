@@ -64,6 +64,7 @@ import { unlockOption, optionText, unlockErrorText, shortName, draftWarning } fr
 import { isPause, blockedLine } from "../lib/pin-status";
 import { backFrom, needsThemHere, emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
 import { mainSignInGoes } from "../lib/pin-roster";
+import { unsentState } from "../lib/outbox-store";
 import { lockReasonText } from "../lib/session-lock";
 import { setLockKeyHandler } from "../lib/lock-keys";
 import { markArmed, armSettled } from "../lib/arm-guard";
@@ -494,7 +495,7 @@ export default function LockScreen({ state, user, online, draft }) {
       : <>{words}{pad}{actions}</>;
   } else if (kind === "remove") {
     const name = nameOf(view);
-    const copy = removeCopy(name);
+    const copy = removeCopy(name, unsentState(view.uid).n);
     body = (
       <>
         {header}

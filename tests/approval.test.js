@@ -866,6 +866,8 @@ describe("an approval ends with the screen it belongs to", () => {
   });
 });
 
+// v19.3.0 (#1): nor what a page that has gone left on the device, sent by the next one
+// (`again`, `kept`): it was approved, or needed no approval, when it was made.
 describe("what spends it: a person's own write, where it is sent, and nothing else", () => {
   const spends = (rel) => (read(rel).match(/spendApproval\(\)/g) || []).length;
   it("the bookings, the blocks, the waitlist and the vouchers", () => {
@@ -875,13 +877,13 @@ describe("what spends it: a person's own write, where it is sent, and nothing el
   });
   it("each behind its own silence test, after every refusal above it", () => {
     const wait = read("hooks/useWaitlist.js"), vouch = read("hooks/useVouchers.js");
-    expect(wait).toContain("if(!isSilent) spendApproval();");
-    expect(wait.indexOf("if(!isSilent) spendApproval();")).toBeGreaterThan(wait.indexOf("setWaitlist(computed);"));
-    expect(wait.indexOf("if(!isSilent) spendApproval();")).toBeLessThan(wait.indexOf('writeWithRev("waitlist"'));
-    expect(vouch).toContain("if (!isSilent) spendApproval();");
+    expect(wait).toContain("if(!isSilent&&!again) spendApproval();");
+    expect(wait.indexOf("if(!isSilent&&!again) spendApproval();")).toBeGreaterThan(wait.indexOf("setWaitlist(computed);"));
+    expect(wait.indexOf("if(!isSilent&&!again) spendApproval();")).toBeLessThan(wait.indexOf('writeWithRev("waitlist"'));
+    expect(vouch).toContain("if (!isSilent && !kept) spendApproval();");
     // Not for a double tap swallowed as a duplicate: nothing was written.
     expect(vouch.indexOf("if (isDuplicatePatch(")).toBeGreaterThan(-1);
-    expect(vouch.indexOf("if (!isSilent) spendApproval();")).toBeGreaterThan(vouch.indexOf("if (isDuplicatePatch("));
+    expect(vouch.indexOf("if (!isSilent && !kept) spendApproval();")).toBeGreaterThan(vouch.indexOf("if (isDuplicatePatch("));
   });
 });
 

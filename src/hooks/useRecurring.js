@@ -82,7 +82,7 @@ export function useRecurring({ setWriteWarning }) {
     }, function () {
       const entry = settingsWriteEntry("recurring", prev, computed, { auto: isSilent === true });
       if (entry) emitActivity([entry]);
-    }, via);
+    }, via, { loose: !isSilent });
     // v18.20.0: what was stored, sanitized, for Settings' Undo (null above).
     // `removeRules`, `setRulesActive` and `addSkipDate` callers ask only
     // whether it went out, and read it as truthy.
@@ -169,5 +169,5 @@ export function useRecurring({ setWriteWarning }) {
   function setEnabled(on) { return saveRecurring(function (prev) { return Object.assign({}, prev, { enabled: !!on }); }); }
   function setHorizon(weeks) { return saveRecurring(function (prev) { return Object.assign({}, prev, { horizonWeeks: clampInt(weeks, 4, 1, 12) }); }); }
 
-  return { recurring, saveRecurring, addRule, updateRule, removeRule, removeRules, setRulesActive, addSkipDate, setEnabled, setHorizon };
+  return { recurring, recurringLoaded: loaded, saveRecurring, addRule, updateRule, removeRule, removeRules, setRulesActive, addSkipDate, setEnabled, setHorizon };
 }

@@ -357,8 +357,11 @@ describe("a new booking from the waitlist (App)", () => {
     expect(save).toBeGreaterThan(hold);
   });
   it("removes it only in onLanded, and releases it there and in onDiscarded", () => {
-    expect((fn.match(/removeFromWaitlist\(/g) || []).length).toBe(1);
-    expect(fn).toMatch(/onLanded:function\(\)\{[\s\S]*removeFromWaitlist\(wlId\);releaseWaitlistEntry\(wlId\);/);
+    // v19.3.0 (#1): the removal is `followBooking`'s, which the landing calls and nothing else.
+    expect(fn).not.toMatch(/removeFromWaitlist\(/);
+    expect(fn).toMatch(/waitlist:wlId\|\|null[\s\S]*onLanded:function\(\)\{followBooking\(after\);\}/);
+    const follow = appCode().slice(appCode().indexOf("function followBooking("));
+    expect(follow).toMatch(/^function followBooking\(after,row\)\{[\s\S]{0,250}if\(after\.waitlist\)\{removeFromWaitlist\(after\.waitlist\);releaseWaitlistEntry\(after\.waitlist\);\}/);
     expect(fn).toMatch(/onDiscarded:function\(\)\{[^}]*releaseWaitlistEntry\(wlId\);/);
   });
 });

@@ -63,10 +63,11 @@ export function padCopy(v, reasonText) {
 }
 
 // Remove me's last step, after the PIN: the question and what it does.
-export function removeCopy(name) {
+// `unsent` (v19.3.0): some of their changes are still on this device, and go with them.
+export function removeCopy(name, unsent) {
   return {
     title: "Remove " + name + " from this device?",
-    line: "Your account is not changed. To use PIN login here again, sign in with your email and password and choose a PIN.",
+    line: (unsent ? "Some changes you made here have not been sent yet, and will be lost. " : "") + "Your account is not changed. To use PIN login here again, sign in with your email and password and choose a PIN.",
   };
 }
 

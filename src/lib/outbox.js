@@ -1,0 +1,209 @@
+// src/lib/outbox.js
+//
+// ── v19.3.0 (#1, Patryk): nothing made offline is lost ──────────────────────
+// The Firebase SDK keeps what it could not send in the PAGE's memory. A booking taken
+// with no connection said "Booking saved.", and a reload before the connection came back
+// lost it (measured, scan of 2026-12-24). So every change is put on the device before it
+// is sent, and taken off when the server has it.
+//
+// This is what is kept and what is made of it, pure. Where it is kept is
+// `outbox-store.js`; who sends it on the next start is `useOutbox`.
+//
+// **An entry is what one write CHANGED**, row by row: `base`, the row the change was made
+// on, and `mine`, the row as it left it (null: there was none, or it was removed). The
+// write itself is a function in the app's queue, and a function cannot be kept.
+//
+// By the time it is sent another device may have changed the same row. Then the two
+// changes are put together by the rules a late save already has (Patryk, decision 13):
+// what only this device changed goes in, what both changed stays theirs and is said.
+// `tests/outbox.test.js`.
+import { bookingChanged } from "./write-path.js";
+import { UNDO_THINGS, linesBeside } from "./delete-undo.js";
+import { undoValue, countLabel } from "./booking-logic.js";
+import { sanitize } from "./booking-fields.js";
+import { BOOKING_MERGE } from "./booking-merge.js";
+import { writersSince } from "./draft-merge.js";
+import { keptSentence } from "./merge-copy.js";
+import { sanitizeVoucher, formatCode } from "./vouchers.js";
+
+// ── rowsBetween: what a write changed ────────────────────────────────────────
+// → [{id, base, mine}], for any list of things with an `id`.
+export function rowsBetween(prev, next) {
+  const was = {}, is = {};
+  (prev || []).forEach(function (r) { if (r && r.id != null) was[r.id] = r; });
+  const rows = [], at = {};
+  (next || []).forEach(function (r) {
+    if (!r || r.id == null) return;
+    is[r.id] = true;
+    const base = was[r.id] || null;
+    if (base && !bookingChanged(base, r)) return;
+    if (r.id in at) { rows[at[r.id]].mine = r; return; }
+    at[r.id] = rows.push({ id: r.id, base: base, mine: r }) - 1;
+  });
+  Object.keys(was).forEach(function (id) { if (!is[id]) rows.push({ id: was[id].id, base: was[id], mine: null }); });
+  return rows;
+}
+
+// ── mergeColumns: one row changed here and, since, somewhere else ────────────
+// `things` are the columns that say one thing between them. Changed in different columns
+// of one thing, both changes stand; the same column in both, and the whole thing stays
+// theirs. → {row, clashes}, `clashes` the things that stayed.
+function mergeColumns(things, value, base, mine, now, live) {
+  const alike = function (k, a, b) { return value(a[k]) === value(b[k]); };
+  const was = live(base), here = live(mine), there = live(now);
+  const back = {}, clashes = [];
+  things.forEach(function (keys) {
+    const changed = keys.filter(function (k) { return !alike(k, base, mine) && !alike(k, here, there); });
+    if (!changed.length) return;
+    if (changed.some(function (k) { return !alike(k, base, now) && !alike(k, was, there); })) { clashes.push(keys); return; }
+    changed.forEach(function (k) { back[k] = mine[k]; });
+  });
+  return { back: back, clashes: clashes };
+}
+
+// ── Bookings ─────────────────────────────────────────────────────────────────
+// The columns of the row a field of the form is read from, where they are not its own key.
+const COLUMNS = { customDur: ["duration", "originalDuration", "customDur"] };
+const JOINED = ["notes", "tags"];
+const joinOf = function (key) { return BOOKING_MERGE.fields.find(function (f) { return f.key === key; }).join; };
+// What a line in the history says once part of its change stayed the other device's. It
+// also keeps a "no show" that did not go in from being counted as one (`isNoShow`).
+export const PARTLY = " (sent later, not all of it saved)";
+
+function whoIs(b) { return (b && [b.name, b.time].filter(Boolean).join(", ")) || "a booking"; }
+
+// → {row, told?}: the row as it should be now (null: gone), and what has to be said.
+function bookingRow(r, stored, live) {
+  if (!r.base) return { row: stored || r.mine };           // a new one, or it had arrived
+  const base = sanitize(r.base, r.id);
+  if (!stored) return { row: null, told: r.mine ? { what: "gone", row: base } : null };
+  const now = sanitize(stored, r.id);
+  if (!r.mine) {
+    // Removed here. Somebody has worked on it since, so it stays, and that is said.
+    const same = UNDO_THINGS.every(function (keys) { return keys.every(function (k) { return undoValue(live(base)[k]) === undoValue(live(now)[k]); }); });
+    return same ? { row: null } : { row: stored, told: { what: "stays", row: now } };
+  }
+  const mine = sanitize(r.mine, r.id);
+  const lines = linesBeside(mine.history, base.history);
+  // The server had taken it and only its answer was lost.
+  if (lines.length && !linesBeside(lines, now.history).length) return { row: stored };
+  const m = mergeColumns(UNDO_THINGS, undoValue, base, mine, now, live);
+  const clashes = m.clashes.filter(function (keys) {
+    const key = keys[0];
+    const both = JOINED.indexOf(key) >= 0 ? joinOf(key)(base, mine, now) : null;
+    if (both) Object.assign(m.back, both);
+    return !both;
+  });
+  // Nothing of it is left to write, and nobody to tell.
+  if (!Object.keys(m.back).length && !lines.length) return { row: stored };
+  const said = clashes.length ? lines.map(function (h) { return Object.assign({}, h, { action: h.action + PARTLY }); }) : lines;
+  const row = Object.assign({}, now, m.back, { history: now.history.concat(said) });
+  // A party the Optimiser moved along with somebody's change is nobody's change, and it
+  // has no line of its own: where that clashes, the other device's floor simply stands.
+  if (!clashes.length || !lines.length) return { row: row };
+  const a = BOOKING_MERGE.view(mine), b = BOOKING_MERGE.view(now);
+  const kept = BOOKING_MERGE.fields.filter(function (f) {
+    const cols = COLUMNS[f.key] || [f.key];
+    return f.text && clashes.some(function (keys) { return cols.some(function (k) { return keys.indexOf(k) >= 0; }); })
+      && cols.some(function (k) { return undoValue(base[k]) !== undoValue(mine[k]); })
+      && f.text(a, {}) !== f.text(b, {});
+  }).map(function (f) { return { key: f.key, mine: a, theirs: b }; });
+  return { row: row, told: kept.length ? { what: "kept", row: row, kept: kept, by: writersSince(base, now).by } : null };
+}
+
+// ── Vouchers ─────────────────────────────────────────────────────────────────
+// Money: the balance and its ledger are one thing.
+const VOUCHER_THINGS = [["value"], ["remaining", "redemptions", "reversals"], ["notes"], ["status"], ["expiresAt"]];
+const plain = function (v) { return v; };
+const asJson = function (v) { return JSON.stringify(v === undefined ? null : v); };
+function voucherRow(r, stored) {
+  if (!r.mine) return { row: stored };                     // a voucher is never deleted
+  const mine = sanitizeVoucher(r.mine, r.id);
+  if (!stored) return { row: mine };
+  const now = sanitizeVoucher(stored, r.id);
+  const whole = function (v) { return asJson(Object.assign({}, v, { updatedAt: 0 })); };
+  if (whole(mine) === whole(now)) return { row: stored };
+  if (!r.base) return { row: stored, told: mine.issuedAt === now.issuedAt ? null : { what: "taken", code: r.id } };
+  const m = mergeColumns(VOUCHER_THINGS, asJson, sanitizeVoucher(r.base, r.id), mine, now, plain);
+  return {
+    row: Object.keys(m.back).length ? Object.assign({}, now, m.back) : stored,
+    told: m.clashes.length ? { what: "voucher", code: r.id } : null,
+  };
+}
+
+// ── The waitlist and the table blocks ────────────────────────────────────────
+// Things that are added and removed, never edited, so two devices' changes always both
+// stand. The very list when there is nothing left to do.
+function itemRow(r, stored) { return { row: r.mine ? stored || r.mine : null }; }
+
+const RULES = { bookings: bookingRow, vouchers: voucherRow, waitlist: itemRow, tableBlocks: itemRow };
+const idOf = function (node, r) { return node === "vouchers" ? r.code : r.id; };
+
+// ── applyKept: an entry, onto the list as it is now ──────────────────────────
+// → {list, told}: `list` is the one that came in when nothing changes. A write about ONE
+// booking (`subject`) that has been deleted since does nothing at all, as a replay does:
+// whoever was moved along with it was moved for it.
+export function applyKept(list, entry, live) {
+  const rule = RULES[entry.node], by = {}, out = {}, told = [];
+  (list || []).forEach(function (r) { if (r) by[idOf(entry.node, r)] = r; });
+  const about = entry.subject != null && entry.rows.find(function (r) { return r.id === entry.subject; });
+  if (about && about.base && about.mine && !by[about.id]) return { list: list, told: [{ what: "gone", row: about.base }] };
+  let moved = false;
+  entry.rows.forEach(function (r) {
+    const stored = by[r.id] || null, a = rule(r, stored, live || plain);
+    if (a.told) told.push(a.told);
+    if (a.row !== stored) { moved = true; out[r.id] = a.row; }
+  });
+  if (!moved) return { list: list, told: told };
+  const next = (list || []).filter(function (r) { return !r || out[idOf(entry.node, r)] !== null; })
+    .map(function (r) { return (r && out[idOf(entry.node, r)]) || r; });
+  entry.rows.forEach(function (r) { if (out[r.id] && !by[r.id]) next.push(out[r.id]); });
+  return { list: next, told: told };
+}
+
+// ── What is said ─────────────────────────────────────────────────────────────
+// The strip's sentences for what did not go in as it was made, each once.
+export function toldSentences(told, ctx) {
+  const said = [];
+  told.forEach(function (t) {
+    const s = t.what === "gone" ? "The change to " + whoIs(t.row) + " was not saved: the booking was deleted on another device."
+      : t.what === "stays" ? whoIs(t.row) + " was not deleted: the booking was changed on another device since."
+      : t.what === "taken" ? "Voucher " + formatCode(t.code) + " was not saved: another device issued one with the same number. Issue it again under a new number."
+      : t.what === "voucher" ? "Voucher " + formatCode(t.code) + " was also changed on another device, and theirs was kept. Check it in Settings → Vouchers."
+      : keptSentence(BOOKING_MERGE, whoIs(t.row), t.kept, t.by, ctx);
+    if (s && said.indexOf(s) < 0) said.push(s);
+  });
+  return said;
+}
+
+const changes = function (n) { return countLabel(n, "change", "changes"); };
+const verb = function (n, one, many) { return " " + (n === 1 ? one : many); };
+
+// Patryk's words (2026-12-24), but for `loose`: a change this device cannot keep (a
+// setting, a reminder, one a manager approved) is lost with the page, and "You can close
+// the app" would be untrue beside it.
+export const SAVED_HERE = "Saved on this device, not sent yet.";
+export const NOT_KEPT = "Not sent yet. Keep the app open until the connection returns.";
+export function waitingText(n, loose) {
+  if (loose) {
+    const stay = " can't be kept if the app closes, so leave it open until ";
+    return n ? changes(n) + verb(n, "is", "are") + " saved on this device and will be sent when the connection returns. " + countLabel(loose, "more", "more") + stay + "then."
+      : changes(loose) + stay + "the connection returns.";
+  }
+  if (n) return changes(n) + verb(n, "is", "are") + " saved on this device and will be sent when the connection returns. You can close the app.";
+  return "You can keep working. Changes are saved on this device and sent when the connection returns.";
+}
+export function reconnectText(waiting, sent) {
+  return "Connected again." + (waiting ? " Sending " + changes(waiting) + "…" : sent ? " " + changes(sent) + " sent." : "");
+}
+// Somebody else's, on a shared device: they go out under the name they were made in.
+export function othersText(others) {
+  return others.map(function (o) { return changes(o.n) + " made by " + o.name + " on this device" + verb(o.n, "has", "have") + " not been sent. " + (o.n === 1 ? "It goes" : "They go") + " when " + o.name + " signs in here."; }).join(" ");
+}
+export function logoutText(n) {
+  return changes(n) + verb(n, "has", "have") + " not been sent yet. If you log out now, " + (n === 1 ? "it is" : "they are") + " lost.";
+}
+// A change kept by an older version of the app waits for a person (Retry or Discard).
+export function olderText(labels) {
+  return (labels.length === 1 ? labels[0] || "A change" : changes(labels.length)) + ": made before the app was updated, and not sent yet.";
+}

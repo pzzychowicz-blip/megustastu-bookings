@@ -91,7 +91,7 @@ const NO_IDS = new Set();
 // Hidden is only half of it. The same measurement showed the tablet dropping
 // its connection ~6s after the screen went off, so most changes are not diffed
 // while hidden at all: they arrive in the CATCH-UP after wake, 0.5s after the
-// reconnect (with "Reconnected — changes synced." up), while the page is
+// reconnect (with the "Connected again" message up), while the page is
 // visible. `opts.quiet` is the caller's word for that window (TimelineView's
 // `catchingUp`), and a diff taken inside it is a replacement too.
 // (`pageHidden` moved to lib/after-frame.js in v18.3.2, for its other callers.)

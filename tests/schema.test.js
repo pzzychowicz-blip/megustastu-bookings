@@ -84,17 +84,19 @@ describe("the writers ask it", () => {
     // v18.13.0: the order is `writeGate`'s (tests/write-gate.test.js runs it); what
     // is left to read here is that the hook hands this gate its own answer.
     expect(fn).toContain('const early=writeGate({schemaBlocked:writesBlocked("bookings"),');
-    expect(fn).toContain('if(early.verdict==="refuse"){dropped();return false;}');
+    // v19.3.0 (#1): a change already kept on the device stays there, for the build that can
+    // send it (`releaseUnsent`), so this is not `dropped()`, which takes it off.
+    expect(fn).toContain('if(early.verdict==="refuse"){tellDiscarded(report,LANDED,DISCARDED);releaseUnsent(kept);return false;}');
     expect(P).toContain('if(writesBlocked("the bookings migration")) return;');
   });
   it("every rev-paired node, in the one function that writes them", () => {
     const R = read("lib/revGuard.js");
     const fn = R.slice(R.indexOf("export function writeWithRev("));
-    expect(fn.indexOf("if(writesBlocked(path)) return Promise.resolve();")).toBeGreaterThan(-1);
+    expect(fn.replace(/\s+/g, "").indexOf("if(writesBlocked(path)){if(opts&&opts.onBlocked)opts.onBlocked();returnPromise.resolve();}")).toBeGreaterThan(-1);
     expect(fn.indexOf("if(writesBlocked(path))")).toBeLessThan(fn.indexOf("revRef.current = nextRev"));
   });
   it("vouchers, and roles and invites", () => {
-    expect(read("hooks/useVouchers.js")).toContain('if (writesBlocked("vouchers")) return false;');
+    expect(read("hooks/useVouchers.js")).toContain('if (writesBlocked("vouchers")) { releaseUnsent(kept); return false; }');
     expect(read("hooks/useRoles.js")).toContain("if (writesBlocked(node)) return false;");
   });
   it("the hook never announces before the read, and App makes the page inert under the card", () => {

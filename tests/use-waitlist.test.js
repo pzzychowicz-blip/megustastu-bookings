@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { bench, mountHook, pass } from "./hook-rig.js";
 import { useWaitlist } from "../src/hooks/useWaitlist.js";
+import { unsentState } from "../src/lib/outbox-store.js";
 import { NOT_LOADED_TEXT } from "../src/lib/dbError.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
@@ -61,19 +62,27 @@ describe("the waitlist", () => {
     expect([names(hook), stored(), warn.mock.calls]).toEqual([[], [], []]);
   });
 
-  it("changed on two devices at once keeps the first, and says the second has to be made again", async () => {
+  // v19.3.0 (#1): it kept the first and said the second had to be made again, so a party
+  // taken offline was gone with nobody's name said.
+  it("changed on two devices at once keeps both devices' parties", async () => {
     const hook = await start([party("Ana")]);
     b.server.latency = 500;
     b.server.device("u2").replace("waitlist", [party("Ana"), party("Ben")]);
     await hook.run((h) => h.addToWaitlist({ name: "Cleo", date: TODAY }));
     expect(names(hook)).toEqual(["Ana", "Cleo"]);
     await pass(5000);
-    expect([names(hook), stored(), mine(), b.logged]).toEqual([["Ana", "Ben"], ["Ana", "Ben"], [false], []]);
-    expect(warn.mock.calls).toEqual([[expect.stringMatching(/redo the change/)]]);
-    // And the next one goes through: the number was put back with the list.
+    expect([names(hook), stored(), mine()]).toEqual([["Ana", "Ben", "Cleo"], ["Ana", "Ben", "Cleo"], [false, true]]);
+    expect([warn.mock.calls, b.logged.length, unsentState("u1").n]).toEqual([[], 1, 0]);
+  });
+
+  it("is said, and given up, when the server goes on refusing", async () => {
+    const hook = await start([party("Ana")]);
+    b.server.refuse = () => true;
     await hook.run((h) => h.addToWaitlist({ name: "Cleo", date: TODAY }));
-    await pass(5000);
-    expect([stored(), mine()]).toEqual([["Ana", "Ben", "Cleo"], [false, true]]);
+    await pass(8000);
+    expect([names(hook), mine()]).toEqual([["Ana"], [false, false, false, false]]);
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/redo the change/)]]);
+    expect(unsentState("u1").n).toBe(0);
   });
 
   it("cannot be touched before it has been read", async () => {

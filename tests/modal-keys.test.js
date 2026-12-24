@@ -58,6 +58,7 @@ const PLAIN = {
   splitmenu: ["setSplitMenuFor", null],
   approve: ["setApproveAsk", null], // v19.0.0 phase 10: Escape is Cancel
   discard: ["setConfirmDiscard", null],
+  logout: ["setConfirmLogout", null], // v19.3.0 (#1): Escape is Stay
   bothchanged: ["setBothChanged", null], // v19.3.0 (#2): Escape is Back, to the form
   reminderdel: ["setConfirmReminderDel", null],
   roles: ["setRolesFor", null],
@@ -117,7 +118,7 @@ describe("enterAction", () => {
 
   it("Enter's order is its own, and every id in it is a modal", () => {
     // Deliberately not MODAL_Z reversed: unifying the two would be a keyboard change.
-    expect(MODAL_ENTER_ORDER).toEqual(["approve", "discard", "bothchanged", "reminder", "reminderdel", "manual", "kitchen",
+    expect(MODAL_ENTER_ORDER).toEqual(["approve", "discard", "logout", "bothchanged", "reminder", "reminderdel", "manual", "kitchen",
       "reshuffle", "del", "prefpicker", "walkin", "form"]);
     MODAL_ENTER_ORDER.forEach((id) => expect(MODAL_Z).toContain(id));
   });

@@ -284,6 +284,11 @@ export function writeGate(facts) {
 // retryable or discardable by hand. The cap still bounds the AUTOMATIC
 // attempts, which is what it was always for.
 export const MAX_RETRIES = 3;
+// v19.3.0: …and what a refused write of a whole list (the waitlist, the blocks) waits
+// before each, once, twice and three times over. Several can be out at once, each with
+// the number after the one before, and the number is only right again when the last of
+// them has been refused.
+export const RETRY_MS = 300;
 
 // The retry decision for one queued item: replay it, or report failure. Returns
 // "retry" with the try count to carry, or "give-up". Split out because "capped at

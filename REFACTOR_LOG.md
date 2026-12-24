@@ -45293,3 +45293,36 @@ read by the AI at once, or never: the resend finds it stored and skips it. The c
 so the test counts what was scheduled, and the comment says why it stays above the answer.
 
 *Gate (commit 18):* main entry 597.09 kB / 183.36 kB gz, 6372 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 19 — nothing made offline is lost (#1).** A booking taken with no connection said "Booking saved.", and a reload or
+a closed app before the connection came back lost it: Firebase keeps what it could not send in the page's memory alone.
+- A person's change to a booking, a voucher, the waitlist or a table block is now on the device (localStorage) from before
+  it is sent until the server has it. The next page that opens there sends it, through the app's own savers, so every guard,
+  the compare-and-swap and the activity log are the ones any save has. No stored shape and no rule changed.
+- What is kept is the rows a write CHANGED, before and after, because the write itself is a function.
+- His four answers, asked before the build. **Changed elsewhere meanwhile:** put together as a late save is (decision 13),
+  and the strip says what of yours stayed out. **A save before the app has loaded:** the form stays open with what was
+  typed; it closed, and the text was gone. **Log out with something unsent:** it asks, Stay or Log out. **The words:** "Saved
+  on this device, not sent yet.", "2 changes are saved on this device and will be sent when the connection returns. You can
+  close the app.", "Connected again. 2 changes sent." The old line said "Keep this tab open", which was the only truth then.
+- What the device cannot keep (a setting, a reminder, a standing booking, anything where storage is refused) makes the
+  browser ask before the page goes, and the strip says to leave the app open.
+- **Decided here, his to overrule:**
+  - A waitlist or table-block change refused because another device came first is made again on its list, so both stand. It
+    was "Please redo the change", with the party's name gone.
+  - A booking deleted offline but changed elsewhere since is not deleted, and that is said. For a voucher changed in both
+    places theirs stays, and that is said.
+  - On a shared device a change waits for the person who made it, since each is signed by its author; the strip names them.
+    Taking a person off a PIN device deletes theirs, and Remove me says so.
+  - Delete customer, a write a manager approved, and a WhatsApp chat's own changes (archive, restore) are not kept.
+  - A change kept by a build with another `SCHEMA` waits in the red card for Retry or Discard.
+- Two windows of the app on one device never send the same change: each holds a Web Lock for as long as it lives.
+Proof: `offline.py`, which now does what the scan's did and ends the other way round. On DEV: saved offline, the app closed,
+opened with no database, then with one: "Connected again. 1 change sent.", on the grid and on a second device. Log out's
+question and the form kept open were looked at on the tablet (998×507) and the phone (375). The saving hooks run it in
+`tests/use-outbox.test.js`, the app closed and opened between.
+Of 22 faults put in by hand 17 were caught at first and 21 now. The last one takes away `useOutbox`'s own question to the
+schema gate, and changes nothing, because the savers ask it themselves.
+
+*Gate (commit 19):* main entry 613.75 kB / 189.28 kB gz (+16.7: the three new modules are 12.9 of it, and they are needed before
+anything is saved), 6420 tests, lint ✖ 60 (0 errors), check:style OK.

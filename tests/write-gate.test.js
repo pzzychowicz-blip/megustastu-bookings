@@ -41,6 +41,7 @@ import * as activitySink from "../src/lib/activitySink.js";
 import * as dbErrorLib from "../src/lib/dbError.js";
 import * as schema from "../src/lib/schema.js";
 import * as writePath from "../src/lib/write-path.js";
+import * as outbox from "../src/lib/outbox.js";
 import { appCode } from "./app-source.js";
 
 const HOOK = stripComments(
@@ -68,6 +69,7 @@ const rowsOf = (list) => (list || []).map((b) => b.id + ":" + b.size).join(" ") 
 const patchLine = (patch) => Object.keys(patch).sort()
   .map((id) => id + "=" + (patch[id] === null ? "null" : patch[id].size + " base " + patch[id].baseUpdatedAt)).join(" ");
 
+const kept = [];
 const LIB = (writeWithRev) => ({
   "booking-logic": bookingLogic,
   "activity": activity,
@@ -75,6 +77,16 @@ const LIB = (writeWithRev) => ({
   "dbError": dbErrorLib,
   "schema": schema,
   "write-path": writePath,
+  // v19.3.0 (#1): what is kept on the device and taken off again, recorded apart from
+  // `log`, which the snapshots pin. A block's is "not kept", so a refused one is said at
+  // once here; its second and third try are RUN in tests/use-persistence.test.js.
+  "outbox": outbox,
+  "outbox-store": {
+    keepUnsent: (what, id) => { if (what.node !== "bookings") return null; kept.push("keep " + what.rows.map((r) => r.id).join(" ")); return id || "k1"; },
+    forgetUnsent: (id, landed) => { if (id) kept.push(landed ? "sent" : "dropped"); },
+    releaseUnsent: (id) => { if (id) kept.push("released"); },
+    parkUnsent: () => {}, touchesUnsent: () => false, trackLoose: () => {},
+  },
   "revGuard": { writeWithRev },
 });
 
@@ -106,9 +118,11 @@ function harness(o = {}) {
     arrayShapeRef: { current: on.has("array-shape") },
     pendingRetriesRef: { current: [] },
     parkedRef: { current: [] },
+    aliveRef: { current: true },
   };
   const env = Object.assign({}, h.refs, {
     LANDED: new WeakSet(),
+    setTimeout,
     DISCARDED: new WeakSet(),
     db: "db",
     console: { warn: (msg) => log.push("warn: " + msg) },
