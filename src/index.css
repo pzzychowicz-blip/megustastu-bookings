@@ -744,7 +744,7 @@
                 DEFAULT; that call site is the exception this paragraph
                 exists to justify.
      --t-status a floor-plan table's fill changing with its status
-                (PlanView), and the Timeline's where less motion is asked for.
+                (PlanView).
      --t-flow   (v19.2.0, Patryk's pick) the time the colour's soft front
                 takes to cross a card or a timeline block.
      --t-wash   (v19.2.0, his too) the whole of the colour behind a List
@@ -1798,14 +1798,12 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
 
 /* v15.8.0 animation pass #2. */
 /* v19.2.0 (Patryk): a status change. Behind a List card and the form's Status section the
-   colour passes (.mgt-wash, StatusWash.jsx); on a Timeline block it stays (.mgt-flow,
-   StatusFlow.jsx). In both a band of the new colour, 2.2 times the box, slides in from the left: the first 1/2.2 is
-   solid and the rest is its soft front, so at rest the solid part covers the box exactly.
-   It dissolves from the middle of the wash on. At rest a wash is unseen, so one whose
-   animation never runs shows nothing. */
+   colour PASSES (StatusWash.jsx): a band of it, 2.2 times the box, slides in from the left.
+   Its first 1/2.2 is solid and the rest is its soft front, so at rest the solid part covers
+   the box exactly. It dissolves from the middle of the wash on. At rest a wash is unseen,
+   so one whose animation never runs shows nothing. */
 @keyframes mgt-wash { 0%, 50% { opacity: 0.5; } 100% { opacity: 0; } }
 @keyframes mgt-wash-in { from { transform: translateX(-100%); } to { transform: none; } }
-@keyframes mgt-flow-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mgt-wash-glow { 0%, 100% { opacity: 0; } 24%, 45% { opacity: 0.5; } }
 .mgt-wash {
   position: absolute; inset: 0; z-index: 0;
@@ -1813,15 +1811,23 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
   opacity: 0;
   animation: mgt-wash var(--t-wash) linear both;
 }
-.mgt-status-band {
+.mgt-wash-band {
   position: absolute; top: 0; bottom: 0; left: 0; width: 220%;
   background: linear-gradient(90deg, var(--wash) 45.4545%, transparent);
   animation: mgt-wash-in var(--t-flow) var(--ease-through) both;
 }
-/* Over the block's fill and under all it draws, so it repeats the light along the fill's
-   top edge, which it would hide for as long as it runs. */
-.mgt-flow { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; pointer-events: none; }
+/* On a Timeline block it STAYS (StatusFlow.jsx). The band is 3.2 times the block: one block
+   of the new colour, the soft front, one block of the old, so it starts showing the old
+   alone and ends showing the new alone. It is the block's fill for as long as it runs, so
+   it repeats the light along the fill's top edge, which it covers. */
+@keyframes mgt-flow { from { transform: translateX(-68.75%); } to { transform: none; } }
+.mgt-flow { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .mgt-flow::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-btn-solid); }
+.mgt-flow-band {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 320%;
+  background-image: linear-gradient(90deg, var(--flow-to) 31.25%, var(--flow-from) 68.75%);
+  animation: mgt-flow var(--t-flow) var(--ease-through) both;
+}
 /* Timeline↔List view switch — incoming view slides in (direction by switch). */
 @keyframes mgt-view-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes mgt-view-in-left  { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
@@ -1939,8 +1945,7 @@ input[type="time"]::-webkit-date-and-time-value { text-align: left; }
    the same time. The manual switch below still stops it. */
 @media (prefers-reduced-motion: reduce) {
   .mgt-wash { animation-name: mgt-wash-glow; animation-duration: var(--t-wash) !important; }
-  .mgt-wash > .mgt-status-band { animation-name: none; }
-  .mgt-flow > .mgt-status-band { animation-name: mgt-flow-fade; animation-duration: var(--t-status) !important; }
+  .mgt-wash-band { animation-name: none; }
 }
 :root[data-motion="reduce"] *,
 :root[data-motion="reduce"] *::before,

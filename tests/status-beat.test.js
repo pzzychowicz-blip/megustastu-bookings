@@ -75,7 +75,7 @@ describe("the Timeline", () => {
   });
   it("a block's colour, its mark, its name and what a tap opens are the LIVE booking's", () => {
     expect(tl.match(/live=\{liveOf\(b\)\} quiet=\{catchingUp\}/g)).toHaveLength(2);
-    for (const s of ["BLOCK_BG[live.status]", "BLOCK_INK[live.status]", "<StatusIcon status={live.status}", "describeBooking(live)", "onEdit(live)", "<StatusFlow status={live.status} quiet={quiet} />"]) expect(tl).toContain(s);
+    for (const s of ["BLOCK_BG[live.status]", "BLOCK_INK[live.status]", "<StatusIcon status={live.status}", "describeBooking(live)", "onEdit(live)", "useStatusFlow(live.status, quiet)"]) expect(tl).toContain(s);
     expect(tl.match(/setQuickStatus\(\{ booking: live,/g)).toHaveLength(2);
   });
   it("what folds in a block closes with its width, not after it", () => {
@@ -114,17 +114,25 @@ describe("the List", () => {
   });
 });
 
-describe("StatusFlow", () => {
-  const src = code("src/components/StatusFlow.jsx");
+describe("a block's fill on its way", () => {
+  const hook = code("src/hooks/useStatusFlow.js");
   const css = readFileSync("src/index.css", "utf8");
-  it("covers the block with the OLD colour from the first frame, seen during render", () => {
-    expect(src).toContain("under: shows ? seen.under || fillOf(seen.status) : null,");
-    expect(src).not.toMatch(/useEffect|useLayoutEffect|setTimeout/);
+  it("is seen during render, so the first frame still shows the old colour", () => {
+    expect(hook).toContain("if (seen.status !== status) {");
+    expect(hook).toContain("flow: quiet || pageHidden() || reduceMotionOn() ? null : { from: seen.status, to: status, n: n }");
+    expect(hook).not.toMatch(/useEffect|useLayoutEffect|setTimeout/);
   });
-  it("goes when the last colour has crossed, not the first", () => {
-    expect(src).toContain("return n === s.n ?");
+  it("is the ONLY fill while it runs, since every fill is see-through", () => {
+    expect(code("src/components/TimelineView.jsx")).toContain('const bgc = flow ? "transparent" : BLOCK_BG[live.status] || BLOCK_BG.confirmed;');
+    expect(css).toMatch(/--block-seated: rgba\([^)]*0\.85\)/);
   });
-  it("cross-fades where less motion is asked for, so it still ends", () => {
-    expect(css).toContain(".mgt-flow > .mgt-status-band { animation-name: mgt-flow-fade; animation-duration: var(--t-status) !important; }");
+  it("starts on the old colour alone and ends on the new alone", () => {
+    const band = css.match(/\.mgt-flow-band \{[^}]*\}/)[0];
+    const width = Number(band.match(/width: (\d+)%/)[1]);
+    const [to, from] = [...band.matchAll(/var\(--flow-(?:to|from)\) ([\d.]+)%/g)].map((m) => Number(m[1]));
+    const start = Number(css.match(/@keyframes mgt-flow \{ from \{ transform: translateX\(-([\d.]+)%\)/)[1]);
+    expect(width * to / 100).toBeCloseTo(100, 1);
+    expect(start).toBeCloseTo(from, 2);
+    expect(width * (100 - from) / 100).toBeCloseTo(100, 1);
   });
 });

@@ -44949,3 +44949,10 @@ back for some frames, because an opening starts two frames after a closing, so i
 at 1x and 4x CPU slowdown.
 
 *Gate (commit 6):* main entry 580.47 kB / 177.43 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 7 — one band for a block's two colours.** Commit 3 laid the new fill over the old one, and every fill is 85%
+opaque, so a block was a shade denser until the layer went. Now one band holds both colours over a clear block
+(`useStatusFlow`): the pixel at a block's end no longer changes when it stops. With the system's "reduce motion" there is no
+band: the block's background takes the short fade it gets anyway.
+
+*Gate (commit 7):* main entry 580.40 kB / 177.44 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.

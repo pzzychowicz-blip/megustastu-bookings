@@ -1431,9 +1431,11 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   then fades in** (`RowSlot`'s `fade`), so no word is cut through and the row keeps its length.
 - **What folds inside a block closes on `--t-shift`, with its width**, never on a `Reveal`'s own 520ms.
 - The seated outline is under the block from the tap, so the block uncovers it as it draws back.
-- A change during a wash or a flow starts a second one over the first, so nothing jumps back.
-- With less motion asked for by the system the colour comes and goes in place, or cross-fades on a block, and
-  nothing waits; Reduce animations stops it.
+- A change during a wash starts a second one over the first, which goes on fading.
+- **One see-through fill at a time**: a block's fills are 85% opaque, so the crossing is one band holding both
+  colours over a clear block, never one fill over another.
+- With less motion asked for by the system the colour comes and goes in place, a block's fill takes the short
+  colour fade, and nothing waits; Reduce animations stops it.
 
 ### Adding motion to something that has none
 

@@ -44,6 +44,7 @@ import {
   ROW_H, LABEL_W, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
   S, TBL, TIMELINE_TABLES, R, M, T, FW, IC, SP, RIM_SOLID, exitHold } from "../lib/constants";
 import { useStatusBeat } from "../hooks/useStatusBeat";
+import { useStatusFlow } from "../hooks/useStatusFlow";
 import { drawnList } from "../lib/status-beat";
 import { StatusFlow } from "./StatusFlow";
 import { toMins, toTime, isIn, pct, liveBarDur, describeBooking, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
@@ -300,7 +301,8 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
   const left = pct(OPEN * 60 + sm);
   const w = Math.max((d / totalMins) * 100, 0.5) + "%";
   const warn = warnings[b.id];
-  const bgc = BLOCK_BG[live.status] || BLOCK_BG.confirmed;
+  const [flow, flowDone] = useStatusFlow(live.status, quiet);
+  const bgc = flow ? "transparent" : BLOCK_BG[live.status] || BLOCK_BG.confirmed;
   // v16.1.0: running-late amber border (confirmed booking past its time — the
   // `late` prop is "warn"/"noshow" from App's lateMap). Seated-overstay
   // warnings keep precedence (they carry the more urgent red tier).
@@ -1115,7 +1117,7 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
         transition: tx ? "transform " + M.tap : lifted ? "none" : settling ? TL_SETTLE : TL_MOVE
       }}
     >
-      <StatusFlow status={live.status} quiet={quiet} />
+      <StatusFlow flow={flow} onDone={flowDone} />
       {/* v15.8.2: top-LEFT dog-ear note marker (clear of the right-edge "=" handle). The
           block's overflow:hidden + borderRadius clip it into a clean folded corner. The
           white triangle (14px) sits in the top ~14px of the 36px block, so it never

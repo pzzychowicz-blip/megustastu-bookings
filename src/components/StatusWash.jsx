@@ -33,7 +33,7 @@ export function StatusWash({ status, color, quiet = false }) {
     return (
       <span key={r.n} aria-hidden="true" className="mgt-wash" style={{ "--wash": r.color }}
         onAnimationEnd={function (e) { if (e.target === e.currentTarget) done(r.n); }}>
-        <span className="mgt-status-band" />
+        <span className="mgt-wash-band" />
       </span>
     );
   });
