@@ -71,7 +71,8 @@ describe("motion tokens", () => {
     expect(M.dur.move).toBe(token("t-move"));
     expect(M.dur.shift).toBe(token("t-shift"));
     expect(M.dur.reveal).toBe(token("t-reveal"));
-    expect(M.dur.wipe).toBe(token("t-wipe"));
+    expect(M.dur.flow).toBe(token("t-flow"));
+    expect(M.dur.wash).toBe(token("t-wash"));
   });
 
   it("a disclosure is slower than a bare geometry move", () => {
@@ -181,7 +182,7 @@ describe("exit holds outlast their animations", () => {
     const tl = code(join(ROOT, "src/components/TimelineView.jsx"), "utf8");
     expect(tl).toMatch(/useEnterLeave\([\s\S]*?\{ speed: "move"(, quiet: catchingUp)? \}\s*\)/);
     // /code-review: the snapshots' lanes follow the layout and the clock too.
-    expect(tl).toMatch(/\[bookings, late, warnings, clashes, freeing, chipsOn, sz\.short, layoutSig, nowMins\],/);
+    expect(tl).toMatch(/\[day, late, warnings, clashes, freeing, chipsOn, sz\.short, layoutSig, nowMins\],/);
     expect(token("t-move")).toBe(M.dur.move);
   });
 

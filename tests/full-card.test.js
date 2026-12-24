@@ -323,10 +323,16 @@ describe("how it is wired", () => {
     expect(code("components/TimelineRowControls.jsx")).toContain("<RowHeightIcon size={IC.inline} />");
   });
 
-  it("drops the legends, and their height from the fit", () => {
+  // v19.2.0 (Patryk): it dropped the legend and the hint "whatever the height", so a
+  // desktop with rows at their 72px limit and room to spare had none either. Full screen
+  // takes the normal view's rule now, so neither fit may be told which card it is in.
+  it("keeps the legends on the normal view's own rule", () => {
     for (const f of ["useRowFit", "usePlanFit"]) {
-      expect(code("hooks/" + f + ".js")).toContain("keyH: noKey ? 0 : keyH");
-      expect(code("hooks/" + f + ".js")).toContain("showKey: !noKey && (");
+      const src = code("hooks/" + f + ".js");
+      expect(src).toContain("keyH: keyH");
+      expect(src).toContain("showKey: fit ? fit.showKey : true");
+      expect(src, f).not.toMatch(/noKey|full/);
     }
+    for (const f of ["TimelineView", "PlanView"]) expect(flat(code("components/" + f + ".jsx"))).not.toMatch(/use(Row|Plan)Fit\(\{[^}]*full/);
   });
 });

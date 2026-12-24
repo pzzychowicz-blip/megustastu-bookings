@@ -32,16 +32,19 @@
 import { FullCardButton } from "./FullCardButton";
 import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { S, BLOCK_BG, BLOCK_INK, STATUS_BTN_BG, STATUS_COLORS, BTN, R, T, FW, IC, SP, M, ROW_FOLD } from "../lib/constants";
-import { pendingWipe, wipeOpen, armWipe } from "../lib/wipe-window";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { useLeavingOrder } from "../hooks/useLeavingOrder";
+import { useStatusBeat } from "../hooks/useStatusBeat";
+import { NOT_HELD, drawnList } from "../lib/status-beat";
 import { toMins, toTime, isLocked, statusOrder, lateMins, liveBarDur, stayedMins, describeBooking, nextStatusOf, bookAgainOffered, countLabel, offZone, offZoneLabel } from "../lib/booking-logic";
 import { formatCode, normalizeCode, isUnsettled, money } from "../lib/vouchers";
 import { statusTitle } from "../lib/status-change";
+import { statusTap } from "../lib/arm-guard";
 import { EmptyDay } from "./EmptyDay";
 import { noShowMap, identityKey, formatPhone, bookingTags } from "../lib/customers";
 import { filterByTags, dayTagChips, toggleTagId, tagNames, liveTagIds } from "../lib/tag-filter";
 import { TagChips } from "./TagChips";
+import { StatusWash } from "./StatusWash";
 import { SBadge, SBADGE_W, TBadge, SizeRing, mkBtn, Collapsible, Reveal, RowSlot, useFlip, InlineAlert, ALERT_TONES, textWidth, ModalPresence } from "./atoms";
 import { reduceMotionOn } from "../lib/reduce-motion";
 import { AssignIcon, BookAgainIcon, NoShowIcon, StarIcon, StatusIcon, OverlapIcon, LockIcon, DepositIcon, ClashIcon, VoucherIcon, MoreIcon, IndoorIcon, OutdoorIcon } from "./Icons";
@@ -164,7 +167,8 @@ const CARD_GAP = SP.mid;
 // So the width and the padding change in one step, while the colour is the plain
 // border's, which barely shows: at once on the way in, at the end on the way out. An
 // inline transition replaces `.mgt-ac-row`'s, so the hover tint is repeated here.
-const CARD_RIM_IN = "background-color " + M.tap + ", border-color " + M.move;
+// v19.2.0: with the opacity, since a finished card's status shows before it folds.
+const CARD_RIM_IN = "background-color " + M.tap + ", border-color " + M.move + ", opacity " + M.move;
 const CARD_RIM_OUT = CARD_RIM_IN + ", border-width var(--t-move) step-end, padding var(--t-move) step-end";
 // A cell beside the name: as tall as the name's first line, content centred.
 const NAME_CELL = { display: "flex", alignItems: "center", minHeight: NAME_LINE };
@@ -248,12 +252,6 @@ function FlagSlot({ flag }) {
     </Reveal>
   );
 }
-
-// v15.8.0: module-level status-change detection (mirrors TimelineView) so a card
-// that changes status plays a colour wipe of its OLD status colour. Keyed by id,
-// expires by timestamp; single list on screen so module scope is safe.
-let __listPrev = null;
-const __listAnims = {};
 
 // v17.10.0: the card is now a click target (it opens the edit form), so EVERY
 // control inside it has to stop the event on its way out or it does its own job
@@ -343,15 +341,26 @@ export const ListView = memo(function ListView({
   // v17.0.0 round 8 (Patryk): the 🔍/⚙ pair moved OUT to App's date-nav row
   // (ViewTools.jsx) — one home for all three views. List keeps no chrome of its
   // own again; the `searchBar` element and its two buttons are gone.
-  // v18.3.2: memoised so the status-change detector below can key on it.
-  const dayAll = useMemo(() => bookings
-    .filter((b) => b.date === date)
+  // v18.3.2: memoised, so what is built from the day keeps its identity.
+  // v19.2.0 (Patryk): colour first, then move. `dayNow` is the day as it is; the list is
+  // drawn from `dayAll`, which keeps a booking whose status has just changed in its old
+  // place, with its old time and buttons, for a beat (useStatusBeat). So a card marked
+  // Completed or Cancelled says so in its colour, and then folds. `liveOf` is what a
+  // card's colour, its badge and its taps read.
+  const dayNow = useMemo(() => bookings.filter((b) => b.date === date), [bookings, date]);
+  const held = useStatusBeat(dayNow, date, catchingUp);
+  const liveOf = (b) => (held.has(b.id) ? dayNow.find((x) => x.id === b.id) || b : b);
+  // The last bookings that were held, for the one moving card: when the beat ends it
+  // travels over the cards it passes (`data-lead`, index.css), not through them.
+  const [led, setLed] = useState(NOT_HELD);
+  if (held.size && led !== held) setLed(held);
+  const dayAll = useMemo(() => drawnList(dayNow, held).slice()
     .sort((a, b) => {
       const sa = statusOrder(a.status);
       const sb = statusOrder(b.status);
       if (sa !== sb) return sa - sb;
       return a.time.localeCompare(b.time);
-    }), [bookings, date]);
+    }), [dayNow, held]);
   // v18.5.1: the day narrowed to the chosen tags (lib/tag-filter.js). With none
   // chosen `day` IS `dayAll`, the same array. The chips are built from the whole
   // day, so choosing one never removes another.
@@ -371,45 +380,16 @@ export const ListView = memo(function ListView({
   // v18.5.1: measured on the WHOLE day, so a filter does not move the columns.
   const nameCol = nameColFor(dayAll);
 
-  // v15.8.0: detect status changes → stamp a wipe of the OLD colour; FLIP the
-  // active list so a re-sorted card eases to its new position instead of jumping.
+  // v15.8.0: FLIP the active list so a re-sorted card eases to its new position
+  // instead of jumping. (The colour behind a card whose status changed is the
+  // card's own since v19.2.0: StatusWash.)
   // v16.4.0 /code-review: this hooks block MUST run before the empty-day early
   // return below (rules of hooks) — it used to sit after it, so adding the
   // day's FIRST booking without a remount (no slide bump) changed the hook
   // count between renders and crashed the view.
-  // v18.3.2: keyed on `day`, not on `bookings`. A date change that neither
-  // remounts the list nor changes a booking (the week view's day pick; the
-  // WhatsApp inbox opening a booking on its date, three ways) did not run the
-  // effect, so it kept the previous day's statuses and the first status change
-  // on the new day played no wipe (measured on DEV through the week view: 0,
-  // then 1). A save or an undo that moves the date changes `bookings` in the
-  // same render, so those paths were never stale.
-  const [, bumpAnim] = useState(0);
   // v18.2.0: the booking whose ⋯ is open (the quick-status card). Up here with
   // the other hooks, above the empty-day early return (the v16.4.0 rule).
   const [menuFor, setMenuFor] = useState(null);
-  useEffect(function () {
-    const prev = __listPrev;
-    function rerender() { bumpAnim(function (n) { return n + 1; }); }
-    if (prev) {
-      let changed = false;
-      day.forEach(function (b) {
-        const p = prev[b.id];
-        // v15.9.0: the window must outlive the wipe keyframe. v18.3.0 (M5): derived
-        // from --t-wipe and started when the overlay MOUNTS (armWipe, on the card's
-        // overlay), as TimelineView's is — it was a hand-typed 800/820 counted from here.
-        if (p && p !== b.status) { __listAnims[b.id] = pendingWipe({ from: p }, rerender); changed = true; }
-      });
-      if (changed) rerender();
-    }
-    const m = {};
-    day.forEach(function (b) { m[b.id] = b.status; });
-    __listPrev = m;
-  }, [day]);
-  function listAnimFrom(id) {
-    const a = __listAnims[id];
-    return wipeOpen(a, Date.now()) ? a.from : null;
-  }
   // ── v18.3.2 (O3): a card LEAVES the way it arrives ──────────────────────────
   // A card that left the active list (completed, cancelled, deleted, moved to
   // another day) blinked out while the cards below slid up by FLIP. Now each
@@ -600,6 +580,7 @@ export const ListView = memo(function ListView({
   // `gapAbove` (v18.3.2, O3): an active card's CARD_GAP, a top margin that folds
   // with the card; the finished cards keep their list's flex gap and pass none.
   function renderCard(b, gapAbove) {
+        const live = liveOf(b);
         // v14 p1 (Issue 2 fix): end-time label is pinned to the scheduled plan
         // (time + duration) while the guest is within plan; once they overstay,
         // syncLiveDurations bumps b.duration to elapsed and the label starts
@@ -625,11 +606,11 @@ export const ListView = memo(function ListView({
         const lateSt = late[b.id] || null;
         // v17.15.5: a double-booking, from App's clashMap.
         const clash = clashes[b.id] || null;
-        const sc = STATUS_COLORS[b.status];
-        const useStatusColor = b.status === "seated" || b.status === "completed" || b.status === "cancelled";
+        const sc = STATUS_COLORS[live.status];
+        const useStatusColor = live.status === "seated" || live.status === "completed" || live.status === "cancelled";
         // v17.0.0: a pending card keeps the strong (upcoming) background but
         // carries the yellow status border — the spec's List marker for pending.
-        const isPending = b.status === "pending";
+        const isPending = live.status === "pending";
         const cardBg = useStatusColor ? "var(--bg-card-dim)" : "var(--bg-card-strong)";
         // v17.15.5: a CLASH outranks everything below it, mirroring the block's
         // own precedence (TimelineView's `border`, v17.11.0). The overstay
@@ -836,7 +817,7 @@ export const ListView = memo(function ListView({
           <button
             className="mgt-hover-scale"
             style={mkBtn({ background: STATUS_BTN_BG[nextSt], color: BLOCK_INK[nextSt] || "var(--text-on-accent)", textTransform: "capitalize", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minWidth: NEXT_COL })}
-            onClick={stopped(() => onStatus(b.id, nextSt))}
+            onClick={stopped(() => { if (statusTap(b.id)) onStatus(b.id, nextSt); })}
             title={statusTitle(nextSt, b.name)}
           >
             <StatusIcon status={nextSt} size={IC.control} />{nextSt}
@@ -875,11 +856,11 @@ export const ListView = memo(function ListView({
           </button>
         );
 
-        const animFrom = listAnimFrom(b.id);
         return (
           <div
             key={b.id}
             data-flip-id={b.id}
+            data-lead={led.has(b.id) && led.get(b.id).status !== live.status ? "" : undefined}
             /* v17.9.1: `.mgt-hover-scale` is GONE from the card, and this is a
                CLICK bug, not a taste change. The lift is `scale(1.08)`, which is
                a PROPORTION — on a 40px button it moves things 3px, but this card
@@ -912,7 +893,7 @@ export const ListView = memo(function ListView({
                PROGRAMMATIC selection (search-jump, arrow nav) and scrolling the
                page under a finger that just tapped is the bug it was added to
                avoid. */
-            onClick={(e) => { if (endsASelection(e.currentTarget)) return; onSelect(b.id); onEdit(b); }}
+            onClick={(e) => { if (endsASelection(e.currentTarget)) return; onSelect(b.id); onEdit(live); }}
             title={"Open " + (b.name || "(no name)") + "'s booking to edit it"}
             /* /code-review (v17.12.0): the card is focusable now, and the
                browser focuses on mousedown — which SCROLLS the card into view,
@@ -964,13 +945,13 @@ export const ListView = memo(function ListView({
                already goes through. */
             role="listitem"
             tabIndex={rovingId === b.id ? 0 : -1}
-            aria-label={describeBooking(b)}
+            aria-label={describeBooking(live)}
             onKeyDown={(e) => {
               if (e.target !== e.currentTarget) return;
               if (e.key !== "Enter" && e.key !== " ") return;
               e.preventDefault();
               onSelect(b.id);
-              onEdit(b);
+              onEdit(live);
             }}
             style={{
               /* The resting fill goes through a CUSTOM PROPERTY rather than
@@ -995,7 +976,7 @@ export const ListView = memo(function ListView({
               transition: cardBw === 3 ? CARD_RIM_IN : CARD_RIM_OUT,
               marginTop: gapAbove,
               position: "relative",
-              opacity: (b.status === "completed" || b.status === "cancelled") ? 0.75 : 1,
+              opacity: (live.status === "completed" || live.status === "cancelled") ? 0.75 : 1,
               // v14.4.0: accent ring marks the keyboard-focused card (List shortcuts).
               boxShadow: b.id === selectedId
                 ? "0 0 0 3px var(--accent), var(--shadow-card)"
@@ -1003,16 +984,7 @@ export const ListView = memo(function ListView({
               cursor: "pointer"
             }}
           >
-            {/* v15.8.0 cont.4: status-change colour wipe — fills the NEW (clicked)
-                status colour (green Seated, red Cancelled, …) sweeping left→right
-                (direction flipped rtl→ltr in v15.9.0 on request).
-                `animFrom` is only the trigger flag; the colour is the new status. */}
-            {animFrom ? (
-              <div ref={function (el) { if (el) armWipe(__listAnims[b.id]); }} className="mgt-wipe-ltr" style={{
-                position: "absolute", inset: 0, borderRadius: R.card, pointerEvents: "none", zIndex: 0,
-                background: BLOCK_BG[b.status] || "transparent", opacity: 0.5
-              }} />
-            ) : null}
+            <StatusWash status={live.status} color={BLOCK_BG[live.status]} quiet={catchingUp} />
             <div style={{ position: "relative", zIndex: 1 }}>
             {/* v18.14.0 (correction 33, Patryk): each eases, so the cards under it slide. */}
             <Reveal show={!!conflictEl}>{conflictEl}</Reveal>
@@ -1086,7 +1058,7 @@ export const ListView = memo(function ListView({
                       aria-label comes from `describeBooking`, which says
                       "4 guests" and always has. */}
                   <SizeRing n={b.size} rim="var(--chip-neutral-border)" />
-                  <span style={{ ...NAME_CELL, width: STATUS_COL, flexShrink: 0 }}><SBadge status={b.status} /></span>
+                  <span style={{ ...NAME_CELL, width: STATUS_COL, flexShrink: 0 }}><SBadge status={live.status} /></span>
                 </span>
                 {/* v17.15.5: TimelineBlock's rail order — deposit, preferred,
                     then the exception flags (locked / repeat-no-show), so the
@@ -1235,7 +1207,7 @@ export const ListView = memo(function ListView({
           </div>
         </Collapsible>
       ) : null}
-      {/* v18.2.0: the ⋯ card. Resolved from `day` on every render so a status
+      {/* v18.2.0: the ⋯ card. Resolved from `dayNow` on every render so a status
           change from another device reaches an open card, and it closes itself
           if the booking leaves the day. `startArmed`: it was opened by a click,
           so there is no held finger to wait for (see QuickStatusPopup).
@@ -1244,7 +1216,7 @@ export const ListView = memo(function ListView({
           v18.3.0 (M3): in ModalPresence, so it animates out (PopupShell). */}
       <ModalPresence show={!!menuFor}>
         {menuFor ? (function () {
-          const menuB = day.find((x) => x.id === menuFor) || null;
+          const menuB = dayNow.find((x) => x.id === menuFor) || null;
           const onCard = menuB ? cardActionsOf(menuB, late, today, nowMins) : { next: null, noShow: false, again: false };
           return (
             <QuickStatusPopup

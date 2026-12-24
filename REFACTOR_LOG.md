@@ -44873,3 +44873,171 @@ the full-screen bar has ONE view button: on the tablet it has 70px free, and the
 
 *Moved here from `src/CLAUDE.md` on 2026-12-23*: with the keyboard up, the installed app's page on the iPhone 18 Pro simulator goes from 812
 to 442px (`offsetTop` 0), as the iPad's goes from 1000 to 502.
+
+## v19.2.0 — One soft motion for every status change, and the legend in full screen
+
+**Date:** 2026-12-23 · **Branch:** `feat/v19.2.0-status-motion` · **Behavioural change:** yes, listed per commit.
+**No** `SCHEMA` raise, rules change or persisted node.
+
+Patryk's requests: status changes "seem to be a bit chaotic", the colour behind the booking form and the List "very fast
+and sharp", and full screen has no legend. Filmed frame by frame first (headless Chromium on DEV, CDP screencast, writes
+held), then a throwaway lab page with today's motion beside four candidates, then three rounds of questions.
+
+**What the films showed.** One tap on Seated, Confirmed to Seated:
+- **The Timeline block flickered**: green at 62ms, amber again at 102, then the sweep to green. The overlay in the old
+  colour was mounted by a passive effect, one render after the new colour had been painted. 40ms here, 169 at 4x CPU
+  slowdown, 255 at 6x; Completed did the same (173 at 4x).
+- **Five durations on one card** (145, 240, 385, 520, 760ms) and two axes: colour left to right, card or block moving.
+- **The colour was a flash cut away**: the whole card at 50% in one frame, then a hard clip on ease-out, half of a card
+  gone in the first 157 of its 760ms.
+- **No common rule**: on the Timeline Seated swept, Completed faded, Confirmed jumped; in the List a completed card
+  folded away still saying Seated.
+- A moving List card is see-through, so its text mixed with the card it passed.
+- **A double tap on a card's Seated seated the party and completed them** (90, 180 and 300ms apart).
+
+**Commit 1 — the legend in full screen (Patryk).** v19.1.0 dropped it "whatever the height". Measured in full screen, 13
+tables on Fit: rows 72px at 1920x1080, 58 at 1440x900, 48 at 1024x768, 35 at 998x570; legend and hint take 48px. Full
+screen now takes the normal view's own rule (`rowFit`'s `showKey`), so `noKey` is gone from `useRowFit` and `usePlanFit`,
+and with it PlanView's `full` prop.
+Measured after, in full screen on Fit: 1920x1080 rows 68px, 1440x900 54, 1024x768 44, each with the legend; 998x570 (the
+tablet) rows 35 with it folded, as before; a phone shows it under the grid.
+
+*Gate (commit 1):* main entry 578.79 kB / 176.87 kB gz, 6034 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 2 — a soft colour in the List and the form (Patryk's pick of four: "Soft fill", 900ms, soft edge 120%, strength
+50%).** `StatusWash.jsx` replaces the wipe there: the colour flows in from the left with a soft front (560ms on a new
+curve, `--ease-through`), covers, dissolves. It is drawn by the commit that shows the new status, where the wipe came one
+render of the list later, and it leaves on `animationend`, so the List's module-level maps, its detector and the form's
+timer are gone. A tap on Cancelled in the form only asks, so it colours nothing now. Filmed in both themes, at 4x CPU
+slowdown, and with the system's "reduce motion", where the colour comes and goes in place.
+
+*Gate (commit 2):* main entry 578.47 kB / 176.82 kB gz, 6041 tests, lint ✖ 61 (0 errors; the two gone are the old
+code's `Date.now()` in render), check:style OK.
+
+**Commit 3 — the Timeline: one soft flow for every change, and colour first, then move (Patryk).** `StatusFlow.jsx`
+covers the block with the old colour from the first frame and sends the new one across; it stays. The block's length,
+start and table wait 324ms (`useStatusBeat`, `lib/status-beat.js`), then ease as they always did, and what folds inside
+it closes with it, on `--t-shift` where it took 520ms. The seated outline is under the block from the tap and fades out
+again at Completed. `wipe-window.js`, `--t-wipe`, the two module maps and the detector are gone. A cancelled booking
+still just fades: it leaves the grid.
+
+Filmed after: Confirmed to Seated, Seated to Completed, Pending to Confirmed, in both themes and at 4x CPU slowdown. The
+old colour never comes back.
+
+*Gate (commit 3):* main entry 579.36 kB / 177.13 kB gz, 6053 tests, lint ✖ 60 (0 errors; the third `Date.now()` in render),
+check:style OK.
+
+**Commit 4 — the List: colour first, then move or fold (Patryk).** A card keeps its place, time and buttons for the same
+324ms, so one marked Completed or Cancelled turns grey or red before it folds; it used to fold still saying Seated. A
+card on its way stands on the page's own ground (`data-flying`), and the one that changed goes over the others.
+
+*Gate (commit 4):* main entry 579.61 kB / 177.22 kB gz, 6056 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 5 — a double tap on a card's status button counts once (Patryk).** Seated became Completed under the finger, so
+two quick taps seated a party and completed them. For 500ms after a tap that card's button does nothing (`statusTap`,
+`lib/arm-guard.js`); another card's still works.
+Measured on DEV at 90, 180 and 300ms: the party ends seated.
+
+*Gate (commit 5):* main entry 579.74 kB / 177.26 kB gz, 6059 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 6 — the form's Status section says the status it has, and its buttons fade (Patryk).** `StatusNow.jsx`: "Status
+[Confirmed]  Change to:" over the buttons, the badges cross-fading. The buttons no longer slide shut through their
+letters: the tapped one fades, then its room closes while the returning one's opens, then that fades in (`fade` on
+`Reveal` and `RowSlot`). "Change to:" was first at the head of the buttons, as in the lab, where Pending did not fit the
+line and the form below jumped 46px on every change; it ends the line above now. On a phone Cancelled hopped a line up and
+back for some frames, because an opening starts two frames after a closing, so it is given a head start. No hop at 390px
+at 1x and 4x CPU slowdown.
+
+*Gate (commit 6):* main entry 580.47 kB / 177.43 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 7 — one band for a block's two colours.** Commit 3 laid the new fill over the old one, and every fill is 85%
+opaque, so a block was a shade denser until the layer went. Now one band holds both colours over a clear block
+(`useStatusFlow`): the pixel at a block's end no longer changes when it stops. With the system's "reduce motion" there is no
+band: the block's background takes the short fade it gets anyway.
+
+*Gate (commit 7):* main entry 580.40 kB / 177.44 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 8 — a seated party's name in its outline (Patryk).** A block is drawn at the minutes the party has been there, so
+a party that had just sat down had no name: at 1.5x nothing of it for 35 minutes, 20 of its 78px at 50. While the block is
+too short the name and size stand beside it, inside the dashed outline (`nameOutside`, `lib/block-layout.js`), and go
+in when the whole name fits or there is more room inside. Measured after, at 1.5x: 78 of 78px from the first minute to
+15, 68 at 30, 65 at 45, 47 at 55, 47 inside at 65. The ink is the List card's: the seated green read 4.03:1 on the
+turnaround tail in Light. A tap on it opens the form, a right-click the status card, and a drag moves the block.
+Still short of room, as before: a name inside a block that also wears its "~15m", 25px at 1.5x and none at 1x.
+
+*Gate (commit 8):* main entry 581.59 kB / 177.78 kB gz, 6072 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 9 — the Running late row of a party that has just sat down folds as it was.** It read "(20:24) — 0 min late" for
+the length of its fold, because the booking was still there to draw it from.
+
+*Gate (commit 9):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 10 — the outline waits for the block.** Up from the tap, as commit 3 had it, its green dashes showed through the
+amber block for the length of the beat. It fades in as the block draws back.
+
+*Gate (commit 10):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 11 — the lint cap goes from 63 to 60**, the count after the three `Date.now()`-in-render findings left with the old
+code.
+
+*Gate (commit 11):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK. Checked last on
+DEV: Reduce animations and three quick changes in a row leave no layer mounted and no block without its fill, in the
+List and on the Timeline. Not checked: the restaurant's tablet and a real iPhone.
+
+**Commit 12 — the duration's Reset at the end of its own row (Patryk, from a second lab page).** It floated between Seating
+preference and Duration and seemed to belong to neither. Duration takes the form's whole width, so Reset stands on the
+line it resets, at the steppers' size, and says "Reset to 90 min" ("Reset" on a phone). In the walk-in form Notes goes
+under Duration, and Reset no longer shows for a length that is already the party's own.
+
+*Gate (commit 12):* main entry 581.80 kB / 177.84 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 13 — Save pending is the quiet button with amber words (Patryk).** It was the app's one outlined button, a 2px
+amber ring, and stood out more than Save booking beside it. Back's shape now, at its old place on the left.
+`--pending-outline` is gone, and its test is now the words' own contrast on the quiet fill.
+
+*Gate (commit 13):* main entry 581.67 kB / 177.81 kB gz, 6074 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 14 — Assign at the end of the booked time (Patryk: "the mix of Today and A").** A seated party's block lost its
+Assign button until it was wide enough again: about an hour at 1x, past half an hour at 1.5x. It stands at the end of the
+dashed outline now, from the tap to the bill, 42px wide at every minute and at 1x, 1.5x and 2x (measured by hit test),
+and does not move while the block draws back or grows under it. The outline opens the booking wherever it is tapped, as it
+did, and now does so after the name has gone inside too, where the empty part offered a new booking. The name is shorter
+for it: 50px in the outline at 1x, 77 at 1.5x, and longer late in the visit, where the "~15m" pill had squeezed it: 20px at 1x
+75 minutes in, where none of it showed, and 52 at 1.5x, where 25 did. Only a very short booking (an hour at 1x) waits for
+its button. That is asked of the booked length: asked of each minute's room, the button left for a minute half way
+through a visit (found by its test).
+
+*Gate (commit 14):* main entry 582.38 kB / 178.06 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 15 — a finger's width for a narrow block (Patryk).** A party completed after ten minutes is an 18px block at
+1.5x. A block under 44px takes its taps from 44px around it, the row's height, and never over a neighbour (`tapPads`).
+A block under 65px has no Assign button: the button was cut in half there, and would have taken the tap meant for the
+booking. It is in the form.
+
+*Gate (commit 15):* main entry 583.12 kB / 178.39 kB gz, 6078 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 16 — the dashed outline goes where its block goes (Patryk).** It was an element of its own under the block, kept
+in step by hand for a hover and a landing and by nothing during a drag, so it stayed on the old row under a lifted block.
+It is part of the block now, as the name and the button are, and `.mgt-tlghost`, its hover rules and its flip id are gone.
+Measured on a drag to a free table, a swap and a refused drop: in every frame after the release (56 of 56) the outline and
+the button are at the block's own height.
+
+*Gate (commit 16):* main entry 582.85 kB / 178.29 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 17 — a party seated late has its button too.** Whether the button fits is asked of the moment they sat down, not
+of the tightest moment of the visit: 22 minutes late at 1.5x, a 90-minute booking has 122px left, and the button waited
+there. The name stands on whichever side has more room for it. (Commit 15's copy of this file lacks its earlier versions,
+a slip in staging it; commit 16 has them back.)
+
+*Gate (commit 17):* main entry 582.87 kB / 178.29 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK. Not checked: the
+restaurant's tablet and a real iPhone.
+
+**/code-review (high): 3 findings, 3 fixed.** (1) A seated party's outline takes taps now, so on a double-booked table it
+answered for the start of the next booking: 52 of its 162px at 1.5x, 42 of them the Assign button. It ends where that
+booking starts (`roomAfter`).
+(2) On a phone 360px wide or less the Duration row could neither shrink nor wrap and pushed the form's fields past its edge.
+Reset is the word alone there, and the row wraps where even that does not fit (320px).
+(3) The Unplaced row packed its lanes by a block's live width, so a seated party's outline could lie over the next booking in
+its lane. A seated party is packed by its booked end.
+
+*Gate (after the review):* main entry 583.19 kB / 178.42 kB gz, 6079 tests, lint ✖ 60 (0 errors), check:style OK.

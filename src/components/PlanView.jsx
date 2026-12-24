@@ -178,7 +178,7 @@ export const PlanView = memo(function PlanView({
   // v19.1.0: Fit height, this device's: the floor shrinks until the whole room shows.
   // `canFit` is whether it may at all; `onWide` is the button that says which.
   fitRoom = false, canFit = false, onWide,
-  full = false, onFull = null   // v19.1.0: the full-screen card
+  onFull = null   // v19.1.0: the full-screen card
 }) {
   const fp = (layout && layout.floorPlan) || { room: { w: 900, h: 600 }, tables: {}, walls: [], doors: [] };
   const tables = (layout && Array.isArray(layout.tables)) ? layout.tables : [];
@@ -422,7 +422,7 @@ export const PlanView = memo(function PlanView({
   const keyBoxRef = useRef(null);
   const keyRef = useRef(null);
   const { width: floorW, ink, showKey, still } = usePlanFit({
-    on: fitRoom, noKey: full, roomW: fp.room.w, roomH: fp.room.h, cardRef, wrapRef, keyBoxRef, keyRef, layout: h.closed
+    on: fitRoom, roomW: fp.room.w, roomH: fp.room.h, cardRef, wrapRef, keyBoxRef, keyRef, layout: h.closed
   });
   const tight = ink > TIGHT_INK;
   const markSize = tight ? IC.inline : IC.control;
@@ -920,7 +920,7 @@ export const PlanView = memo(function PlanView({
                   description={glyphTitle(t.id)}
                   fill={f.fill} stroke={rim ? rim.stroke : f.stroke} strokeWidth={2} strokeDasharray={rim ? rim.dash : f.dash}
                   // v17.1.1: occupancy colour changes fade with the timeline's
-                  // Seated→Completed timing (.mgt-fade-overlay). CSS can't
+                  // own speed for a status (--t-status). CSS can't
                   // interpolate the blocked url(#pv-blocked) pattern fill, so
                   // entering/leaving a table block snaps — accepted.
                   // v17.9.1: `filter` is in the list because the hover halo

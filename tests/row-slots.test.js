@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
+import { M, exitHold } from "../src/lib/constants.js";
 
 const read = (path) => stripComments(readFileSync(new URL("../src/components/" + path, import.meta.url), "utf8")).join("\n");
 
@@ -22,6 +23,14 @@ describe("RowSlot", () => {
   it("keeps its content's width through the ease, so a label cannot wrap on the way", () => {
     expect(slot).toContain("flexShrink: 0");
     expect(slot).toContain('whiteSpace: "nowrap"');
+  });
+  // v19.2.0 (Patryk): fade, then close the gap; and the gap first, then fade in.
+  it("with `fade`, a pill is unseen while its room opens or closes", () => {
+    expect(slot).toContain("speed={speed} fade={fade}");
+    expect(atoms).toContain('isOpen ? "grid-template-columns " + M.move + " calc(var(--t-tap) / 2), opacity " + M.tap + " var(--t-shift)"');
+    expect(atoms).toContain('"opacity " + M.tap + ", grid-template-columns " + M.move + " var(--t-tap)"');
+    expect(M.dur.shift, "nothing fades in before its room is open").toBeGreaterThanOrEqual(M.dur.tap + M.dur.move);
+    expect(exitHold("reveal"), "and nothing is clipped or gone before it has").toBeGreaterThanOrEqual(M.dur.shift + M.dur.tap);
   });
   it("makes the leaving copy inert", () => {
     expect(slot).toContain("inert={!show}");
@@ -39,7 +48,23 @@ describe("the form's status row", () => {
   });
   it("offers a status only while statusTargets does", () => {
     expect(form).toContain("const offered=statusTargets.indexOf(s)>=0;");
-    expect(form).toContain("<RowSlot key={s} show={offered} gap={6}>{offered?<button");
+    expect(form).toContain("<RowSlot key={s} show={offered} gap={6} fade>{offered?<button");
+  });
+});
+
+// v19.2.0 (Patryk): the row says the status it has, over the ones it can change to.
+describe("the form's status line", () => {
+  const now = read("StatusNow.jsx");
+  it("shows the DRAFT's status, over every one the row can offer", () => {
+    expect(read("BookingFormModal.jsx")).toContain("<StatusNow status={form.status} all={STATUS_ROW} />");
+  });
+  it("keeps every badge in one cell, so a change fades and moves nothing", () => {
+    expect(now).toContain('gridArea: "1 / 1"');
+    expect(now).toContain('opacity: s === status ? 1 : 0, transition: "opacity " + M.move');
+  });
+  it("is said by an always-mounted line, not by the stack of badges", () => {
+    expect(now).toContain('<span role="status" className="mgt-sr-only">{"Status: " + status}</span>');
+    expect(now.match(/aria-hidden="true"/g)).toHaveLength(3);
   });
 });
 

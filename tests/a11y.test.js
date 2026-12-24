@@ -533,8 +533,8 @@ describe("the bookings themselves are reachable (WCAG 2.1.1, 4.1.2)", () => {
     has(Timeline, "the handle is not tabbable", /tabIndex=\{leaving \|\| !hasHandle \? -1 : undefined\}\n\s*aria-hidden=\{hasHandle \? undefined : true\}\n\s*onClick=\{leaving \? undefined :/,
       "a real <button> inside an aria-hidden block would still take focus");
     // v18.17.0 (L): blocks size their rail at the drawn width, `railPxPerMin`.
-    expect(count(Timeline, /<TimelineBlock sz=\{sz\} (?:key=\{"leaving-" \+ s\.b\.id\} )?leaving b=\{s?\.?b\} pxPerMin=\{railPxPerMin\} anim=\{null\} flipId=\{null\}/g),
-      "both leaving sites (a table row, an Unplaced lane) pass no flip id and no status overlay").toBe(2);
+    expect(count(Timeline, /<TimelineBlock sz=\{sz\} (?:key=\{"leaving-" \+ s\.b\.id\} )?leaving b=\{s?\.?b\} pxPerMin=\{railPxPerMin\} flipId=\{null\}/g),
+      "both leaving sites (a table row, an Unplaced lane) pass no flip id").toBe(2);
   });
 
   it("a ghost that leaves while HOLDING focus hands it back", () => {
@@ -1327,7 +1327,7 @@ describe("the List card's actions stay named by their ancestor (v17.15.6)", () =
   // it is worth stating as one sentence: **a repeated control inside a NAMED
   // listitem may rely on that ancestor; a control in a bare row may not.**
   it("the card is what carries the booking's identity", () => {
-    has(List, "card aria-label", /aria-label=\{describeBooking\(b\)\}/,
+    has(List, "card aria-label", /aria-label=\{describeBooking\(live\)\}/,
       "this is what the action buttons rely on instead of naming themselves — " +
       "remove it and sixty controls lose their context at once");
     has(List, "card is a listitem", /role="listitem"/,
@@ -1395,7 +1395,7 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
   //
   // Per-FILE with a recorded COUNT, not one mark per `BLOCK_BG[` site. Two real
   // sites index it for an ANIMATION rather than an indicator — ListView's
-  // .mgt-wipe-ltr status wash and BookingFormModal's save flash — and a rule
+  // colour and BookingFormModal's, both StatusWash (v19.2.0) — and a rule
   // demanding a mark beside those gets muted within a day. The count is what
   // stops a file passing on HALF a fix: PlanView has two surfaces, and marking
   // only the legend is the exact half-measure v17.15.7 exists to avoid.
@@ -1406,6 +1406,7 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
     "components/BookingFormModal.jsx": { marks: 1, what: "the edit form's Status row" },
     "components/QuickStatusPopup.jsx": { marks: 1, what: "the four status buttons" },
     "components/atoms.jsx":            { marks: 1, what: "SBadge" },
+    "components/StatusFlow.jsx":       { marks: 0, what: "none of its own: it is the fill of TimelineBlock, whose rail has the mark" },
   };
 
   // Comments stripped, for this file's standing reason: PlanView's own mark

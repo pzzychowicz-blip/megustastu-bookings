@@ -24,6 +24,20 @@ export function armSettled(now = performance.now()) {
   return now - armedAt >= ARM_GUARD_MS;
 }
 
+// v19.2.0 (Patryk): a List card's status button is a two-tap button that never says so:
+// Seated turns into Completed where it stands, so a double tap seated a party and
+// completed them (on DEV, two taps 90, 180 and 300ms apart). For the same half second the
+// second tap does nothing, on THAT card only: the party on the next card may have just sat
+// down too, which is why this is not the clock above. Asking counts as the tap, and a tap
+// that is refused does not restart the wait.
+let tapped = { id: null, at: -Infinity };
+
+export function statusTap(id, now = performance.now()) {
+  if (tapped.id === id && now - tapped.at < ARM_GUARD_MS) return false;
+  tapped = { id: id, at: now };
+  return true;
+}
+
 // v18.14.0 (correction 20, Patryk): a confirm is the same thing as an armed button,
 // because it opens where the finger may still be. Measured on a phone: the booking
 // form's Back sits exactly under the confirm's Discard, so a second tap 220ms or more

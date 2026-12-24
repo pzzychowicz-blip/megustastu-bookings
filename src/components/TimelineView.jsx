@@ -41,14 +41,17 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, use
 import { createPortal } from "react-dom";
 import {
   OPEN, GRID_CLOSE, QUARTER_HOURS,
-  ROW_H, LABEL_W, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
+  ROW_H, LABEL_W, H, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
   S, TBL, TIMELINE_TABLES, R, M, T, FW, IC, SP, RIM_SOLID, exitHold } from "../lib/constants";
-import { pendingWipe, wipeOpen, armWipe } from "../lib/wipe-window";
+import { useStatusBeat } from "../hooks/useStatusBeat";
+import { useStatusFlow } from "../hooks/useStatusFlow";
+import { drawnList } from "../lib/status-beat";
+import { StatusFlow } from "./StatusFlow";
 import { toMins, toTime, isIn, pct, liveBarDur, describeBooking, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
 import { railFlagsOf, dayFlagsOf, hasNoteCorner, RAIL_KEYS } from "./blockFlags";
 import { FoldRows } from "./FoldRows";
 import { noShowMap, identityKey, bookingTags, tagLine } from "../lib/customers";
-import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES } from "./atoms";
+import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES, textWidth } from "./atoms";
 import { TimelineZoomControls } from "./TimelineZoomControls";
 import { TimelineRowControls } from "./TimelineRowControls"; // v19.1.0
 import { RowEdge } from "./RowEdge"; // v19.1.0
@@ -65,7 +68,7 @@ import { pulse } from "../lib/haptics";
 import { dragHoldMs } from "../lib/drag-hold";
 import { EmptyDay } from "./EmptyDay";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { visibleRail, twoLineBlock } from "../lib/block-layout";
+import { visibleRail, twoLineBlock, seatedLayout, tapPads, roomAfter } from "../lib/block-layout";
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
@@ -76,8 +79,7 @@ import { CELL_MINS, cellAt, cellOffer, dragAxis, draggedStart } from "../lib/cel
 // A block moves in two ways at once and they are NOT the same kind of motion:
 // left/width is the schedule changing (geometry — M.shift), transform is the
 // hover/group lift answering a pointer (M.tap). One shared constant because
-// four call sites paint a block or its ghost and they must lift in lockstep —
-// the :has() ghost rule in index.css depends on exactly that.
+// every block and waitlist ghost lifts alike.
 // (Below the imports: it worked above them only because imports hoist, which is
 // the kind of thing that stops being true the day a circular import appears.)
 // v18.14.0 (correction 24, Patryk): and the warning border, which arrives and leaves
@@ -216,6 +218,36 @@ function chipRoomFor(b, noShows, warn, clash, sz) {
 const SHORT_NAME = 0.85;   // of the name's floor: Larger text needs 9px less than it
 const SHORT_END = 6;       // what the button leaves behind it, between the status and the edge
 const waiting = (b) => b.status === "confirmed" || b.status === "pending";
+// v19.2.0: a seated party's name in its outline (`nameOutside`). The label's inset from the
+// block's end, and the least a block needs to draw its status mark and the button both.
+const OUT_GAP = 8;
+// The least width with room for the status mark and the button.
+const HANDLE_ROOM = STATUS_PX + HANDLE_PX + SHORT_END;
+// Any block that is not a seated one: its button is in it.
+const NOT_SEATED = { nameOut: false, button: true, handleIn: HANDLE_PX, outPx: 0 };
+// The button as it is drawn. It is drawn twice, white on the block and in the card's ink in
+// the outline, both held at the same place, so the block's edge turns the one into the other.
+const HANDLE_W = 42;
+const HANDLE_GAP = 4;
+const NO_PAD = { left: 0, right: 0 };
+// A seated block is drawn at no less than this (`liveBarDur`).
+const SEATED_MIN = 15;
+function HandleFace({ show, right, ink, rule }) {
+  return (
+    <div aria-hidden="true" style={{
+      position: "absolute", top: 0, bottom: 0, right, width: HANDLE_W, boxSizing: "border-box",
+      display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none",
+      color: ink, borderLeft: "2px solid " + rule,
+      opacity: show ? 1 : 0, transition: "right " + M.shift + ", opacity " + M.move
+    }}><AssignIcon size={IC.control} /></div>
+  );
+}
+let nameFamily = null;
+function nameWidth(name, size) {
+  if (typeof document === "undefined") return 0;
+  if (!nameFamily) nameFamily = getComputedStyle(document.body).fontFamily;
+  return textWidth(String(name || ""), FW.bold, size + "px", nameFamily);
+}
 function shortChipFits(widthPx, clash, sz) {
   return widthPx >= sz.chipPx + sz.nameMinPx * SHORT_NAME + sz.ringPx + STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0);
 }
@@ -232,12 +264,6 @@ function shortChipFits(widthPx, clash, sz) {
 // consistently; this one exists so an individual block stays legible; and where
 // they disagree, the block wins, because an unreadable block is not consistent
 // with anything.
-
-// v15.8.0: module-level status-change animation state (survives the inline Block
-// remount + any TimelineView remount during the save flow). Single timeline, so
-// module scope is safe; entries are keyed by booking id and expire by timestamp.
-let __prevStatus = null;
-const __statusAnims = {};
 
 // v17.11.0: the word for each status, for the status mark's accessible name and
 // hover title. It is the LIST CARD's vocabulary, not a new one — the badge there
@@ -257,7 +283,7 @@ const STATUS_LABEL = {
 // every render (new function identity) — so its DOM node was recreated each time,
 // breaking CSS position transitions and per-instance long-press refs. As a stable
 // module-level component the node persists, so `transition: left/width` eases a
-// reposition (seated-shift / reshuffle) and the wipe/fill overlays + long-press
+// reposition (seated-shift / reshuffle) and the status colour + long-press
 // work reliably. Former closures are now props.
 // v17.9.0: one wrapper for every marker on the block's right-hand flag rail.
 // Module scope, per the inline-sub-component rule — a component declared inside
@@ -294,13 +320,18 @@ const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.con
 // the waitlist ghost's exit, and INERT: WaitGhost's `leaving` branch, property
 // for property. `arriving` puts a booking new to the day on the ghost's entrance.
 // TimelineView's useEnterLeave decides both; see there.
-function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null }) {
+// v19.2.0 (Patryk): `live` is the booking as it is, `b` the shape it is drawn in. They
+// differ for STATUS_BEAT after a status change (useStatusBeat): the colour, the status
+// mark and what a tap opens are the live one's, and the block keeps its old length and
+// place until the colour is under way. `quiet` is TimelineView's catch-up window.
+function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null, padL = 0, padR = 0, roomPx = Infinity }) {
   const d = liveBarDur(b, nowMins, today);
   const sm = toMins(b.time) - OPEN * 60;
   const left = pct(OPEN * 60 + sm);
   const w = Math.max((d / totalMins) * 100, 0.5) + "%";
   const warn = warnings[b.id];
-  const bgc = BLOCK_BG[b.status] || BLOCK_BG.confirmed;
+  const [flow, flowDone] = useStatusFlow(live.status, quiet);
+  const bgc = flow ? "transparent" : BLOCK_BG[live.status] || BLOCK_BG.confirmed;
   // v16.1.0: running-late amber border (confirmed booking past its time — the
   // `late` prop is "warn"/"noshow" from App's lateMap). Seated-overstay
   // warnings keep precedence (they carry the more urgent red tier).
@@ -376,18 +407,35 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   // takes the name's place in this sum, and the ring and flags still drop in the
   // ladder's order.
   const twoLine = !sz.short && twoLineBlock(b.status, showChip);
-  const hasHandle = !sz.short || !waiting(b) || d * pxPerMin >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz);
-  const handlePx = hasHandle ? HANDLE_PX : SHORT_END;
-  const nameFloor = hasHandle ? sz.nameMinPx : sz.nameMinPx * SHORT_NAME;
+  // v19.2.0 (Patryk): a party that has just sat down has its name in the outline, and its
+  // Assign button at the outline's end for the whole visit (`seatedLayout`).
+  const blockPx = d * pxPerMin;
+  const seated = b.status === "seated";
+  const restPx = !seated ? 0 : Math.min(roomPx, Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin));
+  const fullName = nameWidth(b.name, sz.name);
+  const { nameOut, button, handleIn, outPx } = !seated ? NOT_SEATED : seatedLayout(
+    blockPx, restPx, SEATED_MIN * pxPerMin, STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0), freeMin != null ? sz.freePx : 0,
+    HANDLE_PX, OUT_GAP, fullName
+  );
+  // The ring goes where the whole name still fits beside it, or where the name is cut anyway.
+  const outRoom = outPx - sz.ringPx;
+  const ringOut = outRoom >= fullName || (outPx < fullName && outRoom >= sz.nameMinPx);
+  // No button where it would leave a finger nothing of the block to open it by.
+  const hasHandle = blockPx + restPx >= HANDLE_ROOM && (seated ? button
+    : !sz.short || !waiting(b) || blockPx >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz));
+  // What the button takes of the block: all of it, or what the block has reached of it.
+  const overPx = -restPx - (rim && restPx ? 3 : 0);
+  const handlePx = !hasHandle ? SHORT_END : seated ? Math.max(SHORT_END, handleIn) : HANDLE_PX;
+  const nameFloor = nameOut ? 0 : hasHandle ? sz.nameMinPx : sz.nameMinPx * SHORT_NAME;
   // On two lines the name starts where the fold is, and its inset is the one-line
   // block's (Patryk), so the fold gives way. A 3px border takes it further in,
   // because the fold is clipped to the padding box while the name moves with it.
   const fold = !twoLine ? 14 : rim ? 8 : 11;
   const { showRing, flags: railFlags } = visibleRail(
-    d * pxPerMin,
+    blockPx,
     handlePx + (twoLine ? sz.lineTwoPx : nameFloor + (showChip ? sz.chipPx : 0)) + (freeMin != null ? sz.freePx : 0)
       + STATUS_PX + (clash ? CLASH_PX : 0),
-    sz.ringPx, FLAG_PX, allFlags
+    nameOut ? Infinity : sz.ringPx, FLAG_PX, allFlags
   );
   // v16.0.0: at-a-glance start-time chip. Compact translucent pill before the
   // name. The show/hide decision (`showChip`) is made ONCE at the TimelineView
@@ -400,7 +448,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   // flexbox reserved/released the chip's width in one frame and the sibling name
   // span SNAPPED. With the width easing, the flex:1 name slides in lockstep.
   const timeChip = (
-    <Reveal show={showChip} horizontal style={{ pointerEvents: "none" }}>
+    <Reveal show={showChip} horizontal speed="shift" style={{ pointerEvents: "none" }}>
       {/* v17.8.0 correction (Patryk): the chip now matches the HOUR PILLS on the
           ruler above the grid — same --tl-hour-pill fill, same white text, same
           radius. It used to be a translucent white wash, which meant its
@@ -472,19 +520,20 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
             for the first stretch of every visit — i.e. exactly while the party is
             being seated. `role="img"` + `aria-label` come from BlockFlag, so the
             status finally reaches the accessibility tree too. */}
-        <BlockFlag title={STATUS_LABEL[b.status] || b.status}>
-          <StatusIcon status={b.status} size={IC.control} />
+        <BlockFlag title={STATUS_LABEL[live.status] || live.status}>
+          <StatusIcon status={live.status} size={IC.control} />
         </BlockFlag>
         {/* v18.14.0 (correction 23, Patryk): a slot per flag, in rail order, so one
             that arrives or leaves opens sideways and the name slides with it.
             Mapped from `railFlags` they snapped, on a save and on a zoom, while the
-            chip beside them eased. They take the chip's speed, which is what keeps
-            the two in step on a zoom. A flag gone from the list leaves on the copy
+            chip beside them eased. Everything that folds in a block takes the speed
+            its width changes at (v19.2.0: they took --t-reveal's 520ms, so a seated
+            block had closed 135ms before what was folding inside it). A flag gone from the list leaves on the copy
             its Reveal kept. */}
         {RAIL_KEYS.map((k) => {
           const f = railFlags.find((x) => x.k === k);
           return (
-            <Reveal key={k} horizontal show={!!f} style={{ flexShrink: 0 }}>
+            <Reveal key={k} horizontal speed="shift" show={!!f} style={{ flexShrink: 0 }}>
               {f ? <BlockFlag title={f.title}>{f.icon}</BlockFlag> : null}
             </Reveal>
           );
@@ -497,7 +546,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
             `railFlags` because it is never dropped; the title names the other
             party, which is the question anyone who sees this marker asks next and
             the one thing the stripe cannot say. */}
-        <Reveal horizontal show={!!clash} style={{ flexShrink: 0 }}>
+        <Reveal horizontal speed="shift" show={!!clash} style={{ flexShrink: 0 }}>
           {clash ? (
             <BlockFlag title={"Double-booked with " + clash.names.join(", ")
               + (clash.tables.length ? " on " + (clash.tables.length === 1 ? "table " : "tables ") + clash.tables.join(", ") : "")}>
@@ -913,24 +962,6 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     }
   }
 
-  // v15.8.0: status-change overlay. `anim` ('wipe' Confirmed→Seated / 'fill'
-  // Seated→Completed) is detected at the TimelineView level and passed in; the
-  // overlay of the OLD colour animates away (keyframe on mount), revealing the new
-  // status colour underneath. wipe = left-to-right clip (v15.9.0: unified with
-  // the List/form wipes — ltr, 760ms); fill = fade-out.
-  // v18.3.0: the overlay starts its own window as it attaches (armWipe), so the
-  // hold counts from the keyframe's first frame — lib/wipe-window.js.
-  const animOverlay = anim ? (
-    <div
-      ref={function (el) { if (el) armWipe(__statusAnims[b.id]); }}
-      className={anim === "wipe" ? "mgt-wipe-ltr" : "mgt-fade-overlay"}
-      style={{
-        position: "absolute", inset: 0, borderRadius: 10, pointerEvents: "none",   /* @canvas */
-        background: anim === "wipe" ? BLOCK_BG.confirmed : BLOCK_BG.seated
-      }}
-    />
-  ) : null;
-
   function onTouchStart(e) {
     // v17.16.12: nothing in the document is selectable for the duration of this
     // hold — see lib/holdSelection for why the at-rest `user-select` rule on
@@ -946,7 +977,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     pressTimer.current = setTimeout(() => {
       didLong.current = true;
       const rect = el.getBoundingClientRect();
-      setQuickStatus({ booking: b, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
+      setQuickStatus({ booking: live, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
     }, 400);
   }
   function onTouchMove(e) {
@@ -975,11 +1006,11 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
     e.preventDefault();
     if (dragRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    setQuickStatus({ booking: b, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
+    setQuickStatus({ booking: live, x: rect.left, y: rect.top, w: rect.width, h: rect.height });
   }
   function handleClick() {
     if (didLong.current) return;
-    onEdit(b);
+    onEdit(live);
   }
   // v17.2.0: group hover-lift — a multi-table booking renders one cell per row;
   // toggle .mgt-group-hover (index.css, hover-capable media guard) on ALL cells
@@ -1007,7 +1038,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
   // clauses are local, and correctly so: they describe how this block is being
   // drawn right now, not what the booking is.
   const a11yLabel =
-    describeBooking(b) +
+    describeBooking(live) +
     // v18.5.0: the booking's tags ("Allergy, VIP · Birthday"), which the block
     // draws no mark for (Patryk): they are here and in the hover title only.
     // Every " · " becomes a comma, not the first: `replace` with a string stops
@@ -1087,13 +1118,15 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
       style={{
         position: "absolute", top: 3, height: sz.rowH - 8 + "px",
         left, width: w,
-        background: bgc, borderRadius: 10, overflow: "hidden",   /* @canvas */
+        // v19.2.0: what must not leave the block is clipped by the box inside it, because
+        // the name's label stands beside the block and belongs to it.
+        background: bgc, borderRadius: 10,   /* @canvas */
         // v17.8.0: the block owns its ink; every text child inherits it via
         // currentColor. Every fill takes white today (see BLOCK_INK) — the
         // indirection is here because fill and ink are ONE decision, not
         // because the values currently differ.
-        color: BLOCK_INK[b.status] || BLOCK_INK.confirmed,
-        display: "flex", alignItems: "center", boxSizing: "border-box",
+        color: BLOCK_INK[live.status] || BLOCK_INK.confirmed,
+        boxSizing: "border-box",
         cursor: lifted ? "grabbing" : "pointer",
         // v18.3.0 (O1): the other half of "inert while leaving", as on the
         // ghost — a press aimed at the grid behind a fading block reaches it.
@@ -1125,14 +1158,17 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
         // v15.8.0: reposition eases (seated-shift / reshuffle). v15.8.1: `transform`
         // re-added so the .mgt-hover-scale lift eases again — the inline transition had
         // been overriding the class's `transform 120ms`, making the hover scale instant.
-        // The seated ghost outline mirrors this exact transition so the two lift together.
         // v18.3.0 (M4): TL_SETTLE for a moment after a released drag.
         // v18.16.0: a time drag moves in quarter steps, so each step glides on
         // M.tap where a table drag, which follows the finger, has none.
         transition: tx ? "transform " + M.tap : lifted ? "none" : settling ? TL_SETTLE : TL_MOVE
       }}
     >
-      {animOverlay}
+      {/* v19.2.0 (Patryk): a narrow block takes a finger's width of taps (`tapPads`), the
+          height of its row, and looks the same. */}
+      {padL + padR > 0 && !leaving ? <div aria-hidden="true" style={{ position: "absolute", top: -3, bottom: -5, left: -padL, right: -padR }} /> : null}
+      <div style={{ position: "absolute", inset: 0, borderRadius: "inherit", overflow: "hidden", display: "flex", alignItems: "center" }}>
+      <StatusFlow flow={flow} onDone={flowDone} />
       {/* v15.8.2: top-LEFT dog-ear note marker (clear of the right-edge "=" handle). The
           block's overflow:hidden + borderRadius clip it into a clean folded corner. The
           white triangle (14px) sits in the top ~14px of the 36px block, so it never
@@ -1181,7 +1217,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
           `1 1 0%` the name group used to take against the handle, and the name
           group keeps that basis inside it, so the grow/shrink distribution is
           arithmetically what it was. The absolutely-positioned children (the
-          status overlay, the note dog-ear) stay OUTSIDE it — they are painted
+          status colour, the note dog-ear) stay OUTSIDE it — they are painted
           against the block's own box and have nothing to do with its name.
           Enter and Space go through `handleClick`, so they inherit its
           `didLong` guard and cannot fire the edit form on the tail of a
@@ -1218,8 +1254,9 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
           spacer element and no marginLeft:auto that would have to be moved onto
           whichever conditional flag happens to render first. */}
       <div style={{
-        flex: "1 1 0%", minWidth: 0, paddingLeft: 6, overflowX: "clip",
-        display: "flex", flexDirection: "column", position: "relative"
+        flex: "1 1 0%", minWidth: 0, paddingLeft: nameOut ? 0 : 6, overflowX: "clip",
+        display: "flex", flexDirection: "column", position: "relative",
+        opacity: nameOut ? 0 : 1, transition: "opacity " + M.move
       }}>
         <span style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
           <span style={{
@@ -1237,7 +1274,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
               line 2 eases, so without it line 2 steps 2.5px as the Reveal goes.
               `overflowX: clip` above is for the same reason: `hidden` would cut the
               ring's top and bottom off, where `clip` leaves the other axis alone. */}
-          <Reveal horizontal show={showRing && !twoLine} style={{ flexShrink: 0, marginBlock: -2.5 /* @canvas */ }}>
+          <Reveal horizontal speed="shift" show={showRing && !twoLine} style={{ flexShrink: 0, marginBlock: -2.5 /* @canvas */ }}>
             <SizeRing n={b.size} style={{ marginLeft: 6, ...sz.ringStyle }} />
           </Reveal>
         </span>
@@ -1248,7 +1285,7 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
             own left edge. A change of zoom eases: this line opens as the one-line
             rail and chip close, and the name rises with it because the group is
             centred in the block. */}
-        <Reveal show={twoLine}>
+        <Reveal speed="shift" show={twoLine}>
           <span style={{
             display: "flex", alignItems: "center",
             height: sz.ring, marginBottom: 2
@@ -1258,19 +1295,19 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
               fontSize: sz.time, flexShrink: 0, lineHeight: sz.timeLine + "px", fontWeight: FW.medium,
               pointerEvents: "none"
             }}>{b.time}</span>
-            <Reveal horizontal show={showRing} style={{ flexShrink: 0 }}>
+            <Reveal horizontal speed="shift" show={showRing} style={{ flexShrink: 0 }}>
               <SizeRing n={b.size} style={{ marginLeft: 4, ...sz.ringStyle }} />
             </Reveal>
             {marks}
           </span>
         </Reveal>
       </div>
-      <Reveal horizontal show={!twoLine} style={{ flexShrink: 0 }}>{marks}</Reveal>
+      <Reveal horizontal speed="shift" show={!twoLine} style={{ flexShrink: 0 }}>{marks}</Reveal>
       {/* v16.3.0: table-turn countdown pill — a seated block within ~15 min of
           its scheduled end shows "~Nm" (translucent, like the start-time chip).
           Flex item before the assign handle (no absolute overlap of the name); the
           seated block is near full width this late, so there's room. */}
-      <Reveal horizontal show={freeMin != null} style={{ flexShrink: 0 }}>
+      <Reveal horizontal speed="shift" show={freeMin != null} style={{ flexShrink: 0 }}>
         {freeMin != null ? (
           <span style={{
             flexShrink: 0, marginRight: 2, padding: "2px 4px", borderRadius: R.pill,
@@ -1281,22 +1318,48 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
           }}>{"~" + freeMin + "m"}</span>
         ) : null}
       </Reveal>
-      {/* The manual-assign handle. v17.9.0: the ASCII "=" became the AssignIcon
-          the Assign buttons in the form and the List card already use — the same
-          action reached from three surfaces should not be a drawn icon in two of
-          them and an equals sign in the third. The divider went 1px → 2px
-          (Patryk): at 1px against `--blk-rule`'s 0.3 white it disappeared into
-          the saturated fills, so the handle read as part of the flag rail rather
-          than as a separate control. */}
+      {/* The room the button takes of the block; it is drawn over it, below. */}
+      <div style={{
+        flexShrink: 0, width: !hasHandle ? (nameOut ? HANDLE_GAP : SHORT_END) : Math.max(nameOut ? HANDLE_GAP : SHORT_END, HANDLE_W + HANDLE_GAP - restPx),
+        transition: "width " + M.shift
+      }} />
       </div>
-      {/* v17.12.0 (/code-review): a real <button>, and OUTSIDE the button-role
-          wrapper above. It was a bare `<span onClick>` — no role, no tab stop,
-          `title` its only name — so it has never been reachable or even
-          announced; moving the role off the block is what makes fixing that
-          possible at all. `type="button"` because this is not a form.
-          The reset (`background:none;border:0;font:inherit;color:inherit`) is
-          what keeps a UA button from repainting the handle: everything visual
-          here is unchanged from the span, `borderLeft` included. */}
+      <HandleFace show={hasHandle} right={overPx} ink="inherit" rule="var(--blk-rule)" />
+      </div>
+      {/* v19.2.0 (Patryk): the rest of the booked time: its dashed outline, the name and the
+          size while the block has no room for them, and the part of the button the block has
+          not reached. A child of the block, so a tap, a hold and a drag anywhere on it are
+          the block's, and it goes where the block goes: a drag, a drop, a swap, a hover. In a List card's ink, since it stands on the
+          card. Mounted from the tap (`live`) at no width, in px, and eased as the block's
+          own width is, so its right edge never moves while the block draws back. The block's
+          own label says the name, so this is not said twice. */}
+      {seated || live.status === "seated" ? (
+        <div aria-hidden="true" style={{
+          position: "absolute", top: 0, bottom: 0, left: "calc(100% + " + (rim ? 3 : 0) + "px)", width: restPx,
+          overflow: "hidden", color: S.text, transition: "width " + M.shift
+        }}>
+          {/* The booked time's dashed outline. It comes as the block draws back and goes from
+              the tap, never under a block that is still whole. */}
+          <div style={{
+            position: "absolute", inset: 0, boxSizing: "border-box", borderRadius: "0 10px 10px 0",   /* @canvas */
+            border: "2px dashed " + BLOCK_BG.seated, borderLeft: 0,
+            opacity: seated && live.status === "seated" ? 1 : 0, transition: "opacity " + M.move
+          }} />
+          <div style={{
+            position: "absolute", top: 0, bottom: 0, left: OUT_GAP, width: Math.max(0, restPx - 2 * OUT_GAP - (hasHandle ? HANDLE_W : 0)),
+            display: "flex", alignItems: "center",
+            opacity: nameOut ? 1 : 0, transition: "opacity " + M.move + (nameOut ? " var(--t-move)" : "")
+          }}>
+            <span style={{ minWidth: 0, fontSize: sz.name, fontWeight: FW.bold, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.name}</span>
+            {ringOut ? <SizeRing n={b.size} rim="var(--chip-neutral-border)" style={{ marginLeft: 6, ...sz.ringStyle }} /> : null}
+          </div>
+          <HandleFace show={hasHandle && live.status === "seated"} right={0} ink="inherit" rule={BLOCK_BG.seated} />
+        </div>
+      ) : null}
+      {/* The manual-assign button: one real <button> over the two drawings of it, so its
+          place is one place whichever of them shows. v17.12.0: OUTSIDE the button-role
+          wrapper, whose children are presentational. The UA look is reset; the block lifts
+          as a group (data-bk), so it takes no lift of its own. */}
       <button /* @no-lift the block already lifts as a group (data-bk) — a nested lift double-scales */
         type="button"
         tabIndex={leaving || !hasHandle ? -1 : undefined}
@@ -1305,25 +1368,11 @@ function TimelineBlock({ b, anim, flipId, nowMins, today, totalMins, warnings, c
         title={"Choose tables for " + (b.name || "(no name)") + " by hand"}
         aria-label={"Assign tables for " + b.name}
         style={{
-          // Always mounted, and folded to nothing where the row is short (`hasHandle`),
-          // so it eases with the row that made or took its room.
-          paddingBlock: 0, paddingInline: hasHandle ? 6 : 0, cursor: "pointer", position: "relative",
-          marginLeft: hasHandle ? 4 : SHORT_END, flexShrink: 0, overflow: "hidden",
-          opacity: hasHandle ? 1 : 0, visibility: hasHandle ? "visible" : "hidden",
-          transition: ["width", "padding", "margin", "border-width", "opacity", "visibility"].map((k) => k + " " + M.shift).join(", "),
-          background: "none", border: 0, borderLeft: (hasHandle ? 2 : 0) + "px solid var(--blk-rule)",
-          font: "inherit", color: "inherit",
-          // A <button> resolves `min-width` against its BORDER box where the
-          // <span> resolved it against its content box, so without this the
-          // handle silently narrows from 42px to 28 — measured. `box-sizing` is
-          // the one property a UA button stylesheet changes that the visual
-          // reset above does not cover.
-          boxSizing: "content-box",
-          height: "100%", display: "flex", alignItems: "center", justifyContent: "center", width: hasHandle ? 28 : 0
+          position: "absolute", top: 0, bottom: 0, right: overPx, width: HANDLE_W, padding: 0,
+          background: "none", border: 0, cursor: "pointer",
+          visibility: hasHandle ? "visible" : "hidden", transition: "right " + M.shift
         }}
-      >
-        <AssignIcon size={IC.control} />
-      </button>
+      />
     </div>
     {/* v18.16.0: the time this drag would give the booking, with its table: the
         cell marker's chip, standing at the block's leading edge, which is the
@@ -2231,7 +2280,13 @@ export const TimelineView = memo(function TimelineView({
     else cellRef.current.show({ ...c, tap: true });
   }
 
-  const day = bookings.filter((b) => b.date === date && b.status !== "cancelled");
+  // v19.2.0 (Patryk): colour first, then move. `dayNow` is the day as it is; `day`, which
+  // everything below is drawn from, keeps a booking whose status has just changed in its
+  // old shape for a beat. `liveOf` is what a block's colour and its taps read.
+  const dayNow = useMemo(() => bookings.filter((b) => b.date === date && b.status !== "cancelled"), [bookings, date]);
+  const held = useStatusBeat(dayNow, date, catchingUp);
+  const day = useMemo(() => drawnList(dayNow, held), [dayNow, held]);
+  const liveOf = (b) => (held.has(b.id) ? dayNow.find((x) => x.id === b.id) || b : b);
 
   // ── v18.2.0: open the day where its bookings are ─────────────────────────
   // A day opened wherever the LAST day was scrolled — for a future evening
@@ -2329,10 +2384,12 @@ export const TimelineView = memo(function TimelineView({
   // One LANE per overlapping booking (lib/unplaced.js `packLanes`): a table
   // row holds one party at a time, this row holds everything unplaced, and in
   // one lane nine of them painted over each other. Lanes use the same width
-  // the block is drawn at (`liveBarDur`), so two blocks in a lane never touch.
+  // a block and its outline are drawn at, so two blocks in a lane never touch.
   const unplacedLanes = packLanes(unplaced.map((b) => {
     const s = toMins(b.time);
-    return { id: b.id, s: s, e: s + Math.max(liveBarDur(b, nowMins, today), 1), b: b };
+    // v19.2.0 (/code-review): a seated party draws the rest of its booked time here too.
+    const booked = b.status === "seated" ? b.originalDuration || b.duration : 0;
+    return { id: b.id, s: s, e: s + Math.max(liveBarDur(b, nowMins, today), booked, 1), b: b };
   })).map((lane) => lane.map((it) => it.b));
   // Rows sit below the header strip AND, when it is there, below the Unplaced
   // row — `tableForClientY` needs the offset, or every drop lands rows low.
@@ -2351,7 +2408,7 @@ export const TimelineView = memo(function TimelineView({
   const pressRow = () => onRowSize(canFit && !fitRows ? "fit" : "base");
   const rowCount = TIMELINE_TABLES.length + unplacedLanes.length;
   const { rowH, showKey, still } = useRowFit({
-    on: fitRows, rows: rowCount, hand: handRow, noKey: full,
+    on: fitRows, rows: rowCount, hand: handRow,
     gap: unplacedLanes.length ? UNPLACED_GAP : 0, base: textSz.rowH, min: minRow,
     cardRef, rowsRef, gridRef: scrollRef, keyBoxRef, keyRef, layout: toolbarFolded
   });
@@ -2515,7 +2572,7 @@ export const TimelineView = memo(function TimelineView({
   // changed, and a booking leaving then faded in the wrong lane or not at all.
   const { leaving: leavingCells, arriving } = useEnterLeave(
     date + (bookingsReady ? "" : "|loading"),
-    [bookings, late, warnings, clashes, freeing, chipsOn, sz.short, layoutSig, nowMins],
+    [day, late, warnings, clashes, freeing, chipsOn, sz.short, layoutSig, nowMins],
     function () {
       const laneOf = new Map();
       unplacedLanes.forEach((lane, li) => { lane.forEach((b) => { laneOf.set(b.id, li); }); });
@@ -2564,42 +2621,6 @@ export const TimelineView = memo(function TimelineView({
   // `seed`). Reads the method at CALL time: it is attached in an effect, after
   // the first render.
   const seedFlip = useCallback(function (id, top) { if (flipRef.seed) flipRef.seed(id, top); }, [flipRef]);
-
-  // ── Status-change animations (v15.8.0) ──────────────────────────────────
-  // Detection uses MODULE-level maps (__prevStatus / __statusAnims) so a stamp
-  // survives the inline `Block` remounting AND any TimelineView re-render/remount
-  // during the multi-commit save flow. On a confirmed→seated / seated→completed
-  // transition we stamp `id → {type, until}` and pass `anim` to that Block for
-  // ~700ms; the Block plays a keyframe overlay (fires on mount). bumpAnim forces
-  // the render that first shows it + a timeout forces one render to clear it.
-  const [, bumpAnim] = useState(0);
-  useEffect(function () {
-    const prev = __prevStatus;
-    function rerender() { bumpAnim(function (n) { return n + 1; }); }
-    if (prev) {
-      let changed = false;
-      day.forEach(function (b) {
-        const p = prev[b.id];
-        // v15.9.0: the window must outlive the wipe keyframe (an early unmount
-        // would pop the last sliver of the old colour off). v18.3.0 (M5): it is
-        // DERIVED from --t-wipe (exitHold("wipe")), where it was a hand-typed 800
-        // (and 820 for the re-render) that nothing bound to the token — and it
-        // starts when the overlay MOUNTS (armWipe, above), not here, one render
-        // earlier. lib/wipe-window.js has the measurement.
-        if (p === "confirmed" && b.status === "seated") { __statusAnims[b.id] = pendingWipe({ type: "wipe" }, rerender); changed = true; }
-        else if (p === "seated" && b.status === "completed") { __statusAnims[b.id] = pendingWipe({ type: "fill" }, rerender); changed = true; }
-      });
-      if (changed) rerender();
-    }
-    const m = {};
-    day.forEach(function (b) { m[b.id] = b.status; });
-    __prevStatus = m;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the bookings array
-  }, [bookings]);
-  function statusAnimOf(id) {
-    const a = __statusAnims[id];
-    return wipeOpen(a, Date.now()) ? a.type : null;
-  }
 
   // GridLines / BlockBar / TimelineBlock are all HOISTED to module scope (top
   // of file) so their DOM nodes persist across TimelineView re-renders — the
@@ -2759,7 +2780,7 @@ export const TimelineView = memo(function TimelineView({
   // outline and the block. v18.3.0 (O1): a function now, because a LEAVING
   // booking draws the same three things from its snapshot `snap` (see
   // useEnterLeave above); `snap` is null for a live one.
-  function cellFor(b, id, snap) {
+  function cellFor(b, id, snap, pad = NO_PAD, roomPx = Infinity) {
     // The fade the tail and the outline share with their block, so the three
     // leave and arrive as one thing: both are opacity-only (from and to the
     // element's own opacity, which is how the tail keeps its 0.28).
@@ -2800,28 +2821,6 @@ export const TimelineView = memo(function TimelineView({
         />
       );
     }
-    let ghost = null;
-    if (b.status === "seated") {
-      const origD = b.originalDuration || b.duration;
-      const sm = toMins(b.time) - OPEN * 60;
-      const gLeft = pct(OPEN * 60 + sm);
-      const gW = Math.max((origD / totalMins) * 100, 0.5) + "%";
-      ghost = (
-        <div
-          className={"mgt-tlghost" + (fx ? " " + fx : "")}
-          // Never on a leaving copy: one element per id in useFlip's map.
-          data-flip-id={primary && !snap ? b.id + "__ghost" : undefined}
-          style={{
-            position: "absolute", top: 3, height: (sz.rowH - 8) + "px",
-            left: gLeft, width: gW,
-            background: "transparent", borderRadius: 10,   /* @canvas */
-            border: "2px dashed " + BLOCK_BG.seated,
-            boxSizing: "border-box", pointerEvents: "none",
-            transition: TL_MOVE
-          }}
-        />
-      );
-    }
     // A leaving copy is keyed apart from the live block, so React never hands
     // one's instance (its drag, its settle, its timers) to the other. It wears
     // its snapshot's marks, no status overlay and no flip id, and takes no
@@ -2830,16 +2829,14 @@ export const TimelineView = memo(function TimelineView({
       return (
         <Fragment key={"leaving-" + b.id}>
           {tail}
-          {ghost}
-          <TimelineBlock sz={sz} leaving b={b} pxPerMin={railPxPerMin} anim={null} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={snap.warnings} clash={snap.clash} currency={currency} late={snap.late} noShows={snap.noShows} showChip={snap.chip} freeMin={primary ? snap.freeMin : null} />
+          <TimelineBlock sz={sz} leaving b={b} pxPerMin={railPxPerMin} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={snap.warnings} clash={snap.clash} currency={currency} late={snap.late} noShows={snap.noShows} showChip={snap.chip} freeMin={primary ? snap.freeMin : null} />
         </Fragment>
       );
     }
     return (
       <Fragment key={b.id}>
         {tail}
-        {ghost}
-        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} />
+        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} padL={pad.left} padR={pad.right} roomPx={roomPx} />
       </Fragment>
     );
   }
@@ -2848,6 +2845,11 @@ export const TimelineView = memo(function TimelineView({
     const id = tbl.id;
     const rows = day.filter((b) => (b.tables || []).includes(id));
     const tblBlocks = dayBlocks.filter((bl) => bl.tableId === id);
+    const spans = rows.map((b) => {
+      const from = toMins(b.time) - OPEN * 60, sat = liveBarDur(b, nowMins, today);
+      return { id: b.id, from: from * railPxPerMin, live: (from + sat) * railPxPerMin, to: (from + (b.status === "seated" ? Math.max(sat, b.originalDuration || b.duration) : sat)) * railPxPerMin };
+    });
+    const pads = tapPads(spans, totalMins * railPxPerMin, H.touch);
     return (
       <div
         key={id}
@@ -2897,15 +2899,7 @@ export const TimelineView = memo(function TimelineView({
             />
           );
         })}
-        {/* v15.8.1: render each seated booking's dashed "ghost" (original-duration
-            outline) IMMEDIATELY BEFORE its block, so the ghost mirrors EVERY cell
-            effect: (1) reposition — same left/width + transform transition; (2) vertical
-            reassign — FLIP on the PRIMARY cell only (distinct `__ghost` id namespace so
-            it never collides with the block's data-flip-id={b.id}); (3) hover-lift — the
-            ghost paints under its block but, being its immediate preceding sibling, is
-            scaled by the `.mgt-tlghost:has(+ .mgt-hover-scale:hover)` rule (index.css)
-            so it lifts in lockstep with the block. */}
-        {rows.map((b) => cellFor(b, id, null))}
+        {rows.map((b) => cellFor(b, id, null, pads[b.id], b.status === "seated" ? roomAfter(spans, b.id) : undefined))}
         {/* v18.3.0 (O1): bookings that have just LEFT the day and drew a cell
             in this row, fading out from their snapshot. After the live blocks,
             as the plan has it: a copy fading over whatever slides into its
@@ -2934,11 +2928,11 @@ export const TimelineView = memo(function TimelineView({
       <div style={unplacedEdge}>{unplacedLine}<GridLines /></div>
       {Array.from({ length: heldLanes }, (_, li) => unplacedLanes[li] || []).map((lane, li) => (
         <div key={"ul" + li} style={{ height: sz.rowH + "px", position: "relative", boxSizing: "border-box", transition: "height " + M.shift }}>
-          {lane.map((b) => <TimelineBlock sz={sz} key={b.id} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} anim={statusAnimOf(b.id)} flipId={primaryGridTable(b, gridIds) ? null : b.id} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={null} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} />)}
+          {lane.map((b) => <TimelineBlock sz={sz} key={b.id} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primaryGridTable(b, gridIds) ? null : b.id} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={null} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} />)}
           {/* v18.3.0 (O1): a booking that left while in THIS lane. v18.3.2
               (O4): a lane the row is easing away from is still drawn, so the
               last booking leaving it fades there while the row shrinks. */}
-          {leavingCells.filter((s) => s.lane === li).map((s) => <TimelineBlock sz={sz} key={"leaving-" + s.b.id} leaving b={s.b} pxPerMin={railPxPerMin} anim={null} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={s.warnings} clash={s.clash} currency={currency} late={s.late} noShows={s.noShows} showChip={s.chip} />)}
+          {leavingCells.filter((s) => s.lane === li).map((s) => <TimelineBlock sz={sz} key={"leaving-" + s.b.id} leaving b={s.b} pxPerMin={railPxPerMin} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={s.warnings} clash={s.clash} currency={currency} late={s.late} noShows={s.noShows} showChip={s.chip} />)}
         </div>
       ))}
     </>

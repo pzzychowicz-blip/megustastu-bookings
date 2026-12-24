@@ -613,6 +613,16 @@ export function HistoryIcon(props) {
     </Svg>
   );
 }
+// v19.2.0 — Reset: back to what it was. An arrow that turns back, with no clock in it
+// (HistoryIcon) and no second arrow (SwapIcon). Judged at the 14px it ships at.
+export function ResetIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M4 9h10a6 6 0 0 1 0 12H9" />
+      <path d="M8 5L4 9l4 4" />
+    </Svg>
+  );
+}
 // v18.19.0 — Book again: a new booking for a guest who has already been. A
 // calendar (the app's "a booking on a date") with a clockwise return arrow
 // inside it ("the same again"). Judged rasterised at the 14px it ships at

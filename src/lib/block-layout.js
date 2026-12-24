@@ -91,3 +91,102 @@ export function visibleRail(blockPx, fixedPx, ringPx, flagPx, flags) {
   );
   return { showRing, flags: list.filter((f) => kept.has(f.k)) };
 }
+
+/**
+ * v19.2.0 (Patryk): does a seated party's name stand BESIDE its block, inside the dashed
+ * outline of the time it booked?
+ *
+ * A seated block is drawn at the minutes the party has been there, so a party that had
+ * just sat down lost its name: at the tablet's 1.5x no letter of it showed for the first
+ * 35 minutes. Until the block has room the name takes the outline's, and it goes in when
+ * the whole of it fits there, or when there is more room inside than out. A party that
+ * has overstayed has no outline left, so its name is always inside.
+ *
+ * @param {number} insidePx   the room the block's own parts leave a name
+ * @param {number} outsidePx  the outline past the block's end, less the label's inset
+ * @param {number} namePx     the name's full width
+ */
+export function nameOutside(insidePx, outsidePx, namePx) {
+  return insidePx < namePx && outsidePx >= NAME_OUT_MIN && outsidePx > insidePx;
+}
+// Under three letters and an ellipsis is no name.
+const NAME_OUT_MIN = 24;
+
+/**
+ * v19.2.0 (Patryk): a seated party's name and its Assign button.
+ *
+ * The button stands at the end of the BOOKED time from the tap to the bill, where it stood
+ * before the party sat: in the outline while the block is short, and the block grows under
+ * it. So only what the block has already reached of it (`handleIn`) takes the block's room.
+ * The name is cut shorter to make room for it, and stands on the side with more of it.
+ * Only where not even three letters would have fitted beside the button as they SAT DOWN
+ * (an hour's booking at 1x) does the button wait. That is asked of the start, which is the
+ * same all visit: asked of the room of the minute, the button left for a minute or two
+ * half way through, as the name changed sides.
+ *
+ * @param {number} blockPx   the block's width
+ * @param {number} restPx    the outline past the block's end (0 once they have overstayed)
+ * @param {number} startPx   the block's width as a party sits down
+ * @param {number} fixedPx   what the block's lasting parts take (mark, clash marker, edge)
+ * @param {number} pillPx    the "~Nm" pill, which comes late
+ * @param {number} handlePx  the button's width
+ * @param {number} insetPx   the name's inset at each side of the outline
+ * @param {number} namePx    the name's full width
+ * @returns {{nameOut:boolean, button:boolean, handleIn:number, outPx:number}}
+ */
+export function seatedLayout(blockPx, restPx, startPx, fixedPx, pillPx, handlePx, insetPx, namePx) {
+  const handleIn = Math.max(0, handlePx - restPx);
+  const inside = blockPx - fixedPx - pillPx - handleIn;
+  const alone = restPx - 2 * insetPx;
+  const beside = alone - handlePx;
+  const fits = blockPx + restPx - startPx - 2 * insetPx - handlePx >= NAME_OUT_MIN;
+  if (!fits && inside < Math.min(NAME_OUT_MIN, namePx) && nameOutside(inside + handleIn, alone, namePx)) {
+    return { nameOut: true, button: false, handleIn: 0, outPx: alone };
+  }
+  const nameOut = inside < namePx && beside > Math.max(0, inside);
+  return { nameOut, button: true, handleIn, outPx: nameOut ? beside : 0 };
+}
+
+/**
+ * v19.2.0 (Patryk): how far past its own edges a narrow block takes a tap, so a party that
+ * left after ten minutes can be opened with a finger. It looks the same. Up to `want` in
+ * all, never over a neighbour, half of a gap two narrow blocks share, and never past the
+ * grid's ends, where it would widen the scroller.
+ *
+ * @param {Array<{id:string, from:number, to:number}>} spans  one row's blocks, in px
+ * @param {number} gridPx  the row's width
+ * @param {number} want    the width a finger needs
+ * @returns {Object<string, {left:number, right:number}>}  only the blocks that need it
+ */
+export function tapPads(spans, gridPx, want) {
+  const list = spans.slice().sort((a, b) => a.from - b.from || a.to - b.to);
+  const narrow = (s) => s.to - s.from < want;
+  const pads = {};
+  list.forEach((s, i) => {
+    if (!narrow(s)) return;
+    const prev = list[i - 1], next = list[i + 1];
+    const before = Math.max(0, prev ? (s.from - prev.to) / (narrow(prev) ? 2 : 1) : s.from);
+    const after = Math.max(0, next ? (next.from - s.to) / (narrow(next) ? 2 : 1) : gridPx - s.to);
+    const need = want - (s.to - s.from);
+    const left = Math.min(before, Math.max(need / 2, need - after));
+    pads[s.id] = { left, right: Math.min(after, need - left) };
+  });
+  return pads;
+}
+
+/**
+ * v19.2.0 (/code-review): how far past its block a seated party's outline may go before it
+ * meets the next booking on its table. The outline takes taps, so on a double-booked table
+ * it would answer for that one: measured, 52px of it, 42 of them the Assign button.
+ *
+ * @param {Array<{id:string, from:number, live:number, to:number}>} spans  one row, in px:
+ *        `live` is where the block ends, `to` where its booked time does
+ * @param {string} id
+ * @returns {number}  Infinity when nothing follows it, 0 when something is over its end
+ */
+export function roomAfter(spans, id) {
+  const me = spans.find((s) => s.id === id);
+  let room = Infinity;
+  spans.forEach((s) => { if (s !== me && s.to > me.live) room = Math.min(room, Math.max(0, s.from - me.live)); });
+  return room;
+}

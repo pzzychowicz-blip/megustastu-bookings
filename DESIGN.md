@@ -247,7 +247,7 @@ read its reason before simplifying it.
     above it comes out of the text. **Where the armed label is the SHORTER one, the button keeps its resting
     width** (`DELETE_W`).
   - **Any control whose width changes does the same** (v18.14.0, Patryk): Follow keeps "Following"'s width
-    (`FOLLOW_W`), a template's buttons reserve the armed one, and the duration Reset has a slot of its own.
+    (`FOLLOW_W`), a template's buttons reserve the armed one, and the duration Reset ends a row as wide as the form.
 - **Who asked decides which side the solid sits on** (v18.14.0, Patryk). A confirm that follows your own press
   of Delete, Cancel booking or Archive keeps `Back` on the left and the action on the right, because the
   right-hand button is what you came for. "Unsaved changes" follows a Back, ✕ or outside tap, perhaps by
@@ -498,8 +498,8 @@ read its reason before simplifying it.
     `color-mix(in srgb, var(--<role>-text) 50%, transparent)`, declared ONCE, because each references an ink
     that already flips. **Build one with `OutlineChip` or it will drift, and nothing will tell you**: nothing
     scans for a chip that never imported the atom.
-  - **An outline BUTTON's ring is the ink at 70%** (`--pending-outline`, "Save pending", v18.1.0): a stroke
-    that marks a CONTROL is held to 3:1, a chip's is decoration.
+  - **No button is an outline** (v19.2.0, Patryk). An alternative to the main save is the quiet button with its
+    words in the status's ink ("Save pending"): the one outlined button in the app stood out more than Save.
   - **Audit a SHAPE with a brace-balanced scan of the whole style object, never a line grep** (v17.15.2): the
     two halves of the banned shape are often on two lines.
   - Clickable chips are the documented exception to a bare label: they are buttons, and their border is the
@@ -1044,7 +1044,9 @@ Back puts it back (⇧F both ways).
 
 - **What stays is one thin bar** of `H.chrome` controls: day, Today on any other day (in Follow's place, which
   only today has), the Timeline's own, a bell and a chat mark with their counts, the view button, Walk-in, +
-  New, the way out. No legend and no hint, whatever the height.
+  New, the way out. **The legend and the hint follow the normal view's rule** (v19.2.0, Patryk; v19.1.0 dropped
+  them at every height): under the grid while the rows can keep their normal height beside them, folded where
+  they cannot, which on Fit is the restaurant tablet.
 - **The view button** (Patryk) is one round button wearing the current view's mark over a menu of the three,
   because the tablet's bar has no room for three words. It stands after what is waiting, so an arriving notice
   never moves it, and in the same place in all three views. On a phone it is beside the way out, on a first
@@ -1336,7 +1338,7 @@ moves it, and the edges not held stay where they are.
 Tokens in `src/index.css`'s `:root` (theme-agnostic, so NOT duplicated into the dark block); JS reads them
 through **`M`** in `lib/constants.js`. **No new easing or duration literal.** The check is
 `grep -rn --include='*.css' --include='*.js' --include='*.jsx' "ms ease\|ms linear\|cubic-bezier" src/`, and
-it returns five expected lines: the two curve tokens and the scale's own history comment in `index.css`, and
+it returns six expected lines: the three curve tokens and the scale's own history comment in `index.css`, and
 `M.easeOut` (the WAAPI copy of `--ease-out`) with the comment above it in `lib/constants.js`.
 
 - **The split is by DIRECTION, not by element.** `--ease-out` (cubic-out, `0.33,1,0.68,1`) for everything that
@@ -1355,15 +1357,16 @@ it returns five expected lines: the two curve tokens and the scale's own history
 - **Diagnose "it jumps" by sampling the intermediate positions before touching the duration**: the curve may
   be the fault. A quint (`0.22,1,0.36,1`) spends ~90% of the distance in the first third of the time, right
   for a press dip and wrong for anything crossing a distance.
-- Two durations sit outside the scale on purpose: `--t-status`, which exists *because* TimelineView and
-  PlanView must agree on it, and `--t-wipe`, which three overlay windows depend on (the timeline block's, the
-  List card's and the form's flash), all three through `exitHold("wipe")`.
+- Three durations sit outside the scale on purpose, all of them a status's colour: `--t-status` (a floor-plan
+  table's fill), and `--t-flow` and `--t-wash` (A status change, below).
 - **Three exceptions to the two curves.** `.mgt-dot-pulse` keeps `ease-in-out`: a loop has no arrival and no
   departure. **`M.resize` (`--t-shift linear`) is `AutoHeight`, and only `AutoHeight`** (v17.8.0): a box
   conforming to content that already changed is not travelling either, so ease-out only front-loads it into a
   jump. **The tell for both: ask whether anything is going anywhere.** Third, **`useFlip` keeps literal
   numbers because WAAPI cannot read a CSS var** (the animation silently runs linear), which is why `M.dur` /
   `M.easeOut` exist.
+- **A fourth: the status colour's front takes `--ease-through`** (v19.2.0, `M.flow`). It comes in at one edge
+  and goes out at the other, so on screen it never arrives.
 - **Never `transition: all`**: it animates layout properties too. Name the properties.
 - **An exit has two halves, and nothing in the language connects them** (v17.15.0): a `*-out` keyframe class
   has a duration, and a JS timeout decides when to unmount. When the timeout is shorter the node blinks out
@@ -1404,6 +1407,47 @@ it returns five expected lines: the two curve tokens and the scale's own history
   nothing glides during a gesture, where it would lag the finger. **A glide is caught where it is**: a pinch,
   a pan or a wheel step during one reads the drawn transform back and starts from it. The zoom `<g>`'s
   transform is CSS, because CSS cannot transition an SVG attribute.
+
+### A status change (v19.2.0, Patryk)
+
+- **The new status's colour flows in from the left with a soft front**, behind the text of a List card and of
+  the booking form's Status section, covers it, then dissolves (`StatusWash`): `--t-wash` 900ms in all, the
+  front across in `--t-flow` 560ms, at half strength. Never a colour that covers a box in one frame, and never
+  a hard edge. In both themes the same.
+- **On a Timeline block the same front crosses in the same time, and the colour stays** (`StatusFlow`), because
+  a block is its status. One rule for every change of status.
+- **Colour first, then move.** The colour answers the tap; what follows from it (a block's new length, its
+  start, another table) waits `STATUS_BEAT`, about a third of the wash, and travels on `--t-shift` as ever.
+  Until then everything is drawn as it was but the colour and the status mark (`useStatusBeat`).
+- **A List card marked Completed or Cancelled shows it first, then folds.** Its place, time and buttons wait
+  the same beat.
+- **A List card on its way to a new place is opaque** (`data-flying`, set by `useFlip`), and the one whose
+  status changed travels over the cards it passes (`data-lead`): see-through, the two texts were one smudge.
+- **A second tap on a List card's status button within half a second does nothing** (`statusTap`), because the
+  next status takes the button's place under the finger.
+- **The form's Status section says the status it has** (`StatusNow`), over the buttons that change it: the
+  button that was tapped folds away, and after the colour nothing was left to say which status was chosen.
+- **A button that leaves a row fades first, then its room closes; one that comes gets its room while that closes,
+  then fades in** (`RowSlot`'s `fade`), so no word is cut through and the row keeps its length.
+- **What folds inside a block closes on `--t-shift`, with its width**, never on a `Reveal`'s own 520ms.
+- **A party that has just sat down keeps its name and its Assign button** (Patryk): the block is drawn at the
+  minutes it has been there, so both stand in the outline of the booked time. The button is at the booked end,
+  where it was before the tap, and stays there to the bill: the block grows under it and its icon turns white
+  where the green has reached it. The name makes room for the button, as on every block; only where fewer than
+  three letters would fit beside it as the party sits down does the button wait. Both take the List card's ink, because they stand on the
+  card. The name goes inside once it fits there, or once there is more room inside than out; it fades in after
+  the block has drawn back, and out at once. The whole outline is the block's to tap.
+- **A block narrower than a finger takes 44px of taps** (Patryk; `tapPads`), the height of its row, and looks the
+  same: a party that left after ten minutes is 18px at 1.5×. Never over a neighbour. A block with no room for the
+  Assign button beside its status mark (65px) has none, so a finger always has the block to open.
+- The seated outline fades in as the block draws back and out from the tap, never under a block that is still
+  whole. **It is part of the block** (Patryk), so it goes wherever the block goes: a drag, a drop, a swap, a
+  hover's lift.
+- A change during a wash starts a second one over the first, which goes on fading.
+- **One see-through fill at a time**: a block's fills are 85% opaque, so the crossing is one band holding both
+  colours over a clear block, never one fill over another.
+- With less motion asked for by the system the colour comes and goes in place, a block's fill takes the short
+  colour fade, and nothing waits; Reduce animations stops it.
 
 ### Adding motion to something that has none
 

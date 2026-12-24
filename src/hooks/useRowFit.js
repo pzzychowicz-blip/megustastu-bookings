@@ -8,10 +8,10 @@ import { useCallback } from "react";
 import { rowFit } from "../lib/row-fit";
 import { useFitRoom } from "./useFitRoom";
 
-export function useRowFit({ on, rows, gap, base, min, hand, noKey, cardRef, rowsRef, gridRef, keyBoxRef, keyRef, layout }) {
+export function useRowFit({ on, rows, gap, base, min, hand, cardRef, rowsRef, gridRef, keyBoxRef, keyRef, layout }) {
   const answer = useCallback(function (room, keyH) {
-    return rowFit({ room: room == null ? null : room - gap, rows: rows, base: base, min: min, keyH: noKey ? 0 : keyH, hand: hand });
-  }, [rows, gap, base, min, hand, noKey]);
+    return rowFit({ room: room == null ? null : room - gap, rows: rows, base: base, min: min, keyH: keyH, hand: hand });
+  }, [rows, gap, base, min, hand]);
   const { fit, still } = useFitRoom({ on, answer, cardRef, boxRef: rowsRef, frameRef: gridRef, keyBoxRef, keyRef, layout });
-  return { rowH: hand != null ? hand : fit ? fit.rowH : base, showKey: !noKey && (fit ? fit.showKey : true), still: still };
+  return { rowH: hand != null ? hand : fit ? fit.rowH : base, showKey: fit ? fit.showKey : true, still: still };
 }
