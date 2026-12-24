@@ -166,3 +166,25 @@ describe("service worker — the safety properties are still in the file", () =>
     expect(waits.length).toBeGreaterThanOrEqual(puts.length);
   });
 });
+
+// v19.3.0 (#12). Read when nothing else can be: the app will not open, has crashed, or never
+// started. "Bookings already on this device are safe, and any changes you made will sync" was
+// untrue on every count when it was written. What IS on the device is a change not sent yet
+// (src/lib/outbox-store.js), and nobody can say a booking has reached the server.
+describe("what the pages of a bad moment promise", () => {
+  const read = (f) => readFileSync(join(ROOT, f), "utf8");
+  const said = (t) => t.replace(/"\s*\+\s*"/g, "").replace(/\s+/g, " ");
+
+  it("the offline page: what is kept here, and what has to happen for it to go", () => {
+    expect(said(/<p>([\s\S]*?)<\/p>/.exec(read("public/sw.js"))[1])).toBe(
+      "MGT Bookings can't load right now. Any changes not sent yet are kept on this device, and will be sent when the app opens with a connection.");
+  });
+
+  it("the crash screen and the one that says it did not start: safe, and never where", () => {
+    expect(said(read("src/components/ErrorBoundary.jsx"))).toContain("What was already saved is safe, and this has not changed it.");
+    expect(said(read("index.html"))).toContain("Your bookings are safe. Try again, and if that doesn't help,");
+    for (const f of ["index.html", "src/components/ErrorBoundary.jsx", "public/sw.js"]) {
+      expect(said(read(f)), f).not.toMatch(/(safe|saved are) on the server|already on this device/i);
+    }
+  });
+});

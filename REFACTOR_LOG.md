@@ -45336,3 +45336,19 @@ goes out exactly as before.
 Proof: the test fails on commit 19 with the other device's party missing, and passes here; the fault put back is caught.
 
 *Gate (commit 20):* main entry 613.93 kB / 189.33 kB gz, 6421 tests, rules suite 356, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 21 — the pages of a bad moment say what is true (#12).** The service worker's "No connection" page, shown when the
+app is opened offline on a device that holds no copy of it, said "Bookings already on this device are safe, and any changes
+you made will sync once you're back online." No booking was on the device, and nothing synced by itself. With commit 19 one
+thing is kept, so it says that one: "Any changes not sent yet are kept on this device, and will be sent when the app opens
+with a connection."
+- Two more pages made the same kind of promise, that what was saved is "on the server": the crash screen and the one that
+  says the app did not start. Offline that is not so. They say it is safe, and no longer where. The second is the boot
+  script, so its hash in `vercel.json` moved with it.
+- The worker's four properties are untouched: only the page's text changed. A device shows the new words from the second
+  opening after the update, since a new worker waits for the old one.
+Proof: `swpage.py`, in a real Chromium with the app's own worker, at 998×507 and 375: a booking saved offline, the stored copy
+of the app cleared, the page, then the connection and Try again: "Connected again. 1 change sent." The first run met the old
+worker still in charge, and showed the old sentence. Tests hold all three sentences.
+
+*Gate (commit 21):* main entry 613.92 kB / 189.34 kB gz, 6423 tests, lint ✖ 60 (0 errors), check:style OK.
