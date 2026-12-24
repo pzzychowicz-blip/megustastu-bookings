@@ -13,9 +13,10 @@ import * as sheetRoom from "../src/lib/sheet-room.js";
 import * as pageSize from "../src/lib/page-size.js";
 import { compiler, liftFunction } from "./lift.js";
 import { appCode, appSource } from "./app-source.js";
+import { PRINT_IGNORED_TEXT } from "../src/lib/print-end.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
-const { restart } = messageTime;
+const { restart, readingMs } = messageTime;
 const APP = stripComments(appSource()).join("\n");
 const compile = compiler({
   "message-time": messageTime, "booking-logic": bookingLogic, constants,
@@ -47,6 +48,30 @@ describe("restart", () => {
   });
 });
 
+// Patryk's numbers (2026-12-24), on the sentences staff really get.
+describe("readingMs", () => {
+  it.each([
+    ["Booking not found.", 3500],
+    ["You don't have permission to delete bookings.", 3500],                                       // 7 words
+    ["Table 7 is blocked at that time.", 3500],
+    ["This booking was deleted on another device.", 3500],
+    ["Marcos is seated — the time is when the party sat down.", 5500],                             // 11, the dash not one
+    ["A seated booking can't be moved to another date — change the status first.", 6500],         // 13
+    [PRINT_IGNORED_TEXT, 7500],                                                                    // 15
+    ["Dark mode follows this device while Automatic dark mode is on — turn it off in Settings → App.", 8500],
+  ])("%s", (text, ms) => {
+    expect(readingMs(text)).toBe(ms);
+  });
+  it("never more than ten seconds, and never less than 3.5 for nothing", () => {
+    expect(readingMs("word ".repeat(20))).toBe(10000);
+    expect(readingMs("word ".repeat(200))).toBe(10000);
+    expect([readingMs(""), readingMs(null), readingMs("— →")]).toEqual([3500, 3500, 3500]);
+  });
+  it("counts a number and its noun as two, though a hard space joins them", () => {
+    expect(readingMs("one two three four five six 2\u00a0guests")).toBe(4000);
+  });
+});
+
 // Each of App's messages: what raises it, and what is on the screen.
 function app() {
   const up = {};
@@ -71,6 +96,18 @@ const MESSAGES = [
 ];
 
 describe("App's messages", () => {
+  it.each([
+    ["a refusal", (f, t) => f.flashRefusal(t), (up) => up.refusal.show],
+    ["a drop's answer", (f, t) => f.flashDragMsg(t), (up) => up.drag],
+  ])("%s stays as long as its sentence takes to read", (_, raise, isUp) => {
+    const { up, fns } = app();
+    raise(fns, PRINT_IGNORED_TEXT);
+    vi.advanceTimersByTime(7499);
+    expect(isUp(up)).toBeTruthy();
+    vi.advanceTimersByTime(1);
+    expect(isUp(up)).toBeFalsy();
+  });
+
   it.each(MESSAGES)("%s twice in a row: the second has its full time", (_, raise, isUp) => {
     // How long one stands alone, then that same time from the second.
     const alone = app();

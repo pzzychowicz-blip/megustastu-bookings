@@ -10,3 +10,12 @@ export function restart(timer, hide, ms) {
   clearTimeout(timer.current);
   timer.current = setTimeout(hide, ms);
 }
+
+// How long a sentence stays that nobody expected and that is not said again: a refusal, an
+// approval, a drop's answer. They all left after 3.5s, and the longest has 17 words.
+// Patryk's numbers, 2026-12-24: 3.5s up to seven words, half a second for each word after
+// that, ten seconds at most. A dash or an arrow standing by itself is not a word.
+export function readingMs(text) {
+  const words = String(text == null ? "" : text).split(/\s+/).filter(function (w) { return /[\p{L}\p{N}]/u.test(w); }).length;
+  return Math.min(10000, 3500 + Math.max(0, words - 7) * 500);
+}

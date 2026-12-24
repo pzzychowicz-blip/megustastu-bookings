@@ -45109,3 +45109,12 @@ Proof (`toast.py`, tablet, two parties seated 2.8s apart): the second message no
 included; it stood 350ms.
 
 *Gate (commit 5):* main entry 581.90 kB / 177.78 kB gz, 6200 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 6 — a longer refusal stays longer (#7, Patryk's numbers).** Refusals, approvals and a drop's answers all left after
+3.5s, and the longest has 17 words. Now 3.5s up to seven words, half a second for each word after that, ten seconds at
+most (`readingMs`): "Printing isn't available in the Home Screen app…" stands 7.5s. My proposal was 0.3s a word and 8s;
+he took the slower one.
+One consequence, for him to decide: a refused drop is drawn over the Undo pill of the drop before it, and the longest of
+those sentences (14 words) now hides Undo for 7 of its 10 seconds, where it was 3.5.
+
+*Gate (commit 6):* main entry 582.06 kB / 177.82 kB gz, 6212 tests, lint ✖ 60 (0 errors), check:style OK.

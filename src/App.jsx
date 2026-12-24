@@ -108,7 +108,7 @@ import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
-import { restart } from "./lib/message-time";
+import { restart, readingMs } from "./lib/message-time";
 import { pageW } from "./lib/page-size";
 import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
@@ -2774,7 +2774,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function flashPerm(msg){
     const el=toastAnchorRef.current;
     setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,pageW(window))));
-    restart(permMsgTimer,function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},3500);
+    restart(permMsgTimer,function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},readingMs(msg.text));
   }
   // v19.0.0 phase 10: on a PIN device a refusal can become a question, when
   // somebody else on it holds the right: the approval dialog opens, they type
@@ -2834,7 +2834,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     flashPerm({text:approvalText(by.name,ask.lacks),good:true});
     ask.again();
   }
-  function flashDragMsg(text,good){setDragMsg({text:text,good:!!good});restart(dragMsgTimer,function(){setDragMsg(null);},3500);}
+  function flashDragMsg(text,good){setDragMsg({text:text,good:!!good});restart(dragMsgTimer,function(){setDragMsg(null);},readingMs(text));}
   // v18.14.0 (H5): a drop, the picker's Save and Reshuffle can each move several
   // parties, and none of them could be taken back. Arming the Undo is the one
   // thing they share, so it lives here.

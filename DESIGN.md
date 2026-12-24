@@ -448,6 +448,10 @@ read its reason before simplifying it.
     the message in the tone colour, no border, no separate title.
   - **A toast stays on screen while the view under it scrolls** (v19.0.0): its layer is sticky, with no
     height, so the Undo pill never scrolls away.
+  - **A sentence nobody expected stays as long as it takes to read** (v19.3.0, Patryk): a refusal, an approval
+    and a drop's answer have 3.5s up to seven words, half a second for each word after that and ten seconds at
+    most (`readingMs`, `lib/message-time.js`). A confirmation ("Booking saved.") keeps its fixed 3s. **Every
+    message counts from the last time it was said**, so the one before never takes it away.
   - **Register every new pane's ink and tint in `tests/contrast.test.js` when you add the pane.** Neither the
     coverage guard nor `check:style` can see that pairing.
 - **A semantic pane picks a ROLE, not two tokens** (v17.15.2). `ALERT_TONES` (atoms) names `danger` · `warn` ·
@@ -979,8 +983,8 @@ everything a hand can feel: the arm, the lift, the row warning, the Undo.
 - **What a move did besides the move is a clause on its pill, never a toast over it** (Patryk):
   ` · reply drafted` when the new time was put in a WhatsApp guest's reply box,
   ` · guest's WhatsApp window is closed` when it could not be, and the same on the form's "Booking updated"
-  (`noteUndo`). The toast slot ranks above the pill, so a toast hides Undo for 3.5 of its 10 seconds; it is
-  kept only for a landing that finds its pill gone.
+  (`noteUndo`). The toast slot ranks above the pill, so a toast hides Undo for 3.5 of its 10 seconds or
+  more; it is kept only for a landing that finds its pill gone.
 - **Near the left or right edge the grid scrolls under the block**, with the ruler kept in step in the same
   frame, and stops at the grid's own end.
 - Not for a seated party (its time is when it sat down), not from the Unplaced row (no table to keep), and not
