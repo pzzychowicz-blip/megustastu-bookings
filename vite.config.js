@@ -277,13 +277,14 @@ export default defineConfig(function ({ command }) {
   // See vitest.rules.config.js and database.rules.README.md.
   //
   // `tests/e2e/**` (v19.3.0) is the browser's, for the same reason: `npm run test:e2e`,
-  // with playwright.config.js.
+  // with playwright.config.js. `.claude/worktrees/**` is other checkouts of this repo, each
+  // with the whole suite in it: the main folder holds them all.
   //
   // The import above moved from 'vite' to 'vitest/config' (a superset) so that
   // `configDefaults` is available — spelling the default excludes out by hand
   // would silently drop node_modules/dist the day vitest changes them.
   test: {
-    exclude: [...configDefaults.exclude, "tests/rules/**", "tests/e2e/**"],
+    exclude: [...configDefaults.exclude, "tests/rules/**", "tests/e2e/**", ".claude/worktrees/**"],
   },
 
   build: {

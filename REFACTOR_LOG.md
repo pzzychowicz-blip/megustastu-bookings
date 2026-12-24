@@ -45503,3 +45503,9 @@ used. Without them it is at 56, from 110, and no function of the Timeline is abo
   the first draw 91.4 (92.6).
 
 *Gate (commit 37):* main entry 615.82 kB / 190.19 kB gz, 6518 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 38 — lint and the tests stay in their own checkout.** The main folder holds every worktree under `.claude/worktrees`, and both
+went through all of them: this session opened there, and its first lint ran for four minutes and took 3 GB. Measured in a copy with
+one checkout inside another: 490 test files and 116 warnings, 244 and 58 with the two lines, and the same from inside a worktree.
+
+*Gate (commit 38):* main entry 615.82 kB / 190.19 kB gz, 6519 tests, lint ✖ 58 (0 errors), check:style OK.
