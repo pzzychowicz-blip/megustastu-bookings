@@ -1403,7 +1403,7 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
   const PAINTS_STATUS = {
     "components/PlanView.jsx":         { marks: 2, what: "the table glyph (v17.15.7) and the legend chip" },
     "components/TimelineView.jsx":     { marks: 1, what: "the legend chip" },
-    "components/TimelineBlock.jsx":    { marks: 1, what: "the block's flag rail" },
+    "components/TimelineBlock.jsx":    { marks: 0, what: "none of its own: its line, BlockLabel, leads with the mark (below)" },
     "components/ListView.jsx":         { marks: 1, what: "the card's status buttons" },
     "components/BookingFormModal.jsx": { marks: 1, what: "the edit form's Status row" },
     "components/QuickStatusPopup.jsx": { marks: 1, what: "the four status buttons" },
@@ -1440,6 +1440,13 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
         ". A fill IS the status on these surfaces, and colour alone is WCAG " +
         "1.4.1. Added a surface? Say so above. Removed one? Say that too.").toBe(want.marks);
     }
+  });
+
+  it("the Timeline block's mark is on its line, on every block", () => {
+    expect(count(read("components/BlockLabel.jsx"), /<StatusIcon\b/g)).toBe(1);
+    expect(count(read("components/TimelineBlock.jsx"), /<BlockLabel\b/g)).toBe(1);
+    has(read("components/BlockLabel.jsx"), "first of the marks, unconditional", /const marks = \(\s*<>[\s{}]*<BlockFlag title=\{STATUS_LABEL\[live\.status\] \|\| live\.status\}>\s*<StatusIcon /,
+      "a block narrow or wide, whatever its flags, says its status with more than its colour");
   });
 
   it("the plan's mark is drawn only where the FILL says a status", () => {

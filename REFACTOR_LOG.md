@@ -45448,3 +45448,9 @@ cell marker beside it (`CellChip.jsx`). The tests that cut the block out of Time
 about the block cannot be met by the view. (Commit 28 is a size limit commit 27 went over by six characters.)
 
 *Gate (commit 29):* main entry 614.47 kB / 189.67 kB gz, 6517 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 30 — the block's line is a part of its own (#17).** `BlockLabel.jsx`: the start time, the name, the size, the status mark and
+the flags, on one line or two, with the wrapper that is the block's button for a screen reader. It draws `blockFace`'s answer
+and decides nothing. The status mark's own check follows it (`tests/a11y.test.js`).
+
+*Gate (commit 30):* main entry 614.69 kB / 189.80 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
