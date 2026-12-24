@@ -44971,3 +44971,8 @@ Still short of room, as before: a name inside a block that also wears its "~15m"
 the length of its fold, because the booking was still there to draw it from.
 
 *Gate (commit 9):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 10 — the outline waits for the block.** Up from the tap, as commit 3 had it, its green dashes showed through the
+amber block for the length of the beat. It fades in as the block draws back.
+
+*Gate (commit 10):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.

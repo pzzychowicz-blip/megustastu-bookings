@@ -86,6 +86,7 @@ describe("the Timeline", () => {
     for (const r of reveals) expect(r).toContain('speed="shift"');
   });
   it("the seated outline is always there, so it fades both ways", () => {
+    expect(tl).toContain('const sits = b.status === "seated" && (snap ? b : liveOf(b)).status === "seated";');
     expect(tl).toContain("opacity: sits ? 1 : 0,");
     expect(tl).toContain('transition: TL_MOVE + ", opacity " + M.move');
   });

@@ -2801,9 +2801,9 @@ export const TimelineView = memo(function TimelineView({
       );
     }
     // v19.2.0: always there, and seen only while the party sits, so it fades both ways.
-    // It is up from the tap, under the block that still covers it, so what uncovers it is
-    // the block drawing back.
-    const sits = (snap ? b : liveOf(b)).status === "seated" || b.status === "seated";
+    // It comes as the block draws back, not from the tap: the fill over it is see-through,
+    // and green dashes showed on an amber block. It goes from the tap.
+    const sits = b.status === "seated" && (snap ? b : liveOf(b)).status === "seated";
     const origD = b.originalDuration || b.duration;
     const sm = toMins(b.time) - OPEN * 60;
     const gLeft = pct(OPEN * 60 + sm);

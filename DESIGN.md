@@ -1435,7 +1435,8 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   the first 35. It goes inside once the whole name fits there, or once there is more room inside than out. In
   the List card's ink, because it stands on the card, not on the fill. Until the Assign button fits as well, the
   block shows its status mark alone. It fades in after the block has drawn back, and out at once.
-- The seated outline is under the block from the tap, so the block uncovers it as it draws back.
+- The seated outline fades in as the block draws back and out from the tap, never under a block that is still
+  whole: a block's fill is see-through, and its dashes would show on the old colour.
 - A change during a wash starts a second one over the first, which goes on fading.
 - **One see-through fill at a time**: a block's fills are 85% opaque, so the crossing is one band holding both
   colours over a clear block, never one fill over another.
