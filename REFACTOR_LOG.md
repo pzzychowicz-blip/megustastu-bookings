@@ -44926,3 +44926,9 @@ old colour never comes back.
 
 *Gate (commit 3):* main entry 579.36 kB / 177.13 kB gz, 6053 tests, lint ✖ 60 (0 errors; the third `Date.now()` in render),
 check:style OK.
+
+**Commit 4 — the List: colour first, then move or fold (Patryk).** A card keeps its place, time and buttons for the same
+324ms, so one marked Completed or Cancelled turns grey or red before it folds; it used to fold still saying Seated. A
+card on its way stands on the page's own ground (`data-flying`), and the one that changed goes over the others.
+
+*Gate (commit 4):* main entry 579.61 kB / 177.22 kB gz, 6056 tests, lint ✖ 60 (0 errors), check:style OK.

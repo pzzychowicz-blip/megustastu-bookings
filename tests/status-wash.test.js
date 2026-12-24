@@ -45,7 +45,7 @@ describe("StatusWash", () => {
 
 describe("where it is drawn", () => {
   it("a List card, quiet through a catch-up", () => {
-    expect(code("src/components/ListView.jsx")).toContain("<StatusWash status={b.status} color={BLOCK_BG[b.status]} quiet={catchingUp} />");
+    expect(code("src/components/ListView.jsx")).toContain("<StatusWash status={live.status} color={BLOCK_BG[live.status]} quiet={catchingUp} />");
   });
   it("the form's Status section, following the DRAFT, so a tap that only asks shows none", () => {
     expect(code("src/components/BookingFormModal.jsx")).toContain("<StatusWash status={form.status} color={STATUS_BTN_BG[form.status]} />");

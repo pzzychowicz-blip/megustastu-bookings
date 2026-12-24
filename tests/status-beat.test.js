@@ -91,6 +91,29 @@ describe("the Timeline", () => {
   });
 });
 
+describe("the List", () => {
+  const list = code("src/components/ListView.jsx");
+  const css = readFileSync("src/index.css", "utf8");
+  it("sorts and splits the day from the held shapes, so a finished card colours before it folds", () => {
+    expect(list).toContain("const dayNow = useMemo(() => bookings.filter((b) => b.date === date), [bookings, date]);");
+    expect(list).toContain("const held = useStatusBeat(dayNow, date, catchingUp);");
+    expect(list).toMatch(/const dayAll = useMemo\(\(\) => drawnList\(dayNow, held\)\.slice\(\)[\s\S]*?\}\), \[dayNow, held\]\);/);
+    expect(list).toMatch(/const day = useMemo\(\(\) => filterByTags\(dayAll, /);
+  });
+  it("a card's rim, badge, name and what a tap opens are the LIVE booking's", () => {
+    for (const s of ["STATUS_COLORS[live.status]", "<SBadge status={live.status} />", "describeBooking(live)"]) expect(list).toContain(s);
+    expect(list.match(/onEdit\(live\);/g)).toHaveLength(2);
+    expect(list, "the card behind the ⋯ too").toContain("dayNow.find((x) => x.id === menuFor)");
+  });
+  it("a card on its way is opaque, and the one that changed goes over the rest", () => {
+    expect(css).toMatch(/\.mgt-ac-row\[data-flying\] \{\s*background-image: linear-gradient\(var\(--row-bg\), var\(--row-bg\)\), linear-gradient\(var\(--bg-app\), var\(--bg-app\)\);/);
+    expect(css).toContain(".mgt-ac-row[data-flying][data-lead] { z-index: 3; }");
+    const flip = code("src/components/atoms.jsx");
+    expect(flip).toContain('el.setAttribute("data-flying", "");');
+    expect(flip).toContain('if (!moving) el.removeAttribute("data-flying");');
+  });
+});
+
 describe("StatusFlow", () => {
   const src = code("src/components/StatusFlow.jsx");
   const css = readFileSync("src/index.css", "utf8");

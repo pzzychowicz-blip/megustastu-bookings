@@ -2149,11 +2149,20 @@ export function useFlip(deps, isQuiet) {
       next.set(id, top);
       const prev = seeds.current.has(id) ? seeds.current.get(id) : prevTops.current.get(id);
       if (!quiet && !reduceMotion && prev != null && prev !== top && typeof el.animate === "function") {
-        el.animate(
+        const flight = el.animate(
           [{ transform: "translateY(" + (prev - top) + "px)" }, { transform: "translateY(0)" }],
           // WAAPI cannot read a CSS var — see the note on M.dur/M.easeOut.
           { duration: M.dur.shift, easing: M.easeOut }
         );
+        // v19.2.0: on the node while it travels, so the stylesheet can make a see-through
+        // card opaque for the trip (index.css, `[data-flying]`). A second move starts
+        // while the first runs, so only the last one takes it off.
+        el.setAttribute("data-flying", "");
+        flight.onfinish = function () {
+          const moving = el.getAnimations().some(function (a) { return a !== flight && a.id === "mgt-flip"; });
+          if (!moving) el.removeAttribute("data-flying");
+        };
+        flight.id = "mgt-flip";
       }
     });
     prevTops.current = next;

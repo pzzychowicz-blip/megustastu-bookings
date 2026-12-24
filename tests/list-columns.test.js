@@ -64,7 +64,7 @@ describe("the name row", () => {
   it("covers come before the status, and the status sits in a STATUS_COL cell", () => {
     const unit = List.slice(List.indexOf("<SizeRing n={b.size}"));
     expect(unit.indexOf("<SizeRing")).toBe(0);
-    expect(unit).toMatch(/^<SizeRing n=\{b\.size\} rim="var\(--chip-neutral-border\)" \/>\s*<span style=\{\{ \.\.\.NAME_CELL, width: STATUS_COL, flexShrink: 0 \}\}><SBadge status=\{b\.status\} \/><\/span>/);
+    expect(unit).toMatch(/^<SizeRing n=\{b\.size\} rim="var\(--chip-neutral-border\)" \/>\s*<span style=\{\{ \.\.\.NAME_CELL, width: STATUS_COL, flexShrink: 0 \}\}><SBadge status=\{live\.status\} \/><\/span>/);
   });
 
   it("beside the name sits ONE box, always rendered, whose basis is the size + status unit", () => {
@@ -76,7 +76,7 @@ describe("the name row", () => {
   it("the flags live INSIDE that box, after the unit — a third item on the row let a wrapped flag move the covers (x 222 against 208 at 375px)", () => {
     expect(List).toMatch(/<Reveal show=\{hasFlags\} style=\{\{ flex: "1 1 " \+ FLAGS_MIN \+ "px", minWidth: 0 \}\}>\s*<div style=\{\{ \.\.\.NAME_CELL, flexWrap: "wrap", rowGap: 4, marginRight: -FLAG_GAP \}\}>\s*<FlagSlot flag=\{depositTag\} \/>/);
     const box = List.slice(List.indexOf('flex: "1000 1 " + UNIT_W'));
-    expect(box.indexOf("<SBadge status={b.status} />")).toBeLessThan(box.indexOf("<Reveal show={hasFlags}"));
+    expect(box.indexOf("<SBadge status={live.status} />")).toBeLessThan(box.indexOf("<Reveal show={hasFlags}"));
   });
 
   // v18.14.0 (correction 25, Patryk): each flag eases, and the columns stay put.

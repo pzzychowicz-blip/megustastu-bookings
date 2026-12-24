@@ -1327,7 +1327,7 @@ describe("the List card's actions stay named by their ancestor (v17.15.6)", () =
   // it is worth stating as one sentence: **a repeated control inside a NAMED
   // listitem may rely on that ancestor; a control in a bare row may not.**
   it("the card is what carries the booking's identity", () => {
-    has(List, "card aria-label", /aria-label=\{describeBooking\(b\)\}/,
+    has(List, "card aria-label", /aria-label=\{describeBooking\(live\)\}/,
       "this is what the action buttons rely on instead of naming themselves — " +
       "remove it and sixty controls lose their context at once");
     has(List, "card is a listitem", /role="listitem"/,

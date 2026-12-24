@@ -1419,6 +1419,10 @@ it returns six expected lines: the three curve tokens and the scale's own histor
 - **Colour first, then move.** The colour answers the tap; what follows from it (a block's new length, its
   start, another table) waits `STATUS_BEAT`, about a third of the wash, and travels on `--t-shift` as ever.
   Until then everything is drawn as it was but the colour and the status mark (`useStatusBeat`).
+- **A List card marked Completed or Cancelled shows it first, then folds.** Its place, time and buttons wait
+  the same beat.
+- **A List card on its way to a new place is opaque** (`data-flying`, set by `useFlip`), and the one whose
+  status changed travels over the cards it passes (`data-lead`): see-through, the two texts were one smudge.
 - **What folds inside a block closes on `--t-shift`, with its width**, never on a `Reveal`'s own 520ms.
 - The seated outline is under the block from the tap, so the block uncovers it as it draws back.
 - A change during a wash or a flow starts a second one over the first, so nothing jumps back.
