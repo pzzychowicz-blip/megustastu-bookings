@@ -1544,7 +1544,7 @@ describe("a refused control says why it is refused — v18.0.0 session 9 (A4)", 
   // input silently is CLAUDE.md's "present and useless in ways nothing shows
   // you"; that is why the copy is pinned here and not merely present.
   it("the locked Date field carries a visible hint", () => {
-    expect(/Change the status to change the date/.test(BookingForm)).toBe(true);
+    expect(BookingForm).toContain('const dateNote=dateLocked?"Change the status to change the date":isPastDay(form.date,today,nowMins)?"This date is in the past":"";');
   });
 
   it("the hint is wired to the input, and does not overwrite the error id", () => {
@@ -1552,9 +1552,7 @@ describe("a refused control says why it is refused — v18.0.0 session 9 (A4)", 
     // PERMANENT hint has to be wired at the call site — and merged, because a
     // locked date can also be the field a save error names. A plain assignment
     // would drop the error's id and leave a field described by the wrong thing.
-    expect(/DATE_LOCK_ID/.test(BookingForm)).toBe(true);
-    expect(/\[attrs&&attrs\["aria-describedby"\],DATE_LOCK_ID\]\.filter\(Boolean\)\.join\(" "\)/.test(BookingForm),
-      "merged, not replaced").toBe(true);
+    expect(BookingForm, "merged, not replaced").toContain('dateNote?{"aria-describedby":[attrs&&attrs["aria-describedby"],DATE_NOTE_ID].filter(Boolean).join(" ")}:null');
   });
 
   it("it is a description, never a label", () => {

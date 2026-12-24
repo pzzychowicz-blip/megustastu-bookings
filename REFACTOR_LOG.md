@@ -45237,3 +45237,21 @@ Proof: on the real saving hook with the wifi gone, and on DEV with a second devi
 and cancelled there refused; 998×507 and 375). 23 faults put in by hand, 23 caught.
 
 *Gate (commit 14):* main entry 596.49 kB / 183.08 kB gz, 6351 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 15 — the day turns by itself (#3).** The app showed the day it had been opened on until somebody changed it,
+reloaded or signed in as somebody else. A tablet on the wall gets none of those overnight, so it showed yesterday in the
+morning, and "+ New" booked for yesterday without a word.
+- `useDayTurn` asks `dayTurn` (`lib/day-turn.js`) at every tick of the clock. A view that was on today goes to the new day;
+  somebody reading next Friday, or who went back to yesterday, stays there. With a window open it waits for it to close.
+- **It follows the day in service, not the calendar.** The plan's rule was "wait for the old day's close". Written that way,
+  somebody who looked at tomorrow at 00:20 and came back to the night in progress would have been left on yesterday after
+  the close, so the question is which day is being served (`serviceDay`), and midnight is only the usual answer.
+- The lock is not a window: a locked tablet goes on under its cover, and the first unlock of the morning finds today.
+- A past date in the booking form says "This date is in the past" under the date, in the place that says why a seated
+  party's date is locked. Saving stays allowed. Not while that day is still in service, nor while a year is being typed
+  ("0202" on its way to 2026).
+Proof: the scan's `midnight.py` in the real app shows the opposite now (view and new booking on the 27th), and three more
+runs beside it: a form open at midnight, a day open until 01:00 at 00:00 and at 01:00. The hook is run in the tests on the
+app's own clock, in four time zones, a tablet asleep over it included. Twelve faults put in by hand, twelve caught.
+
+*Gate (commit 15):* main entry 597.13 kB / 183.38 kB gz, 6364 tests, lint ✖ 60 (0 errors), check:style OK.

@@ -301,7 +301,7 @@ const FILLS = [
   // omission this file has already been caught by twice.
   { fill: "--bg-soft", alpha: null, ink: "--text-secondary", role: "label", what: "panel chip, neutral (voucher row: balance left / manual)" },
   { fill: "--bg-soft", alpha: null, ink: "--success-text", role: "label", what: "panel chip, success (voucher row: open)" },
-  { fill: "--bg-soft", alpha: null, ink: "--warn-text", role: "label", what: "panel chip, warn (voucher row: expired)" },
+  { fill: "--bg-soft", alpha: null, ink: "--warn-text", role: "label", what: "panel chip, warn (voucher row: expired); the form's past date" },
   { fill: "--bg-soft", alpha: null, ink: "--danger-text", role: "label", what: "panel chip, danger (voucher row: void)" },
   { fill: "--bg-soft", alpha: null, ink: "--text-muted", role: "label", what: "panel secondary text + the voucher row's disclosure chevron" },
   { fill: "--bg-soft", alpha: null, ink: "--text-primary", role: "label", what: "panel body text (redemption rows, customer history)" },

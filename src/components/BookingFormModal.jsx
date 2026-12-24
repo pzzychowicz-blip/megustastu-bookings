@@ -72,6 +72,7 @@ import { codeColumns, pinnedCodes } from "../lib/phone-countries";
 import { keptRefusal, pickedRefusal } from "../lib/booking-save";
 // v18.0.0 session 8 (C7): one weekday list — this file had two copies of it.
 import { WEEKDAY_LONG, formatDay } from "../lib/day";
+import { isPastDay } from "../lib/day-turn";
 import { stepPress } from "../lib/keyboard";
 import { normalizePhone, formatPhone, hasRealPhone, customerIndex, searchCustomers, searchGuestsByName, matchCustomerFor, identityKey, findPhoneOverlaps, regularChipLabel, DEFAULT_REGULAR_MIN } from "../lib/customers";
 import { ALERT_TONES, BusyMark, Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkArea, mkSel, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence } from "./atoms";
@@ -569,6 +570,9 @@ export function BookingFormModal({
   // in the Status row unlocks it in the same open of the form. `doSaveEdit`
   // refuses it as well: this is the affordance, that is the guarantee.
   const dateLocked=!!editId&&form.status==="seated";
+  // v19.3.0 (#3, Patryk): a past date is said in the same place. Saving stays allowed,
+  // because correcting yesterday is real.
+  const dateNote=dateLocked?"Change the status to change the date":isPastDay(form.date,today,nowMins)?"This date is in the past":"";
   // v18.0.0 session 9 (A4): and the words that say so. The mechanism shipped in
   // session 8 and the explanation did not — `grep "to change the date" src/`
   // returned nothing. The only sentence the app had ("A seated booking can't be
@@ -583,7 +587,7 @@ export function BookingFormModal({
   // emitted only alongside `aria-invalid`, so a permanent hint has to be wired
   // here — and MERGED with the error id rather than overwriting it, since a
   // locked date can also be the field a save error names.
-  const DATE_LOCK_ID="mgt-date-locked-hint";
+  const DATE_NOTE_ID="mgt-date-note";
   const tablesBtn=(function(){
     const mt=Array.isArray(form.manualTables)&&form.manualTables.length>0?form.manualTables:null;
     const previewTbls=mt?null:(formAvail&&formAvail.ok?formAvail.tables:null);
@@ -1160,13 +1164,12 @@ export function BookingFormModal({
           >{phoneDropdown}</PhoneField>;}}</Fld></div><Reveal show={!!custChips}>{custChips}</Reveal></Section><Section><div style={{display:"grid",gridTemplateColumns:formCols,gap:12}}><Fld label="Date" invalid={invalidField("date")} describedBy={FORM_ERROR_ID}>{function(fid,attrs){return <><DateField
             /* v18.0.0 session 7: the weekday inside the pill. Fld's id and
                state attrs name the INPUT, so they ride in inputProps. */
-            inputProps={dateLocked
-              ?Object.assign({id:fid},attrs,{readOnly:true,"aria-readonly":true,"aria-describedby":[attrs&&attrs["aria-describedby"],DATE_LOCK_ID].filter(Boolean).join(" ")})
-              :Object.assign({id:fid},attrs)}
+            inputProps={Object.assign({id:fid},attrs,dateLocked?{readOnly:true,"aria-readonly":true}:null,
+              dateNote?{"aria-describedby":[attrs&&attrs["aria-describedby"],DATE_NOTE_ID].filter(Boolean).join(" ")}:null)}
             value={form.date}
             onChange={function(e){setForm(function(f){return Object.assign({},f,{date:e.target.value});});}}
             description="The day of the booking"
-            style={inp()} /><Reveal show={dateLocked}>{dateLocked?<div id={DATE_LOCK_ID} style={{fontSize: T.small,color:S.muted,paddingTop:4}}>Change the status to change the date</div>:null}</Reveal></>;}}</Fld><Fld label="Time" invalid={invalidField("time")} describedBy={FORM_ERROR_ID}>{function(fid,attrs){return <input
+            style={inp()} /><Reveal show={!!dateNote}>{dateNote?<div id={DATE_NOTE_ID} style={{fontSize: T.small,color:dateLocked?S.muted:"var(--warn-text)",paddingTop:4}}>{dateNote}</div>:null}</Reveal></>;}}</Fld><Fld label="Time" invalid={invalidField("time")} describedBy={FORM_ERROR_ID}>{function(fid,attrs){return <input
             id={fid}
             {...attrs}
             type="time"

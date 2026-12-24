@@ -36,6 +36,8 @@ gotchas. **Five of the saving hooks are RUN by `tests/use-*.test.js`** (v19.3.0;
 
 - **useNowMins.js** — the 15s clock tick.
 
+- **useDayTurn.js** (v19.3.0, Patryk) — the view goes on to the new day by itself, or a tablet nobody reloads shows yesterday every morning and "+ New" books for it. `dayTurn` (`lib/day-turn.js`) is asked at every tick. **It follows the day in SERVICE** (a close at 24 or 25 runs past midnight), takes along only a view that was on that day, and waits while a window is open; the lock is no window, so a locked tablet goes on under its cover.
+
 - **useAutoOptimizer.js** — the optimizer thermostat and its daily reset (cutoff and auto-switch from `useOptimizerSettings`).
 
 - **useWalkin.js** — the walk-in draft and its handlers; the record it writes is `walkinBooking` (`lib/booking-save.js`). `doSaveWalkin` keeps the commit-once guard (`onceWalkin` lends it to App's Add to waitlist), both refusals, the write (`prev.concat([nb])`, which `tests/submit-guard.test.js` reads) and the close. `walkinBaseline` is STATE set in `openWalkin` only (→ `walkinDirty`). Visibility is App's modal stack; the draft stays here.

@@ -90,6 +90,7 @@ import { startFollow, settleForSave, setBeside, answerClash } from "./lib/draft-
 import { BOOKING_MERGE } from "./lib/booking-merge";
 import { changedLine, clashAsk, sameAsk, keptSentence } from "./lib/merge-copy";
 import { useFollowRow } from "./hooks/useFollowRow";
+import { useDayTurn } from "./hooks/useDayTurn";
 import { withWarning } from "./lib/write-path";
 import { BothChangedModal } from "./components/BothChangedModal";
 import { joinPhone } from "./lib/phone-countries";
@@ -1196,6 +1197,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // lateMins all take it now). A plain string, so passing it into a React.memo'd
   // view compares by value and cannot churn the memo.
   const today = todayStr();
+  // v19.3.0 (#3): when the day turns, a view that was on it goes along.
+  useDayTurn({viewDate,nowMins,busy:modalStack.length>0,goToDate});
   // ── Optimizer thermostat hook ───────────────────────────────────────────────
   // Auto-off at 15:00 for today's shift; auto-on at new-day-start (before 15:00).
   // Daily-reset refs (autoFlippedRef / autoOnRef) keyed by today's ISO date so
