@@ -1441,7 +1441,8 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   same: a party that left after ten minutes is 18px at 1.5×. Never over a neighbour. A block with no room for the
   Assign button beside its status mark (65px) has none, so a finger always has the block to open.
 - The seated outline fades in as the block draws back and out from the tap, never under a block that is still
-  whole: a block's fill is see-through, and its dashes would show on the old colour.
+  whole. **It is part of the block** (Patryk), so it goes wherever the block goes: a drag, a drop, a swap, a
+  hover's lift.
 - A change during a wash starts a second one over the first, which goes on fading.
 - **One see-through fill at a time**: a block's fills are 85% opaque, so the crossing is one band holding both
   colours over a clear block, never one fill over another.

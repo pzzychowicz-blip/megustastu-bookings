@@ -79,8 +79,7 @@ import { CELL_MINS, cellAt, cellOffer, dragAxis, draggedStart } from "../lib/cel
 // A block moves in two ways at once and they are NOT the same kind of motion:
 // left/width is the schedule changing (geometry — M.shift), transform is the
 // hover/group lift answering a pointer (M.tap). One shared constant because
-// four call sites paint a block or its ghost and they must lift in lockstep —
-// the :has() ghost rule in index.css depends on exactly that.
+// every block and waitlist ghost lifts alike.
 // (Below the imports: it worked above them only because imports hoist, which is
 // the kind of thing that stops being true the day a circular import appears.)
 // v18.14.0 (correction 24, Patryk): and the warning border, which arrives and leaves
@@ -1157,7 +1156,6 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
         // v15.8.0: reposition eases (seated-shift / reshuffle). v15.8.1: `transform`
         // re-added so the .mgt-hover-scale lift eases again — the inline transition had
         // been overriding the class's `transform 120ms`, making the hover scale instant.
-        // The seated ghost outline mirrors this exact transition so the two lift together.
         // v18.3.0 (M4): TL_SETTLE for a moment after a released drag.
         // v18.16.0: a time drag moves in quarter steps, so each step glides on
         // M.tap where a table drag, which follows the finger, has none.
@@ -1326,10 +1324,10 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
       </div>
       <HandleFace show={hasHandle} right={overPx} ink="inherit" rule="var(--blk-rule)" />
       </div>
-      {/* v19.2.0 (Patryk): the rest of the booked time, inside the outline: the name and the
+      {/* v19.2.0 (Patryk): the rest of the booked time: its dashed outline, the name and the
           size while the block has no room for them, and the part of the button the block has
           not reached. A child of the block, so a tap, a hold and a drag anywhere on it are
-          the block's, and it travels with it. In a List card's ink, since it stands on the
+          the block's, and it goes where the block goes: a drag, a drop, a swap, a hover. In a List card's ink, since it stands on the
           card. Mounted from the tap (`live`) at no width, in px, and eased as the block's
           own width is, so its right edge never moves while the block draws back. The block's
           own label says the name, so this is not said twice. */}
@@ -1338,6 +1336,13 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
           position: "absolute", top: 0, bottom: 0, left: "calc(100% + " + (rim ? 3 : 0) + "px)", width: restPx,
           overflow: "hidden", color: S.text, transition: "width " + M.shift
         }}>
+          {/* The booked time's dashed outline. It comes as the block draws back and goes from
+              the tap, never under a block that is still whole. */}
+          <div style={{
+            position: "absolute", inset: 0, boxSizing: "border-box", borderRadius: "0 10px 10px 0",   /* @canvas */
+            border: "2px dashed " + BLOCK_BG.seated, borderLeft: 0,
+            opacity: seated && live.status === "seated" ? 1 : 0, transition: "opacity " + M.move
+          }} />
           <div style={{
             position: "absolute", top: 0, bottom: 0, left: OUT_GAP, width: Math.max(0, restPx - 2 * OUT_GAP - (hasHandle ? HANDLE_W : 0)),
             display: "flex", alignItems: "center",
@@ -2812,30 +2817,6 @@ export const TimelineView = memo(function TimelineView({
         />
       );
     }
-    // v19.2.0: always there, and seen only while the party sits, so it fades both ways.
-    // It comes as the block draws back, not from the tap: the fill over it is see-through,
-    // and green dashes showed on an amber block. It goes from the tap.
-    const sits = b.status === "seated" && (snap ? b : liveOf(b)).status === "seated";
-    const origD = b.originalDuration || b.duration;
-    const sm = toMins(b.time) - OPEN * 60;
-    const gLeft = pct(OPEN * 60 + sm);
-    const gW = Math.max((origD / totalMins) * 100, 0.5) + "%";
-    const ghost = (
-      <div
-        className={"mgt-tlghost" + (fx ? " " + fx : "")}
-        // Never on a leaving copy: one element per id in useFlip's map.
-        data-flip-id={primary && !snap && sits ? b.id + "__ghost" : undefined}
-        style={{
-          position: "absolute", top: 3, height: (sz.rowH - 8) + "px",
-          left: gLeft, width: gW,
-          background: "transparent", borderRadius: 10,   /* @canvas */
-          border: "2px dashed " + BLOCK_BG.seated,
-          boxSizing: "border-box", pointerEvents: "none",
-          opacity: sits ? 1 : 0,
-          transition: TL_MOVE + ", opacity " + M.move
-        }}
-      />
-    );
     // A leaving copy is keyed apart from the live block, so React never hands
     // one's instance (its drag, its settle, its timers) to the other. It wears
     // its snapshot's marks, no status overlay and no flip id, and takes no
@@ -2844,7 +2825,6 @@ export const TimelineView = memo(function TimelineView({
       return (
         <Fragment key={"leaving-" + b.id}>
           {tail}
-          {ghost}
           <TimelineBlock sz={sz} leaving b={b} pxPerMin={railPxPerMin} flipId={null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={snap.warnings} clash={snap.clash} currency={currency} late={snap.late} noShows={snap.noShows} showChip={snap.chip} freeMin={primary ? snap.freeMin : null} />
         </Fragment>
       );
@@ -2852,7 +2832,6 @@ export const TimelineView = memo(function TimelineView({
     return (
       <Fragment key={b.id}>
         {tail}
-        {ghost}
         <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} padL={pad.left} padR={pad.right} />
       </Fragment>
     );
@@ -2915,14 +2894,6 @@ export const TimelineView = memo(function TimelineView({
             />
           );
         })}
-        {/* v15.8.1: render each seated booking's dashed "ghost" (original-duration
-            outline) IMMEDIATELY BEFORE its block, so the ghost mirrors EVERY cell
-            effect: (1) reposition — same left/width + transform transition; (2) vertical
-            reassign — FLIP on the PRIMARY cell only (distinct `__ghost` id namespace so
-            it never collides with the block's data-flip-id={b.id}); (3) hover-lift — the
-            ghost paints under its block but, being its immediate preceding sibling, is
-            scaled by the `.mgt-tlghost:has(+ .mgt-hover-scale:hover)` rule (index.css)
-            so it lifts in lockstep with the block. */}
         {rows.map((b) => cellFor(b, id, null, pads[b.id]))}
         {/* v18.3.0 (O1): bookings that have just LEFT the day and drew a cell
             in this row, fading out from their snapshot. After the live blocks,

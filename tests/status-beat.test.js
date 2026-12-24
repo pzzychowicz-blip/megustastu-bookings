@@ -85,10 +85,12 @@ describe("the Timeline", () => {
     expect(reveals.length).toBeGreaterThanOrEqual(8);
     for (const r of reveals) expect(r).toContain('speed="shift"');
   });
-  it("the seated outline is always there, so it fades both ways", () => {
-    expect(tl).toContain('const sits = b.status === "seated" && (snap ? b : liveOf(b)).status === "seated";');
-    expect(tl).toContain("opacity: sits ? 1 : 0,");
-    expect(tl).toContain('transition: TL_MOVE + ", opacity " + M.move');
+  it("the seated outline is part of its block, so nothing the block does leaves it behind (Patryk)", () => {
+    const block = tl.slice(tl.indexOf("function TimelineBlock("), tl.indexOf("function ClashBand"));
+    expect(tl.match(/2px dashed " \+ BLOCK_BG\.seated/g)).toHaveLength(1);
+    expect(block).toContain('border: "2px dashed " + BLOCK_BG.seated, borderLeft: 0,');
+    expect(block).toContain('opacity: seated && live.status === "seated" ? 1 : 0, transition: "opacity " + M.move');
+    expect(tl).not.toContain("__ghost");
   });
 });
 

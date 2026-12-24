@@ -44397,3 +44397,629 @@ Not checked, and only a device can: a finger holding and dragging while rows res
 browser full screen with its first Escape and Back, and this version on the Android tablet and an iPhone.
 
 **Commit 15 — the log names the Plan's older wheel fault.** The sentence about `PlanView`'s `onWheel` in commit 14's paragraph. Docs only.
+
+**Commit 16 — a wheel over the Plan zooms and leaves the page still.** The fault named in commit 14, fixed on Patryk's word.
+`PlanView` listens for `wheel` itself, non-passive, in place of the svg's `onWheel` prop.
+**A wheel event that cannot be cancelled is not a zoom**: turned over the row above the floor, the browser scrolls first and the
+event then lands on the floor that came under the pointer, which zoomed it as well.
+
+Live on DEV at 998x507 with the floor filling the width, real wheel events: before, one turn over the floor zoomed it and scrolled
+the page 200px; after, it zooms and the page stays at its place, both ways, and a turn over the row above scrolls 200px and leaves
+the zoom at 1. So with zoom and pan on, the page is scrolled from outside the floor.
+
+*Gate (commit 16):* main entry 594.90 kB / 180.32 kB gz, 5890 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 17 — full screen keeps a split, both views (Patryk).** Until now it showed the focused pane alone, as commits 7 and 12
+say; that is replaced. `split` is the one split again (`storedSplit` is gone), so the panes, the divider and the focus marks are the
+normal view's. A split has ONE full-screen button, after swap, turn and close in the header; its panes have none.
+The bar's view button ticks both views, puts a pick in the focused pane as the header does, and holds Swap sides,
+Side by side / Top and bottom, and Close split, which leaves the one view in full screen. `ActionMenu` rows gain `many` (more than
+one tick) and `refused` (dimmed, and the pick still runs, so "Too narrow to put the timeline side by side." is said).
+The bar leaves 6px under it for the focused pane's corner marks.
+
+Live on DEV. At 998x507: List beside Plan, header and bar each on one line, panes 453px tall; swap, turn, Timeline into the focused
+pane, the refused turn with its sentence, notices open and shut (222 to 172px a pane and back), ⇧F out and in with the split as it
+was, Close split, Escape closing the menu first and full screen second. In a wide window: Timeline over Plan, 13 of 13 tables.
+
+*Gate (commit 17):* main entry 595.61 kB / 180.44 kB gz, 5892 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 18 — Today in the full-screen bar (Patryk).** The header's Today was hidden with the header, so in full screen only D went
+back. It is in the bar on any other day, in all three views, after the date: the room Follow leaves, since Follow is today's alone.
+On the way out it is out of the row (`absolute`), because Follow returns at once and the two together would wrap the tablet's bar;
+a phone's bar has room for both, so there it stays in the row.
+
+Live on DEV, Timeline, List and Plan, bar height sampled every 8ms through both changes of day. At 998x507: 36px throughout, Today
+271 to 333 with Follow back at 271 under it, the view button still at 752. At 375x812: 124px on the Timeline, 80px on the other two,
+the same on both days.
+
+*Gate (commit 18):* main entry 596.16 kB / 180.59 kB gz, 5893 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 19 — the booking form opens at the height it keeps (Patryk).** It opened with a "Checking table availability…" row that
+folded once the scan answered, or grew by the "No table" line. Measured at 1366x1300 before: New 900 to 851px over 0.7s, Edit 984
+to 935, a full evening 954 to 1013.
+The page now dims at once and the form comes whole, when its scans have answered (`opened`, `Overlay`'s `waiting`). Past the 0.15s
+grace a pill says "Checking the tables…". After a second it opens regardless.
+The scan is two: whether there is a table, then the other times, which can take 0.6s. "No table for 2 at 20:00" is said on the
+first, with the times' room kept. On a phone that line wraps, so its height is the times' as well and the form waits for them.
+A later check is said in the Tables row and moves nothing; the row in the body is gone from the walk-in too.
+The kitchen's "No kitchen-friendly alternatives found nearby." was in red while the search for them still ran. It says "Looking for
+quieter times…" until the answer.
+
+After, mounted at 1366x1300, 998x570 and 375x812, five kinds of evening: one height from the first frame drawn, all fifteen. Drawn at
+36 to 56ms, 138 to 149ms on a full evening, 0.8s on a full evening on a phone. At 6x CPU slowdown the pill shows. A change of time
+moves nothing, at 1x and 6x. In the app on DEV: New, Edit and Walk-in one height each; Escape during the wait closes it and gives the
+focus back.
+Still moving, as before: the content under the kitchen notice when a change of time ends it (eased), and a phone's walk-in footer
+(206 to 125px) on a full evening with no other time at all.
+
+*Gate (commit 19):* main entry 597.04 kB / 180.94 kB gz, 5903 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 20 — one sign for every wait (Patryk).** He asked whether commit 1's loading animation matches the others. It did not: Reload,
+Reload app and Reconnect now turned a ring where every other wait had the breathing dot, the inbox had a turning arrow and a sweeping
+bar besides, and about 17 waits changed only their words. He chose the dot, on all of them, and the sweep gone.
+`BusyMark` is now that dot, used by the toasts, the opening pill, the availability line, the buttons and the lines. In a button with
+an icon it stands in the icon's place (108px wide with either). The Re-check arrow and the connection's dot breathe on the same loop.
+"Logging in..." and "Loading..." took the real ellipsis.
+Gone: `SpinnerIcon`, `TURNING`, `mgt-spin`, `.mgt-shimmer`, `--wa-shimmer`, `--wa-draft-border`. `tests/busy-mark.test.js` holds it:
+one endless animation, and no wait without the dot. Drawn side by side in both themes; the PIN screens, the simulator and
+`/wa-connect` were changed in code and not opened.
+
+*Gate (commit 20):* main entry 597.27 kB / 180.95 kB gz, 5906 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 21 — the WhatsApp inbox is a window (Patryk).** Any edge or corner resizes it, its title bar's empty part moves it, on a
+tablet or a computer. His choices: the other edges stay put; down to a phone's width, one pane at a time; remembered on this device;
+a double-click on the bar swaps the normal size and yours; what is behind stays dimmed; a finger too. A phone stays full screen.
+`lib/panel-box.js` is the arithmetic, `PanelFrame.jsx` the frame, which holds a drag's box itself so the chats are not re-drawn per
+pixel. The open conversation no longer remounts between one pane and two: a file attached and not sent would have gone with it.
+Measured in Chromium with the real panel and made-up chats: 1400×900, all eight grips move only their own edges; the swap eases both
+ways (1200×810 to 1000×650); at 680 one pane, the same reply box with its text, and both back at 1000; smallest 380×420; kept over a
+reload; 998×507 with touch, a finger sizes, moves and double-taps, and no button is under a grip. Not measured: a real tablet, where
+Android may take a pull that starts at the screen's very side for Back.
+
+*Gate (commit 21):* main entry 597.27 kB / 180.94 kB gz, 5927 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 22 — the block table window opens in the centre again (Patryk).** Commit 2 hung it from the top with the other windows.
+`BlockModal.jsx` is back to what it was before that commit, and `tests/window-header.test.js` holds both its views out of the list
+by name. Measured at 1400×900 and 998×507, the add form and the list of blocks: the same room above and below in all four.
+
+*Gate (commit 22):* main entry 597.60 kB / 180.93 kB gz, 5928 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 23 — the import cycle is gone (the review of 2026-12-22, A8).** `Overlay` draws `PanelFrame` and `PanelFrame` asked atoms
+`reduceMotionOn`: the app's first cycle, from commit 21. The question is in `lib/reduce-motion.js`, asked there by all ten files, so
+three hooks no longer import atoms for it. `tests/import-cycles.test.js` walks every static import under `src/` and fails on a cycle.
+
+*Gate (commit 23):* main entry 597.60 kB / 180.94 kB gz, 5930 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 24 — a tap right after a window closes lands (the review, A1; Patryk).** Measured at 998x507: a tap on Find or "+ New" 0, 100,
+200 or 260ms after Done did nothing, because the fading scrim took it. A leaving card now lets taps through, as the small popups have
+since v18.3.0. All eight land. The price he accepted: a double tap on Done presses what is behind it.
+**A phone's sheet still takes them.** It covers the page while it slides, and "+ New" stands under Save, so a double tap there would
+open an empty form nobody asked for.
+Two faults this would have opened are closed with it. A window opened again before it had gone was the same instance, so the table
+picker would have kept the last booking's picks: `ModalPresence` now gives each opening its own. And the window that leaves does not
+take focus back from the one that opened meanwhile.
+
+*Gate (commit 24):* main entry 597.60 kB / 180.94 kB gz, 5931 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 25 — a window closed while it is still arriving leaves from where it was (the review, A6; Patryk).** The exit keyframes began at
+full view, so it jumped there first: 0.80 to 1 and 0.91 to 1, and Find a booking, closed before it was drawn, appeared whole.
+`Overlay` keeps the entrance class for the one render that reads what is drawn (`drawnNow`) and hands it to the exit as `--from-o` and
+`--from-t`. A booking form closed before its first answer is never drawn at all.
+Measured frame by frame, closed 0, 40, 90, 160 and 600ms after the press, at 998x507 and 375x812, in Find, Waitlist, New, Walk-in and
+the inbox: opacity never rises and the sheet's place never jumps. The exit takes the 240ms it took.
+
+*Gate (commit 25):* main entry 597.60 kB / 180.94 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 26 — a phone's full-screen button stands in the title row (the review, A3; Patryk).** At the end of the date row it took a line of
+its own at 375 to 402px whenever somebody was on the waitlist, and dropped the view 48px. It is beside the connection dot now
+(`titleFull`), which always has the room. Measured at 360, 375, 402 and 440, today and the next two days: same row as the dot, page never
+wider than the screen; in by a tap and out by Shift+F, focus back on it.
+What it costs: on a special day with a name, the line under the title can wrap where it did not (Christmas Eve at 440, a closed Christmas
+at 375 and under), 14px. A normal day's line has room everywhere.
+
+*Gate (commit 26):* main entry 597.57 kB / 180.92 kB gz, 5932 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 27 — going full screen is one motion (the review, A5; Patryk).** The page faded for 240ms while 34 row boxes eased to their new
+height for 385, both ways. The shell now holds `mgt-still` for 600ms from the press, and again from `fullscreenchange`, because a
+tablet's own bars go a moment later. Measured at 998x507 and 375x812 on the Timeline and the Plan, twice each way: the size is final in
+the first frame drawn, no `height` transition runs, and the fade plays as before.
+Not measured: the tablet's own bars leaving, which only the device shows.
+
+*Gate (commit 27):* main entry 597.80 kB / 181.00 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 28 — zooming no longer moves the page on the tablet (the review, A4; Patryk).** With WhatsApp on, "2x · Whole day" was 119px where
+"1x" is 51, so the compact header wrapped and the Timeline dropped 44px, from under the finger on "+". The header's reset button is the
+number alone, as the full-screen bar's is; the card's own toolbar keeps the words. The button's name for a screen reader still says them.
+Measured at 998x507 and 1280x600 with WhatsApp on, today and tomorrow, 1x to 4.5x: 51px at every step, the page's top at 108.
+
+*Gate (commit 28):* main entry 597.80 kB / 180.99 kB gz, 5933 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 29 — the table picker shows twice the tables before it scrolls (the review, A2; Patryk).** At 998x507 Assign showed 3, 4 and 5 and
+scrolled 500px for the rest. "Tap tables to select / deselect." is gone, as it was from the walk-in, and the groups stand in two columns
+where the card has room for three buttons in each. Measured on DEV's six groups: Assign shows 3 to 8 and scrolls 174; the walk-in
+scrolls 397 instead of 694, its first line of tables half under the footer as it was. A phone keeps one column: Assign scrolls 29px
+less, the walk-in the same. The booking form's preferred tables draw their own copy and stay as they are.
+
+*Gate (commit 29):* main entry 597.81 kB / 181.05 kB gz, 5934 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 30 — what the review of 2026-12-22 left goes on the ROADMAP.** The four small texts under the contrast limit, the Settings
+undo labels loaded at every start, four small things, and the notes files' trim as a docs PR of its own (Patryk). No code.
+
+**Commit 31 — letting go without moving never moves a booking (/code-review, on `main` too).** The release dropped on the table under the
+FINGER. When a notice opened above the grid during the hold, the rows slid and the finger stood over another one: 3 to 2, 2 to 1 and 5 to 4
+on the tablet. The hover, its hint and the release now ask `rowUnder`, the row the block is drawn over, and a block still on its own row is
+not dropped. Checked on the tablet with real touch: held still while the notices opened 202px, the finger over table 1, the booking stays on
+6+7 (no write); carried two rows, 1 to 3; carried through the edge scroll, it lands on the row it was drawn over.
+
+*Gate (commit 31):* main entry 597.97 kB / 181.12 kB gz, 5938 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 32 — a refused load is put right by a restart, not by Reload (/code-review).** Commit 1's Reload attaches the bookings and the table
+blocks again. A refusal cancels every listener of the app (root `.read` is one rule), so after it the bookings came back over the default
+hours, tables, roles and waitlist, and the next save would have seated by them. When the server refused the read the row now offers Reload
+app alone, which is what `main` does. Asking in place stays for a server that answers nothing, where no listener is lost.
+
+*Gate (commit 32):* main entry 597.99 kB / 181.14 kB gz, 5939 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 33 — the bell's tap shows the notices, not their folded line (/code-review).** In full screen the strip kept the normal view's rule
+of folding itself above a set number of notices, so with five waiting a tap on the bell opened a 36px line and a second tap was needed. It
+now opens whole there. And once the last notice has gone the bell shuts with it: it stayed "open", so the next one opened the strip by itself.
+
+*Gate (commit 33):* main entry 598.03 kB / 181.17 kB gz, 5940 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 34 — a save that did not land says so in full screen (/code-review).** "Couldn't save", with its Retry and Discard, waited behind
+the bell with the day's ordinary notices: the booking went back on screen to what it was, the bell went from 4 to 5, and nothing said that a
+change was lost. A parked write or a refused one now opens the notices by itself, and they fold again once it is settled, unless somebody has
+used the bell meanwhile. Checked on the tablet with a write the real server refused four times: open, whole, "Andrés Vega, 20:30 — not saved,
+and undone." on top; Retry lands it and the strip folds.
+
+*Gate (commit 34):* main entry 598.32 kB / 181.29 kB gz, 5945 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 35 — a sized inbox comes out from behind an iPad's keyboard (/code-review).** The iPad's keyboard takes its share from the page
+itself (1000 to 502px in the installed app, iOS 27.3 simulator), so the keyboard inset rightly read 0, nothing re-rendered, and an inbox
+somebody had sized stayed where it was, 788px tall from y 204, with the reply box under the keyboard for as long as it was up.
+`useKeyboardInset` now carries the page's height too, and the window is fitted to that. Checked on the iPad Pro 13 simulator, on its side:
+tap the reply box and the window stands at y 8, 486px tall, the box over the keyboard; hide the keyboard and it is back at 204, 788px tall,
+the stored size untouched. At its normal size the inbox always followed by itself.
+
+*Gate (commit 35):* main entry 598.32 kB / 181.27 kB gz, 5946 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 36 — a field low in a form comes out from behind an iPad's keyboard (/code-review, on `main` too).** A window brings the focused
+field to the top of its body only on a "short" screen, under 480px. An iPad's keyboard leaves 502px on its side and 941 upright, so with New
+booking open a tap on Deposit left the field at y 800, out of sight, until the first key. When the page gets shorter under a window and the
+focused field is no longer in view, it now goes to the same place, once; one already in view stays where it is, and a box that brings itself
+into view (Settings' PIN boxes) is left to do it. Checked on the iPad Pro 13 simulator: Deposit stands at 164 to 208 with its label over it,
+Customer name does not move. On the tablet a field still makes one scroll.
+
+*Gate (commit 36):* main entry 598.32 kB / 181.28 kB gz, 5949 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 37 — the rows behind a window hold still under an iPad's keyboard (/code-review).** With Fit on, a view waits while a dialog's
+keyboard has shrunk the page. It knew that by a page under 480px, and an iPad's is 502 or 941 with its keyboard up, so behind New booking the
+rows shrank to the space over the keyboard and grew back when it closed. It now asks how much shorter the page is than the one the rows were
+drawn for: more than 200px at the same width is a keyboard. Leaving the browser's full screen (116px) and turning the iPad are not. Checked on
+the iPad Pro 13 simulator, full screen on Fit: the page 1000, 502, 1000, the rows 66px throughout.
+
+*Gate (commit 37):* main entry 598.50 kB / 181.35 kB gz, 5950 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 38 — a quick way out of full screen takes the browser along (/code-review).** The tablet's browser needs about half a second to get
+into full screen, and the way out did nothing until it was there. So the button, or Shift+F, and back within that half second closed the card
+and left the browser full over the normal view, with no bars. The browser now follows the card one move at a time: when a move lands and the
+card has gone the other way meanwhile, it is asked again. Checked on the tablet with nine sequences of Shift+F and Escape, 60 to 450ms apart:
+card and browser end where the last press asked. The first version failed the ninth (out and straight back in): the browser's late word that
+it had left was read as somebody's Back.
+
+*Gate (commit 38):* main entry 598.50 kB / 181.43 kB gz, 5954 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 39 — an iPad's Safari is not asked for its own full screen (/code-review).** Safari on an iPad grants the request and then draws a ✕ and
+the status bar over the page's top left, which is where the bar has Previous day and Next day: a tap on Previous day left full screen. The
+card now fills Safari's page there, as it does on an iPhone and in the installed iPad app, which has no such request. What tells an iPad is
+`"standalone" in navigator`, which iOS alone has (false on the tablet's Chrome). Checked in Safari on the iPad Pro 13 simulator: full screen,
+Previous day, Next day and the way out all answer.
+
+*Gate (commit 39):* main entry 598.53 kB / 181.45 kB gz, 5955 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 40 — a status card open keeps full screen (/code-review).** Android's Back, or the browser's own Escape, leaves full screen, unless
+something is open over the card. A booking's status card and the Plan's table card were not counted: neither is a window of the stack or a
+menu. So Back over a status card put the normal view back under it. `PopupShell` now marks itself `data-popup`, and the hook asks for that
+beside the menus. A status card opened by a hold or a right click also had no Escape of its own, so the key went on to the app and left full
+screen with the card still up; it now closes the card, as it did for the List's ⋯. On the tablet: hold a booking in full screen, Back
+(the bars come back, both cards stay), Escape (the status card goes), Escape (full screen goes); and Back with nothing open still leaves.
+
+*Gate (commit 40):* main entry 598.60 kB / 181.45 kB gz, 5956 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 41 — a sized window's edge is out of Android's Back (/code-review).** A window moved against the side of the tablet's screen stood 8px from
+it, and a pull that starts within 13px of the side is Android's Back: pulling that edge left full screen, or closed the app to the launcher.
+Measured on the tablet, both sides: 12 and 13 are Back, 14, 15 and 16 are the edge's. The margin at the sides is now 16, which is what the
+window's normal size has there (Overlay's `SP.gutter`), so sizing it for the first time still moves nothing. Above and below stay at 8.
+A pull that starts at the very bottom of the screen is Android's too, and no margin helps there: that edge is taken from inside the window.
+
+*Gate (commit 41):* main entry 598.60 kB / 181.48 kB gz, 5958 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 42 — a phone's way out of full screen stays in its corner (/code-review).** On a phone the bar's groups wrap as they fit, and on any day but
+today Today fitted on the first line after the exit: on the iPhone 18 Pro (402px) the view button and the exit slid 71px left and Today took
+the corner, so Next day and then a tap at the corner went back to today. In the List and the Plan the bell could do the same as a notice
+came. The first line is now a box of its own with the day, the view button and the exit, in the order they are read. Measured in all three
+views, today and the next day, at 360, 375 and 440px in the tablet's Chrome and at 402 on the iPhone: the exit and the date never move, and
+the bar keeps its height when the day changes (it went from 124 to 80px).
+
+*Gate (commit 42):* main entry 598.74 kB / 181.48 kB gz, 5959 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 43 — an iPad's strip follows a change of theme (/code-review).** Dark mode turned on in Settings left a light bar with the clock over
+a dark page until the app was restarted (iPad Pro 13, installed app, iOS 27.3 simulator). The review had read it as the window covering the
+strip; it is the first TAP: on a page that listens for touches, as React always does, an iPad stops reading `.mgt-edge` at the first tap
+anywhere (a swipe does not do it), and an iPhone never does. After that nothing set on the element, `<body>` or the metas arrives, nor does
+leaving the app and coming back. A new element does: iOS shows the page through with an eighth of the old colour left, and follows every
+change from then on. `useThemeMode` puts one in place on each change (`lib/edge-strip.js`). Measured with real taps through Settings: the
+strip is (50,54,61) by a page of (24,27,34), where it was (226,231,241), and exact again in Light; before a tap, and on the iPhone, exact
+both ways as before. An exact colour in Dark comes with the next start. Scripted clicks do not show the fault at all.
+
+*Gate (commit 43):* main entry 598.88 kB / 181.57 kB gz, 5963 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 44 — the first drag after an empty double tap keeps up with the finger (/code-review).** A double press of the inbox's bar goes between
+the normal size and one somebody made. With none made it did nothing on screen, but it noted where the window stood for an ease that
+never came, and the next change of place, the first drag, played it: on the tablet the finger was at 881 with the edge at 962, and it
+jumped 80ms later. The frame now notes nothing when there is nowhere to go (`onSwap` is null until there is a size). Measured again on the
+tablet: finger 961, 941, 901, 881, 861, edge 962, 942, 902, 882, 862, with no animation running.
+
+*Gate (commit 44):* main entry 598.88 kB / 181.58 kB gz, 5964 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 45 — a window opened again as it closes is there (/code-review).** Found while testing commit 44: closing a window and opening it
+again within a quarter of a second could leave the whole page locked, `inert` under a window that was not drawn. The exit's timer is called
+off by the cleanup of an effect that runs one render later, and building the window again takes the tablet longer than the timer has left, so
+the timer fired first and unmounted the new window, with the modal stack still holding it. Reached by a second tap on the inbox's ✕ where it
+stands over the WhatsApp button (commit 24 lets a tap through a leaving window), and by keys: Escape then N at 200ms, Escape then I at 140 and
+200ms. Escape freed it; the tablet has none, so only a reload did. The timer now asks whether the window is wanted before it unmounts
+(`usePresenceLifecycle`, under every Presence, Toast and ModalPresence). On the tablet the same nine sequences all end with the window open.
+
+*Gate (commit 45):* main entry 598.88 kB / 181.57 kB gz, 5967 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 46 — a double tap on a window's button stops there (/code-review).** Commit 24 let a tap through a window that is closing, so the next
+thing somebody presses lands. The second half of a double tap went the same way: on the tablet Save booking stands over the Assign button of
+whoever is booked there, and a double tap on More's Close opened the table picker for a party nobody had chosen. On main the scrim took that
+tap. Now the 44px round the press that closed the window go on taking taps until it has gone, and nothing is in them; a tap anywhere else
+still lands (a booking pressed 120ms after Close opens, in all three windows tried). Measured on the tablet at 100, 150, 200, 250 and 300ms
+between the taps: the second is taken every time, and the window is gone 410ms after the first press. A window closed by a key has no such spot.
+
+*Gate (commit 46):* main entry 598.88 kB / 181.57 kB gz, 5967 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 47 — a second finger leaves a drag alone (/code-review).** A drag did not ask which finger was moving. Measured on the tablet: with one
+finger on the Timeline's row edge, a second one put beside it and moved UP grew every row (49 to 54px); on the split's divider the second
+finger took the divider with it (406 to 368px) and lifting it ended the first one's drag. The same gap was in the floor plan editor and, on
+main too, in the Timeline's own drag: a second finger on a carried booking froze it where it was, and letting go dropped nothing. Each drag now
+keeps the pointer that started it and ignores the others (`RowEdge`, `SplitLayout`, `FloorPlanEditor`, `TimelineBlock`); the
+drag-to-reorder lists already did (the inbox's window: commit 49). With it, the hold on a block reads the finger on the block: it read the first finger on the glass, so
+with a thumb resting on the tablet a slide across the Timeline opened the status card. All five repeated on the tablet, and the hold still opens
+the card with the thumb down.
+
+*Gate (commit 47):* main entry 599.28 kB / 181.70 kB gz, 5975 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 48 — the rows follow the screen again after a drop (/code-review).** Fit height holds the rows still while a finger is on them. The
+hold ended on a `touchend` heard by the window, and a touch's end goes only to the element the touch began on: a booking dropped on another
+table is drawn anew on its new row, so the one under the finger had left the page and its lift was never heard. On the tablet, in full screen,
+the notices opened after such a drop over rows that stayed at 39px, and nothing resized until the next touch on the Timeline. `useFitRoom` now
+listens on the pressed element as well. Repeated on the tablet: 39 to 32px as the notices open after a drop, and back.
+`tests/fit-room-hold.test.js` runs the hook itself; two of its five fail on the old one.
+
+*Gate (commit 48):* main entry 599.46 kB / 181.74 kB gz, 5980 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 49 — a second finger's lift leaves the inbox's edge to the first (/code-review).** Commit 47's five drags were repeated with a real
+lift of the second finger (the test tool had been told to lift it in a way that lifts nothing). Four held. On the inbox's edge the second
+finger's moves were ignored and its lift was not: the window stopped at 926px with the first finger still pulling. `PanelFrame` now ends a drag
+only at the lift, cancel or lost capture of the finger that holds it, on the edges and the bar: 926 to 886px on the tablet as the first goes on.
+Two more tests in `tests/second-finger.test.js`, both failing on the old frame.
+
+*Gate (commit 49):* main entry 599.46 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 50 — a phone on its side has no window to size (/code-review).** The WhatsApp inbox can be sized on a tablet or a computer, and it
+asked for a page 600px wide, which a phone on its side has (an iPhone 18 Pro is 874). There it had the eight grips, a title bar that dragged
+instead of scrolling, and any size stored for it: a window of 560 by 386 on a page of 874 by 402. `InboxPanel` now asks the screen as well,
+`isPhoneScreen`, as Fit height does. Measured at 874 by 402: no grips and the normal size (842 by 362), where the tablet keeps all eight and its
+own size.
+
+*Gate (commit 50):* main entry 599.47 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 51 — comments back beside what they describe (/code-review).** No behaviour changed. The note on "Tint indoor tables" stood over Fit
+height's code, and `Overlay`'s own description was cut off from it by two helpers. `ActionMenu` listed a row key it no longer has (`turning`, now
+`waiting`), a sentence in `WeekView` had lost its first word, DESIGN.md's "Room to type" left out the iPad commit 36 added, and this entry had
+no paragraph for commit 15.
+
+*Gate (commit 51):* main entry 599.47 kB / 181.74 kB gz, 5982 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 52 — fields one above the other keep their room (/code-review).** In the booking form's Notes card, Guest tags, Occasion, Deposit and
+Gift voucher each stood 0px under the field above, where every other card keeps 12 (on main too, since the tags arrived in v18.5.0). The same in
+Settings → Vouchers, above and below Notes. The card takes the forms' 12px gap, and the voucher form 12 above Notes and 8 to its hint. Measured
+on the tablet, before and after. `tests/field-gap.test.js` reads every component's JSX for two fields that touch: five on the old code, none now.
+
+*Gate (commit 52):* main entry 599.52 kB / 181.75 kB gz, 5984 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 53 — an iPhone on its side keeps clear of the island (/code-review).** Only the phone's layout asked for the side insets (v18.3.0), and a
+phone on its side is 874px wide, so it gets the compact one: the island stood on the table numbers, a notice's mark and the first filter chip, and
+14px of Settings went under it. On main too. iOS gives both sides the inset (62px each on an iPhone 18 Pro), and keeping both took the Timeline a
+header line, so `lib/island-side.js` tells the page which side has the island and the other takes its room back (`--side-l` / `--side-r`). The
+shell, the full-screen card and every window ask those two. Turned straight from one side to the other the page hears only `orientationchange`.
+Checked on the simulator both ways round: Timeline, List, full screen, Settings (still 800px, tabs on one line) and the inbox.
+
+*Gate (commit 53):* main entry 599.77 kB / 181.87 kB gz, 5990 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 54 — what folds is as tall as its content after a change of width (/code-review).** Turn an iPhone and the strip kept the other way's
+height: "Book" half cut off upright, a gap under it on its side. While a grid item has `min-height: 0`, iOS (27.3, iPhone and iPad) does not
+measure its row again when the width changes; Chrome does. So every open `Reveal` in the app had it, and a split drag or a resized inbox does
+the same as a turn. A box with `overflow: hidden` folds to nothing without the zero, so it is gone from `Reveal`, a window's folding header and
+the Timeline's and the Plan's legends. On main too. Measured on the simulator: the row 75px, then 53, then 75; and the strip still eases both
+ways there and on the tablet. `tests/fold-width.test.js`; `tests/wa-sandbox-integrity.test.js` asked for that zero and no longer does.
+
+*Gate (commit 54):* main entry 599.74 kB / 181.87 kB gz, 5992 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 55 — a window's colour runs on round an iPhone's keyboard (/code-review).** iOS 27 takes the keyboard's room from the page, and what shows
+round the bar over its keys is `<body>`: a band of the page's colour, 79px tall, between a form's buttons and the keys. `<body>` now takes the fill
+of the phone surface on top (`data-ground`: the inbox, a window, the lock's cover, in that order). The inbox's reply bar is two washes over its
+panel, so it has a solid token of its own, `--wa-reply-ground`. An iPad's keyboard is as wide as the screen and shows nothing there. Measured on
+the simulator in both themes, form and inbox: one colour from the buttons to the keys, and the page's again once the window has closed. The lock's
+cover is held by the test alone (that simulator has no PIN). `tests/keyboard-ground.test.js`.
+
+*Gate (commit 55):* main entry 599.76 kB / 181.87 kB gz, 5995 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 56 — a turned phone or iPad takes the layout of the way it is held (/code-review).** `innerWidth` and `innerHeight` can lag behind the page
+while an iPhone or an iPad turns with its keyboard up or going down (iOS 27.3): 402 wide stood for some 30 ms on a page of 874, and a `resize` was
+heard with 502 tall on one of 941. An iPhone was found so, on its side in the phone's layout, bottom bar and all: App held exactly the late pair,
+402 × 402, and nothing sends another `resize` until the next turn. An iPad turned there and back with the form's keyboard up came back in the
+compact layout, since only `visualViewport` hears the keyboard go. Both on main too. `pageW` / `pageH` (`lib/page-size.js`) are now the one answer
+to how big the page is, for App, every window and the stored view settings; `useWinH` also hears the page grow back. Measured on both simulators:
+the iPad [1376, 502] before, [1376, 1000] after; the phone's late pair came again and App kept 874. `tests/page-size.test.js`, which also fails a
+new reader of the window's own numbers.
+
+*Gate (commit 56):* main entry 599.90 kB / 181.94 kB gz, 6002 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 57 — small texts that read too pale (A7, off the ROADMAP).** The review of 2026-12-22 measured four texts under 4.5:1 in Light: a notice's
+count, the pickers' group titles, the waitlist's "#1" and today's number in the month. Two causes, both swept for in every style object. A fixed
+`opacity` on an ink: gone from all eight places that had one (the count three times, the lid's arrow, the "#1", a draft card's ×, a sent file's size
+line at 3.43:1 in both themes, the request banner's line). And the accent used as a word: it is a fill, registered as one, and in Dark it read 2.2 to
+3.8:1 as text, so blue words have a token of their own, `--accent-text`, in the 13 places that write one. `--tbl-out-text` is a step darker for the
+phone's greyer sheet (4.14 → 4.55), and an empty day's 0 and a week day's bookings take the muted ink (4.12 → 4.53 in Dark).
+`tests/contrast.test.js` holds the token on five grounds in four themes and fails a new faded ink or a new word in `--accent`; six old values put
+back turned it red. Looked at on the tablet: the month in Light, Settings in Dark.
+
+*Gate (commit 57):* main entry 599.86 kB / 181.93 kB gz, 6013 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 58 — the Undo pill's sentences load with Settings (#47, off the ROADMAP).** The history sits in App and imported the 22 kB file that names
+each step, so every device downloaded it at every start. `Settings.jsx` hands `describeStep` to `lib/settings-undo.js` as its chunk loads
+(`setDescriber`), and the hook reads it through `stepLabel`. No step can be recorded without its sentence, because every save the history wraps is
+made by a control that chunk draws; a node with none still says "Setting changed". The main entry went from 599.90 to 589.57 kB (181.94 → 178.50 kB
+compressed). `tests/settings-labels-lazy.test.js` reads the built files: with one static import put back, the entry grew to 599.96 kB and it failed.
+Its helper is the inbox's own, moved to `tests/startup-chunks.js`. On the tablet, from a fresh load: "Lock navigation switched on", then taken back.
+
+*Gate (commit 58):* main entry 589.57 kB / 178.50 kB gz, 6016 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 59 — the full-screen bar's zoom has a mark, as its row height has (off the ROADMAP).** Two −/+ groups stand side by side there and only one
+said which it was. The zoom's middle button carries the row height's icon turned, ↔ beside ↕ (`WidthIcon`, the Plan's own, renamed from
+`FillWidthIcon` now that two controls share it). 16px: the tablet's bar keeps one line with 21.7px to spare, everything showing, today and tomorrow,
+at 1x and 2.5x. A phone goes without (`zoomMark`): at 390px it takes the bar a line taller on a day with nothing waiting, 124px for 88 (measured).
+At 12 widths from 600 to 998 the bar's height is the same with and without it. A comment about the row-height icon stood over the full-screen one;
+it is back.
+
+*Gate (commit 59):* main entry 589.71 kB / 178.56 kB gz, 6017 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 60 — a description stands clear of the line under it (off the ROADMAP).** In Admin → Modules the last line of the description sat on the
+line that starts the first row (0px), while People, the next section, keeps 8. A sweep of every Settings tab on the tablet, folds open, found two
+more: the PIN devices' lock (4px) and Layout's table count (2px). They take their own tab's gap, 8 and 6. The sweep is clean now;
+`tests/line-gap.test.js` holds the three.
+
+*Gate (commit 60):* main entry 589.71 kB / 178.56 kB gz, 6020 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 61 — "to 19:30" has room in a small Plan table (off the ROADMAP).** With the floor drawn small, a free table's writing is 1.3 times larger
+and the label ran from one outline to the other: 2.3px of a 33px table left at either side, measured on the tablet. One size smaller all over would
+have cost the time, which is what is read, and somebody there struggles with small text. So only the word gives way: "to" at 8 units, the time at
+its 10. 3.2px a side now, the time still 7.15px high. The larger tables and the normal floor's "until 19:30" are as they were.
+
+*Gate (commit 61):* main entry 589.80 kB / 178.58 kB gz, 6020 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 62 — a seated table's mark stays inside a small table.** Seen while looking at the last one: in a 60cm table on a small floor the chair
+stood with its feet across the table's bottom edge, white on the page. The writing's 1.3 took the mark's 14 units from 23.5 of the 30 to 30.6. Past
+the same step where "until" turns into "to" (`TIGHT_INK`, was `UNTIL_INK`) it is `IC.inline`, 12, and starts a unit higher: on the tablet 1.8px
+under the number and 2.0 above the edge. `tests/row-fit.test.js` does the sum for both sizes; with the old size put back it fails.
+
+*Gate (commit 62):* main entry 589.84 kB / 178.60 kB gz, 6021 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 63 — a window opened by a key has no ring round it (off the ROADMAP).** `Overlay` gives its own box the focus as it opens, so the first Tab
+lands inside, and after a key the browser drew the focus ring round the whole window; opened by a tap, none. A ring says which control a key would
+work, and the box is not one: bare now, as `main`, the Timeline's scroller and the crash screen's card are for the same reason. Checked on the
+tablet for More, New booking, Walk-in and the WhatsApp inbox: none on opening, and the first Tab rings a control inside as before.
+
+*Gate (commit 63):* main entry 589.84 kB / 178.61 kB gz, 6022 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 64 — a double tap on the inbox's bar cannot close it.** Found in the last round on the tablet. The second tap changes the window's size as
+the finger lifts, and a finger's click comes after its lift (76ms there) and asks again what is under it: with the ✕ sliding past, the window closed,
+at a gap of 90, 110, 180 or 260ms between the taps. A tap that lands on a chat would have opened it. The swap now stops the click of its own tap, on
+the pressed node: the change of size can take that node out of the page, and then its `touchend` reaches nobody else, `window` and React included
+(measured; the first version of this fix listened on the card and changed nothing). A mouse was never affected, its click goes to the bar that holds
+it. Checked with a finger both ways on the tablet, four gaps of four, and on the iPad. The row edge and the split's divider act on the browser's own
+`dblclick`, after which nothing comes.
+
+*Gate (commit 64):* main entry 589.84 kB / 178.62 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 65 — the ⋯ of a conversation keeps to the header's line.** Seen in the inbox at 420x420 on the tablet: a chat with a phone number and the
+"Window expired" chip filled the header's line, and ⋯, the last item of a row that wraps, got a second line to itself, so the last message showed
+two lines of three. A phone had the same. Back and ⋯ now stand at the two ends of a row that does not wrap, and the name, the phone number and the
+chips wrap between them: 64px where it was about 100, at 402 on a phone 65. Where everything has room the header is as it was, one line of 57px
+(measured at 560, 700 and the tablet's normal size), and the menu still opens under its button. Selecting chats at that size, a linked booking
+with a change asked for and one with a cancellation were looked at too: nothing cut, nothing past the edge.
+
+*Gate (commit 65):* main entry 589.84 kB / 178.61 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 66 — the last three waits have the dot too.** Found by opening `/wa-connect`, which commit 20 had changed and not opened: "Checking who is
+signed in…" and "Checking your access…" stood there without it, and so did "Asking Meta…" in Settings → WhatsApp. All three wrote their ellipsis as
+`&hellip;`, which the sweep in `tests/busy-mark.test.js` did not read; it reads both now, and failed on the two before the fix. Looked at with a
+server that never answers.
+
+*Gate (commit 66):* main entry 589.84 kB / 178.61 kB gz, 6023 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 67 — a phone's window colours the page behind Safari's bar too.** Dark mode switched on in Settings, in Safari on the iPhone 18 Pro
+simulator: the window and the strip round the camera went dark, the 98px behind Safari's own bar stayed light until Settings was closed. The same
+cause as commit 9's, at the other edge. `sheetEdge` draws a second strip at the bottom, `.mgt-sheet-foot`. Drawn, it cut the Undo pill's shadow in
+a line, so it is masked out: iOS reads its colour all the same (#f0f3f8 to #1c1c1e and back, at once). Not in an installed app, which has no bar
+there, and not while the footer is `tight`, where it would take the lowest 6px of the buttons' taps.
+
+*Gate (commit 67):* main entry 589.84 kB / 178.61 kB gz, 6024 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**The review and the round on the devices (2026-12-22 and 23).** `/code-review` at max over the whole branch: 15 findings, all fixed (commits 31 to 44,
+47 and 48), three of them on `main` too (31, 36, 43). Then everything again with the fixes in, on the restaurant's tablet and on the iPhone 18 Pro and
+iPad Pro 13 simulators (iOS 27.3, the installed apps and Safari); what that found is 45, 46, 49 to 56, 62 and 64 to 67. Commits 57 to 61 and 63 took off
+the ROADMAP what this version had put there, all but the notes trim, which stays a docs PR of its own (Patryk, 2026-12-22). Not looked at: the wait sign
+on the PIN screens and the lock's cover on a phone, which need a PIN set up on the device; tests hold both.
+
+*Moved here from `DESIGN.md` on 2026-12-23*, the readings behind commit 57: in Light a notice's count 3.5 to 4.3:1, the waitlist's "#1"
+4.39, the notices' arrow 2.6 and a draft card's × 2.8; today's number on the fullest day of the month 3.37:1 over the accent's own wash;
+`--accent` as a link 3.3:1 on a card in Dark, and the blue words on a quiet button ("copy → all", "+ Add tier") the worst of all. And why
+the full-screen bar has ONE view button: on the tablet it has 70px free, and the header's three words need 220.
+
+*Moved here from `src/CLAUDE.md` on 2026-12-23*: with the keyboard up, the installed app's page on the iPhone 18 Pro simulator goes from 812
+to 442px (`offsetTop` 0), as the iPad's goes from 1000 to 502.
+
+## v19.2.0 — One soft motion for every status change, and the legend in full screen
+
+**Date:** 2026-12-23 · **Branch:** `feat/v19.2.0-status-motion` · **Behavioural change:** yes, listed per commit.
+**No** `SCHEMA` raise, rules change or persisted node.
+
+Patryk's requests: status changes "seem to be a bit chaotic", the colour behind the booking form and the List "very fast
+and sharp", and full screen has no legend. Filmed frame by frame first (headless Chromium on DEV, CDP screencast, writes
+held), then a throwaway lab page with today's motion beside four candidates, then three rounds of questions.
+
+**What the films showed.** One tap on Seated, Confirmed to Seated:
+- **The Timeline block flickered**: green at 62ms, amber again at 102, then the sweep to green. The overlay in the old
+  colour was mounted by a passive effect, one render after the new colour had been painted. 40ms here, 169 at 4x CPU
+  slowdown, 255 at 6x; Completed did the same (173 at 4x).
+- **Five durations on one card** (145, 240, 385, 520, 760ms) and two axes: colour left to right, card or block moving.
+- **The colour was a flash cut away**: the whole card at 50% in one frame, then a hard clip on ease-out, half of a card
+  gone in the first 157 of its 760ms.
+- **No common rule**: on the Timeline Seated swept, Completed faded, Confirmed jumped; in the List a completed card
+  folded away still saying Seated.
+- A moving List card is see-through, so its text mixed with the card it passed.
+- **A double tap on a card's Seated seated the party and completed them** (90, 180 and 300ms apart).
+
+**Commit 1 — the legend in full screen (Patryk).** v19.1.0 dropped it "whatever the height". Measured in full screen, 13
+tables on Fit: rows 72px at 1920x1080, 58 at 1440x900, 48 at 1024x768, 35 at 998x570; legend and hint take 48px. Full
+screen now takes the normal view's own rule (`rowFit`'s `showKey`), so `noKey` is gone from `useRowFit` and `usePlanFit`,
+and with it PlanView's `full` prop.
+Measured after, in full screen on Fit: 1920x1080 rows 68px, 1440x900 54, 1024x768 44, each with the legend; 998x570 (the
+tablet) rows 35 with it folded, as before; a phone shows it under the grid.
+
+*Gate (commit 1):* main entry 578.79 kB / 176.87 kB gz, 6034 tests, lint ✖ 63 (0 errors), check:style OK.
+
+**Commit 2 — a soft colour in the List and the form (Patryk's pick of four: "Soft fill", 900ms, soft edge 120%, strength
+50%).** `StatusWash.jsx` replaces the wipe there: the colour flows in from the left with a soft front (560ms on a new
+curve, `--ease-through`), covers, dissolves. It is drawn by the commit that shows the new status, where the wipe came one
+render of the list later, and it leaves on `animationend`, so the List's module-level maps, its detector and the form's
+timer are gone. A tap on Cancelled in the form only asks, so it colours nothing now. Filmed in both themes, at 4x CPU
+slowdown, and with the system's "reduce motion", where the colour comes and goes in place.
+
+*Gate (commit 2):* main entry 578.47 kB / 176.82 kB gz, 6041 tests, lint ✖ 61 (0 errors; the two gone are the old
+code's `Date.now()` in render), check:style OK.
+
+**Commit 3 — the Timeline: one soft flow for every change, and colour first, then move (Patryk).** `StatusFlow.jsx`
+covers the block with the old colour from the first frame and sends the new one across; it stays. The block's length,
+start and table wait 324ms (`useStatusBeat`, `lib/status-beat.js`), then ease as they always did, and what folds inside
+it closes with it, on `--t-shift` where it took 520ms. The seated outline is under the block from the tap and fades out
+again at Completed. `wipe-window.js`, `--t-wipe`, the two module maps and the detector are gone. A cancelled booking
+still just fades: it leaves the grid.
+
+Filmed after: Confirmed to Seated, Seated to Completed, Pending to Confirmed, in both themes and at 4x CPU slowdown. The
+old colour never comes back.
+
+*Gate (commit 3):* main entry 579.36 kB / 177.13 kB gz, 6053 tests, lint ✖ 60 (0 errors; the third `Date.now()` in render),
+check:style OK.
+
+**Commit 4 — the List: colour first, then move or fold (Patryk).** A card keeps its place, time and buttons for the same
+324ms, so one marked Completed or Cancelled turns grey or red before it folds; it used to fold still saying Seated. A
+card on its way stands on the page's own ground (`data-flying`), and the one that changed goes over the others.
+
+*Gate (commit 4):* main entry 579.61 kB / 177.22 kB gz, 6056 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 5 — a double tap on a card's status button counts once (Patryk).** Seated became Completed under the finger, so
+two quick taps seated a party and completed them. For 500ms after a tap that card's button does nothing (`statusTap`,
+`lib/arm-guard.js`); another card's still works.
+Measured on DEV at 90, 180 and 300ms: the party ends seated.
+
+*Gate (commit 5):* main entry 579.74 kB / 177.26 kB gz, 6059 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 6 — the form's Status section says the status it has, and its buttons fade (Patryk).** `StatusNow.jsx`: "Status
+[Confirmed]  Change to:" over the buttons, the badges cross-fading. The buttons no longer slide shut through their
+letters: the tapped one fades, then its room closes while the returning one's opens, then that fades in (`fade` on
+`Reveal` and `RowSlot`). "Change to:" was first at the head of the buttons, as in the lab, where Pending did not fit the
+line and the form below jumped 46px on every change; it ends the line above now. On a phone Cancelled hopped a line up and
+back for some frames, because an opening starts two frames after a closing, so it is given a head start. No hop at 390px
+at 1x and 4x CPU slowdown.
+
+*Gate (commit 6):* main entry 580.47 kB / 177.43 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 7 — one band for a block's two colours.** Commit 3 laid the new fill over the old one, and every fill is 85%
+opaque, so a block was a shade denser until the layer went. Now one band holds both colours over a clear block
+(`useStatusFlow`): the pixel at a block's end no longer changes when it stops. With the system's "reduce motion" there is no
+band: the block's background takes the short fade it gets anyway.
+
+*Gate (commit 7):* main entry 580.40 kB / 177.44 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 8 — a seated party's name in its outline (Patryk).** A block is drawn at the minutes the party has been there, so
+a party that had just sat down had no name: at 1.5x nothing of it for 35 minutes, 20 of its 78px at 50. While the block is
+too short the name and size stand beside it, inside the dashed outline (`nameOutside`, `lib/block-layout.js`), and go
+in when the whole name fits or there is more room inside. Measured after, at 1.5x: 78 of 78px from the first minute to
+15, 68 at 30, 65 at 45, 47 at 55, 47 inside at 65. The ink is the List card's: the seated green read 4.03:1 on the
+turnaround tail in Light. A tap on it opens the form, a right-click the status card, and a drag moves the block.
+Still short of room, as before: a name inside a block that also wears its "~15m", 25px at 1.5x and none at 1x.
+
+*Gate (commit 8):* main entry 581.59 kB / 177.78 kB gz, 6072 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 9 — the Running late row of a party that has just sat down folds as it was.** It read "(20:24) — 0 min late" for
+the length of its fold, because the booking was still there to draw it from.
+
+*Gate (commit 9):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 10 — the outline waits for the block.** Up from the tap, as commit 3 had it, its green dashes showed through the
+amber block for the length of the beat. It fades in as the block draws back.
+
+*Gate (commit 10):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 11 — the lint cap goes from 63 to 60**, the count after the three `Date.now()`-in-render findings left with the old
+code.
+
+*Gate (commit 11):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK. Checked last on
+DEV: Reduce animations and three quick changes in a row leave no layer mounted and no block without its fill, in the
+List and on the Timeline. Not checked: the restaurant's tablet and a real iPhone.
+
+**Commit 12 — the duration's Reset at the end of its own row (Patryk, from a second lab page).** It floated between Seating
+preference and Duration and seemed to belong to neither. Duration takes the form's whole width, so Reset stands on the
+line it resets, at the steppers' size, and says "Reset to 90 min" ("Reset" on a phone). In the walk-in form Notes goes
+under Duration, and Reset no longer shows for a length that is already the party's own.
+
+*Gate (commit 12):* main entry 581.80 kB / 177.84 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 13 — Save pending is the quiet button with amber words (Patryk).** It was the app's one outlined button, a 2px
+amber ring, and stood out more than Save booking beside it. Back's shape now, at its old place on the left.
+`--pending-outline` is gone, and its test is now the words' own contrast on the quiet fill.
+
+*Gate (commit 13):* main entry 581.67 kB / 177.81 kB gz, 6074 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 14 — Assign at the end of the booked time (Patryk: "the mix of Today and A").** A seated party's block lost its
+Assign button until it was wide enough again: about an hour at 1x, past half an hour at 1.5x. It stands at the end of the
+dashed outline now, from the tap to the bill, 42px wide at every minute and at 1x, 1.5x and 2x (measured by hit test),
+and does not move while the block draws back or grows under it. The outline opens the booking wherever it is tapped, as it
+did, and now does so after the name has gone inside too, where the empty part offered a new booking. The name is shorter
+for it: 50px in the outline at 1x, 77 at 1.5x, and longer late in the visit, where the "~15m" pill had squeezed it: 20px at 1x
+75 minutes in, where none of it showed, and 52 at 1.5x, where 25 did. Only a very short booking (an hour at 1x) waits for
+its button. That is asked of the booked length: asked of each minute's room, the button left for a minute half way
+through a visit (found by its test).
+
+*Gate (commit 14):* main entry 582.38 kB / 178.06 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 15 — a finger's width for a narrow block (Patryk).** A party completed after ten minutes is an 18px block at
+1.5x. A block under 44px takes its taps from 44px around it, the row's height, and never over a neighbour (`tapPads`).
+A block under 65px has no Assign button: the button was cut in half there, and would have taken the tap meant for the
+booking. It is in the form.
+
+*Gate (commit 15):* main entry 583.12 kB / 178.39 kB gz, 6078 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 16 — the dashed outline goes where its block goes (Patryk).** It was an element of its own under the block, kept
+in step by hand for a hover and a landing and by nothing during a drag, so it stayed on the old row under a lifted block.
+It is part of the block now, as the name and the button are, and `.mgt-tlghost`, its hover rules and its flip id are gone.
+Measured on a drag to a free table, a swap and a refused drop: in every frame after the release (56 of 56) the outline and
+the button are at the block's own height.
+
+*Gate (commit 16):* main entry 582.85 kB / 178.29 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK.
