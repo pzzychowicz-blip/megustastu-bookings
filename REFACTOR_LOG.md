@@ -44990,3 +44990,9 @@ line it resets, at the steppers' size, and says "Reset to 90 min" ("Reset" on a 
 under Duration, and Reset no longer shows for a length that is already the party's own.
 
 *Gate (commit 12):* main entry 581.80 kB / 177.84 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 13 — Save pending is the quiet button with amber words (Patryk).** It was the app's one outlined button, a 2px
+amber ring, and stood out more than Save booking beside it. Back's shape now, at its old place on the left.
+`--pending-outline` is gone, and its test is now the words' own contrast on the quiet fill.
+
+*Gate (commit 13):* main entry 581.67 kB / 177.81 kB gz, 6074 tests, lint ✖ 60 (0 errors), check:style OK.

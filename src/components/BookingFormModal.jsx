@@ -1063,18 +1063,11 @@ export function BookingFormModal({
             onClick={onSavePending}
             title="Save the booking as pending, still to be confirmed with the guest"
             className="mgt-hover-scale"
-            /* v17.8.0: demoted from a solid amber pill to the OUTLINE treatment
-               (CLAUDE.md's second label shape — no fill, 2px border in the
-               semantic hue, text in the same family). It used to be one of three
-               equally loud saturated pills in this footer, so the row had no
-               primary at all at the highest-stakes moment in the app. It is an
-               ALTERNATIVE save, not the main one, and it should look like it.
-               The amber pair here is a legitimate use of --status-pending-*:
-               both the text token and the sheet under it flip with the theme,
-               unlike the banned case where a flipping token sits on a fixed fill.
-               v18.1.0: the ring is --pending-outline (the ink at 70%) — the
-               fill-derived one measured 1.44:1 on the light sheet (index.css). */
-            style={{background:"transparent",border:"2px solid "+(canSave?"var(--pending-outline)":"var(--border-soft)"),borderRadius:R.pill,padding:"8px 16px",cursor:canSave?"pointer":"not-allowed",fontSize: T.lead,fontWeight: FW.semi,color:canSave?"var(--status-pending-text)":"var(--text-faint)",minHeight:44}}>Save pending</button>
+            /* v19.2.0 (Patryk): the quiet button, with its words in the pending ink. It is
+               an ALTERNATIVE save, so it must not speak as loudly as Save booking: solid
+               amber did until v17.8.0, and the 2px amber outline that followed was the only
+               outlined button in the app. */
+            style={mkBtn({minHeight:44,padding:"10px 18px",background:BTN.quiet,cursor:canSave?"pointer":"not-allowed",color:canSave?"var(--status-pending-text)":"var(--text-faint)"})}>Save pending</button>
         );
       })()}</div>{/* v18.18.0 (Patryk): Back and Save keep the right where the row wraps
           (an edit at 375, with Delete): `space-between` started them on the

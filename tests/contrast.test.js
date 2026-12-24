@@ -1524,24 +1524,20 @@ describe("waitlist ghost — the dimmed block, as rendered", () => {
   }
 });
 
-// ── v18.1.0: the "Save pending" outline is a control BOUNDARY ────────────────
-// WCAG 1.4.11 wants 3:1 for the stroke that tells you a control is there. The
-// old ring (the pending block fill at 55%) measured 1.44:1 on the light base,
-// so light-mode "Save pending" read as loose brown text. The ring is now the
-// ink itself at an alpha, and its rgb must BE the ink's, or the one-hue
-// property the fix bought quietly lapses when somebody retunes the ink.
-describe("Save pending outline (--pending-outline)", () => {
+// ── v19.2.0: "Save pending" is the quiet button with the pending ink ─────────
+describe("Save pending's words on the quiet button", () => {
   for (const theme of ["light", "dark"]) {
-    it(`clears 3:1 against the sheet and matches the ink in ${theme}`, () => {
+    it(`clears 4.5:1 in ${theme}`, () => {
       const vars = theme === "light" ? LIGHT_VARS : DARK_VARS;
-      const ring = parse(vars["--pending-outline"]);
-      const ink = parse(vars["--status-pending-text"]);
-      expect({ r: ring.r, g: ring.g, b: ring.b }).toEqual({ r: ink.r, g: ink.g, b: ink.b });
-      const base = BASE[theme];
-      const got = ratio(over(ring, base), base);
-      expect(got, `--pending-outline in ${theme}: ${got.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
+      const face = over(parse(vars["--btn-quiet"]), BASE[theme]);
+      const got = ratio(parse(vars["--status-pending-text"]), face);
+      expect(got, `Save pending in ${theme}: ${got.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
     });
   }
+  it("is drawn that way", () => {
+    expect(stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "BookingFormModal.jsx"), "utf8")).join("\n"))
+      .toMatch(/background:BTN\.quiet,cursor:canSave\?"pointer":"not-allowed",color:canSave\?"var\(--status-pending-text\)"/);
+  });
 });
 
 describe("the alias resolver (v18.2.0)", () => {

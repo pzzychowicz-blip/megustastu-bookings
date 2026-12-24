@@ -498,8 +498,8 @@ read its reason before simplifying it.
     `color-mix(in srgb, var(--<role>-text) 50%, transparent)`, declared ONCE, because each references an ink
     that already flips. **Build one with `OutlineChip` or it will drift, and nothing will tell you**: nothing
     scans for a chip that never imported the atom.
-  - **An outline BUTTON's ring is the ink at 70%** (`--pending-outline`, "Save pending", v18.1.0): a stroke
-    that marks a CONTROL is held to 3:1, a chip's is decoration.
+  - **No button is an outline** (v19.2.0, Patryk). An alternative to the main save is the quiet button with its
+    words in the status's ink ("Save pending"): the one outlined button in the app stood out more than Save.
   - **Audit a SHAPE with a brace-balanced scan of the whole style object, never a line grep** (v17.15.2): the
     two halves of the banned shape are often on two lines.
   - Clickable chips are the documented exception to a bare label: they are buttons, and their border is the
