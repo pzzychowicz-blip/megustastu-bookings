@@ -45442,3 +45442,9 @@ Assign button, and `blockSays` what is read aloud. The measured widths, the two 
 - `tests/block-face.test.js` runs the function where three pins used to read it.
 
 *Gate (commit 27):* main entry 614.47 kB / 189.48 kB gz, 6517 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 29 — a Timeline block has a file of its own (#17).** `TimelineBlock.jsx`, moved as it stood, with the chip it shares with the
+cell marker beside it (`CellChip.jsx`). The tests that cut the block out of TimelineView.jsx by name read `blockCode()` now, so a pin
+about the block cannot be met by the view. (Commit 28 is a size limit commit 27 went over by six characters.)
+
+*Gate (commit 29):* main entry 614.47 kB / 189.67 kB gz, 6517 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.

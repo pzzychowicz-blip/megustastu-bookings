@@ -7,7 +7,7 @@
 // Comments stripped (tests/test-hygiene.test.js).
 import { describe, it, expect } from "vitest";
 import { EDGE_BAND, EDGE_MAX_SPEED, dropY, edgeVelocity, edgeStep, rowProbeY, scrollBoundsX } from "../src/lib/edge-scroll.js";
-import { timelineCode } from "./timeline-source.js";
+import { blockCode, timelineCode, viewCode } from "./timeline-source.js";
 
 const Timeline = timelineCode();
 
@@ -104,7 +104,7 @@ describe("the block's wiring", () => {
 // marker, moved from a handle, and a finger's two taps.
 describe("the cell marker", () => {
   const marker = Timeline.slice(Timeline.indexOf("function CellMarker("), Timeline.indexOf("function syncRuler("));
-  const view = Timeline.slice(Timeline.indexOf("export const TimelineView"));
+  const view = viewCode();
   it("is one marker with its own state, told where to be through a handle", () => {
     expect(view.match(/<CellMarker /g).length).toBe(1);
     expect(marker).toMatch(/useImperativeHandle\(ref, \(\) => \(\{/);
@@ -165,7 +165,7 @@ describe("the cell marker", () => {
 // tests/cell-offer.test.js. This is the block's wiring: one axis per drag, the
 // teardown before the dispatch, and the sideways edge scroll.
 describe("the time drag", () => {
-  const block = Timeline.slice(Timeline.indexOf("function TimelineBlock("), Timeline.indexOf("function DropHint("));
+  const block = blockCode();
   it("only a block on a table row has it, and only where App handed a handler", () => {
     expect(block).toContain("const canRetime = !!onRetime && homeTable != null;");
     expect((Timeline.match(/onRetime=\{onRetime\} setDragTime=\{hoverTime\} syncGridScroll=\{syncGridScroll\}/g) || []).length).toBe(1);

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { NOT_HELD, STATUS_BEAT, drawnList, heldAfter } from "../src/lib/status-beat.js";
 import { M } from "../src/lib/constants.js";
-import { timelineCode } from "./timeline-source.js";
+import { blockCode, timelineCode } from "./timeline-source.js";
 
 const code = (p) => stripComments(readFileSync(p, "utf8")).join("\n");
 const b = (id, status, more) => ({ id, status, time: "20:00", duration: 90, tables: ["2"], ...more });
@@ -80,14 +80,14 @@ describe("the Timeline", () => {
     expect(tl.match(/setQuickStatus\(\{ booking: live,/g)).toHaveLength(2);
   });
   it("what folds in a block closes with its width, not after it", () => {
-    const block = tl.slice(tl.indexOf("function TimelineBlock("), tl.indexOf("function ClashBand"));
+    const block = blockCode();
     expect(block.length).toBeGreaterThan(0);
     const reveals = block.match(/<Reveal\b[^>]*/g);
     expect(reveals.length).toBeGreaterThanOrEqual(8);
     for (const r of reveals) expect(r).toContain('speed="shift"');
   });
   it("the seated outline is part of its block, so nothing the block does leaves it behind (Patryk)", () => {
-    const block = tl.slice(tl.indexOf("function TimelineBlock("), tl.indexOf("function ClashBand"));
+    const block = blockCode();
     expect(tl.match(/2px dashed " \+ BLOCK_BG\.seated/g)).toHaveLength(1);
     expect(block).toContain('border: "2px dashed " + BLOCK_BG.seated, borderLeft: 0,');
     expect(block).toContain('opacity: seated && live.status === "seated" ? 1 : 0, transition: "opacity " + M.move');

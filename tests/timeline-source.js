@@ -13,10 +13,12 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 export const BLOCK_FILES = [
   "lib/timeline-look.js",
   "lib/block-face.js",
+  "components/TimelineBlock.jsx",
 ];
 // The view the blocks stand in. TimelineView.jsx stays last: a slice from
 // `export const TimelineView` runs to the end of it and of nothing else.
 export const VIEW_FILES = [
+  "components/CellChip.jsx",
   "components/TimelineView.jsx",
 ];
 export const TIMELINE_FILES = [...BLOCK_FILES, ...VIEW_FILES];

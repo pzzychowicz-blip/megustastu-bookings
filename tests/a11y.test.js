@@ -1402,7 +1402,8 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
   // only the legend is the exact half-measure v17.15.7 exists to avoid.
   const PAINTS_STATUS = {
     "components/PlanView.jsx":         { marks: 2, what: "the table glyph (v17.15.7) and the legend chip" },
-    "components/TimelineView.jsx":     { marks: 2, what: "the block's flag rail and the legend chip" },
+    "components/TimelineView.jsx":     { marks: 1, what: "the legend chip" },
+    "components/TimelineBlock.jsx":    { marks: 1, what: "the block's flag rail" },
     "components/ListView.jsx":         { marks: 1, what: "the card's status buttons" },
     "components/BookingFormModal.jsx": { marks: 1, what: "the edit form's Status row" },
     "components/QuickStatusPopup.jsx": { marks: 1, what: "the four status buttons" },
