@@ -45118,3 +45118,13 @@ One consequence, for him to decide: a refused drop is drawn over the Undo pill o
 those sentences (14 words) now hides Undo for 7 of its 10 seconds, where it was 3.5.
 
 *Gate (commit 6):* main entry 582.06 kB / 177.82 kB gz, 6212 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 7 — Tab from Gift voucher reaches Attach (#11).** The open list is a box that scrolls, and Chrome stops Tab on one
+that holds nothing to focus. The field lost the focus to it, its blur closed the list, and the focus was on `<body>`.
+Measured first, it was more than the voucher: **Full name does the same** when the guests found do not all fit (eight, for
+"Mar"), and with a mouse, pressing the list's own scrollbar closed it. So the fix is in the shared list (`AcMenu`), which
+never takes the focus from its field now. The country list closes on Tab by itself and was right.
+Proof (`focus.py`): Tab goes INPUT to Attach, where it went to `<body>`. The scrollbar drags with the list open; on touch a
+swipe still scrolls and a tap still picks.
+
+*Gate (commit 7):* main entry 582.12 kB / 177.84 kB gz, 6213 tests, lint ✖ 60 (0 errors), check:style OK.

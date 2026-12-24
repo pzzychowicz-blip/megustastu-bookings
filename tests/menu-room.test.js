@@ -10,6 +10,9 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { AcMenu } from "../src/components/AcMenu.jsx";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { menuRoom, menuRoomAbove, MENU_ROOM_MIN } from "../src/hooks/useMenuRoom.js";
 
@@ -114,6 +117,14 @@ describe("the hook", () => {
     expect(form.match(/<AcMenu>/g)).toHaveLength(2);
     expect(voucher).toContain("<AcMenu menuRef={menuRef}>");
     for (const src of [form, voucher]) expect(src).not.toContain("AC_MENU");
+  });
+  // v19.3.0: the field's blur closes the list, so a list that took the focus (Tab stops on
+  // a box that scrolls; pressing a scrollbar focuses its box) went from under it, and the
+  // focus with it. Measured in Chromium, where the two lines below are what stops each.
+  it("leaves the focus in the field, by Tab and by its scrollbar", () => {
+    expect(renderToString(createElement(AcMenu, null, "rows"))).toMatch(/^<div tabindex="-1" /);
+    expect(acMenu).toContain("onMouseDown={keepField}");
+    expect(acMenu).toContain("function keepField(e) { e.preventDefault(); }");
   });
 });
 
