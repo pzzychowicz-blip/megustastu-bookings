@@ -8,6 +8,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { scrollBounds } from "../src/lib/edge-scroll.js";
 import { timelineCode } from "./timeline-source.js";
+import { hourLabelSpot, TL_NORMAL, TL_LARGE } from "../src/lib/timeline-look.js";
 
 const read = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
 const code = (f) => stripComments(read(f)).join("\n");
@@ -43,6 +44,27 @@ describe("the ruler is one strip, kept over the grid's minute", () => {
     expect(Timeline).toMatch(/el\.scrollLeft = fraction \* el\.scrollWidth;\s*syncRuler\(el, rulerClipRef\.current\);/);
     expect(Timeline).toMatch(new RegExp(String.raw`scrollRef\.current\.scrollLeft = scrollPosRef\.current;\s*` + both));
     expect(Timeline).toMatch(new RegExp(String.raw`useLayoutEffect\(\(\) => \{\s*` + both + String.raw`\s*\}, \[gridW, date\]\);`));
+  });
+});
+
+// v19.3.0 (#8): a label stood at half past its hour, so 13:30 began under "13:00".
+describe("an hour's label stands on its line", () => {
+  const Ruler = code("components/TimelineRuler.jsx");
+
+  it("centred there, except the first, which would be cut in half at the ruler's edge", () => {
+    for (const { nowClear } of [TL_NORMAL, TL_LARGE]) {
+      expect(hourLabelSpot(false, nowClear)).toEqual({ transform: "translateX(-50%)", off: 0 });
+      const first = hourLabelSpot(true, nowClear);
+      const left = Number(/^translateX\((-?\d+)px\)$/.exec(first.transform)[1]);
+      expect(left).toBeLessThan(0);
+      expect(left, "the clip's own padding is 8px").toBeGreaterThan(-8);
+      expect(first.off, "the centre the now-pill is measured from").toBe(left + nowClear / 2);
+    }
+  });
+  it("placed by its own minute, as the line and the now-pill are", () => {
+    expect(Ruler).toMatch(/left: \(\(m - OPEN \* 60\) \/ totalMins\) \* 100 \+ "%", transform: spot\.transform,/);
+    expect(Ruler).toMatch(/hourLabelSpot\(m === OPEN \* 60, NOW_PILL_CLEAR\)/);
+    expect(Ruler).not.toMatch(/\+ 30/);
   });
 });
 

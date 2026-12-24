@@ -46,6 +46,18 @@ export const HOUR_PILL = {
   boxShadow: "var(--shadow-flat)"
 };
 
+// v19.3.0 (#8): where an hour's label stands against its line. Centred on it, but for the
+// day's first hour, whose line is the ruler's left edge: centred there it would lose its
+// left half, so it starts 6px before the line, inside the ruler's 8px of padding. `off` is
+// how far its centre then is from the line, in px, which the now-pill's rule needs: a pill
+// is `clear` wide, to within a pixel (TL_NORMAL and TL_LARGE below).
+const FIRST_LABEL_PX = -6;
+export function hourLabelSpot(first, clear) {
+  return first
+    ? { transform: "translateX(" + FIRST_LABEL_PX + "px)", off: clear / 2 + FIRST_LABEL_PX }
+    : { transform: "translateX(-50%)", off: 0 };
+}
+
 // ── How wide a block must be before it may wear a start-time chip (v17.9.0) ──
 // Everything on a block except the name is flexShrink:0, so the name gets
 // whatever is left. These are the measured widths of the fixed parts; the rule

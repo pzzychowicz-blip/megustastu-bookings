@@ -18,7 +18,7 @@
 import { OPEN, GRID_CLOSE, QUARTER_HOURS, LABEL_W, R, M, FW, SP } from "../lib/constants";
 import { toTime, pct } from "../lib/booking-logic";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { HOUR_PILL } from "../lib/timeline-look";
+import { HOUR_PILL, hourLabelSpot } from "../lib/timeline-look";
 
 export function TimelineRuler({ rulerRef, clipRef, gridW, totalMins, pxPerMin, isToday, nowMins, sz, folded }) {
   // ── Header lines + labels (drawn once at top of grid column) ─────────────
@@ -48,13 +48,16 @@ export function TimelineRuler({ rulerRef, clipRef, gridW, totalMins, pxPerMin, i
   // stretch wider), so the error is towards hiding a label a little early,
   // never towards leaving it under the pill. It fades both ways on M.tap, so
   // the label that comes back as the clock moves on eases in, not snaps.
+  // v19.3.0 (#8, Patryk): the label stands ON its hour's line, as in the Plan and in
+  // print. It stood at half past, so a 13:30 booking began right under "13:00". Where it
+  // is drawn and where the now-pill meets it are one answer, `hourLabelSpot`.
   const NOW_PILL_CLEAR = sz.nowClear;
   const nowShown = isToday && nowMins >= OPEN * 60 && nowMins <= GRID_CLOSE * 60;
   const headerLabels = QUARTER_HOURS
     .filter((m) => isHourMark(m) && m < GRID_CLOSE * 60)
     .map((m) => {
-      const center = ((m + 30 - OPEN * 60) / totalMins) * 100;
-      const covered = nowShown && Math.abs(m + 30 - nowMins) * pxPerMin < NOW_PILL_CLEAR;
+      const spot = hourLabelSpot(m === OPEN * 60, NOW_PILL_CLEAR);
+      const covered = nowShown && Math.abs((m - nowMins) * pxPerMin + spot.off) < NOW_PILL_CLEAR;
       return (
         <span
           key={"h" + m}
@@ -62,7 +65,7 @@ export function TimelineRuler({ rulerRef, clipRef, gridW, totalMins, pxPerMin, i
           style={{
             ...HOUR_PILL,
             fontSize: sz.time,
-            position: "absolute", top: 3, left: center + "%", transform: "translateX(-50%)",
+            position: "absolute", top: 3, left: ((m - OPEN * 60) / totalMins) * 100 + "%", transform: spot.transform,
             pointerEvents: "none", zIndex: 1,
             opacity: covered ? 0 : 1, transition: "opacity " + M.tap
           }}

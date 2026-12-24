@@ -45509,3 +45509,11 @@ went through all of them: this session opened there, and its first lint ran for 
 one checkout inside another: 490 test files and 116 warnings, 244 and 58 with the two lines, and the same from inside a worktree.
 
 *Gate (commit 38):* main entry 615.82 kB / 190.19 kB gz, 6519 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 39 — an hour's label stands on its line (#8; Patryk picked it from pictures).** It stood at half past, so a 13:30 booking began
+right under "13:00", and at 20:10 the now-pill was left of "20:00". The Plan and the printed sheet already had each label on its line.
+- **The day's first label starts at the ruler's edge**: centred on its line it would lose its left half.
+- Which label steps aside for the now-pill is asked from the same answer that places it (`hourLabelSpot`).
+- The reference pictures of session 5: with the hour labels taken out, all 135 stills and every state of the moving ones are the same (one frame of a status colour comes and goes with the number of workers, on the old code too).
+
+*Gate (commit 39):* main entry 615.93 kB / 190.22 kB gz, 6521 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
