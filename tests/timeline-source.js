@@ -26,6 +26,8 @@ export const VIEW_FILES = [
   "components/CellChip.jsx",
   "components/TimelineRuler.jsx",
   "components/TimelineKey.jsx",
+  "hooks/useDropHint.js",
+  "hooks/useUnplacedRow.js",
   "components/TimelineView.jsx",
 ];
 export const TIMELINE_FILES = [...BLOCK_FILES, ...VIEW_FILES];

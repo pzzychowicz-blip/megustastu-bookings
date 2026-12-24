@@ -161,7 +161,7 @@ gotchas. **Five of the saving hooks are RUN by `tests/use-*.test.js`** (v19.3.0;
 
 - **useStatusBeat.js** (v19.2.0, Patryk) — the clock of "colour first, then move" (`lib/status-beat.js`): the bookings to draw in their old shape for a beat after a status change. The diff runs during render, for useEnterLeave's reason, so **its list must be a memo**, or the update never settles. A new date, a catch-up, a hidden page and reduced motion hold nobody. **A view that uses it draws from the held list and takes its colour, its status mark and its taps from the live booking.**
 
-- **useBlockDrag.js** (v19.3.0) — how a Timeline block is held, tapped and dragged. **Its rules are in `src/components/CLAUDE.md`, under TimelineView.jsx**: read them before changing it.
+- **useBlockDrag.js · useDropHint.js · useUnplacedRow.js** (v19.3.0) — a Timeline block's hold and drag; what the row under a drag says; the Unplaced row's height. **Their rules are in `src/components/CLAUDE.md`, under TimelineView.jsx.**
 
 - **useStatusFlow.js** (v19.2.0, Patryk) — which colours are crossing a Timeline block (`{from, to, n}`, or null), seen during render, or the new colour is painted once before the old comes back. **While it is not null the block's background is `transparent`**: every fill is 85% opaque, and two stacked are a shade denser, which showed as a step when the upper one went. With motion reduced it is always null.
 

@@ -9,8 +9,12 @@
 // new type every render and React remounts its whole subtree):
 //   • GridLines     — vertical hour / quarter-hour lines, drawn into each row.
 //   • TimelineBlock — one booking, in TimelineBlock.jsx since v19.3.0.
+//   • TimelineRuler, TimelineKey — the hours above the rows and the legend under
+//                     them, in files of their own since v19.3.0.
 //   • BlockBar      — one table-block (date+from+to range) drawn as a striped
 //                     red bar with a "blocked" caption.
+// Two of its answers are hooks (v19.3.0): what the row under a dragged block says
+// (useDropHint) and the Unplaced row's height on its way (useUnplacedRow).
 //
 // Follow-now mode (today only) auto-scrolls the grid so the current minute
 // sits `followLeadMins` from the left edge, and bumps zoom to `followZoom` if
@@ -40,7 +44,7 @@ import { createPortal } from "react-dom";
 import {
   OPEN, GRID_CLOSE, QUARTER_HOURS,
   LABEL_W, H, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
-  S, TBL, TIMELINE_TABLES, R, M, FW, IC, SP, RIM_SOLID, exitHold } from "../lib/constants";
+  S, TBL, TIMELINE_TABLES, R, M, FW, IC, SP, RIM_SOLID } from "../lib/constants";
 import { useStatusBeat } from "../hooks/useStatusBeat";
 import { drawnList } from "../lib/status-beat";
 import { TimelineBlock } from "./TimelineBlock"; // v19.3.0
@@ -65,11 +69,13 @@ import { isHourMark } from "../lib/time-grid";
 import { visibleRail, tapPads, roomAfter } from "../lib/block-layout";
 import { waiting } from "../lib/block-face"; // v19.3.0
 import { TL_MOVE, HOUR_PILL, FLAG_PX, TL_NORMAL, TL_LARGE, sizedTo, shortChipFits } from "../lib/timeline-look";
+import { useDropHint } from "../hooks/useDropHint"; // v19.3.0
+import { useUnplacedRow } from "../hooks/useUnplacedRow"; // v19.3.0
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
-import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
+import { unplacedOf, primaryGridTable, packLanes, UNPLACED_GAP } from "../lib/unplaced";
 import { rowProbeY } from "../lib/edge-scroll";
-import { afterFrame, everyFrame, pageHidden } from "../lib/after-frame";
+import { everyFrame } from "../lib/after-frame";
 import { CELL_MINS, cellAt, cellOffer } from "../lib/cell-offer";
 
 const NO_PAD = { left: 0, right: 0 };
@@ -85,9 +91,6 @@ const NO_PAD = { left: 0, right: 0 };
 // v18.14.0 (correction 17): a check that changes the words fades the new ones in,
 // because they replace the old ones under a finger that has stopped moving, and
 // the change is the news. The row's tint eases on its own transition.
-const DROP_REST_MS = 200;  // still for this long, and the row asks the real plan
-const DROP_REST_SLOP = 8;  // a resting finger trembles; this far is a move
-const NO_CHECKS = {};      // one object, so the end of a drag cannot re-render it again
 function hintRole(hint) {
   return !hint || !hint.text ? null : hint.tone === "danger" ? ALERT_TONES.danger : ALERT_TONES.warn;
 }
@@ -576,6 +579,8 @@ function syncRuler(grid, clip) {
 const NO_MARKS = Object.freeze({});
 
 export const TimelineView = memo(function TimelineView({
+  // v19.3.0 (#17): only what needs a VALUE when it is missing has a default. The rest is
+  // asked for before it is used, and a default of null or false there does nothing.
   bookings, date, onEdit, onManual, onStatus,
   blocks = [], onBlock, nowMins = 0, warnings = NO_MARKS,
   // v17.11.0: double-bookings on the viewed day, from App's findClashes memo.
@@ -586,19 +591,19 @@ export const TimelineView = memo(function TimelineView({
   // other here would mean re-running the pair scan in the render path.
   clashes = NO_MARKS, clashSpans = {},
   // v18.5.0: the tag list and App's guest-tag map, for the block's title.
-  tagList = null, guestTags = null,
+  tagList, guestTags,
   // v17.11.0: the empty-day prompt (EmptyDay.jsx), which shipped in List only.
   // v17.14.0: `emptyWalkin`, not `onWalkin` — PlanView already had an
   // `onWalkin(tableId)` of its own for its table popover, so the empty-day
   // callback had two names across three views and the next surface would have
   // guessed wrong and got a silently missing button. One input, one name.
-  onNew = null, emptyWalkin = null, dayClosed = false, isEmpty = false,
+  onNew, emptyWalkin, dayClosed, isEmpty,
   // v17.16.2: TODAY (App's single `todayStr()`), which is NOT `date` — that is
   // the day being VIEWED. liveBarDur needs both to put now on a booking's axis.
   today = "",
-  late = NO_MARKS, freeing = NO_MARKS, onNoShow = () => {}, onUnlock = null,
+  late = NO_MARKS, freeing = NO_MARKS, onNoShow = () => {}, onUnlock,
   // v18.19.0: Book again, handed to the quick-status card (App's VA.onBookAgain).
-  onBookAgain = null,
+  onBookAgain,
   zoom = 1, setZoom,
   // v17.2.0: per-device Timeline settings (App's tlSettings — scalars, memo-safe).
   followZoom = 4,      // zoom the Follow button jumps to (was hard-coded 4)
@@ -610,20 +615,20 @@ export const TimelineView = memo(function TimelineView({
   // like scrollPosRef). The once-per-date scroll to the first booking checks
   // it, so a remount — switching to List and back — restores your position
   // instead of jumping away from it.
-  scrollDateRef = null,
+  scrollDateRef,
   autoOptimizer = true,
   setAutoOptimizer = () => {},
   currency = "€", // v17.0.0: settings/general deposit marker
-  onDropOnTable = null, // v17.0.0 correction: drag&drop move/swap handler (App)
-  onDropPreview = null, // v18.14.0 (H5): what a drop on a row would do (App's previewDrop)
-  onDropCheck = null,   // v18.14.0 (correction 17): the same, with the real plan (App's checkDrop)
+  onDropOnTable, // v17.0.0 correction: drag&drop move/swap handler (App)
+  onDropPreview, // v18.14.0 (H5): what a drop on a row would do (App's previewDrop)
+  onDropCheck,   // v18.14.0 (correction 17): the same, with the real plan (App's checkDrop)
   onReshuffle = () => {},
   // v18.18.0 commit 16: App's `reshuffleOffer`, as two SCALARS for React.memo.
   // `reshuffleOn` draws Reshuffle (today and every later day, never a past one),
   // `reshuffleLit` paints it orange (today with the Optimiser off, or while the
   // "Tables could be reshuffled" check fires).
-  reshuffleOn = false,
-  reshuffleLit = false,
+  reshuffleOn,
+  reshuffleLit,
   // v17.6.0: separation between bookings, in minutes (0 = feature off). A SCALAR
   // from App rather than the TURN_BUFFER live binding, because React.memo cannot
   // see a live binding — the same reason hoursSig/layoutSig exist.
@@ -643,29 +648,29 @@ export const TimelineView = memo(function TimelineView({
   // changed elsewhere while this device slept arrive all at once. A change
   // then is a catch-up, not something happening now, so it does not fade
   // (useEnterLeave's opts.quiet; measured on the tablet in its header).
-  catchingUp = false,
+  catchingUp,
   // The memo-busting layout identity (App's `layout` state; the note above the component).
   // /code-review: read here too, as one of useEnterLeave's deps.
-  layoutSig = null,
+  layoutSig,
   // v18.14.0 (H7): App draws this card's toolbar elsewhere (lib/compact-shell.js).
-  toolbarFolded = false,
-  rowSize = null, onRowSize, showRowBtns = false, zoomMark = false,   // v19.1.0
+  toolbarFolded,
+  rowSize, onRowSize, showRowBtns, zoomMark,   // v19.1.0
   // v19.1.0: `full` is the full-screen card, whose controls draw in the bar's slot.
-  full = false, barSlot = null, onFull = null,
+  full, barSlot, onFull,
   // v19.1.0: Fit height, this device's (hooks/useRowFit.js), and its smallest row.
   // Scalars, so the memo holds.
-  fitRows = false, canFit = false, minRow = FIT_ROW_MIN.def,
+  fitRows, canFit, minRow = FIT_ROW_MIN.def,
   // v18.14.0 (H2): Larger text, this device's setting. A scalar, so the memo holds.
-  largeText = false,
+  largeText,
   // v18.14.0 (correction 2): Tint indoor tables, the same kind of setting.
   indoorTint = true,
   // v18.16.0: an empty cell starts a booking. `cellBook` is this device's switch
   // (useShellPrefs, a scalar); `onNewAt(tableId, time)` is App's `newAtCell`.
-  cellBook = true, onNewAt = null,
+  cellBook = true, onNewAt,
   // v18.16.0: a block dragged sideways takes another time. `onRetime(id, time)`
   // is App's `retimeBooking`; the other two are what the row says first, as
   // `onDropPreview` / `onDropCheck` are for a drop on another table.
-  onRetime = null, onRetimePreview = null, onRetimeCheck = null,
+  onRetime, onRetimePreview, onRetimeCheck,
 }) {
   const textSz = largeText ? TL_LARGE : TL_NORMAL;
   const scrollRef = useRef(null);
@@ -681,80 +686,14 @@ export const TimelineView = memo(function TimelineView({
   const [quickHandoff, setQuickHandoff] = useState(false);
   if (quickStatus && quickHandoff) setQuickHandoff(false);
   function handOffQuick() { setQuickHandoff(true); setQuickStatus(null); }
-  // v17.0.0 correction: the table row a drag currently hovers (highlight).
-  const [dragHover, setDragHover] = useState(null);
-  // v18.14.0 (H5): the booking dragged over that row, null over its own row,
-  // which is no target. Two plain values rather than one object: a block reports
-  // every frame, and a value that has not moved must not re-render the grid.
-  const [dragOver, setDragOver] = useState(null);
-  // v18.14.0 (correction 17, Patryk): what a settled finger has been told this drag,
-  // per row, and where it has been still since.
-  const [dropChecks, setDropChecks] = useState(NO_CHECKS);
-  const dropRest = useRef({ y: 0, at: 0 });
-  // v18.16.0: the time a sideways drag has reached ("19:30"), null in a table
-  // drag and while the block stands on its own minute. A third plain value, for
-  // the reason the other two are: it changes once a quarter, not once a frame.
-  const [dragTime, setDragTime] = useState(null);
   // v18.16.0: the cell marker's handle (CellMarker, above), and which kind of
   // pointer pressed an empty cell, so the click that follows knows whether it is
   // a mouse's (open) or a finger's (select). Null when the press began anywhere
   // else: the click that ends a drag lands on the grid too.
   const cellRef = useRef(null);
   const cellDown = useRef(null);
-  function hoverRow(table, id, home, y) {
-    // v18.16.0: a drag over the rows takes the cell marker with it.
-    if (table != null && cellRef.current) cellRef.current.hide();
-    setDragHover(table);
-    setDragOver(table == null || table === home ? null : id);
-    setDragTime(null);
-    if (table == null) { setDropChecks(NO_CHECKS); return; }
-    if (Math.abs(y - dropRest.current.y) > DROP_REST_SLOP) dropRest.current = { y: y, at: performance.now() };
-  }
-  // v18.16.0: the same report from a time drag. The row is the block's own, which
-  // `hoverRow` treats as no target, so this has its own door: the row lights and
-  // says what the release would do at `time`. Null is the block back on its own
-  // minute, where a release changes nothing. `x` is where the finger is, for the
-  // same "has it stopped" clock the table drag keeps on `y` (one drag has one
-  // axis, so the two never share it at once).
-  function hoverTime(home, id, time, x) {
-    if (cellRef.current) cellRef.current.hide();
-    setDragHover(time == null ? null : home);
-    setDragOver(time == null ? null : id);
-    setDragTime(time);
-    if (time == null) { setDropChecks(NO_CHECKS); return; }
-    if (Math.abs(x - dropRest.current.y) > DROP_REST_SLOP) dropRest.current = { y: x, at: performance.now() };
-  }
-  // Asked once per row, not per pointer frame: it changes with the row, and with
-  // nothing else, for as long as the finger stays on one.
-  // v18.16.0: and once per quarter in a time drag, which asks the other question.
-  const dropHint = useMemo(() => {
-    if (dragHover == null || dragOver == null) return null;
-    if (dragTime != null) return onRetimePreview ? onRetimePreview(dragOver, dragTime) : null;
-    return onDropPreview ? onDropPreview(dragOver, dragHover) : null;
-  }, [dragHover, dragOver, dragTime, onDropPreview, onRetimePreview]);
-  // v18.14.0 (correction 17, Patryk): with the Optimiser on, "Moves …" is a guess, and
-  // the real answer is too heavy for a drag (`dropPreview`'s header has the numbers).
-  // So the row asks once the finger has stopped: amber at once, then the plan once
-  // per row per drag. Stopped means still, not merely on the row, because a slow drag
-  // across rows spends longer than `DROP_REST_MS` on each, and this is the one call
-  // here that can hold a frame. A check that agrees leaves the row exactly as it was.
-  const unsureRow = dropHint && dropHint.unsure ? dragOver + "|" + dragHover + (dragTime != null ? "|" + dragTime : "") : null;
-  const rowHint = (unsureRow && dropChecks[unsureRow]) || dropHint;
-  useEffect(() => {
-    const ask = dragTime != null ? onRetimeCheck : onDropCheck;
-    if (!unsureRow || dropChecks[unsureRow] || !ask) return undefined;
-    let timer = 0;
-    function check() {
-      const left = dropRest.current.at + DROP_REST_MS - performance.now();
-      if (left > 0) { timer = setTimeout(check, left); return; }
-      const sure = ask(dragOver, dragTime != null ? dragTime : dragHover);
-      if (!sure) return;
-      const said = sure.text === dropHint.text ? dropHint : { ...sure, corrects: true };
-      setDropChecks((c) => ({ ...c, [unsureRow]: said }));
-    }
-    timer = setTimeout(check, DROP_REST_MS);
-    return () => clearTimeout(timer);
-  }, [unsureRow, dropChecks, dropHint, dragOver, dragHover, dragTime, onDropCheck, onRetimeCheck]);
+  // What the row under a dragged block says (`DropHint` draws it).
+  const { dragHover, rowHint, hoverRow, hoverTime } = useDropHint({ cellRef, onDropPreview, onDropCheck, onRetimePreview, onRetimeCheck });
   const isToday = date === today;
   const totalMins = (GRID_CLOSE - OPEN) * 60;
   const gridW = Math.max(320, totalMins * zoom * 1.2);
@@ -1033,9 +972,6 @@ export const TimelineView = memo(function TimelineView({
     const booked = b.status === "seated" ? b.originalDuration || b.duration : 0;
     return { id: b.id, s: s, e: s + Math.max(liveBarDur(b, nowMins, today), booked, 1), b: b };
   })).map((lane) => lane.map((it) => it.b));
-  // Rows sit below the header strip AND, when it is there, below the Unplaced
-  // row — `tableForClientY` needs the offset, or every drop lands rows low.
-  const UNPLACED_GAP = 4;
   // v19.1.0: the row's height is the text size's, or what lets every row fit the
   // screen. One object still, so nothing on the grid can disagree with its row.
   const cardRef = useRef(null);
@@ -1060,86 +996,12 @@ export const TimelineView = memo(function TimelineView({
   useEffect(() => {
     if (cellRef.current) cellRef.current.hide();
   }, [date, gridW, sz, bookings, blocks, cellOn]);
-  const unplacedH = unplacedHeight(unplacedLanes.length, sz.rowH, UNPLACED_GAP);
-  // v18.3.2 (O4): the row EASES to that height, in both columns at once, so
-  // the table rows below it, their labels and their blocks travel together.
-  // Measured on DEV before: it mounted at full height, so the labels and row
-  // lines jumped 48px in one frame; and when a booking's tables changed in the
-  // same commit, useFlip read the shift as a move, so a block on 1B started
-  // over 1A and slid down into its own row (−48px, −16 by 165ms, 0 at 385ms).
-  // `unplacedRow` is how many lanes the row is heading for, whether it is on
-  // its way there (`moving`, and `grow` while the last change made it taller)
-  // and the most lanes it has drawn since it last stood still (`held`). While
-  // it moves the height transitions on --t-shift from wherever it was, so
-  // nothing below has moved yet when useFlip measures the commit that started
-  // it, and a change that lands mid-way carries on from there: a row opened
-  // and emptied again inside the 385ms closes from where it got to. (The first
-  // version compared the target with the height it last SETTLED at, which
-  // calls that second change "no change" and snaps the row shut.) It settles a
-  // frame-timed hold after the last change (`afterFrame`, then exitHold), which
-  // also re-baselines useFlip (below). A replacement goes straight to the new
-  // height, as useEnterLeave treats one: a date change or the first load (the
-  // same key), a catch-up nobody watched, or a change while the page is
-  // hidden, which would otherwise ease on wake.
+  // The Unplaced row's height, and the ease to it, in both columns at once. A replacement
+  // (`unplacedKey`: another day, or the first load) goes straight there.
   const unplacedKey = date + (bookingsReady ? "" : "|loading");
-  const unplacedCount = unplacedLanes.length;
-  const [unplacedRow, setUnplacedRow] = useState({ key: unplacedKey, lanes: unplacedCount, moving: false, grow: false, held: unplacedCount });
-  if (unplacedRow.key !== unplacedKey || (unplacedRow.lanes !== unplacedCount && (catchingUp || pageHidden()))) {
-    setUnplacedRow({ key: unplacedKey, lanes: unplacedCount, moving: false, grow: false, held: unplacedCount });
-  } else if (unplacedRow.lanes !== unplacedCount) {
-    setUnplacedRow({ key: unplacedKey, lanes: unplacedCount, moving: true, grow: unplacedCount > unplacedRow.lanes, held: Math.max(unplacedRow.held, unplacedCount) });
-  }
-  useEffect(function () {
-    if (!unplacedRow.moving) return undefined;
-    return afterFrame(function () {
-      setUnplacedRow(function (r) { return { key: r.key, lanes: r.lanes, moving: false, grow: false, held: r.lanes }; });
-    }, exitHold("shift"));
-  }, [unplacedRow]);
-  const unplacedEasing = unplacedRow.moving;
-  // While it moves, the row keeps the lanes it is leaving: the label column
-  // clips its word away instead of dropping it first, and a booking that left
-  // the day from a held lane fades where it was. A held lane draws no live
-  // block: a booking placed again is on its table, and useFlip carries it
-  // there on the same curve as this height, so it does not move on screen.
-  const heldLanes = Math.max(unplacedCount, unplacedRow.held);
-  // v18.14.0 (H2): the row's height also follows the text size, and it eases with
-  // the table rows beside it, which carry the same transition at all times. This
-  // box needs the hold because a date change must still snap it.
-  const [easedRowH, setEasedRowH] = useState(sz.rowH);
-  const sizeEasing = easedRowH !== sz.rowH;
-  useEffect(function () {
-    if (!sizeEasing) return undefined;
-    return afterFrame(function () { setEasedRowH(sz.rowH); }, exitHold("shift"));
-  }, [sizeEasing, sz.rowH]);
-  const unplacedBox = {
-    position: "relative",
-    height: unplacedH + "px",
-    transition: unplacedEasing || sizeEasing ? "height " + M.shift : "none"
-  };
-  // The label column clips while the row eases, so "Unplaced" never draws over
-  // the 1A label sliding under it. The grid column does not: clipped, a booking
-  // that lost its table on 1A vanished at the commit (the box starts at 0) and
-  // wiped back in where it already stood (measured on DEV), and one coming up
-  // from a lower row was hidden for most of its slide. While the row GROWS its
-  // blocks paint over the table rows instead, or 1A's grid lines cross the one
-  // that just arrived. Not while it shrinks: the booking that left it is on a
-  // table row then, and lifted, the emptying row's lines crossed it (measured).
-  const unplacedLabelBox = { ...unplacedBox, overflow: unplacedEasing ? "hidden" : "visible" };
-  const unplacedGridBox = { ...unplacedBox, zIndex: unplacedEasing && unplacedRow.grow ? 1 : undefined };
-  // The row's edge, in both columns: its dashed line and (in the grid) its grid
-  // lines, over the box less the gap. At rest that is the lanes' height; while
-  // the row eases it follows the box, so the line travels with the table rows
-  // and the grid lines (semi-transparent) are never drawn twice over theirs. It
-  // clips, so below 1px the line is gone rather than lying on the header's edge.
-  // v18.14.0 (correction 1): it carries the row's rose ground too, so the tint
-  // stops on the dashed line and eases with the row, and neither column needs
-  // a hold of its own.
-  const unplacedEdge = {
-    position: "absolute", top: 0, left: 0, right: 0,
-    height: "calc(100% - " + UNPLACED_GAP + "px)",
-    overflow: "hidden",
-    background: "var(--tl-unplaced-bg)"
-  };
+  const { unplacedH, heldLanes, unplacedLabelBox, unplacedGridBox, unplacedEdge, rowsMoving } = useUnplacedRow({
+    unplacedKey, unplacedCount: unplacedLanes.length, rowH: sz.rowH, catchingUp
+  });
   // Drawn over the last lane's last pixel, never below the lanes, so the box,
   // the label column and `unplacedH` agree to the pixel (v18.2.0 measured: a
   // border that added 1px put the rows 1px below where `tableForClientY` and
@@ -1248,8 +1110,6 @@ export const TimelineView = memo(function TimelineView({
   // since the last pass: `flipSig` is the assignment the last commit drew, and
   // it is written in a passive effect, after useFlip's layout effect has read it.
   const flipSig = useRef(assignSig);
-  // v19.1.0: a row height that eases moves every row the same way.
-  const rowsMoving = unplacedRow.moving || sizeEasing;
   const flipRef = useFlip([assignSig, rowsMoving], function () { return flipSig.current === assignSig; });
   useEffect(function () { flipSig.current = assignSig; }, [assignSig]);
   // While the row moves, the baseline follows it a frame at a time (useFlip's

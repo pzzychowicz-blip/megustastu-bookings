@@ -45479,3 +45479,14 @@ the grid's minute and asks the key its height, so both hand their elements back 
 grid" would have passed for ever once it had a file of its own; it reads where the ruler is mounted now.
 
 *Gate (commit 34):* main entry 615.60 kB / 190.09 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 35 — the row's warning and the Unplaced row's height are hooks, and thirty more empty defaults go (#17).** `useDropHint`:
+which row a drag is over, and what a release there would do. `useUnplacedRow`: that row's height on its way. Moved line for line,
+their effects in the order they had. `TimelineView` also had 30 defaults of `= null` or `= false` on what is asked for before it is
+used. Without them it is at 56, from 110, and no function of the Timeline is above 60.
+- **Two lint warnings went with one of those defaults.** With `scrollDateRef = null` the check did not know it for a ref, and read
+  `scrollDateRef.current = date` as changing a prop.
+- A count that falls can also be the check giving up, so a fault was planted in each part. It is seen in the view, the block, its
+  line and both hooks. It is not seen in `useBlockDrag`, and before this session it was not seen anywhere in the block.
+
+*Gate (commit 35):* main entry 615.82 kB / 190.19 kB gz, 6518 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.

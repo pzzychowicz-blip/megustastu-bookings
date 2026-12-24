@@ -131,7 +131,8 @@ describe("the surfaces read the ONE rule", () => {
     // `unplacedH` is where the box is heading; while it eases, only its live
     // bottom says where the rows are, or a drop lands a row off.
     expect(Timeline).toMatch(/const top = u \? u\.getBoundingClientRect\(\)\.bottom : gridTop \+ unplacedH;/);
-    expect(Timeline).toMatch(/const unplacedH = unplacedHeight\(unplacedLanes\.length, sz\.rowH, UNPLACED_GAP\);/);
+    expect(Timeline).toMatch(/const unplacedH = unplacedHeight\(unplacedCount, rowH, UNPLACED_GAP\);/);
+    expect(Timeline, "the height is the lanes drawn, at the row's own height").toMatch(/\bunplacedH\b[^}]*\} = useUnplacedRow\(\{\s*unplacedKey, unplacedCount: unplacedLanes\.length, rowH: sz\.rowH, catchingUp\s*\}\)/);
   });
 
   it("no cell keys its FLIP id on tables[0] any more", () => {
