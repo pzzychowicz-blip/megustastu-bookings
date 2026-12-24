@@ -44966,3 +44966,8 @@ turnaround tail in Light. A tap on it opens the form, a right-click the status c
 Still short of room, as before: a name inside a block that also wears its "~15m", 25px at 1.5x and none at 1x.
 
 *Gate (commit 8):* main entry 581.59 kB / 177.78 kB gz, 6072 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 9 — the Running late row of a party that has just sat down folds as it was.** It read "(20:24) — 0 min late" for
+the length of its fold, because the booking was still there to draw it from.
+
+*Gate (commit 9):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.

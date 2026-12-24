@@ -60,7 +60,7 @@ words to look for: read it there before changing what it is about.
 
 - **StatusNow.jsx** (v19.2.0, Patryk) — "Status [Confirmed]  Change to:", over the form's status buttons. Every status's badge stands in one cell and one is seen, so a change moves nothing; an always-mounted `role="status"` says it, since the pressed button has gone from under its focus. "Change to:" ends this line and never starts the buttons' own: there, four of them did not fit the form's width.
 
-- **LateBanner.jsx** — the "Running late" section: one row per today's late confirmed booking (`BannerRows`), per-row ✕ (App's dismissal Set; List and Timeline keep the unfiltered `lateMap`). No show → `doCancelBooking(id, true)`.
+- **LateBanner.jsx** — the "Running late" section: one row per today's late confirmed booking (`BannerRows`), per-row ✕ (App's dismissal Set; List and Timeline keep the unfiltered `lateMap`). No show → `doCancelBooking(id, true)`. **A row whose party is no longer late renders null** (v19.2.0), or it folds away saying "0 min late".
 
 - **BannerRows.jsx** — the shared per-row lifecycle (`useRevealRows`) for the strip's row sections and the reminders, taking `renderRow(id)`. **It renders ROWS ONLY**: the pane, header and collapse are `NotificationStrip`'s, so one collapse bounds the strip's total height. **Its padding-and-hairline wrapper is null when the row is** (v18.19.0), or a leaving row folds as an empty box. **The hairline is always 1px; only its colour shows it**, or a row arriving or leaving steps the rows 1px. Leaving rows are `inert`, drawn in the caller's order (`useLeavingOrder`).
 

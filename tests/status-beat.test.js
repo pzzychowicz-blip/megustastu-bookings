@@ -114,6 +114,13 @@ describe("the List", () => {
   });
 });
 
+// Measured on DEV: a late party seated from the Timeline left a row reading "0 min late".
+describe("the Running late row of a party that has just sat down", () => {
+  it("folds as it last looked, drawn from Reveal's cache", () => {
+    expect(code("src/components/LateBanner.jsx")).toContain("if (!b || !(id in lateMap)) return null;");
+  });
+});
+
 describe("a block's fill on its way", () => {
   const hook = code("src/hooks/useStatusFlow.js");
   const css = readFileSync("src/index.css", "utf8");

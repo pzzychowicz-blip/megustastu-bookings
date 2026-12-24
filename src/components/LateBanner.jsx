@@ -34,7 +34,10 @@ export function LateBanner({ lateMap, bookings, nowMins, today = "", onNoShow, o
 
   function renderRow(id) {
     const b = byId.get(id);
-    if (!b) return null;
+    // v19.2.0: nor for one that is not late any more. Seated, it is still in `bookings`, so
+    // its row folded away saying "(20:24) — 0 min late"; null, and Reveal folds the row as
+    // it last looked.
+    if (!b || !(id in lateMap)) return null;
     const offerNoShow = lateMap[id] === "noshow";
     // v17.15.6: both controls carry the BOOKING. One row per late party, so in
     // the source this was one string and on a busy evening it was six identical
