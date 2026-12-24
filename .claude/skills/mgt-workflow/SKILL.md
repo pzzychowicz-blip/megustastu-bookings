@@ -160,7 +160,7 @@ and exits non-zero if any of them fails. The reason for each step is in `scripts
   (`tests/CLAUDE.md`), a CI job of its own, about 25 s. Run it before a commit that touches
   saving, signing in, the forms or the Timeline, and always in the ship run. It and
   `test:rules` use the same ports, so one after the other.
-- **Lint is capped at 60 warnings.** Lower the cap when warnings go; raising it is his call.
+- **Lint is capped at 58 warnings.** Lower the cap when warnings go; raising it is his call.
 - **Red?** First see whether the same test fails on `origin/main`: a stale date once turned
   every branch red. Check in a temporary clone, never with a bare `git stash`, because every
   worktree shares the stash.

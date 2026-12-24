@@ -45490,3 +45490,7 @@ used. Without them it is at 56, from 110, and no function of the Timeline is abo
   line and both hooks. It is not seen in `useBlockDrag`, and before this session it was not seen anywhere in the block.
 
 *Gate (commit 35):* main entry 615.82 kB / 190.19 kB gz, 6518 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 36 — the lint cap goes from 60 to 58**, the count after the two `scrollDateRef` warnings left with that default.
+
+*Gate (commit 36):* main entry 615.82 kB / 190.19 kB gz, 6518 tests, lint ✖ 58 (0 errors), check:style OK.
