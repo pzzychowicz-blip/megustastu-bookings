@@ -622,10 +622,15 @@ export function applyEdit(input){
     // that already exists hostage to it.
     if(seatingNow){const noTable=seatRefusal(seatB);if(noTable) return refuse(noTable);}
     if(orig&&f.date!==orig.date) return refuse("A seated booking can't be moved to another date — change the status first.","date");
-    const fitRefusal=seatedFitRefusal(size,seatB?seatB.tables:[]);
-    if(fitRefusal) return refuse(fitRefusal);
-    const lockedClash=pinnedClashParties(fin,f.date,editId).locked;
-    if(lockedClash.length) return refuse(pinnedClashRefusal(lockedClash[0]));
+    // v19.3.0: these two for a save that moves what they are about, as C2 above and
+    // the hand-kept refusal below. Asked of every save, a party that had stayed into the
+    // next one's time (the app itself writes its longer stay) could not be given a note.
+    if(seatingNow||recheck){
+      const fitRefusal=seatedFitRefusal(size,seatB?seatB.tables:[]);
+      if(fitRefusal) return refuse(fitRefusal);
+      const lockedClash=pinnedClashParties(fin,f.date,editId).locked;
+      if(lockedClash.length) return refuse(pinnedClashRefusal(lockedClash[0]));
+    }
   }
   // v18.3.2: hand-placed tables kept through a window change. Whoever the
   // pass could move is already moved (`applyOpt` places every unlocked
@@ -841,9 +846,10 @@ export function occurrenceBooking(rule,date){
 // This is the save's question asked of the day as it stands, with the draft's
 // window applied to the booking and its tables kept. No optimiser pass: the
 // save's pass moves neither a locked party nor a block, which are the only
-// things these refusals name, so they read the same before it as after it. A
-// hand-kept booking is asked only when the window moved (`recheck` in
-// `applyEdit`); a seated one always, as `applyEdit` asks it. Seating a booking
+// things these refusals name, so they read the same before it as after it.
+// Asked only of a draft that moves what the tables answer for (`recheck`), as
+// `applyEdit` asks: a clash that stands already is not this save's (v18.3.2 for
+// a hand-kept booking, v19.3.0 for a seated one). Seating a booking
 // (it was not seated) is left out: the seat-clash prompt asks about that table
 // before any save. So is a seated booking moved to another date: Save refuses
 // that first, on the Date field.
@@ -851,10 +857,7 @@ export function occurrenceBooking(rule,date){
 // v18.3.4: moved here from booking-logic.js, and the window is the save's own
 // (`editWindow`): the length, the un-seat's restored start and the revival were
 // a copy of `doSaveEdit`'s, the ninth copy of a booking's fields ROADMAP #13
-// counted. The moved test is `recheck` less its Clear term: a hand-kept draft
-// has changed nothing else `needsR` reads (`keepsHandTables`), and a Clear is
-// never kept, so the form, which asks only when `tablesKept`, never asks one.
-// The function answers as it did for every draft.
+// counted.
 //
 // ── v18.4.10: the tables a person PICKED in the form ───────────────────────
 // `pickedRefusal` is the save's check on `manualTables`, moved here so the form
@@ -888,7 +891,7 @@ export function keptRefusal(list,orig,draft,blocks){
   const seated=draft.status==="seated"&&orig.status==="seated"&&draft.date===orig.date;
   if(!hand&&!seated) return null;
   const w=editWindow(orig,draft);
-  if(hand&&!(draft.time!==orig.time||w.planChanged||w.revived||!!w.unseat)) return null;
+  if(!w.recheck) return null; // nothing the tables answer for has moved, so Save does not ask
   const day=(list||[]).map(function(b){
     return b.id===orig.id?Object.assign({},b,{time:w.time,duration:w.duration,status:draft.status,tables:orig.tables}):b;
   });

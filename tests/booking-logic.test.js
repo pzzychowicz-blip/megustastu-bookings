@@ -3048,19 +3048,45 @@ describe("keptRefusal — what Save will say about the tables it keeps (v18.3.3)
     expect(saved(day, { customDur: 150 })).toBe(keptRefusal(day, day[0], draftOf(day[0], { customDur: 150 }), []));
   });
 
-  it("a SEATED booking is asked about its locked clashes whatever moved", () => {
-    // customDur is what openEdit puts in the form for a 150-minute plan.
-    const s = mk({ id: "x", name: "Sat", time: "19:00", status: "seated", tables: ["4"], duration: 150, originalDuration: 150 });
+  // v19.3.0: it was asked whatever moved. The app writes a longer stay by itself, so a
+  // party that had stayed into the next one's time could not be given a note any more.
+  describe("a SEATED booking", () => {
+    // As the app stores it: booked for 90 minutes from 19:00, there for 150.
+    const s = mk({ id: "x", name: "Sat", time: "19:00", status: "seated", tables: ["4"], duration: 150, customDur: 150, originalDuration: 90 });
     const day = [s, mk({ id: "z", name: "Rita", time: "20:45", tables: ["4"], _locked: true, _manual: true })];
     const want = "Table 4 is also held by Rita at 20:45, who is locked to it. Assign different tables.";
-    expect(keptRefusal(day, s, draftOf(s, { customDur: 150 }), [])).toBe(want);
-    expect(saved(day, {})).toBe(want);
-    expect(keptRefusal([s], s, draftOf(s, { customDur: 150 }), [])).toBe(null);
-    expect(saved([s], {})).toBe(null);
-    // Save refuses a seated date change first, with its own field error.
-    expect(keptRefusal(day, s, draftOf(s, { customDur: 150, date: "2099-06-16" }), [])).toBe(null);
-    expect(saveEdit(day, "x", { date: "2099-06-16" }).refusal).toEqual(
-      { message: "A seated booking can't be moved to another date — change the status first.", field: "date" });
+    const both = (list, change) => [keptRefusal(list, list[0], Object.assign(draftFromBooking(list[0]), change), []), saved(list, change)];
+
+    it("is not asked about a clash that stands already by a save that leaves its window alone", () => {
+      for (const change of [{}, { notes: "cake at ten" }, { name: "Sat Roca", deposit: 20, tags: ["birthday"] }, { status: "completed" }]) {
+        expect(both(day, change), JSON.stringify(change)).toEqual([null, null]);
+      }
+      const plan = saveEdit(day, "x", { notes: "cake at ten" });
+      expect(plan.fin[0]).toMatchObject({ notes: "cake at ten", tables: ["4"], time: "19:00", duration: 150, status: "seated" });
+      expect(plan.fin[1], "and nobody else is moved for it").toMatchObject({ tables: ["4"], time: "20:45" });
+    });
+    it("is asked by one that moves it", () => {
+      for (const change of [{ customDur: 180 }, { time: "19:30" }, { size: 1 }]) {
+        expect(both(day, change), JSON.stringify(change)).toEqual([want, want]);
+        expect(both([s], change), "nobody in the way: " + JSON.stringify(change)).toEqual([null, null]);
+      }
+    });
+    it("nor about a table that no longer seats it, until its size is what changes", () => {
+      const tight = mk({ id: "x", time: "19:00", status: "seated", tables: ["4"], size: 3 });
+      expect(both([tight], { notes: "cake at ten" })).toEqual([null, null]);
+      expect(both([tight], { size: 5 })).toEqual([seatedFitRefusal(5, ["4"]), seatedFitRefusal(5, ["4"])]);
+    });
+    it("cannot be moved to another date: Save says so on the field, first", () => {
+      expect(keptRefusal(day, s, Object.assign(draftFromBooking(s), { date: "2099-06-16" }), [])).toBe(null);
+      expect(saveEdit(day, "x", { date: "2099-06-16" }).refusal).toEqual(
+        { message: "A seated booking can't be moved to another date — change the status first.", field: "date" });
+    });
+  });
+  it("SEATING a party asks both, whatever else the save changes", () => {
+    const b = (o) => mk(Object.assign({ id: "x", time: "19:00", tables: ["4"], _locked: true, _manual: true }, o));
+    expect(saved([b({ size: 3 })], { status: "seated" })).toBe(seatedFitRefusal(3, ["4"]));
+    expect(saved([b(), mk({ id: "z", name: "Rita", time: "19:30", tables: ["4"], status: "seated" })], { status: "seated" }))
+      .toBe("Table 4 is also held by Rita at 19:30, who is seated. Assign different tables.");
   });
 
   it("a SEATED party grown past its tables: Save's fit refusal, before its clashes (/code-review)", () => {

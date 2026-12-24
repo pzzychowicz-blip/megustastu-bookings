@@ -45271,3 +45271,19 @@ which has its test now. Not run against Meta: production has no WhatsApp yet, an
 
 *Gate (commit 16):* main entry 597.13 kB / 183.38 kB gz (unchanged, server code only), 6368 tests, lint ✖ 60 (0 errors),
 check:style OK.
+
+**Commit 17 — a note on a seated party is not refused for a clash it did not make.** Found by running the scan's own proof
+of #2 on the finished work: the form followed the other device, and Save then refused the note, because the party the script
+had made 3 no longer fitted its table for 2. The refusal is older than this version (v18.0.0 session 8), and its second half
+is met on an ordinary evening: the app writes a longer stay by itself, so a party that stays into the time of the next one,
+if that one was placed by hand, could not be saved at all, not even a note or a deposit.
+- Both refusals (the table too small, the table also held by a locked or seated party) are asked by a save that seats the
+  party or moves its time, length or size, and by no other. The form's line over the buttons asks the same, as it must.
+- Not a new decision: C2 of that same session and v18.3.2 say it for the two refusals beside these ("refusing every later
+  save of it would hold a notes edit hostage to a state the person editing did not create"). A v18.3.3 test held the old
+  answer, written so that the form's line and Save agreed; it holds the new one, over what the app really stores.
+Proof: `stale.py` in the real app, with the other device seating the party while the form is open: still seated at 20:08 with
+3 guests, the note saved, the history "notes updated" alone. The scan's `stale-form` cases (seated, changed, cancelled and
+completed elsewhere) keep the other device's change and the note, all four. Five faults put in by hand, five caught.
+
+*Gate (commit 17):* main entry 597.09 kB / 183.36 kB gz, 6372 tests, rules suite 356, lint ✖ 60 (0 errors), check:style OK.
