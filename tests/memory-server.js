@@ -16,11 +16,13 @@
 //                              plant a write the real database would never take
 //   seed(tree)                 a console edit, which no rule binds
 //   writes                     every write that arrived, in order, and whether it was taken
+//   skew                       ms its clock is ahead of the device's
 //
-// It does what the hooks under test need and throws for the rest (queries, transactions,
-// onDisconnect, server timestamps), so a missing part is an error and never a wrong answer.
+// It does what the hooks under test need and throws for the rest (transactions, a query by
+// a field the rules do not index), so a missing part is an error and never a wrong answer.
 
-import { keysOf, mayRead, mayWrite, readAt, stored, writeAt } from "./memory-rules.js";
+import { indexesAt, keysOf, mayRead, mayWrite, readAt, stored, writeAt } from "./memory-rules.js";
+import { answer as queryAnswer } from "./memory-query.js";
 
 const servers = new Map();   // host → server, for the socket to find its own
 
@@ -33,12 +35,15 @@ export class MemoryServer {
     this.auth = auth;          // who the device under test is signed in as, or null
     this.tree = null;
     this.latency = 10;
+    this.skew = 0;
     this.up = true;
     this.refuse = null;
     this.writes = [];
     this.sockets = new Set();
     servers.set(host, this);
   }
+
+  now() { return Date.now() + this.skew; }
 
   close() { servers.delete(this.host); this.goDown(); }
 
@@ -57,15 +62,21 @@ export class MemoryServer {
     this.up = false;
     const open = [...this.sockets];
     this.sockets.clear();
-    open.forEach((socket) => socket.drop());
+    open.forEach((socket) => { this.leave(socket); socket.drop(); });
   }
   comeBack() { this.up = true; }
+
+  // What a device asked to have written once it is gone (`onDisconnect`), by the rules as
+  // they stand then. Here at once; a real server first waits to be sure, up to a minute.
+  leave(socket) {
+    socket.last.splice(0).forEach(({ path, patch }) => this.take(this.auth, path, patch));
+  }
 
   accept(socket) {
     if (!this.up) { socket.drop(); return; }
     this.sockets.add(socket);
     socket.onopen?.();
-    this.tell(socket, { t: "c", d: { t: "h", d: { ts: Date.now(), v: "5", h: this.host, s: "memory" } } });
+    this.tell(socket, { t: "c", d: { t: "h", d: { ts: this.now(), v: "5", h: this.host, s: "memory" } } });
   }
 
   // In order, whatever `latency` was changed to in between.
@@ -85,14 +96,29 @@ export class MemoryServer {
     const { r, a, b } = message.d;
     const answer = (body) => this.tell(socket, { t: "d", d: { r, b: body } });
     if (a === "s" || a === "unauth") { answer({ s: "ok", d: "" }); return; }
-    if (a === "n") { socket.listens.delete(b.p); answer({ s: "ok", d: "" }); return; }
-    if ((a === "q" || a === "g") && !hasQuery(b.q)) {
+    if (a === "n") { socket.listens.delete(b.p + "|" + (b.t || "")); answer({ s: "ok", d: "" }); return; }
+    if (a === "q" || a === "g") {
       const keys = keysOf(b.p);
-      if (!mayRead(this.tree, keys, this.auth, Date.now())) { answer(refused); return; }
-      if (a === "g") { answer({ s: "ok", d: readAt(this.tree, keys) }); return; }
-      socket.listens.add(b.p);
-      this.push(socket, b.p);
+      const query = hasQuery(b.q) ? b.q : null;
+      if (query && !indexesAt(keys).includes(query.i)) throw new Error("memory-server: the rules have no .indexOn " + query.i + " for /" + b.p + ", so Firebase would send every row");
+      if (!mayRead(this.tree, keys, this.auth, this.now())) { answer(refused); return; }
+      const listen = { path: b.p, query, tag: b.t };
+      if (a === "g") { answer({ s: "ok", d: this.seen(listen) }); return; }
+      socket.listens.set(b.p + "|" + (b.t || ""), listen);
+      this.push(socket, listen);
       answer({ s: "ok", d: {} });
+      return;
+    }
+    if (a === "o" || a === "om") {
+      const patch = a === "o" ? { "": b.d } : b.d;
+      if (!this.allows(this.auth, b.p, patch).ok) { answer(refused); return; }
+      socket.last.push({ path: b.p, patch });
+      answer({ s: "ok", d: "" });
+      return;
+    }
+    if (a === "oc") {
+      socket.last = socket.last.filter((w) => !within(keysOf(b.p), keysOf(w.path)));
+      answer({ s: "ok", d: "" });
       return;
     }
     if ((a === "p" || a === "m") && b.h === undefined) {
@@ -104,23 +130,32 @@ export class MemoryServer {
   }
 
   // One write, all of it or none: every path it names has to pass.
-  take(auth, path, patch) {
+  allows(auth, path, patch) {
+    const now = this.now();
     const paths = Object.keys(patch).map((k) => keysOf(path).concat(keysOf(k)));
-    const after = Object.keys(patch).reduce((tree, k, i) => writeAt(tree, paths[i], stored(patch[k])), this.tree);
+    const after = Object.keys(patch).reduce((tree, k, i) => writeAt(tree, paths[i], stored(patch[k], now)), this.tree);
+    return { paths, after, ok: paths.every((keys) => mayWrite(this.tree, after, keys, auth, now)) };
+  }
+  take(auth, path, patch) {
+    const { paths, after, ok: allowed } = this.allows(auth, path, patch);
     const names = paths.map((keys) => keys.join("/"));
-    const ok = !this.refuse?.(names) && paths.every((keys) => mayWrite(this.tree, after, keys, auth, Date.now()));
+    const ok = allowed && !this.refuse?.(names);
     this.writes.push({ uid: auth && auth.uid, paths: names, ok });
     if (ok) { this.tree = after; this.publish(paths); }
     return ok;
   }
 
   publish(paths) {
-    this.sockets.forEach((socket) => socket.listens.forEach((path) => {
-      const at = keysOf(path);
-      if (paths.some((keys) => within(at, keys) || within(keys, at))) this.push(socket, path);
+    this.sockets.forEach((socket) => socket.listens.forEach((listen) => {
+      const at = keysOf(listen.path);
+      if (paths.some((keys) => within(at, keys) || within(keys, at))) this.push(socket, listen);
     }));
   }
-  push(socket, path) { this.tell(socket, { t: "d", d: { a: "d", b: { p: path, d: this.read(path) } } }); }
+  seen({ path, query }) { return query ? queryAnswer(this.read(path), query) : this.read(path); }
+  // The SDK numbers a listener that has a query, and knows its answers by the number.
+  push(socket, listen) {
+    this.tell(socket, { t: "d", d: { a: "d", b: { p: listen.path, d: this.seen(listen), ...(listen.tag && { t: listen.tag }) } } });
+  }
 
   // ── Another device ─────────────────────────────────────────────────────────
   device(uid, email = uid + "@test") {
@@ -155,7 +190,8 @@ export class MemorySocket {
     const host = new URL(url).host;
     this.server = servers.get(host);
     if (!this.server) throw new Error("memory-server: refused to open a real connection to " + host);
-    this.listens = new Set();
+    this.listens = new Map();
+    this.last = [];
     this.nextAt = 0;
     this.pieces = null;
     setTimeout(() => { if (!this.gone) this.server.accept(this); }, this.server.latency);
@@ -173,6 +209,9 @@ export class MemorySocket {
     const message = JSON.parse(text);
     setTimeout(() => this.server.hear(this, message), this.server.latency);
   }
-  close() { this.gone = true; this.server.sockets.delete(this); }
+  close() {
+    this.gone = true;
+    if (this.server.sockets.delete(this)) this.server.leave(this);
+  }
   drop() { this.gone = true; this.onclose?.(); }
 }

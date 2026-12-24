@@ -25,6 +25,7 @@ export const sdk = { ...(await import(/* @vite-ignore */ pathToFileURL(build).hr
 sdk.forceWebSockets();   // as src/firebase.js does, for its reason
 
 let app = null;
+const others = [];
 let made = 0;
 
 // A fresh database and one device on it, signed in as `uid` (null: signed out).
@@ -44,8 +45,15 @@ export async function reopenDb(server) {
   app = initializeApp({ databaseURL: "https://" + server.host }, "memory-" + (++made));
   firebase.db = sdk.getDatabase(app);
 }
+// A second connection to the same server, for what only another one can see: this device
+// gone. It is signed in as the first; another person's writes are `server.device(uid)`.
+export function secondDb(server) {
+  others.push(initializeApp({ databaseURL: "https://" + server.host }, "memory-" + (++made)));
+  return sdk.getDatabase(others[others.length - 1]);
+}
 export async function closeDb(server) {
   server.close();
+  for (const other of others.splice(0)) await deleteApp(other);
   const was = app;
   app = null;
   firebase.db = null;

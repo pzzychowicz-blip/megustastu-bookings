@@ -19,14 +19,17 @@ const isTree = (v) => v !== null && typeof v === "object";
 
 // ── The tree ─────────────────────────────────────────────────────────────────
 // What the database keeps of a value: no null, no empty object or list, and a list as
-// an object by index.
-export function stored(v) {
+// an object by index. `now` is the server's clock, which `serverTimestamp()` asks for.
+export function stored(v, now) {
   if (v === undefined || v === null) return null;
   if (!isTree(v)) return v;
-  if (".sv" in v) throw new Error("memory-server: server values are not built yet (" + JSON.stringify(v) + ")");
+  if (".sv" in v) {
+    if (v[".sv"] === "timestamp" && now !== undefined) return now;
+    throw new Error("memory-server: this server value is not built yet (" + JSON.stringify(v) + ")");
+  }
   const out = {};
   for (const k of Object.keys(v)) {
-    const child = stored(v[k]);
+    const child = stored(v[k], now);
     if (child !== null) out[k] = child;
   }
   return Object.keys(out).length ? out : null;
@@ -129,4 +132,10 @@ export function mayWrite(before, after, keys, auth, now) {
   const above = path.slice(0, -1).every((l) => !l.node || l.node[".validate"] === undefined
     || readAt(after, l.keys) === null || passes(l.node[".validate"], ctx, l.keys, l.vars));
   return above && validBelow(ctx, path[path.length - 1]);
+}
+
+// The fields a query on this node may be ordered by.
+export function indexesAt(keys) {
+  const node = levels(keys)[keys.length].node;
+  return isTree(node) ? [].concat(node[".indexOn"] || []) : [];
 }

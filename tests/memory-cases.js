@@ -24,6 +24,10 @@ const SEED = {
 const ENFORCED = { settings: { admin: { enforceRoles: true } } };
 const as = (role, more) => ({ ...SEED, ...ENFORCED, roles: { u1: { email: "staff@test", role, ...more } } });
 const on = (at, base, extra) => ({ updatedAt: at, baseUpdatedAt: base, ...extra });
+const NOW = { ".sv": "timestamp" };   // what `serverTimestamp()` sends
+const line = (extra) => ({ at: NOW, uid: "u1", email: "staff@test", kind: "booking", text: "Ana booked", ...extra });
+const logged = (role) => ({ ...as(role), activity: { e1: line({ at: 100 }) } });
+const announced = { schema: { v: 9 }, schemaRev: 4 };
 
 // [what it is, path, patch, allowed, seed (SEED), uid ("u1", null = signed out)]
 export const VERDICTS = [
@@ -70,7 +74,35 @@ export const VERDICTS = [
   ["a standing booking by a manager", "", { recurring: { v: 1 }, recurringRev: 1 }, true, as("manager")],
   ["a reminder by staff given the right", "", { reminders: [{ id: "r" }], remindersRev: 1 }, true, as("staff", { extras: { reminderManage: true } })],
   ["a node nobody has heard of", "", { somewhere: 1 }, false],
+  ["a log line, dated by the server", "activity", { e1: line() }, true],
+  ["a log line dated by the device", "activity", { e1: line({ at: 1800000000000 }) }, false],
+  ["a log line in somebody else's name", "activity", { e1: line({ uid: "u2" }) }, false],
+  ["a log line with another email", "activity", { e1: line({ email: "ben@test" }) }, false],
+  ["a log line written over", "activity", { e1: line({ text: "Nothing" }) }, false, logged("admin")],
+  ["a log line deleted by staff", "activity", { e1: null }, false, logged("staff")],
+  ["a log line deleted by an admin", "activity", { e1: null }, true, logged("admin")],
+  ["the whole log, deleted by an admin", "", { activity: null }, false, logged("admin")],
+  ["a device's own row", "presence", { k1: { email: "x", since: NOW } }, true],
+  ["every device's row at once", "", { presence: null }, false, { presence: { k1: { email: "x" } } }],
+  ["a conversation", "conversations", { "34600": { phoneKey: "34600" } }, true],
+  ["every conversation at once", "", { conversations: null }, false, { conversations: { "34600": { phoneKey: "34600" } } }],
+  ["the WhatsApp number the server is linked to", "waLink", { phoneNumberId: "1" }, false],
+  ["a higher schema", "", { schema: { v: 10 }, schemaRev: 5 }, true, announced],
+  ["a lower schema", "", { schema: { v: 8 }, schemaRev: 5 }, false, announced],
+  ["a higher schema by staff", "", { schema: { v: 10 }, schemaRev: 5 }, false, { ...as("staff"), ...announced }],
+  ["the hours by staff", "settings", { operatingHours: { days: [1] }, operatingHoursRev: 1 }, false, as("staff")],
+  ["the hours by a manager", "settings", { operatingHours: { days: [1] }, operatingHoursRev: 1 }, true, as("manager")],
 ].map(([what, path, patch, allowed, seed = SEED, uid = "u1"]) => ({ what, path, patch, allowed, seed, uid }));
+
+// Resolves once `line` has been said since the last "·".
+async function hear(said, line) {
+  const from = said.lastIndexOf("·");
+  for (let i = 0; i < 400; i++) {
+    if (said.slice(from + 1).includes(line)) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error("never heard: " + line + "\n" + said.join("\n"));
+}
 
 // ── One device's evening, in the order it hears it ───────────────────────────
 // `elsewhere(name, rev)` writes the list from a second device and resolves once it is in.
@@ -79,14 +111,7 @@ export async function story({ sdk, db, elsewhere }) {
   const said = [];
   const list = (v) => (v ? Object.values(v).map((w) => w.name).join(" ") : "nothing");
   const patch = (name, rev) => ({ waitlist: [{ id: name, name }], waitlistRev: rev });
-  const heard = async (line) => {
-    const from = said.lastIndexOf("·");
-    for (let i = 0; i < 400; i++) {
-      if (said.slice(from + 1).includes(line)) return;
-      await new Promise((r) => setTimeout(r, 10));
-    }
-    throw new Error("never heard: " + line + "\n" + said.join("\n"));
-  };
+  const heard = (line) => hear(said, line);
   const send = (name, rev) => {
     const sent = update(ref(db), patch(name, rev)).then(() => said.push("landed"), (e) => said.push("refused " + e.code));
     said.push("sent " + name);
@@ -148,4 +173,115 @@ export const STORY = [
   "landed",
   "·",                       // what is stored, and never "nothing" first
   "number: 4",
+];
+
+// ── A device that comes and goes, seen by another connection ─────────────────
+// `onDisconnect` and the server's clock, which are what "who is on" stands on.
+export async function comings({ sdk, db, other }) {
+  const { ref, onValue, onDisconnect, set, serverTimestamp, goOffline, goOnline } = sdk;
+  const said = [];
+  const row = (key) => ref(db, "presence/" + key);
+  const told = (sent, what) => sent.then(() => said.push(what + " taken"), (e) => said.push(what + " refused " + e.code));
+  onValue(ref(other, "presence"), (s) => {
+    const now = "on: " + (Object.entries(s.val() || {}).map(([k, v]) => k + " " + typeof v.since).join(", ") || "nobody");
+    if (said[said.length - 1] !== now) said.push(now);
+  });
+  await hear(said, "on: nobody");
+  onDisconnect(row("k1")).remove();
+  await set(row("k1"), { since: serverTimestamp() });
+  await hear(said, "on: k1 number");
+  // Asked for and taken back: this one stays.
+  onDisconnect(row("k2")).remove();
+  onDisconnect(row("k2")).cancel();
+  await set(row("k2"), { since: serverTimestamp() });
+  await hear(said, "on: k1 number, k2 number");
+  await told(onDisconnect(ref(db, "somewhere")).set(1), "a last word where none is allowed");
+  said.push("·"); goOffline(db);
+  await hear(said, "on: k2 number");
+  // Back, with nothing asked for this time.
+  said.push("·"); goOnline(db);
+  await set(row("k3"), { since: serverTimestamp() });
+  await hear(said, "on: k2 number, k3 number");
+  said.push("·"); goOffline(db);
+  await new Promise((r) => setTimeout(r, 200));
+  goOnline(db);
+  return said;
+}
+
+export const COMINGS = [
+  "on: nobody",
+  "on: k1 number",
+  "on: k1 number, k2 number",
+  "a last word where none is allowed refused PERMISSION_DENIED",
+  "·",
+  "on: k2 number",
+  "·",
+  "on: k2 number, k3 number",
+  "·",
+];
+
+// ── The log, asked for a part of it ──────────────────────────────────────────
+// `me` is who `db` is signed in as, an admin: only an admin deletes a line.
+export async function log({ sdk, db, me }) {
+  const { ref, onValue, get, push, set, update, query, orderByChild, startAt, endAt, equalTo, limitToLast, serverTimestamp } = sdk;
+  const said = [];
+  const all = ref(db, "activity");
+  const names = (snap) => { const out = []; snap.forEach((c) => { out.push(c.val().text); }); return out.join(" ") || "nothing"; };
+  const id = {};
+  const add = async (text, kind) => {
+    const at = push(all);
+    id[text] = at.key;
+    await set(at, { at: serverTimestamp(), uid: me.uid, email: me.email, kind, text });
+    await new Promise((r) => setTimeout(r, 5));   // the next line is dated later
+  };
+  const part = async (what, ...by) => { said.push(what + ": " + names(await get(query(all, ...by)))); };
+
+  // The last two, as a list that follows. A line is heard twice when the server's date for
+  // it is not the one the device guessed, so a repeat is not said.
+  let latest = "", telling = true;
+  onValue(query(all, orderByChild("at"), limitToLast(2)), (snap) => {
+    const now = "last two: " + names(snap);
+    if (telling && latest !== now) said.push(now);
+    latest = now;
+  });
+  await hear(said, "last two: nothing");
+  await add("a", "booking"); await add("b", "crash"); await add("c", "booking"); await add("d", "crash");
+  await hear(said, "last two: c d");
+  // Never `get(all)` here: it is the SDK's own fault that a list cut by a limit, listened to
+  // at the time, is then left short by the next delete (tests/CLAUDE.md, Gotchas).
+  const at = {};
+  (await get(query(all, orderByChild("at"), limitToLast(9)))).forEach((c) => { at[c.val().text] = c.val().at; });
+  said.push("·");
+  await part("crashes", orderByChild("kind"), equalTo("crash"));
+  await part("a kind there is none of", orderByChild("kind"), equalTo("voucher"));
+  await part("from b", orderByChild("at"), startAt(at.b));
+  await part("up to b", orderByChild("at"), endAt(at.b));
+  await part("b to c", orderByChild("at"), startAt(at.b), endAt(at.c));
+  await part("up to c, the last one", orderByChild("at"), endAt(at.c), limitToLast(1));
+  await part("by a field no line has", orderByChild("guestKey"), limitToLast(2));
+  // One goes, and the one before it comes into the last two. Only where it settles is said:
+  // the device has "c" alone until the server has answered.
+  telling = false;
+  await update(all, { [id.d]: null });
+  await new Promise((r) => setTimeout(r, 200));
+  said.push("·", latest);
+  return said;
+}
+
+export const LOG = [
+  "last two: nothing",
+  "last two: a",
+  "last two: a b",
+  "last two: b c",
+  "last two: c d",
+  "·",
+  "crashes: b d",
+  "a kind there is none of: nothing",
+  "from b: b c d",
+  "up to b: a b",
+  "b to c: b c",
+  "up to c, the last one: c",
+  "by a field no line has: c d",
+  "·",
+  "last two: b c",
 ];

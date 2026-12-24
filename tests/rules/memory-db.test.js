@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { initializeApp, deleteApp } from "firebase/app";
 import * as sdk from "firebase/database";
-import { VERDICTS, STORY, story } from "../memory-cases.js";
+import { VERDICTS, STORY, COMINGS, LOG, story, comings, log } from "../memory-cases.js";
 
 const PROJECT = "demo-mgt-bookings";   // `demo-` can only ever be the emulator (database-rules.test.js)
 const RULES = new URL("../../database.rules.json", import.meta.url);
@@ -43,8 +43,9 @@ describe("Firebase's emulator gives the same verdicts", () => {
 });
 
 describe("the real SDK on Firebase's emulator", () => {
+  let made = 0;
   function device(uid) {
-    const app = initializeApp({ projectId: PROJECT, databaseURL: "http://" + host + ":" + port + "?ns=" + PROJECT }, uid);
+    const app = initializeApp({ projectId: PROJECT, databaseURL: "http://" + host + ":" + port + "?ns=" + PROJECT }, uid + "-" + (++made));
     apps.push(app);
     const db = sdk.getDatabase(app);
     sdk.connectDatabaseEmulator(db, host, Number(port), { mockUserToken: { user_id: uid, email: uid + "@test" } });
@@ -55,5 +56,14 @@ describe("the real SDK on Firebase's emulator", () => {
     const other = device("u2");
     const elsewhere = (name, rev) => sdk.update(sdk.ref(other), { waitlist: [{ id: name, name }], waitlistRev: rev });
     expect(await story({ sdk, db: device("u1"), elsewhere })).toEqual(STORY);
+  });
+
+  it("lets a device leave in the same order", async () => {
+    expect(await comings({ sdk, db: device("u1"), other: device("u2") })).toEqual(COMINGS);
+  });
+
+  it("answers for a part of the log in the same way", async () => {
+    await env.withSecurityRulesDisabled((all) => all.database().ref("roles/u1").set({ role: "admin" }));
+    expect(await log({ sdk, db: device("u1"), me: { uid: "u1", email: "u1@test" } })).toEqual(LOG);
   });
 });

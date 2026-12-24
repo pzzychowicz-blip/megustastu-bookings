@@ -45397,3 +45397,16 @@ CLI and emulators, and Playwright's own Chromium. A flow that fails leaves its p
 - It is not a required check yet. That is a setting on GitHub, and can be made once the job has run there.
 
 *Gate (commit 24):* main entry 613.92 kB / 189.34 kB gz, 6430 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 25 — who is on, and the log, run in a test (#14).** `usePresence` and `useActivityLog` on the in-memory server, which
+had to learn three things first: queries, what a device leaves to be written when it goes, and the server's own clock. Each
+is held to Firebase's emulator by the shared cases (`comings` and `log`, and 18 more verdicts of the rules).
+- 21 tests: a row dated by the server and once only, the beat, a lost connection, sign-out, a lock told at once, a dead
+  device's row, a tablet whose clock is 20 minutes out · a line signed and dated by the server, the feed and its pages, the
+  crash read's time limit, the prune, a range cleared over several batches, a refused clear, a deleted guest's name.
+- 23 faults put in by hand, 22 caught. The last takes away a second check of a date the query has already applied.
+- **Found on the way, in Firebase's SDK and not in the app:** after a one-off read of the WHOLE log, an open list of its last
+  lines comes up short at the next delete. The app does that only if "Back up now" ends while the log is open and a range is
+  then cleared; reopening the log mends it. Nothing changed for it: the fact is in `tests/CLAUDE.md`.
+
+*Gate (commit 25):* main entry 613.92 kB / 189.34 kB gz, 6472 tests, rules suite 376, lint ✖ 60 (0 errors), check:style OK.
