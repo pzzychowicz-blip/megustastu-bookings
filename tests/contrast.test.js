@@ -632,7 +632,7 @@ function measure(entry, theme) {
 //
 // v17.9.0 dropped the 0.8 (the hierarchy is carried by FW.medium instead).
 //
-// The opacity is read back OUT OF TimelineView.jsx rather than assumed, because
+// The opacity is read back OUT OF the block's own file rather than assumed, because
 // the first version of this test asserted "if the opacity comes back, this
 // fails" and that was not true: the opacity lives in JSX and this file only ever
 // read index.html, so re-adding it would have left all ten cases green. A guard
@@ -682,7 +682,7 @@ function chipOpacity(anchor = /const\s+timeChip\s*=/) {
   const start = lines.findIndex((l) => anchor.test(l));
   if (start < 0) {
     throw new Error(
-      "contrast.test: could not find `const timeChip` in TimelineView.jsx. " +
+      "contrast.test: could not find `const timeChip` in the Timeline's files. " +
       "The block start-time chip was renamed or moved — re-anchor chipOpacity() " +
       "on it rather than deleting this guard."
     );

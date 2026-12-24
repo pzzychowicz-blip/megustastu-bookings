@@ -130,7 +130,7 @@ describe("visibleRail — edges", () => {
 });
 
 describe("the fixture matches the component (v18.2.0 phase 22)", () => {
-  // RAIL above is a copy of TimelineView's `railFlagsOf`, and a copy of an
+  // RAIL above is a copy of `railFlagsOf` (blockFlags.jsx), and a copy of an
   // order is the kind of thing that drifts: this reads the component's own
   // keys and priorities, in rail order, and compares.
   const tv = timelineCode();

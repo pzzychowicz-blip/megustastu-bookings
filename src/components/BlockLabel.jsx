@@ -211,7 +211,7 @@ export function BlockLabel({ b, live, face, says, showChip, freeMin, clash, tags
   // v17.12.0 (/code-review): `role="button"` lives HERE, on everything
   // except the assign handle — not on the block itself.
   // ARIA makes a button's children PRESENTATIONAL, and this block CONTAINS
-  // a control: the manual-assign handle below. Putting the role on the
+  // a control: the manual-assign handle (TimelineBlock.jsx). Putting the role on the
   // outer element hid that control from assistive technology, which is the
   // precise rule this same version wrote into CLAUDE.md after refusing to
   // make the List card a button for the identical reason. The first pass
@@ -323,7 +323,7 @@ export function BlockLabel({ b, live, face, says, showChip, freeMin, clash, tags
         }}>{"~" + freeMin + "m"}</span>
       ) : null}
     </Reveal>
-    {/* The room the button takes of the block; it is drawn over it, below. */}
+    {/* The room the Assign button takes of the block. TimelineBlock draws it over this. */}
     <div style={{
       flexShrink: 0, width: slotPx,
       transition: "width " + M.shift

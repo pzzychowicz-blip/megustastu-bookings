@@ -45494,3 +45494,12 @@ used. Without them it is at 56, from 110, and no function of the Timeline is abo
 **Commit 36 — the lint cap goes from 60 to 58**, the count after the two `scrollDateRef` warnings left with that default.
 
 *Gate (commit 36):* main entry 615.82 kB / 190.19 kB gz, 6518 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 37 — comments and test messages follow the parts (#17).** Five texts sent the reader to a file the code has left.
+- **No test lost its subject.** Every search and slice the 32 test files make in source text was recorded on the code before the split
+  and after it: nothing found before is missing now. All 115 "must not contain" checks read at least as much text as they did; the
+  116th was commit 34's.
+- **It is as fast.** 78 blocks, production build, the processor slowed six times: a full redraw takes 11.2 ms (11.0 before the split),
+  the first draw 91.4 (92.6).
+
+*Gate (commit 37):* main entry 615.82 kB / 190.19 kB gz, 6518 tests, lint ✖ 58 (0 errors), check:style OK.
