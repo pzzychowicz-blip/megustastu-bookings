@@ -2384,10 +2384,12 @@ export const TimelineView = memo(function TimelineView({
   // One LANE per overlapping booking (lib/unplaced.js `packLanes`): a table
   // row holds one party at a time, this row holds everything unplaced, and in
   // one lane nine of them painted over each other. Lanes use the same width
-  // the block is drawn at (`liveBarDur`), so two blocks in a lane never touch.
+  // a block and its outline are drawn at, so two blocks in a lane never touch.
   const unplacedLanes = packLanes(unplaced.map((b) => {
     const s = toMins(b.time);
-    return { id: b.id, s: s, e: s + Math.max(liveBarDur(b, nowMins, today), 1), b: b };
+    // v19.2.0 (/code-review): a seated party draws the rest of its booked time here too.
+    const booked = b.status === "seated" ? b.originalDuration || b.duration : 0;
+    return { id: b.id, s: s, e: s + Math.max(liveBarDur(b, nowMins, today), booked, 1), b: b };
   })).map((lane) => lane.map((it) => it.b));
   // Rows sit below the header strip AND, when it is there, below the Unplaced
   // row — `tableForClientY` needs the offset, or every drop lands rows low.

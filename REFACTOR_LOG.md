@@ -45037,3 +45037,7 @@ answered for the start of the next booking: 52 of its 162px at 1.5x, 42 of them 
 booking starts (`roomAfter`).
 (2) On a phone 360px wide or less the Duration row could neither shrink nor wrap and pushed the form's fields past its edge.
 Reset is the word alone there, and the row wraps where even that does not fit (320px).
+(3) The Unplaced row packed its lanes by a block's live width, so a seated party's outline could lie over the next booking in
+its lane. A seated party is packed by its booked end.
+
+*Gate (after the review):* main entry 583.19 kB / 178.42 kB gz, 6079 tests, lint ✖ 60 (0 errors), check:style OK.

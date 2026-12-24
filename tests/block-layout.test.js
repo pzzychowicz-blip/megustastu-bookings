@@ -262,6 +262,10 @@ describe("two-line blocks", () => {
     expect(at({ id: "b", from: 110, live: 272, to: 272 }), "one over the block's own end").toBe(0);
     expect(tv).toContain("Math.min(roomPx, Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin))");
   });
+  it("the Unplaced row keeps that outline clear too, packing a seated party by its booked end", () => {
+    expect(tv).toContain('const booked = b.status === "seated" ? b.originalDuration || b.duration : 0;');
+    expect(tv).toContain("e: s + Math.max(liveBarDur(b, nowMins, today), booked, 1)");
+  });
   it("is one button over two drawings held at one place, eased as the block's width is", () => {
     expect(tv.match(/<HandleFace /g)).toHaveLength(2);
     expect(tv).toContain('<HandleFace show={hasHandle} right={overPx} ink="inherit" rule="var(--blk-rule)" />');
