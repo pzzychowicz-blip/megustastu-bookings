@@ -13,7 +13,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { visibleRail, twoLineBlock, nameOutside, seatedLayout, tapPads } from "../src/lib/block-layout.js";
+import { visibleRail, twoLineBlock, nameOutside, seatedLayout, tapPads, roomAfter } from "../src/lib/block-layout.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
 // The measured widths from TimelineView.jsx. Duplicated deliberately: this file
@@ -251,6 +251,16 @@ describe("two-line blocks", () => {
     expect(at([{ id: "a", from: 990, to: 1000 }]).a, "nothing past the grid's end").toEqual({ left: 34, right: 0 });
     expect(at([{ id: "a", from: 0, to: 10 }]).a).toEqual({ left: 0, right: 34 });
     expect(at([{ id: "a", from: 100, to: 120 }, { id: "b", from: 110, to: 300 }]).a.right, "a clash").toBe(0);
+  });
+  it("a seated party's outline stops where the next booking on its table starts", () => {
+    const a = { id: "a", from: 100, live: 127, to: 262 };
+    const at = (...rest) => roomAfter([...rest, a], "a");
+    expect(at(), "nothing after it").toBe(Infinity);
+    expect(at({ id: "z", from: 0, live: 90, to: 90 }), "one before it").toBe(Infinity);
+    expect(at({ id: "b", from: 262, live: 424, to: 424 }), "back to back: the whole outline").toBe(135);
+    expect(at({ id: "b", from: 208, live: 370, to: 370 }), "a double-booking").toBe(81);
+    expect(at({ id: "b", from: 110, live: 272, to: 272 }), "one over the block's own end").toBe(0);
+    expect(tv).toContain("Math.min(roomPx, Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin))");
   });
   it("is one button over two drawings held at one place, eased as the block's width is", () => {
     expect(tv.match(/<HandleFace /g)).toHaveLength(2);

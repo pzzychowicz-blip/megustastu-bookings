@@ -173,3 +173,20 @@ export function tapPads(spans, gridPx, want) {
   });
   return pads;
 }
+
+/**
+ * v19.2.0 (/code-review): how far past its block a seated party's outline may go before it
+ * meets the next booking on its table. The outline takes taps, so on a double-booked table
+ * it would answer for that one: measured, 52px of it, 42 of them the Assign button.
+ *
+ * @param {Array<{id:string, from:number, live:number, to:number}>} spans  one row, in px:
+ *        `live` is where the block ends, `to` where its booked time does
+ * @param {string} id
+ * @returns {number}  Infinity when nothing follows it, 0 when something is over its end
+ */
+export function roomAfter(spans, id) {
+  const me = spans.find((s) => s.id === id);
+  let room = Infinity;
+  spans.forEach((s) => { if (s !== me && s.to > me.live) room = Math.min(room, Math.max(0, s.from - me.live)); });
+  return room;
+}

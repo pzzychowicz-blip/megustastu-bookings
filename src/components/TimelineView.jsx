@@ -68,7 +68,7 @@ import { pulse } from "../lib/haptics";
 import { dragHoldMs } from "../lib/drag-hold";
 import { EmptyDay } from "./EmptyDay";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { visibleRail, twoLineBlock, seatedLayout, tapPads } from "../lib/block-layout";
+import { visibleRail, twoLineBlock, seatedLayout, tapPads, roomAfter } from "../lib/block-layout";
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
@@ -324,7 +324,7 @@ const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.con
 // differ for STATUS_BEAT after a status change (useStatusBeat): the colour, the status
 // mark and what a tap opens are the live one's, and the block keeps its old length and
 // place until the colour is under way. `quiet` is TimelineView's catch-up window.
-function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null, padL = 0, padR = 0 }) {
+function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null, padL = 0, padR = 0, roomPx = Infinity }) {
   const d = liveBarDur(b, nowMins, today);
   const sm = toMins(b.time) - OPEN * 60;
   const left = pct(OPEN * 60 + sm);
@@ -411,7 +411,7 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
   // Assign button at the outline's end for the whole visit (`seatedLayout`).
   const blockPx = d * pxPerMin;
   const seated = b.status === "seated";
-  const restPx = !seated ? 0 : Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin);
+  const restPx = !seated ? 0 : Math.min(roomPx, Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin));
   const fullName = nameWidth(b.name, sz.name);
   const { nameOut, button, handleIn, outPx } = !seated ? NOT_SEATED : seatedLayout(
     blockPx, restPx, SEATED_MIN * pxPerMin, STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0), freeMin != null ? sz.freePx : 0,
@@ -2778,7 +2778,7 @@ export const TimelineView = memo(function TimelineView({
   // outline and the block. v18.3.0 (O1): a function now, because a LEAVING
   // booking draws the same three things from its snapshot `snap` (see
   // useEnterLeave above); `snap` is null for a live one.
-  function cellFor(b, id, snap, pad = NO_PAD) {
+  function cellFor(b, id, snap, pad = NO_PAD, roomPx = Infinity) {
     // The fade the tail and the outline share with their block, so the three
     // leave and arrive as one thing: both are opacity-only (from and to the
     // element's own opacity, which is how the tail keeps its 0.28).
@@ -2834,7 +2834,7 @@ export const TimelineView = memo(function TimelineView({
     return (
       <Fragment key={b.id}>
         {tail}
-        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} padL={pad.left} padR={pad.right} />
+        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} padL={pad.left} padR={pad.right} roomPx={roomPx} />
       </Fragment>
     );
   }
@@ -2843,10 +2843,11 @@ export const TimelineView = memo(function TimelineView({
     const id = tbl.id;
     const rows = day.filter((b) => (b.tables || []).includes(id));
     const tblBlocks = dayBlocks.filter((bl) => bl.tableId === id);
-    const pads = tapPads(rows.map((b) => {
+    const spans = rows.map((b) => {
       const from = toMins(b.time) - OPEN * 60, sat = liveBarDur(b, nowMins, today);
-      return { id: b.id, from: from * railPxPerMin, to: (from + (b.status === "seated" ? Math.max(sat, b.originalDuration || b.duration) : sat)) * railPxPerMin };
-    }), totalMins * railPxPerMin, H.touch);
+      return { id: b.id, from: from * railPxPerMin, live: (from + sat) * railPxPerMin, to: (from + (b.status === "seated" ? Math.max(sat, b.originalDuration || b.duration) : sat)) * railPxPerMin };
+    });
+    const pads = tapPads(spans, totalMins * railPxPerMin, H.touch);
     return (
       <div
         key={id}
@@ -2896,7 +2897,7 @@ export const TimelineView = memo(function TimelineView({
             />
           );
         })}
-        {rows.map((b) => cellFor(b, id, null, pads[b.id]))}
+        {rows.map((b) => cellFor(b, id, null, pads[b.id], b.status === "seated" ? roomAfter(spans, b.id) : undefined))}
         {/* v18.3.0 (O1): bookings that have just LEFT the day and drew a cell
             in this row, fading out from their snapshot. After the live blocks,
             as the plan has it: a copy fading over whatever slides into its

@@ -45031,3 +45031,7 @@ a slip in staging it; commit 16 has them back.)
 
 *Gate (commit 17):* main entry 582.87 kB / 178.29 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK. Not checked: the
 restaurant's tablet and a real iPhone.
+
+**/code-review (high): 3 findings, 3 fixed.** (1) A seated party's outline takes taps now, so on a double-booked table it
+answered for the start of the next booking: 52 of its 162px at 1.5x, 42 of them the Assign button. It ends where that
+booking starts (`roomAfter`).
