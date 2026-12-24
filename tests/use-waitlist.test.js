@@ -75,6 +75,15 @@ describe("the waitlist", () => {
     expect([warn.mock.calls, b.logged.length, unsentState("u1").n]).toEqual([[], 1, 0]);
   });
 
+  it("several refused at once all find their place", async () => {
+    const hook = await start([party("Ana")]);
+    b.server.latency = 500;
+    b.server.device("u2").replace("waitlist", [party("Ben")]);
+    await hook.run((h) => { h.addToWaitlist({ name: "Cleo", date: TODAY }); h.addToWaitlist({ name: "Dan", date: TODAY }); h.removeFromWaitlist("Ana"); });
+    await pass(8000);
+    expect([stored().sort(), warn.mock.calls, unsentState("u1").n]).toEqual([["Ben", "Cleo", "Dan"], [], 0]);
+  });
+
   it("is said, and given up, when the server goes on refusing", async () => {
     const hook = await start([party("Ana")]);
     b.server.refuse = () => true;

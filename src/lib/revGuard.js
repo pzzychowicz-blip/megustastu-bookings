@@ -100,6 +100,23 @@ export function attachRev(path, revRef){
 //                 is counted until it settles, for the browser's warning on leaving
 //   onBlocked     the schema gate stopped it, so neither callback will run
 //
+// **One write of a node at a time (v19.3.0).** The number proves what a write was based on
+// only while nothing sent before it can be refused. Two went out together, another device's
+// write had landed first, and the first was refused for its number while the second's
+// matched: the whole list went over the other device's (measured, a waitlist changed twice
+// offline). So a write waits for the one before it, and goes down with it.
+let outDb = null;
+let out = {};                  // path → the last write of it still on its way
+function afterTheLast(path, send) {
+  if (outDb !== db) { outDb = db; out = {}; }
+  const before = out[path];
+  const sent = before ? before.then(send) : send();
+  out[path] = sent;
+  const clear = function () { if (out[path] === sent) delete out[path]; };
+  sent.then(clear, clear);
+  return sent;
+}
+
 // Returns the promise for the write. Its FULFILMENT says nothing about success.
 export function writeWithRev(path, value, revRef, onReject, onDone, via, opts){
   // v18.6.0: the schema gate (lib/schema.js). A build the database is ahead of
@@ -114,7 +131,7 @@ export function writeWithRev(path, value, revRef, onReject, onDone, via, opts){
   const patch = {};
   patch[path] = value;
   patch[path + "Rev"] = nextRev;
-  const sent = (via ? via("", patch) : update(ref(db), patch));
+  const sent = via ? via("", patch) : afterTheLast(path, function(){ return update(ref(db), patch); });
   if(!opts||opts.loose!==false) trackLoose(sent);
   return sent.then(function(){
     if(!onDone) return;

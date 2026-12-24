@@ -45326,3 +45326,13 @@ schema gate, and changes nothing, because the savers ask it themselves.
 
 *Gate (commit 19):* main entry 613.75 kB / 189.28 kB gz (+16.7: the three new modules are 12.9 of it, and they are needed before
 anything is saved), 6420 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 20 — one write of a list at a time (found while building #1).** Lists stored whole (the waitlist, table blocks,
+reminders, standing bookings, most settings) prove what they were based on by a number that goes up by one. Two changes made
+offline went out together: another device had written first, so the first was refused for its number, and then the second's
+number was right. The old list went over the other device's, without a word (measured: a party added there was gone).
+`writeWithRev` sends one write of a node at a time now, and a refused one takes those behind it with it. A single change
+goes out exactly as before.
+Proof: the test fails on commit 19 with the other device's party missing, and passes here; the fault put back is caught.
+
+*Gate (commit 20):* main entry 613.93 kB / 189.33 kB gz, 6421 tests, rules suite 356, lint ✖ 60 (0 errors), check:style OK.
