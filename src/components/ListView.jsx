@@ -39,6 +39,7 @@ import { NOT_HELD, drawnList } from "../lib/status-beat";
 import { toMins, toTime, isLocked, statusOrder, lateMins, liveBarDur, stayedMins, describeBooking, nextStatusOf, bookAgainOffered, countLabel, offZone, offZoneLabel } from "../lib/booking-logic";
 import { formatCode, normalizeCode, isUnsettled, money } from "../lib/vouchers";
 import { statusTitle } from "../lib/status-change";
+import { statusTap } from "../lib/arm-guard";
 import { EmptyDay } from "./EmptyDay";
 import { noShowMap, identityKey, formatPhone, bookingTags } from "../lib/customers";
 import { filterByTags, dayTagChips, toggleTagId, tagNames, liveTagIds } from "../lib/tag-filter";
@@ -816,7 +817,7 @@ export const ListView = memo(function ListView({
           <button
             className="mgt-hover-scale"
             style={mkBtn({ background: STATUS_BTN_BG[nextSt], color: BLOCK_INK[nextSt] || "var(--text-on-accent)", textTransform: "capitalize", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minWidth: NEXT_COL })}
-            onClick={stopped(() => onStatus(b.id, nextSt))}
+            onClick={stopped(() => { if (statusTap(b.id)) onStatus(b.id, nextSt); })}
             title={statusTitle(nextSt, b.name)}
           >
             <StatusIcon status={nextSt} size={IC.control} />{nextSt}

@@ -1423,6 +1423,8 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   the same beat.
 - **A List card on its way to a new place is opaque** (`data-flying`, set by `useFlip`), and the one whose
   status changed travels over the cards it passes (`data-lead`): see-through, the two texts were one smudge.
+- **A second tap on a List card's status button within half a second does nothing** (`statusTap`), because the
+  next status takes the button's place under the finger.
 - **What folds inside a block closes on `--t-shift`, with its width**, never on a `Reveal`'s own 520ms.
 - The seated outline is under the block from the tap, so the block uncovers it as it draws back.
 - A change during a wash or a flow starts a second one over the first, so nothing jumps back.

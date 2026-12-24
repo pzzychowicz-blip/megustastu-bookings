@@ -44932,3 +44932,10 @@ check:style OK.
 card on its way stands on the page's own ground (`data-flying`), and the one that changed goes over the others.
 
 *Gate (commit 4):* main entry 579.61 kB / 177.22 kB gz, 6056 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 5 — a double tap on a card's status button counts once (Patryk).** Seated became Completed under the finger, so
+two quick taps seated a party and completed them. For 500ms after a tap that card's button does nothing (`statusTap`,
+`lib/arm-guard.js`); another card's still works.
+Measured on DEV at 90, 180 and 300ms: the party ends seated.
+
+*Gate (commit 5):* main entry 579.74 kB / 177.26 kB gz, 6059 tests, lint ✖ 60 (0 errors), check:style OK.

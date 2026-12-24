@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { ARM_GUARD_MS, CONFIRM_MODALS, armSettled, markArmed } from "../src/lib/arm-guard.js";
+import { ARM_GUARD_MS, CONFIRM_MODALS, armSettled, markArmed, statusTap } from "../src/lib/arm-guard.js";
 import { MODAL_Z } from "../src/hooks/useModalStack.js";
 import { appCode } from "./app-source.js";
 
@@ -31,6 +31,24 @@ describe("the wait after arming", () => {
     markArmed(20_400);
     expect(armSettled(20_600)).toBe(false);
     expect(armSettled(20_900)).toBe(true);
+  });
+});
+
+// v19.2.0 (Patryk): a List card's Seated becomes its Completed under the finger.
+describe("a second tap on a List card's status button", () => {
+  it("does nothing for half a second, on that card", () => {
+    expect(statusTap("a", 1_000)).toBe(true);
+    for (const t of [1_090, 1_180, 1_300, 1_499]) expect(statusTap("a", t)).toBe(false);
+    expect(statusTap("a", 1_500), "and the refused taps did not make it longer").toBe(true);
+  });
+  it("leaves every other card's alone", () => {
+    expect(statusTap("b", 5_000)).toBe(true);
+    expect(statusTap("c", 5_100)).toBe(true);
+  });
+  it("is asked where the button acts", () => {
+    const list = stripComments(readFileSync("src/components/ListView.jsx", "utf8")).join("\n");
+    expect(list).toContain("onClick={stopped(() => { if (statusTap(b.id)) onStatus(b.id, nextSt); })}");
+    expect(list.match(/onStatus\(b\.id, nextSt\)/g), "no other way to the next status").toHaveLength(1);
   });
 });
 
