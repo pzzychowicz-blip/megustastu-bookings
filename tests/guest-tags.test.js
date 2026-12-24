@@ -33,7 +33,8 @@ import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { BOOKING_FIELDS, sanitize, draftFromBooking } from "../src/lib/booking-fields.js";
 import { applyEdit, buildBooking } from "../src/lib/booking-save.js";
-import { undoSnapshots, applyUndo } from "../src/lib/booking-logic.js";
+import { undoSnapshots } from "../src/lib/booking-logic.js";
+import { takeBack } from "../src/lib/delete-undo.js";
 import {
   guestTagMap, guestTagsOf, guestTagBase, guestTagsChange, saveGuestTags, rehomeGuestTags,
   anonymizeBooking, matchesIdentity, normalizePhone, customerIndex,
@@ -308,7 +309,7 @@ describe("a booking that leaves its guest takes nothing from them", () => {
     const after = rehomeGuestTags(list, list.filter((b) => b.id !== "a4"), "a4");
     const snaps = undoSnapshots(list, after);
     expect(snaps.map((b) => b.id).sort()).toEqual(["a2", "a4"]);
-    expect(applyUndo(after, snaps).slice().sort((x, y) => x.id.localeCompare(y.id))).toStrictEqual(list);
+    expect(takeBack(after, snaps, (b) => b).list.slice().sort((x, y) => x.id.localeCompare(y.id))).toStrictEqual(list);
   });
   it("deleted while another booking holds it, or stating nothing: the list it was given", () => {
     const list = [says("a1", ANA, [V], 100), bk("a2", { phone: ANA }), says("a4", ANA, [A], 300)];

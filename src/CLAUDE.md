@@ -105,7 +105,7 @@ Minutes a table stays unavailable after a party's end; off by default (`TURN_BUF
 The cutoff turns `autoOptimizer` off for today and midnight turns it on (`settings/optimizer`: 15:00 unless it is moved, and the switching itself can be turned off). Seated bookings are never reshuffled (`trialFits` / `applyOpt`); walk-ins are `_manual` + `_locked`.
 
 ### `bookingsAfterAction` is the central save path
-Every booking mutation goes through `bookingsAfterAction(bookings, viewDate, tableBlocks, savedId, isNew, autoOptimizer)` (optimizer reshuffle, seated shift); a direct `saveBookings(arr)` risks an inconsistent schedule. **ONE exception: `undoLastAction`** (`planUndo`, `lib/delete-undo.js`) restores verbatim, because `optimizerActiveFor` is always true for a future date and the reshuffle would re-apply the moves Undo reversed; the reconciliation effect resolves any conflict. Never add the call back.
+Every booking mutation goes through `bookingsAfterAction(bookings, viewDate, tableBlocks, savedId, isNew, autoOptimizer)` (optimizer reshuffle, seated shift); a direct `saveBookings(arr)` risks an inconsistent schedule. **ONE exception: `undoLastAction`** (`planUndo`, `lib/delete-undo.js`) puts back what the action changed and places nobody, because `optimizerActiveFor` is always true for a future date and the reshuffle would re-apply the moves Undo reversed; the reconciliation effect resolves any conflict. Never add the call back.
 
 **On a day the Optimiser owns, the pass keeps the day** (`applyOptKeep`, v18.17.0): a placed party moves only when its tables stop suiting it or when holding everyone would cost a seat. So a toast claiming "Tables re-optimised." asks `movedOthers(before, after, actedIds)` first and passes `"saved"` when nobody else moved; a new caller of `flash` after a booking write does the same.
 
@@ -177,6 +177,7 @@ Save used to write every field back as the form had it, so whatever another devi
 - **Save asks only where both changed one field** (`bothAsk`): after the field's own refusals, before the kitchen, the voucher and the seat, which its answer can change. The answer goes into the form and the save goes on from an effect (`resumeSaveRef`), for the reason above.
 - **`applyEdit` decides again for each attempt** (`attemptOn`), because a held or refused save meets newer data with its form closed: theirs stays for a field both changed, the rest is saved, and the strip names it. **What follows a landing reads `plan.landed()`, never the `fin` of the dispatch.**
 - **A new form field gets its line in `BOOKING_MERGE`, or in `NOT_MERGED` with the reason.**
+- **Undo asks the same of what it would put back** (`takeBack`, `lib/delete-undo.js`): only what its action changed goes back, and where that has been changed since, for any party in it, or the party has been cancelled, deleted, seated or has left, nothing does and the pill says so. A booking the action deleted always comes back. Columns that say one thing go together, so **a new field that belongs with another joins its line in `TOGETHER`**.
 - **The reminder editor keeps the same rules** (`REMINDER_MERGE`, `useReminders`) and raises the same window, with `of: "reminder"`. Its save takes the answer with it, through Settings' tracked saver, and never queues, so it has no late one.
 
 ### The app's name and the restaurant's name

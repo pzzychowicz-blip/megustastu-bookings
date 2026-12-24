@@ -11,9 +11,10 @@ import { wifiOff, wifiOn } from "./memory-db.js";
 import { bench, happens, mountHook, pass, sleep } from "./hook-rig.js";
 import { booking } from "./memory-cases.js";
 import { usePersistence } from "../src/hooks/usePersistence.js";
-import { histEntry } from "../src/lib/booking-logic.js";
+import { histEntry, undoSnapshots } from "../src/lib/booking-logic.js";
 import { applyEdit } from "../src/lib/booking-save.js";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
+import { planUndo } from "../src/lib/delete-undo.js";
 import { NOT_LOADED_TEXT, removesEveryText } from "../src/lib/dbError.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
@@ -341,6 +342,32 @@ describe("offline", () => {
     expect(stored("a")).toMatchObject({ size: 3, status: "seated", deposit: 20, notes: "window" });
     expect(onScreen(hook)).toBe("Ana 3, Ben 4");
     expect(ended.map((end) => end.kept.map((k) => [k.key, k.mine.size, k.theirs.size]))).toEqual([[["size", 6, 3]]]);
+  });
+
+  // v19.3.0 (#21, Patryk): an Undo that waited. The move had landed; the wifi went before
+  // the Undo did, and another device had the party open meanwhile.
+  it.each([
+    ["puts the table back and keeps the guests they changed", { size: 6 },
+      "table 3, for 6", ["refused bookings/a", "took bookings/a"], ""],
+    ["is refused when they moved the party on, and says so", { tables: ["7"] },
+      "table 7, for 2", ["refused bookings/a"], "The Undo was not saved: Ana, 20:00 was changed on another device."],
+  ])("an Undo that waited %s", async (_, theirs, ends, writes, said) => {
+    b.server.seed({ bookings: { a: row("a", { tables: ["3"] }), b: row("b", { name: "Ben", time: "21:00", size: 4, tables: ["4"] }) } });
+    const hook = await mount();
+    await pass(100);
+    const before = hook.now.bookings, line = histEntry("moved to 5", "me@mgt.test");
+    await hook.run((h) => h.saveBookings((prev) => prev.map((x) => (x.id === "a" ? { ...x, tables: ["5"], _locked: true, history: x.history.concat([line]) } : x))));
+    await pass(100);
+    const plan = planUndo({ info: { snapshots: undoSnapshots(before, hook.now.bookings), primaryId: "a", kind: "move" }, getUser: () => "me@mgt.test", nowMins: SIX });
+    await happens(() => wifiOff(b.server));
+    await hook.run((h) => h.saveBookings(plan.transform, false, plan.report));
+    expect([hook.now.bookings.find((x) => x.id === "a").tables, plan.refusal()]).toEqual([["3"], ""]);
+    b.server.device("u2").change("bookings", "a", theirs);
+    await happens(() => wifiOn(b.server));
+    await pass(5000);
+    expect(sent().slice(1)).toEqual(writes);
+    expect("table " + Object.values(stored("a").tables).join("+") + ", for " + stored("a").size).toBe(ends);
+    expect(hook.now.writeWarning || "").toBe(said);
   });
 
   // By then the SDK waits five minutes between two tries. Four moments spread over those

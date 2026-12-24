@@ -20,7 +20,7 @@ import {
   verifyClean, findConflicts, findClashes, canAssign, getBusy, getBlockSlots, isReadableBlock,
   findBest, findFreeSlot, applyOpt, optimise, bookingsAfterAction,
   applySeatedShift, rankCombosContaining, comboExistsFor, fewestWithin,
-  isLocked, isActive, isIn, comboOk, undoSnapshots, applyUndo, syncLiveDurations,
+  isLocked, isActive, isIn, comboOk, undoSnapshots, syncLiveDurations,
   stayedMins, bookEnd, padEnd, dayBookingsSig, describeBooking, clashRowId, mergeSpans,
   sanitizeBlock, sanitizeBlocks,
   liveBarDur, seatedElapsed, seatedIsLive, occupancyEnd, pastCloseMins, seatingClosed,
@@ -38,6 +38,7 @@ import { setWeekHours, DEFAULT_WEEK_HOURS, setHourExceptions } from "../src/lib/
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { applyEdit, buildBooking, editWindow, keptRefusal, releaseSwapped, pickedRefusal, PICKED_REFUSAL } from "../src/lib/booking-save.js";
+import { takeBack } from "../src/lib/delete-undo.js";
 import { APP_FILES, appCode, appSource } from "./app-source.js";
 
 const D = "2099-06-15";      // fixed future date — optimizer always active
@@ -913,24 +914,25 @@ describe("rangeStats", () => {
 // These lock in the "restore what the action moved, and ONLY that" contract:
 // rewriting bookings an action never touched would widen the window in which
 // undo can clobber another device's concurrent edit.
-describe("undoSnapshots / applyUndo", () => {
+// What is put back of them is `takeBack`'s: tests/delete-undo.test.js.
+describe("undoSnapshots", () => {
   const a = mk({ id: "a", time: "13:00", tables: ["3"] });
   const b = mk({ id: "b", time: "13:00", tables: ["4"] });
   const c = mk({ id: "c", time: "20:00", tables: ["5"] });
 
-  it("captures the PRE version of every booking the action changed", () => {
+  it("captures every booking the action changed, as it was and as it was left", () => {
     const prev = [a, b, c];
     // the action edited a's size and the optimizer moved b to another table
     const next = [{ ...a, size: 6 }, { ...b, tables: ["6"] }, c];
     const snaps = undoSnapshots(prev, next);
     expect(snaps.map((x) => x.id).sort()).toEqual(["a", "b"]);
-    expect(snaps.find((x) => x.id === "a").size).toBe(a.size);
-    expect(snaps.find((x) => x.id === "b").tables).toEqual(["4"]);
+    const at = (id) => snaps.find((x) => x.id === id);
+    expect([at("a").before, at("a").after.size]).toEqual([a, 6]);
+    expect([at("b").before, at("b").after.tables]).toEqual([b, ["6"]]);
   });
 
   it("captures a booking the action REMOVED (delete path)", () => {
-    const snaps = undoSnapshots([a, b], [b]);
-    expect(snaps.map((x) => x.id)).toEqual(["a"]);
+    expect(undoSnapshots([a, b], [b])).toEqual([{ id: "a", before: a, after: null }]);
   });
 
   it("ignores untouched bookings, and history/updatedAt churn", () => {
@@ -1027,25 +1029,6 @@ describe("undoSnapshots / applyUndo", () => {
     expect(dayBookingsSig([plain], plain.date)).toBe(dayBookingsSig([{ ...plain }], plain.date));
   });
 
-  it("applyUndo replaces existing bookings and re-adds deleted ones", () => {
-    const current = [{ ...a, size: 6 }, { ...b, tables: ["6"] }, c];
-    const out = applyUndo(current, [a, b]);
-    expect(out.find((x) => x.id === "a").size).toBe(a.size);
-    expect(out.find((x) => x.id === "b").tables).toEqual(["4"]);
-    // untouched booking keeps its IDENTITY, so the diff-write skips it
-    expect(out.find((x) => x.id === "c")).toBe(c);
-  });
-
-  it("applyUndo re-adds a booking that is gone from current", () => {
-    const out = applyUndo([b], [a]);
-    expect(out.map((x) => x.id).sort()).toEqual(["a", "b"]);
-  });
-
-  it("applyUndo with no snapshots is a no-op", () => {
-    const cur = [a, b];
-    expect(applyUndo(cur, [])).toBe(cur);
-  });
-
   it("a seated OVERSTAYER is not swept in when both sides are live-synced", () => {
     // /code-review regression: bookingsAfterAction runs syncLiveDurations, which
     // rewrites duration/customDur for a seated overstayer on today. Comparing a
@@ -1064,14 +1047,6 @@ describe("undoSnapshots / applyUndo", () => {
     expect(undoSnapshots(prev, next).map((b) => b.id).sort()).toEqual(["ov", "tg"]);
     // SYNCED prev (what undoDelta does): only the real change survives
     expect(undoSnapshots(syncLiveDurations(prev, t, nowM), next).map((b) => b.id)).toEqual(["tg"]);
-  });
-
-  it("round-trips: undo of an action restores the exact prior state", () => {
-    const prev = [a, b, c];
-    const next = [{ ...a, size: 6 }, { ...b, tables: ["6"] }, c];
-    const restored = applyUndo(next, undoSnapshots(prev, next));
-    expect(restored.map((x) => ({ id: x.id, size: x.size, tables: x.tables })))
-      .toEqual(prev.map((x) => ({ id: x.id, size: x.size, tables: x.tables })));
   });
 });
 
@@ -1951,7 +1926,7 @@ describe("voucherCode is in all three booking-field lists (v18.0.0)", () => {
     const snap = undoSnapshots([before], [after]);
     expect(snap.map((x) => x.id)).toEqual(["v1"]);
     // And the undo actually restores the previous link.
-    expect(applyUndo([after], snap).find((b) => b.id === "v1").voucherCode).toBe("");
+    expect(takeBack([after], snap, (b) => b).list.find((b) => b.id === "v1").voucherCode).toBe("");
   });
 
   it("UNDO_FIELDS notices a voucher being SWAPPED, not only added or cleared", () => {

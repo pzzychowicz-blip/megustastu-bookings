@@ -38,7 +38,7 @@
 //  reconnectShown  — "✓ Reconnected" flag
 //  syncFix         — v15.6.1 "Resolved a table conflict after syncing."
 //  waitAddedShown  — v16.0.0 "Added to the waitlist."
-//  undoInfo        — {snapshot, kind:"cancel"|"delete"|"edit", noShow} | null
+//  undoInfo        — {snapshots, primaryId, kind:"cancel"|"delete"|"edit", noShow} | null
 //                    (v17.4.0 general undo); drives the Undo pill + its label.
 //                    v18.14.0 (H5): the kinds "move"|"assign"|"reshuffle" bring
 //                    `label`, the action's own sentence, in place of the toast a

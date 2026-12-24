@@ -45214,3 +45214,26 @@ Proof on DEV, as a second device: paused, other days and another time against a 
 Undo, and a delete. Of eleven faults put in by hand four needed a sharper test first; all are caught.
 
 *Gate (commit 13):* main entry 593.83 kB / 182.27 kB gz, 6333 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 14 — an Undo keeps what another device did (#21, added by Patryk on 24 December).** The same fault by another
+door: the pill put whole rows back as they had been. Run on the real code, taking back a table move also took 4 guests and
+an allergy note back to 2 and no note, confirmed a cancelled booking again and brought a deleted one back.
+- A snapshot is now the party before the action AND as the action left it. `takeBack` compares that with the party as it is:
+  only what the action changed goes back, and everybody else's change stays, with its line in the booking's history.
+- His answer for the hard case, asked with pictures: **refuse, and say so**. If the very thing was changed since, or the
+  booking was cancelled or deleted, nothing goes back and the pill's place reads "Changed on another device, can't undo".
+  It is asked of every party in the Undo (a swap, a reshuffle), and one that cannot go back stops all of them.
+- **Decided here, his to overrule:** a party that has sat down or left since does not go back to another table or hour,
+  because that is where it sat (a held Unlock is refused for the same reason); an Undo of its note still works. A booking
+  the action DELETED always comes back, since refusing would lose it, with whoever can still go back with it. And the
+  sentence names another device only when it knows: a party moved here and then seated here gets "Changed again since
+  then, can't undo", because the seat offers no Undo of its own and the move's pill is still up.
+- Columns that say one thing are one thing (`TOGETHER`): somebody who locks a party at its new table has changed what Undo
+  would put back. Two traps on the way: a seated party's length grows by itself every minute, so both sides are brought to
+  the same minute first; and the action's own history lines still go with it, or an undone no-show would be counted the
+  day that booking is cancelled for another reason.
+- An Undo that waits for the connection is asked again on the data it meets, and the strip then names who was in the way.
+Proof: on the real saving hook with the wifi gone, and on DEV with a second device (guests and a note kept; moved, seated
+and cancelled there refused; 998×507 and 375). 23 faults put in by hand, 23 caught.
+
+*Gate (commit 14):* main entry 596.49 kB / 183.08 kB gz, 6351 tests, lint ✖ 60 (0 errors), check:style OK.

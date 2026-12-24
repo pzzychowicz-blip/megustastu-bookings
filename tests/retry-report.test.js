@@ -239,7 +239,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // Without: reconciliation and recurring generation (silent, never
     // queued), delete customer (many bookings), delete
     // (a booking already gone is the delete done), complete-and-seat's first
-    // write (several parties), undo (it puts bookings back), add / remove
+    // write (several parties), undo (`planUndo` brings its own), add / remove
     // block (the day, not a booking). The new booking carries `onLanded`.
     // v18.5.0: a customer's tag tapped in Settings → Customers. It names a
     // customer, not a booking: which booking holds the statement is decided

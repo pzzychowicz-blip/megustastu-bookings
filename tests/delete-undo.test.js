@@ -8,13 +8,17 @@
 // in REFACTOR_LOG, since it needs the old code. These are the cases that stay:
 // one per outcome, each asserting what is ASKED or what is WRITTEN.
 import { describe, it, expect, vi } from "vitest";
-import { planDelete, planUndo, planCustomerDelete, withUndoDelta, movedNames, moveSentence, landedSentence, deleteWords, cancelWords } from "../src/lib/delete-undo.js";
+import { planDelete, planUndo, planCustomerDelete, withUndoDelta, movedNames, moveSentence, landedSentence, deleteWords, cancelWords, UNDO_CHANGED, UNDO_THINGS } from "../src/lib/delete-undo.js";
+import * as undoLib from "../src/lib/delete-undo.js";
 import { undoSnapshots, syncLiveDurations, sanitize } from "../src/lib/booking-logic.js";
+import { BOOKING_FIELDS, isNoShow } from "../src/lib/booking-fields.js";
+import { UNDO_CONFLICT } from "../src/lib/settings-undo.js";
 import { planReshuffle } from "../src/lib/manual-assign.js";
 import { guestTagMap, guestTagsOf } from "../src/lib/customers.js";
 import { sanitizeVoucher } from "../src/lib/vouchers.js";
 import { todayStr, addDays } from "../src/lib/day.js";
 import { appCode } from "./app-source.js";
+import { compiler, liftFunction } from "./lift.js";
 
 const TODAY = todayStr();
 const stamp = (action, user) => ({ action, by: user });
@@ -131,13 +135,13 @@ describe("planUndo", () => {
     const prev = [bk("a", "13:00", ["1"]), bk("b", "14:00", ["3"])];
     const post = [prev[1]];
     const plan = undo({ snapshots: undoSnapshots(prev, post), primaryId: "a", kind: "delete" });
-    expect(plan.date).toBe(TODAY);
     const back = plan.transform(post);
+    expect(plan.party().date).toBe(TODAY);
     expect(ids(back).sort()).toEqual(["a", "b"]);
     expect(byId(back, "a").history).toEqual([{ action: "deletion undone", by: "u@x" }]);
     expect(byId(back, "b")).toEqual(prev[1]);
   });
-  it("a cancel and an edit: the snapshot replaces what is there, each with its own note", () => {
+  it("a cancel and an edit: what each changed goes back, each with its own note", () => {
     const prev = [bk("a", "13:00", ["1"])];
     const cancelled = [Object.assign({}, prev[0], { status: "cancelled" })];
     const c = undo({ snapshots: undoSnapshots(prev, cancelled), primaryId: "a", kind: "cancel" }).transform(cancelled);
@@ -155,7 +159,7 @@ describe("planUndo", () => {
     expect(byId(back, "b").tables).toEqual(["3"]);
     expect(byId(back, "b").history).toEqual([]);
   });
-  it("restores verbatim: a booking made since then keeps its table, and nothing is re-placed", () => {
+  it("a booking made since then keeps its table, and nothing is re-placed", () => {
     const prev = [bk("a", "13:00", ["1"])];
     const since = [bk("c", "13:00", ["1"])];
     const back = undo({ snapshots: undoSnapshots(prev, []), primaryId: "a", kind: "delete" }).transform(since);
@@ -173,7 +177,7 @@ describe("planUndo", () => {
     for (const [kind, note] of [["move", "move undone"], ["assign", "table change undone"]]) {
       const back = undo({ snapshots: undoSnapshots(prev, post), primaryId: "a", kind }).transform(post);
       expect(back.map((x) => x.tables)).toEqual([["1"], ["2"], ["3"]]);
-      expect(byId(back, "a")._locked).toBe(prev[0]._locked);
+      expect([byId(back, "a")._manual, byId(back, "a")._locked]).toEqual([false, false]);
       expect(byId(back, "a").history).toEqual([{ action: note, by: "u@x" }]);
       expect(byId(back, "b").history).toEqual([]);
     }
@@ -182,16 +186,186 @@ describe("planUndo", () => {
     const prev = [bk("a", "13:00", ["1"]), bk("b", "13:00", ["2"])];
     const post = [Object.assign({}, prev[0], { tables: ["2"] }), Object.assign({}, prev[1], { tables: ["1"] })];
     const plan = undo({ snapshots: undoSnapshots(prev, post), primaryId: null, kind: "reshuffle" });
-    expect(plan.date).toBe(TODAY);
     const back = plan.transform(post);
+    expect(plan.party().date).toBe(TODAY);
     expect(back.map((x) => x.tables)).toEqual([["1"], ["2"]]);
     expect(back.map((x) => x.history)).toEqual([[], []]);
   });
   it("with no primary among the snapshots, the first one names the date", () => {
     const tomorrow = new Date(TODAY + "T00:00:00Z"); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     const T = tomorrow.toISOString().slice(0, 10);
-    const plan = undo({ snapshots: [bk("x", "13:00", ["1"], { date: T })], primaryId: "elsewhere", kind: "edit" });
-    expect(plan.date).toBe(T);
+    const x = bk("x", "13:00", ["1"], { date: T }), left = Object.assign({}, x, { size: 3 });
+    const plan = undo({ snapshots: undoSnapshots([x], [left]), primaryId: "elsewhere", kind: "edit" });
+    plan.transform([left]);
+    expect(plan.party().date).toBe(T);
+  });
+});
+
+// ── v19.3.0 (#21, Patryk): an Undo, and what another device has done since ───────
+// The Undo put whole rows back. These are the cases it was measured to get wrong (4 guests
+// and an allergy note back to 2 and none, a cancelled booking confirmed again, a deleted
+// one back), turned round, and the ones his answer settles: refuse, and say so.
+describe("an Undo, and what another device has done since", () => {
+  const ME = "me@mgt.test", ANA = "ana@mgt.test";
+  const NOW = 20 * 60;
+  const S = (id, time, tables, extra) => sanitize(bk(id, time, tables, extra));
+  let n = 0;
+  const line = (action, by) => ({ at: "2026-12-24T12:00:" + String(++n).padStart(2, "0") + ".000Z", by, action });
+  // One change to one party, with the line it leaves in the party's history.
+  const does = (list, id, fields, by, action) => list.map((b) => (b.id !== id ? b
+    : Object.assign({}, b, fields, by ? { history: b.history.concat([line(action || "edited", by)]) } : null)));
+  // Up to the press: `act` is this device's action, `since` what happened after it.
+  function undone({ list, act, since, primary = "a", kind = "move", nowMins = NOW }) {
+    const post = act(list);
+    const now = since ? since(post) : post;
+    const plan = planUndo({ info: { snapshots: undoSnapshots(list, post), primaryId: primary, kind }, getUser: () => ME, nowMins, stamp });
+    const back = plan.transform(now);
+    return { now, back, plan, said: plan.refusal(), a: byId(back, "a"), b: byId(back, "b") };
+  }
+  const refused = (r) => { expect(r.back, "nothing is written").toBe(r.now); return r.said; };
+  const two = () => [S("a", "19:00", ["3"]), S("b", "19:00", ["5"])];
+  const moved = (l) => does(l, "a", { tables: ["5"], _manual: true, _locked: true }, ME, "moved to 5 (dragged)");
+
+  it("puts the table back, and leaves the guests, the note and the deposit as they are now", () => {
+    const r = undone({ list: two(), act: moved, since: (l) => does(l, "a", { size: 4, duration: 120, originalDuration: 120, notes: "Allergic to nuts", deposit: 20 }, ANA) });
+    expect(r.a).toMatchObject({ tables: ["3"], _manual: false, _locked: false, size: 4, duration: 120, notes: "Allergic to nuts", deposit: 20 });
+    expect(r.a.history.map((h) => h.action)).toEqual(["edited", "move undone"]);
+    expect(r.said).toBe("");
+  });
+  it("does not bring back a booking that was deleted or cancelled there", () => {
+    expect(refused(undone({ list: two(), act: moved, since: (l) => l.filter((b) => b.id !== "a") }))).toBe(UNDO_CONFLICT);
+    expect(refused(undone({ list: two(), act: moved, since: (l) => does(l, "a", { status: "cancelled" }, ANA, "cancelled") }))).toBe(UNDO_CONFLICT);
+  });
+  it("refuses when the very thing it would put back was changed there", () => {
+    const r = undone({ list: two(), act: moved, since: (l) => does(l, "a", { tables: ["7"] }, ANA, "moved to 7 (dragged)") });
+    expect(refused(r)).toBe("Changed on another device, can't undo");
+    expect(r.a.tables).toEqual(["7"]);
+  });
+
+  // The columns that say one thing: another device can change it without the column we wrote.
+  it.each([
+    ["the lock, on a party moved here", moved, { _locked: false }],
+    ["the hour, on a party given another day here", (l) => does(l, "a", { date: addDays(TODAY, 1) }, ME), { time: "21:00", scheduledTime: "21:00" }],
+    ["the length, on a party made bigger here", (l) => does(l, "a", { size: 6, duration: 120, originalDuration: 120 }, ME), { duration: 150, originalDuration: 150, customDur: 150 }],
+  ])("%s, is the same thing changed again", (_, act, fields) => {
+    expect(refused(undone({ list: two(), act, since: (l) => does(l, "a", fields, ANA) }))).toBe(UNDO_CONFLICT);
+  });
+  it("every stored field is one thing or part of one, but for three", () => {
+    const all = UNDO_THINGS.flat();
+    expect(new Set(all).size).toBe(all.length);
+    expect(BOOKING_FIELDS.map((f) => f.key).filter((k) => !all.includes(k))).toEqual(["id", "history", "updatedAt"]);
+    expect(all.filter((k) => !BOOKING_FIELDS.some((f) => f.key === k))).toEqual([]);
+  });
+
+  // Where it sat is what happened. A held Unlock is refused for the same reason (`planUnlock`).
+  it("a party that has sat down or left since keeps its table and its hour, and still takes back a note", () => {
+    const sits = (l) => does(l, "a", { status: "seated" }, ANA, "status confirmed→seated");
+    expect(refused(undone({ list: two(), act: moved, since: sits }))).toBe(UNDO_CONFLICT);
+    const later = (l) => does(l, "a", { time: "19:30", scheduledTime: "19:30" }, ME);
+    expect(refused(undone({ list: two(), act: later, since: sits }))).toBe(UNDO_CONFLICT);
+    const note = undone({ list: two(), act: (l) => does(l, "a", { notes: "window" }, ME), since: sits, kind: "edit" });
+    expect(note.a).toMatchObject({ notes: "", status: "seated", tables: ["3"] });
+    // Moved while it sat there already: that table is this action's, and goes back.
+    const sitting = [S("a", "19:00", ["3"], { status: "seated" }), S("b", "19:00", ["5"])];
+    expect(undone({ list: sitting, act: moved }).a.tables).toEqual(["3"]);
+    expect(refused(undone({ list: sitting, act: moved, since: (l) => does(l, "a", { status: "completed", stayedMin: 60 }, ANA) }))).toBe(UNDO_CONFLICT);
+  });
+
+  it("asks it of every party: one changed there, and none of them goes back", () => {
+    const swap = (l) => does(does(l, "a", { tables: ["5"] }, ME), "b", { tables: ["3"] }, ME);
+    const guests = undone({ list: two(), act: swap, since: (l) => does(l, "b", { size: 6 }, ANA) });
+    expect([guests.a.tables, guests.b.tables, guests.b.size]).toEqual([["3"], ["5"], 6]);
+    const gone = undone({ list: two(), act: swap, since: (l) => does(l, "b", { tables: ["8"] }, ANA) });
+    expect(refused(gone)).toBe(UNDO_CONFLICT);
+    expect([gone.a.tables, gone.b.tables]).toEqual([["5"], ["8"]]);
+  });
+  it("a deleted booking always comes back, with whoever can still go back with it", () => {
+    const list = two().concat([S("c", "19:00", ["8"])]);
+    const act = (l) => does(does(l.filter((b) => b.id !== "a"), "b", { tables: ["3"] }), "c", { tables: ["5"] });
+    const r = undone({ list, act, kind: "delete", since: (l) => does(l, "b", { tables: ["9"], _locked: true }, ANA) });
+    expect(r.said).toBe("");
+    expect(r.a).toMatchObject({ tables: ["3"], history: [{ action: "deletion undone", by: ME }] });
+    expect([r.b.tables, byId(r.back, "c").tables]).toEqual([["9"], ["8"]]);
+  });
+
+  it("what is back already is not written again, and a second press adds no line", () => {
+    const r = undone({ list: two(), act: moved });
+    const again = undone({ list: two(), act: moved, since: () => r.back });
+    expect(again.said).toBe("");
+    expect(again.back.every((b, i) => b === r.back[i])).toBe(true);
+    // Somebody took it back by hand there, and added a note: only the note is left to respect.
+    const byHand = undone({ list: two(), act: moved, since: (l) => does(l, "a", { tables: ["3"], _manual: false, _locked: false, notes: "x" }, ANA) });
+    expect(byHand.a).toBe(byId(byHand.now, "a"));
+  });
+  it("a seated party's length grows by itself, which is nobody's change", () => {
+    const list = [S("a", "13:00", ["3"], { status: "seated" })];
+    const at = (mins) => (l) => syncLiveDurations(l, TODAY, mins);
+    const act = (l) => at(15 * 60)(does(l, "a", { size: 4, duration: 100, originalDuration: 100 }, ME));
+    const r = undone({ list, act, since: at(15 * 60 + 1), kind: "edit", nowMins: 15 * 60 + 1 });
+    expect(r.said).toBe("");
+    expect(r.a).toMatchObject({ size: 2, originalDuration: 90, duration: 121 });
+  });
+  it("a row still without the defaults a read fills in is not a changed one", () => {
+    const act = (l) => l.map((b) => (b.id === "a" ? Object.assign({}, b, { tables: ["5"], _conflict: undefined, _manual: undefined }) : b));
+    expect(undone({ list: two(), act, since: (l) => l.map((b) => sanitize(b)) }).a.tables).toEqual(["3"]);
+  });
+
+  it("the action's own lines go with it, so an undone no-show is not counted later", () => {
+    const noShow = (l) => does(l, "a", { status: "cancelled", noShow: true }, ME, "no show");
+    const r = undone({ list: two(), act: noShow, kind: "cancel", since: (l) => does(l, "a", { notes: "called" }, ANA, "edited: notes updated") });
+    expect(r.a).toMatchObject({ status: "confirmed", noShow: false, notes: "called" });
+    expect(r.a.history.map((h) => h.action)).toEqual(["edited: notes updated", "cancellation undone"]);
+    // Cancelled the next week for another reason, with the flag gone, its history is what is read.
+    expect(isNoShow(Object.assign({}, r.a, { status: "cancelled" }))).toBe(false);
+  });
+
+  it("blames another device only when it knows: you may have done it here, or the Optimiser", () => {
+    const again = (by) => (l) => does(l, "a", { tables: ["7"] }, by, "moved to 7");
+    const said = (by) => refused(undone({ list: two(), act: moved, since: again(by) }));
+    expect([said(ANA), said(ME), said(null), said("auto")]).toEqual([UNDO_CONFLICT, UNDO_CHANGED, UNDO_CHANGED, UNDO_CHANGED]);
+  });
+  it("one that waited for the connection asks again, and the strip names who is in the way", () => {
+    const late = (since) => {
+      const post = moved(two());
+      const plan = planUndo({ info: { snapshots: undoSnapshots(two(), post), primaryId: "a", kind: "move" }, getUser: () => ME, nowMins: NOW, stamp });
+      plan.transform(post);
+      return plan.report.replayRefusal(since(post));
+    };
+    expect(late((l) => does(l, "a", { size: 4 }, ANA))).toBe(null);
+    expect(late((l) => does(l, "a", { tables: ["7"] }, ANA))).toBe("The Undo was not saved: A, 19:00 was changed on another device.");
+    expect(late((l) => does(l, "a", { status: "cancelled" }, ANA))).toBe("The Undo was not saved: A, 19:00 was cancelled on another device.");
+    expect(late((l) => l.filter((b) => b.id !== "a"))).toBe("The Undo was not saved: A, 19:00 was deleted on another device.");
+  });
+
+  // App's own function, run: what it does with the answer.
+  describe("in App", () => {
+    function press({ onScreen, found, held }) {
+      const list = two(), post = moved(list), did = [];
+      const env = {
+        undoInfo: { snapshots: undoSnapshots(list, post), primaryId: "a", kind: "move" }, getUser: () => ME, nowMins: NOW,
+        bookings: onScreen ? onScreen(post) : post,
+        saveBookings: (next, silent, report) => { next(found ? found(post) : env.bookings); did.push(["save", silent, Object.keys(report)]); return !held; },
+        dropUndo: () => did.push("pill down"), flashDragMsg: (t) => did.push(t), setViewDate: (d) => did.push(["day", d]),
+        wa: { undoMovedReply: (id, b) => did.push(["reply", id, b.tables.join()]) },
+      };
+      compiler({ "delete-undo": undoLib })(APP_UNDO, [liftFunction(APP_UNDO, "undoLastAction")], env).undoLastAction();
+      return did;
+    }
+    const APP_UNDO = appCode();
+    const there = (l) => does(l, "a", { tables: ["7"] }, ANA);
+    const saved = ["save", false, ["subject", "replayRefusal"]];
+    it("saves it, takes the pill down and goes to the day the party is on", () => {
+      expect(press({})).toEqual([saved, "pill down", ["day", TODAY], ["reply", "a", "3"]]);
+    });
+    it("refused on the day it shows: nothing is saved, and the sentence stands in the pill's place", () => {
+      expect(press({ onScreen: there })).toEqual(["pill down", UNDO_CONFLICT]);
+    });
+    it("refused by the list the write found, a frame newer: said all the same", () => {
+      expect(press({ found: there })).toEqual([saved, "pill down", UNDO_CONFLICT]);
+    });
+    it("held: the pill stays, as it always has", () => {
+      expect(press({ held: true })).toEqual([saved]);
+    });
   });
 });
 
@@ -200,7 +374,7 @@ describe("planUndo", () => {
 // says (Patryk: "Make sure the Reshuffle run can be reverted by Undo"). Each case
 // runs App's own pipeline end to end: `planReshuffle`, the write through
 // `withUndoDelta` with App's `undoDelta` (the prev side synced first), and the
-// Undo through `planUndo`, which restores the snapshots verbatim, with no
+// Undo through `planUndo`, with no
 // Optimiser pass (that is what makes it safe on a day the Optimiser owns). The
 // fixtures go through `sanitize`, the shape every stored booking is read in: a
 // hand-made row lacks the flags a pass writes, and they would read as moves.
@@ -218,7 +392,7 @@ describe("a Reshuffle, undone", () => {
     const post = move.transform(list);
     const delta = move.delta();
     const undo = planUndo({ info: delta.length ? { snapshots: delta, primaryId: null, kind: "reshuffle" } : null, getUser: () => "u@x", nowMins, stamp });
-    return { plan, post, delta, undo, back: undo ? undo.transform(post) : null };
+    return { plan, post, delta, back: undo ? undo.transform(post) : null, undo };
   }
   // Four parties a keep pass left where they were put: each moves on a fresh pass.
   const scattered = () => [
@@ -236,7 +410,7 @@ describe("a Reshuffle, undone", () => {
   });
 
   it("the Undo takes the view back to the reshuffled day, from wherever it is pressed", () => {
-    expect(reshuffleThenUndo(scattered()).undo.date).toBe(D);
+    expect(reshuffleThenUndo(scattered()).undo.party().date).toBe(D);
   });
 
   it("Reshuffle and unlock: the tables, the lock, the hand-placed flag and the history all come back", () => {
@@ -262,7 +436,7 @@ describe("a Reshuffle, undone", () => {
     ];
     const r = reshuffleThenUndo(list, { viewDate: TODAY, nowMins });
     expect(r.delta.map((b) => b.id).sort()).toEqual(["n2", "next"]);
-    expect(r.undo.date).toBe(TODAY);
+    expect(r.undo.party().date).toBe(TODAY);
     // Every write syncs a seated party's live duration, the Undo's too: what comes
     // back is the day as the screen showed it before the press.
     expect(asMap(r.back)).toEqual(asMap(syncLiveDurations(list, TODAY, nowMins)));
@@ -303,13 +477,13 @@ describe("withUndoDelta", () => {
     const fresh = [bk("a", "13:00", ["2"])];
     const move = withUndoDelta(moveA, delta);
     move.transform(first);
-    expect(move.delta()[0].tables).toEqual(["1"]);
+    expect(move.delta()[0].before.tables).toEqual(["1"]);
     move.transform(fresh);
-    expect(move.delta()[0].tables).toEqual(["2"]);
+    expect(move.delta()[0].before.tables).toEqual(["2"]);
   });
-  // A held write's sentence is finished from `delta` and `post` together. If `post`
-  // kept the first run's list, a party moved only on the replay would go unnamed.
-  it("hands back the list the replay produced, the one the sentence reads", () => {
+  // An approved delete's toast is chosen from `delta` and `post` together. If `post`
+  // kept the first run's list, it could claim a reshuffle that did not happen.
+  it("hands back the list the replay produced", () => {
     const first = [bk("a", "13:00", ["1"])];
     const fresh = [bk("a", "13:00", ["2"]), bk("b", "14:00", ["3"])];
     const move = withUndoDelta(moveA, delta);
@@ -353,6 +527,7 @@ describe("what a move says", () => {
     { id: "s", name: "Sue", tables: ["3"], notes: "x" },
   ];
   const seat = (id, tables) => before.map((b) => b.id === id ? Object.assign({}, b, { tables }) : b);
+  const delta = (post) => undoSnapshots(before, post);
 
   it("says the lead alone when nobody else moved", () => {
     expect(moveSentence("David moved to 8", [])).toBe("David moved to 8.");
@@ -379,13 +554,15 @@ describe("what a move says", () => {
     expect(movedNames([before[3]], before.filter((b) => b.id !== "s"), "d", [])).toEqual([]);
   });
   it("keeps a plan's own sentence when it has no lead: a swap has already named both", () => {
-    expect(landedSentence({ done: "A and B — tables swapped." }, "A and B — tables swapped.", before, before, "d"))
+    expect(landedSentence({ done: "A and B — tables swapped." }, "A and B — tables swapped.", delta(seat("m", ["7"])), "d"))
       .toBe("A and B — tables swapped.");
-    expect(landedSentence(undefined, "Tables re-optimised.", before, before, null)).toBe("Tables re-optimised.");
+    expect(landedSentence(undefined, "Tables re-optimised.", delta(seat("m", ["7"])), null)).toBe("Tables re-optimised.");
   });
-  it("finishes a lead from what the write moved", () => {
-    expect(landedSentence({ lead: "David moved to 6", moved: [] }, "stale", [before[1]], seat("m", ["7"]), "d"))
+  it("finishes a lead from what the write moved, whoever else it changed or removed", () => {
+    expect(landedSentence({ lead: "David moved to 6", moved: [] }, "stale", delta(seat("m", ["7"])), "d"))
       .toBe("David moved to 6 — Mike moved.");
+    const more = seat("m", ["7"]).filter((b) => b.id !== "r").map((b) => b.id === "s" ? Object.assign({}, b, { notes: "y" }) : b);
+    expect(landedSentence({ lead: "D · 19:00 → 19:30", moved: [], retime: true }, "stale", delta(more), "d")).toBe("D · 19:00 → 19:30 · moved Mike");
   });
 });
 
@@ -422,7 +599,7 @@ describe("the wiring", () => {
     expect(body).toContain("if(plan.skip&&(via||marks)){");
     expect(body.indexOf("constvia=")).toBeLessThan(body.indexOf("addSkipDate("));
     expect(body).toContain("constmove=via?withUndoDelta(plan.transform,undoDelta):null;");
-    expect(body).toContain("saveBookings(move.transform,false,{via:via,onLanded:function(){if(move.age()<=(generalSettings.undoSecs||10)*1000)done(movedOthers(move.delta(),move.post(),[id]),move.delta());}})");
+    expect(body).toContain("saveBookings(move.transform,false,{via:via,onLanded:function(){if(move.age()<=(generalSettings.undoSecs||10)*1000)done(movedOthers(move.delta().map(function(s){returns.before;}),move.post(),[id]),move.delta());}})");
     expect(body.match(/done\(/g), "declared, armed on landing, armed at the dispatch").toHaveLength(3);
   });
   it("both doors ask the one question, and a standing booking's approver holds standing bookings too", () => {
@@ -437,10 +614,7 @@ describe("the wiring", () => {
   it("undoLastAction asks planUndo and never re-places the day", () => {
     const body = slice("functionundoLastAction(", "functionmanualAssign(");
     expect(body).toContain("constplan=planUndo({info:undoInfo,getUser:getUser,nowMins:nowMins});");
-    expect(body).toContain("constok=saveBookings(plan.transform);");
-    expect(body).toContain("setViewDate(plan.date);");
     expect(body).not.toContain("bookingsAfterAction(");
-    expect(body).not.toContain("applyUndo(");
   });
 });
 

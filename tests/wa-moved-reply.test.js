@@ -373,8 +373,8 @@ describe("App calls it where a write has landed, and nowhere else", () => {
   });
   it("Undo takes the draft with the move, once its own write is dispatched", () => {
     const fn = APP.slice(APP.indexOf("function undoLastAction("), APP.indexOf("function manualAssign("));
-    const call = "wa.undoMovedReply(undoInfo.primaryId,undoInfo.snapshots.find(function(s){return s.id===undoInfo.primaryId;}));";
-    expect(fn.indexOf(call), "with the booking as it was put back").toBeGreaterThan(fn.indexOf("const ok=saveBookings(plan.transform);"));
+    const call = "wa.undoMovedReply(undoInfo.primaryId,plan.party());";
+    expect(fn.indexOf(call), "with the booking as it was put back").toBeGreaterThan(fn.indexOf("saveBookings(plan.transform,"));
     expect(fn.slice(fn.indexOf("if(ok){"))).toContain(call);
   });
 });

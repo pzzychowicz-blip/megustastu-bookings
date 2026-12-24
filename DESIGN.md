@@ -1233,7 +1233,9 @@ field nobody has touched here, and a line over the buttons says who, when and wh
 deleted there is said in the same place, as a refusal. **Save stops only where both changed one field**
 (`BothChangedModal`): Mine beside Theirs, and ONE answer for all of it. Keep theirs and Save mine are both
 solid, because neither is the safe one; Back, Escape and the scrim go to the form, and Enter does nothing. Two
-notes that were only added to are both kept, theirs first, and nothing is asked.
+notes that were only added to are both kept, theirs first, and nothing is asked. **An Undo asks nothing**: it takes
+back what its action changed, or, where that has been changed since, nothing at all, and says "Changed on another
+device, can't undo" in the pill's place ("Changed again since then" where it may have been this device).
 
 ### The lock screen (v19.0.0)
 

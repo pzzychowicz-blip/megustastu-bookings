@@ -447,8 +447,8 @@ describe("BookingApp's saveMove", () => {
     expect(landed).toContain("const delta=move.delta();");
     // v18.16.0: a re-timed WhatsApp guest's reply is drafted here too, at the
     // landing, and the pill gains its clause. Nothing else about the arming moved.
-    expect(landed).toContain('armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,move.post(),id)+(said?" · "+said.pill:""));');
-    expect(landed).toContain("const said=plan&&plan.retime?draftMoved(id,movedSlot(delta.find(byId),move.post().find(byId))):null;");
+    expect(landed).toContain('armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,id)+(said?" · "+said.pill:""));');
+    expect(landed).toContain("const said=plan&&plan.retime?draftMoved(id,movedSlot(own.before,own.after)):null;");
     expect(landed, "a landing too late for the pill still says it").toContain("else if(said) flashDragMsg(said.toast,said.good);");
     expect(fn.slice(0, fn.indexOf("onLanded")), "nothing is drafted at the dispatch").not.toMatch(/draftMoved|draftMovedReply/);
     expect(fn.slice(0, fn.indexOf("onLanded")), "nothing is armed at the dispatch").not.toContain("armUndo(");
@@ -755,8 +755,9 @@ describe("planRetime: a block dragged to another time", () => {
     const back = planUndo({ info: { snapshots: snaps, primaryId: "a", kind: "move" }, getUser: () => "u@x", nowMins: 600, stamp }).transform(post);
     expect(byId(back, "a")).toMatchObject({ time: "19:00", scheduledTime: "19:00", tables: ["3"] });
     expect(byId(back, "a").history).toEqual([{ action: "move undone", by: "u@x" }]);
-    expect(byId(back, "b")).toEqual(list[1]);
-    expect(byId(back, "c")).toEqual(byId(list, "c"));
+    // (rows written by hand here lack the flags a stored one has, and the pass writes them)
+    expect(byId(back, "b")).toMatchObject(list[1]);
+    expect(byId(back, "c")).toMatchObject(byId(list, "c"));
   });
 
   it("the pill is compact: the name, the two times, then who else moved", () => {
@@ -769,11 +770,11 @@ describe("planRetime: a block dragged to another time", () => {
     const list = [dur("a", "19:00", 2, ["3"]), dur("b", "20:30", 2, ["3"], { name: "Ana Ruiz" })];
     const plan = retime(list, "a", "20:00");
     const post = plan.transform(list);
-    const said = landedSentence(plan, plan.done, undoSnapshots(list, post), post, "a");
+    const said = landedSentence(plan, plan.done, undoSnapshots(list, post), "a");
     expect(said.startsWith("A · 19:00 → 20:00 · moved Ana Ruiz")).toBe(true);
     const free = retime(list, "a", "18:30");
     const freePost = free.transform(list);
-    expect(landedSentence(free, free.done, undoSnapshots(list, freePost), freePost, "a")).toBe("A · 19:00 → 18:30");
+    expect(landedSentence(free, free.done, undoSnapshots(list, freePost), "a")).toBe("A · 19:00 → 18:30");
   });
 
   // The contract, on generated days. The seed is fixed, so a failure reproduces.

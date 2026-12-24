@@ -2574,7 +2574,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // the write is held or refused and its replay finds the booking deleted on
   // another device, the "Couldn't save" banner names it (`goneRefusal`).
   // Without it the replay wrote nothing and said nothing. Not for a delete,
-  // which that leaves done, or an undo, which puts a booking back.
+  // which that leaves done, or an undo, which brings its own (`planUndo`).
   function goneReport(id){return {subject:id,replayRefusal:goneRefusal(id,bookings)};}
   function doSaveNew(f0){
     // v18.5.1: THE GUARANTEE that a new booking needs `bookingCreate`. It was
@@ -2958,9 +2958,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     return saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id),{onLanded:function(){
       const delta=move.delta();
       if(!delta.length){if(quiet)quiet();return;}
-      const byId=function(b){return b.id===id;};
-      const said=plan&&plan.retime?draftMoved(id,movedSlot(delta.find(byId),move.post().find(byId))):null;
-      if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,move.post(),id)+(said?" · "+said.pill:""));
+      const own=delta.find(function(s){return s.id===id;})||{};
+      const said=plan&&plan.retime?draftMoved(id,movedSlot(own.before,own.after)):null;
+      if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,id)+(said?" · "+said.pill:""));
       else if(said) flashDragMsg(said.toast,said.good);
     }},planReplay(id,plan)));
   }
@@ -3065,7 +3065,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // pill would have lasted offers nothing.
     const move=via?withUndoDelta(plan.transform,undoDelta):null;
     const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){
-      if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta(),move.post(),[id]),move.delta());
+      if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta().map(function(s){return s.before;}),move.post(),[id]),move.delta());
     }}):saveBookings(plan.transform);setConfirmDel(null);
     // v17.10.0: Delete is now reachable from INSIDE the edit form, so the form
     // has to go with the booking — otherwise you are left editing a record that
@@ -3497,18 +3497,12 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // reads it, so this is additive.
     return ok;
   }
-  // v17.4.0 — GENERAL undo: the v16.3.0 cancel/no-show snapshot+toast pattern
-  // now also covers DELETE and form EDIT. armUndo parks one pending snapshot
-  // ({snapshot, kind:"cancel"|"delete"|"edit", noShow}) — single slot, a newer
-  // action replaces it — and the shared undoLastAction restores it: the
-  // exists?map:concat shape naturally covers all three kinds (delete → the
-  // booking is gone from prev → concat re-adds it; cancel/edit → map swaps the
-  // snapshot back in), then bookingsAfterAction re-places tables (if a table
-  // was taken meanwhile, the optimizer/reconciliation resolves or flags it —
-  // accepted, same as v16.3.0). Gated on the save `ok`.
+  // v17.4.0 — GENERAL undo. `armUndo` puts up one pill, a newer action's in place of
+  // an older one's, holding what the action changed ({snapshots, primaryId, kind});
+  // `undoLastAction` takes it back. Gated on the save `ok`.
   //
   // SCOPE: undo restores the bookings the action changed (`undoDelta`), and only
-  // those, verbatim. That includes any party its bookingsAfterAction pass moved,
+  // those. That includes any party its bookingsAfterAction pass moved,
   // so the floor goes back as it stood; `planUndo` has the reasoning. The undo
   // pill's `undoNote` says "tables re-optimised" when a reshuffle happened.
   // v17.4.0 /code-review: compare like with like. bookingsAfterAction runs
@@ -3539,20 +3533,26 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // nothing to add.
     return showUndo({snapshots:snapshots,primaryId:primaryId,kind:kind,noShow:!!noShow,note:label?"":note,label:label||""},(generalSettings.undoSecs||10)*1000);
   }
-  // v18.5.1 (#17): WHAT is restored is `planUndo` (lib/delete-undo.js), verbatim
+  // v18.5.1 (#17): WHAT is restored is `planUndo` (lib/delete-undo.js),
   // and never through bookingsAfterAction (src/CLAUDE.md's one exception).
+  // v19.3.0 (#21): it can refuse, because something it would put back has been changed
+  // since. It is asked of the day on screen before anything is written, and answers again
+  // for the list the write found, which can be a frame newer.
   function undoLastAction(){
     const plan=planUndo({info:undoInfo,getUser:getUser,nowMins:nowMins});
     if(!plan) return;
-    const ok=saveBookings(plan.transform);
+    plan.transform(bookings);
+    const ok=!plan.refusal()&&saveBookings(plan.transform,false,plan.report);
+    const no=plan.refusal();
+    if(no){dropUndo();flashDragMsg(no);return;}
     if(ok){
       dropUndo();
-      setViewDate(plan.date);
+      setViewDate(plan.party().date);
       // v18.16.0: the reply a move drafted in its guest's WhatsApp chat goes
       // with the move, unless somebody has since made it their own. The hook is
       // told what the booking was put back to, because this Undo may be of a
       // note or a table drop made after the move, which leaves the draft alone.
-      wa.undoMovedReply(undoInfo.primaryId,undoInfo.snapshots.find(function(s){return s.id===undoInfo.primaryId;}));
+      wa.undoMovedReply(undoInfo.primaryId,plan.party());
     }
   }
   // v18.4.7 (#17): WHAT the picker's Save writes is `planAssign`

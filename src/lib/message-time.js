@@ -50,8 +50,8 @@ export function refusalOver(msg) {
 
 // Does a message stand in the Undo pill's place? The ones that leave by themselves and rank
 // above it in that slot. A device catching up with the server (loading, syncing) covers it too
-// and is left out on purpose: that can take minutes, and Undo puts back what the bookings were
-// when it was armed.
+// and is left out on purpose: that can take minutes, and what Undo would put back is old
+// by then.
 export function coversUndo({ refusal, reconnected, syncFix, waitAdded, dragMsg, reshuffled }) {
   return !!(refusal || reconnected || syncFix || waitAdded || dragMsg || reshuffled === "unmoved");
 }
