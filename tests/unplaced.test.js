@@ -15,6 +15,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 import { unplacedReason, unplacedOf, primaryGridTable, unplacedPhrase, packLanes, unplacedHeight } from "../src/lib/unplaced.js";
 import { everyFrame } from "../src/lib/after-frame.js";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const GRID = new Set(["1A", "1B", "2", "3", "4", "5A", "5B", "6", "7", "i1", "i2", "i3", "i4"]);
 const bk = (over) => Object.assign({ id: "x", date: "2026-10-03", time: "20:00", size: 2, status: "confirmed", tables: ["2"], _conflict: false }, over);
@@ -116,8 +117,7 @@ describe("packLanes — the Unplaced row never paints one block over another", (
 
 describe("the surfaces read the ONE rule", () => {
   const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
-  const read = (rel) => stripComments(readFileSync(join(SRC, rel), "utf8")).join("\n");
-  const Timeline = read("components/TimelineView.jsx");
+  const Timeline = timelineCode();
   const App = appCode();
 
   it("the timeline's row comes from unplacedOf, and is drawn ABOVE the table rows", () => {
@@ -178,7 +178,7 @@ describe("phase 69 — the List card's pill says a table is missing", () => {
 // both columns on one box, and useFlip re-measures quietly once it settles.
 describe("the Unplaced row eases open and shut (v18.3.2, O4)", () => {
   const SRC3 = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
-  const TL = stripComments(readFileSync(join(SRC3, "components/TimelineView.jsx"), "utf8")).join("\n");
+  const TL = timelineCode();
 
   it("unplacedHeight is the lanes plus the gap, and nothing for no lanes", () => {
     expect(unplacedHeight(0, 44, 4)).toBe(0);

@@ -12,6 +12,7 @@
 // blur is listed here with how many it declares and whose they are, and a
 // blur anywhere else fails until somebody has counted it against that stack.
 
+import { timelineCode } from "./timeline-source.js";
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -58,7 +59,7 @@ describe("the blur budget: every backdrop-filter is a counted one", () => {
 
   it("the view cards stay unblurred (v18.3.0, A9)", () => {
     for (const view of ["TimelineView", "PlanView"]) {
-      const src = stripComments(readFileSync(join(SRC, "components", view + ".jsx"), "utf8")).join("\n");
+      const src = view === "TimelineView" ? timelineCode() : stripComments(readFileSync(join(SRC, "components", view + ".jsx"), "utf8")).join("\n");
       expect(src, view + ": its card sits over the flat --bg-app, where a blur is invisible and still costs one of 4").not.toMatch(/backdropFilter/);
     }
   });

@@ -7,6 +7,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { isCompact, COMPACT_HEIGHT } from "../src/lib/compact-shell";
 import { SP } from "../src/lib/constants.js";
+import { timelineCode } from "./timeline-source.js";
 
 const read = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
 
@@ -83,7 +84,7 @@ describe("the installed app's top strip covers padding, never the header", () =>
 
 describe("the toolbar has one home at a time", () => {
   const App = appCode();
-  const Timeline = read("components/TimelineView.jsx");
+  const Timeline = timelineCode();
   const SummarySrc = read("components/Summary.jsx");
 
   it("folds on a lone Timeline only, so a split's panes keep their own", () => {

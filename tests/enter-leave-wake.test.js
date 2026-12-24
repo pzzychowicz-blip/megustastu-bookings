@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const read = (rel) => stripComments(readFileSync(join(SRC, rel), "utf8")).join("\n");
@@ -28,7 +29,7 @@ describe("useEnterLeave: a hidden or quiet diff is a replacement", () => {
     expect(hook).toMatch(/if \(seen\.key !== resetKey \|\| \(!sameDeps\(seen\.deps, deps\) && \(quiet \|\| pageHidden\(\)\)\)\) \{/);
   });
   it("the timeline passes the catch-up window, and App defines it once for all three consumers", () => {
-    expect(read("components/TimelineView.jsx")).toMatch(/\{ speed: "move", quiet: catchingUp \}/);
+    expect(timelineCode()).toMatch(/\{ speed: "move", quiet: catchingUp \}/);
     const app = appCode();
     expect(app).toMatch(/const catchingUp=reconnectShown\|\|resyncing;/);
     expect(app.match(/catchingUp=\{catchingUp\}/g) || []).toHaveLength(3);

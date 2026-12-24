@@ -39,6 +39,7 @@ import { fileURLToPath } from "node:url";
 import { parseAst } from "vite";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 // v17.15.1: the token blocks moved out of index.html into src/index.css (the
 // service worker can cache a hashed asset; it re-sent the inline block on every
@@ -646,10 +647,7 @@ function measure(entry, theme) {
 const BLOCK_FILLS = ["--block-confirmed", "--block-pending", "--block-seated",
                      "--block-completed", "--block-cancelled"];
 
-const TIMELINE_SRC = stripComments(readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"),
-  "utf8"
-)).join("\n");
+const TIMELINE_SRC = timelineCode();
 
 // v17.15.5: `SIZE_RING` moved to atoms.jsx when the List card became its third
 // consumer, so `ringAlpha()` reads THIS file now. Re-anchored rather than

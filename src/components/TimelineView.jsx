@@ -41,14 +41,14 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, use
 import { createPortal } from "react-dom";
 import {
   OPEN, GRID_CLOSE, QUARTER_HOURS,
-  ROW_H, LABEL_W, H, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
+  LABEL_W, H, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
   S, TBL, TIMELINE_TABLES, R, M, T, FW, IC, SP, RIM_SOLID, exitHold } from "../lib/constants";
 import { useStatusBeat } from "../hooks/useStatusBeat";
 import { useStatusFlow } from "../hooks/useStatusFlow";
 import { drawnList } from "../lib/status-beat";
 import { StatusFlow } from "./StatusFlow";
-import { toMins, toTime, isIn, pct, liveBarDur, describeBooking, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
-import { railFlagsOf, dayFlagsOf, hasNoteCorner, RAIL_KEYS } from "./blockFlags";
+import { toMins, toTime, isIn, pct, liveBarDur, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
+import { railFlagsOf, chipRoomFor, dayFlagsOf, hasNoteCorner, RAIL_KEYS } from "./blockFlags";
 import { FoldRows } from "./FoldRows";
 import { noShowMap, identityKey, bookingTags, tagLine } from "../lib/customers";
 import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES, textWidth } from "./atoms";
@@ -68,56 +68,15 @@ import { pulse } from "../lib/haptics";
 import { dragHoldMs } from "../lib/drag-hold";
 import { EmptyDay } from "./EmptyDay";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { visibleRail, twoLineBlock, seatedLayout, tapPads, roomAfter } from "../lib/block-layout";
+import { visibleRail, tapPads, roomAfter } from "../lib/block-layout";
+import { blockFace, blockSays, waiting } from "../lib/block-face"; // v19.3.0
+import { TL_MOVE, TL_SETTLE, HOUR_PILL, FLAG_PX, HANDLE_W, OUT_GAP, TL_NORMAL, TL_LARGE, sizedTo, shortChipFits } from "../lib/timeline-look";
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
 import { edgeVelocity, edgeStep, scrollParentY, scrollBounds, scrollBoundsX, rowProbeY, dropY, rowTopOf } from "../lib/edge-scroll";
 import { afterFrame, everyFrame, pageHidden } from "../lib/after-frame";
 import { CELL_MINS, cellAt, cellOffer, dragAxis, draggedStart } from "../lib/cell-offer";
-
-// A block moves in two ways at once and they are NOT the same kind of motion:
-// left/width is the schedule changing (geometry — M.shift), transform is the
-// hover/group lift answering a pointer (M.tap). One shared constant because
-// every block and waitlist ghost lifts alike.
-// (Below the imports: it worked above them only because imports hoist, which is
-// the kind of thing that stops being true the day a circular import appears.)
-// v18.14.0 (correction 24, Patryk): and the warning border, which arrives and leaves
-// with nobody pressing anything, so it takes M.move in both constants.
-const TL_RIM = ", border-width " + M.move + ", border-color " + M.move;
-const TL_MOVE = "left " + M.shift + ", width " + M.shift + ", height " + M.shift + ", transform " + M.tap + TL_RIM;
-// v18.3.0 (M4): a RELEASED block travelling home. TL_MOVE's transform runs on
-// M.tap because at rest a transform is the hover lift answering a pointer — but
-// after a drag the same property carries the block back from wherever the
-// finger left it, up to rows away, and anything that TRAVELS takes --t-move or
-// --t-shift (DESIGN.md). Measured before: an 18px release went home in 145ms,
-// and the drag's opacity and shadow switched off on the release frame. So for
-// exitHold("shift") after a release the block uses this, and its opacity comes
-// back on the same curve as the move. Then TL_MOVE again, so the hover lift
-// stays quick. /review-animations: NOT the shadow. `box-shadow` repaints on
-// every frame it animates (a 24px blur here, on the tablet, on a gesture used
-// every service), and the eye is on the block travelling home; the drag shadow
-// drops on the release frame, as it did before phase 4.
-const TL_SETTLE = "left " + M.shift + ", width " + M.shift + ", height " + M.shift + ", transform " + M.shift + ", opacity " + M.shift + TL_RIM;
-
-// v17.9.0: the hour-pill look, once. Three places in this file paint a time on
-// --tl-hour-pill — the ruler's hour labels, a block's start-time chip, and a
-// waitlist ghost's — and the two chips were byte-identical copies. The v17.8.0
-// decision they encode is that a time is the same object wherever it appears, so
-// the chip deliberately matches the ruler above it; that intent only survives if
-// the fill, ink, radius and type live in ONE place.
-//
-// Deliberately NOT in lib/time-grid.js: every user is in this file, and there is
-// no reason to export a style across a module boundary that nothing else reads.
-// The two block chips drop to FW.medium — see the note at the block chip for why
-// they are quieter than the ruler's, and why that is weight and not opacity.
-const HOUR_PILL = {
-  padding: "2px 4px", borderRadius: R.pill,
-  fontSize: T.micro, fontWeight: FW.semi,
-  fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap",
-  background: "var(--tl-hour-pill)", color: "var(--text-on-accent)",
-  boxShadow: "var(--shadow-flat)"
-};
 
 // ── The party-size ring (v17.9.0) ────────────────────────────────────────────
 // v17.15.5: `SIZE_RING` moved to atoms.jsx as the `SizeRing` component — the
@@ -127,111 +86,7 @@ const HOUR_PILL = {
 // no `rim` and are unchanged.
 
 
-// ── How wide a block must be before it may wear a start-time chip (v17.9.0) ──
-// Everything on a block except the name is flexShrink:0, so the name gets
-// whatever is left. These are the measured widths of the fixed parts; the rule
-// is "the name must still have NAME_MIN after all of them".
-const CHIP_PX = 42;      // the start-time chip + its margin
-const HANDLE_PX = 41;    // the assign handle (28 min-width + padding + rule)
-const RING_PX = 24;      // the party-size ring + its margin (v17.9.0)
-const FLAG_PX = 18;      // one IC.control (14px) flag icon + its 4px margin (v17.9.1)
-const FREE_PX = 36;      // the "~Nm" table-turn pill + its margin (v17.9.1)
-const CLASH_PX = 18;     // the double-booked marker + its margin (v17.11.0)
-const STATUS_PX = 18;    // the status mark + its margin (v17.11.0) — on EVERY block
-const NAME_MIN_PX = 55;  // ~6 characters and an ellipsis
-// v18.14.0 (D1): what a two-line block spends before its second line's marks: the
-// inset, the chip, and enough over for a 3px warn border's two extra sides.
-const LINE_TWO_PX = 52;
-// v18.16.0: the cell chip (table badge + time) and the gap that holds it off its
-// cell, which is what the marker needs free beside a cell before it flips.
-// Measured on DEV: 69.6px for a two-digit table, plus the 4px gap.
-const CELL_CHIP_PX = 78;
-
-// ── v18.14.0 (H2): Larger text ───────────────────────────────────────────────
-// One geometry per text size, chosen once in TimelineView and handed down, so no
-// block can disagree with the row it sits in. The widths above are measurements of
-// this file's DOM at the normal size, and the large set is the same measurements
-// taken again. Names, times and table numbers go up two steps, the rest of the
-// Timeline one, and the icons stay: they are read by shape. The print sheet has its
-// own geometry and is not touched.
-const TL_NORMAL = {
-  rowH: ROW_H, name: T.small, time: T.micro, timeLine: 12, label: T.small, note: T.micro, legend: T.small,
-  ring: 18, ringStyle: null, twoLineRow: 41,
-  chipPx: CHIP_PX, ringPx: RING_PX, freePx: FREE_PX, nameMinPx: NAME_MIN_PX, lineTwoPx: LINE_TWO_PX,
-  cellChipPx: CELL_CHIP_PX, nowClear: 38
-};
-const TL_LARGE = {
-  rowH: 52, name: T.lead, time: T.body, timeLine: 14, label: T.lead, note: T.small, legend: T.body,
-  ring: 22, ringStyle: { width: 22, height: 22, fontSize: T.body }, twoLineRow: 49,   /* @canvas */
-  chipPx: 49, ringPx: 28, freePx: 44, nameMinPx: 70, lineTwoPx: 58,
-  cellChipPx: 86 /* 77.3 measured, plus the gap */, nowClear: 44
-};
-
-// v19.1.0: `twoLineRow` is the shortest row a two-line block fits: the name's line
-// (13 / 17), line 2 (`ring`), its 2px, and the 8 a block leaves of its row. Under
-// Fit height a row can be shorter, and there every block is one line (`short`).
-
-// One object per height, kept, so every block's `sz` holds its identity between
-// renders. Not a useMemo: the React Compiler cannot keep one here, and skips the view.
-const SIZED = new Map();
-function sizedTo(textSz, rowH) {
-  const key = textSz.rowH + "|" + rowH;
-  if (!SIZED.has(key)) SIZED.set(key, { ...textSz, rowH: rowH, short: rowH < textSz.twoLineRow });
-  return SIZED.get(key);
-}
-
-// v17.9.1: the rail's flags as DATA, so "how many fit" and "which ones
-// survive" are two questions with two separate answers.
-//
-// TWO ORDERS, ONE LIST. The ARRAY order is the RAIL order (left to right on the
-// block). `keep` is the DROP priority (lowest survives longest); see
-// block-layout.js. They are one literal on purpose: held apart, they drift.
-//
-// v18.2.0 phase 22 — built HERE, once, for both readers. TimelineBlock draws
-// these and `chipRoomFor` counts them, and the count was a second hand-kept
-// list of the same five conditions: a flag added to the rail and not to it
-// would let the day's start-time chips claim room a block does not have. The
-// same phase added a flag, which is when that would have happened.
-//
-// Also phase 22, Patryk: deposit and the NEW indoor/outdoor preference should
-// be visible on booking blocks. At 1× on a 1280px tablet a 90-minute block is
-// 126px and its fixed parts take 114, so no flag fits there at all; he chose
-// to make these two the LAST flags to drop — only the size ring and the
-// overstaying mark outlast them — over squeezing the name for them or moving
-// them off the rail. So the ladder is no longer "informational first, then the
-// exception states": deposit and the preference now outrank locked and repeat
-// no-show, which still outrank the preferred-tables star. Overstaying stays on
-// top — a party sitting in the next booking's table, the one mark a host acts on
-// before anything else.
-// v18.4.0: `railFlagsOf` lives in ./blockFlags.jsx, where the printed timeline
-// (TimelineSheet) reads the same list.
-function chipRoomFor(b, noShows, warn, clash, sz) {
-  const flags = railFlagsOf(b, noShows, warn, "").length;
-  return sz.chipPx + HANDLE_PX + sz.ringPx + sz.nameMinPx + STATUS_PX + (clash ? CLASH_PX : 0) + FLAG_PX * flags;
-}
-
-// v19.1.0 (Patryk): a short row has one line, so what does not fit there leaves in
-// this order: the Assign button first, then the flags (`visibleRail`), and the start
-// time last, because the block's place under the hours still tells it. At the
-// tablet's 1.5x a 90-minute block is 162px and the four parts that stay fit it.
-// Tables are still assigned by dragging, or from the booking.
-const SHORT_NAME = 0.85;   // of the name's floor: Larger text needs 9px less than it
-const SHORT_END = 6;       // what the button leaves behind it, between the status and the edge
-const waiting = (b) => b.status === "confirmed" || b.status === "pending";
-// v19.2.0: a seated party's name in its outline (`nameOutside`). The label's inset from the
-// block's end, and the least a block needs to draw its status mark and the button both.
-const OUT_GAP = 8;
-// The least width with room for the status mark and the button.
-const HANDLE_ROOM = STATUS_PX + HANDLE_PX + SHORT_END;
-// Any block that is not a seated one: its button is in it.
-const NOT_SEATED = { nameOut: false, button: true, handleIn: HANDLE_PX, outPx: 0 };
-// The button as it is drawn. It is drawn twice, white on the block and in the card's ink in
-// the outline, both held at the same place, so the block's edge turns the one into the other.
-const HANDLE_W = 42;
-const HANDLE_GAP = 4;
 const NO_PAD = { left: 0, right: 0 };
-// A seated block is drawn at no less than this (`liveBarDur`).
-const SEATED_MIN = 15;
 function HandleFace({ show, right, ink, rule }) {
   return (
     <div aria-hidden="true" style={{
@@ -248,22 +103,6 @@ function nameWidth(name, size) {
   if (!nameFamily) nameFamily = getComputedStyle(document.body).fontFamily;
   return textWidth(String(name || ""), FW.bold, size + "px", nameFamily);
 }
-function shortChipFits(widthPx, clash, sz) {
-  return widthPx >= sz.chipPx + sz.nameMinPx * SHORT_NAME + sz.ringPx + STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0);
-}
-
-// v17.9.1: what a block can afford to show at its current width is decided by
-// `visibleRail` (src/lib/block-layout.js) — a priority ladder, extracted so it
-// is reachable by a test. The five measured widths above are what this file
-// feeds it; the ladder itself, and the reasoning for its order, live there.
-//
-// One consequence worth stating where the render is: this produces a MIXED grid
-// by design — two blocks side by side can carry different numbers of markers —
-// which is the opposite of the all-or-nothing rule `chipsOn` follows two hundred
-// lines down. Both are right. The chip rule exists so the DAY reads
-// consistently; this one exists so an individual block stays legible; and where
-// they disagree, the block wins, because an unreadable block is not consistent
-// with anything.
 
 // v17.11.0: the word for each status, for the status mark's accessible name and
 // hover title. It is the LIST CARD's vocabulary, not a new one — the badge there
@@ -325,31 +164,9 @@ const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.con
 // mark and what a tap opens are the live one's, and the block keeps its old length and
 // place until the colour is under way. `quiet` is TimelineView's catch-up window.
 function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null, padL = 0, padR = 0, roomPx = Infinity }) {
-  const d = liveBarDur(b, nowMins, today);
-  const sm = toMins(b.time) - OPEN * 60;
-  const left = pct(OPEN * 60 + sm);
-  const w = Math.max((d / totalMins) * 100, 0.5) + "%";
   const warn = warnings[b.id];
   const [flow, flowDone] = useStatusFlow(live.status, quiet);
   const bgc = flow ? "transparent" : BLOCK_BG[live.status] || BLOCK_BG.confirmed;
-  // v16.1.0: running-late amber border (confirmed booking past its time — the
-  // `late` prop is "warn"/"noshow" from App's lateMap). Seated-overstay
-  // warnings keep precedence (they carry the more urgent red tier).
-  // v17.11.0: a DOUBLE-BOOKING outranks both. It is not a prediction like the
-  // overstay warning or the late timer — it is the schedule already being
-  // wrong, and one of these two parties is going to be turned away.
-  //
-  // It reuses the overstay's danger red rather than introducing a sixth block
-  // border colour. The two are told apart by the things that carry the meaning:
-  // the ClashIcon on the rail, and the hatched band drawn across the minutes
-  // both bookings claim. Adding a red-adjacent hue here would have made the
-  // border the distinguishing signal, which is the colour-only-status mistake
-  // this release exists to fix.
-  const rim = clash
-    ? "var(--tl-block-warn)"
-    : warn
-      ? (warn.overdue ? "var(--tl-block-warn)" : "var(--tl-block-warn-soon)")
-      : (late ? "var(--tl-block-late)" : null);
   // v15.8.2: note marker — bookings with a note get a subtle "dog-ear" folded
   // corner. Kept OUT of the label string so it never truncates on narrow blocks.
   // v18.5.1 (Patryk): a booking with a tag shows the corner too, note or no
@@ -386,56 +203,9 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
   // The rail's flags — `railFlagsOf` (module scope) builds them, because
   // `chipRoomFor` has to count the same list. v17.9.1's notes on the two
   // orders, and phase 22's new drop order, are there.
-  const allFlags = railFlagsOf(b, noShows, warn, currency);
-  // v17.9.1 review fix: the freeing-soon pill is part of the FIXED cost when it
-  // is showing. It is `flexShrink: 0` like everything else on the rail, and the
-  // comment at its render site — "the seated block is near full width this late,
-  // so there's room" — only holds at the DEFAULT 15-minute window. `freeSoonWindow`
-  // goes to 60, and `freeingSoon` shows the pill whenever `end - now <= window`,
-  // so on a 60-minute booking with a 60-minute window it is on screen from the
-  // first minute of the visit, when a seated block is a few pixels wide. Leaving
-  // it out reproduced the exact pile-up this budget exists to prevent.
-  // v17.11.0: the clash marker is part of the FIXED cost, not a rail flag, so
-  // it can never be dropped. The ladder in block-layout.js sheds informational
-  // flags first and exception flags last, and a double-booking is not on that
-  // scale at all: it is the one marker that says this booking's table is
-  // already promised to somebody else. A seated block starts a few pixels wide
-  // and grows, so anything droppable is invisible for the first stretch of
-  // every visit — which for this marker would mean it disappears exactly while
-  // a host is deciding where to put the party who just walked in.
-  // v18.14.0 (D1): a two-line block's name has a line to itself, so line 2's start
-  // takes the name's place in this sum, and the ring and flags still drop in the
-  // ladder's order.
-  const twoLine = !sz.short && twoLineBlock(b.status, showChip);
-  // v19.2.0 (Patryk): a party that has just sat down has its name in the outline, and its
-  // Assign button at the outline's end for the whole visit (`seatedLayout`).
-  const blockPx = d * pxPerMin;
-  const seated = b.status === "seated";
-  const restPx = !seated ? 0 : Math.min(roomPx, Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin));
-  const fullName = nameWidth(b.name, sz.name);
-  const { nameOut, button, handleIn, outPx } = !seated ? NOT_SEATED : seatedLayout(
-    blockPx, restPx, SEATED_MIN * pxPerMin, STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0), freeMin != null ? sz.freePx : 0,
-    HANDLE_PX, OUT_GAP, fullName
-  );
-  // The ring goes where the whole name still fits beside it, or where the name is cut anyway.
-  const outRoom = outPx - sz.ringPx;
-  const ringOut = outRoom >= fullName || (outPx < fullName && outRoom >= sz.nameMinPx);
-  // No button where it would leave a finger nothing of the block to open it by.
-  const hasHandle = blockPx + restPx >= HANDLE_ROOM && (seated ? button
-    : !sz.short || !waiting(b) || blockPx >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz));
-  // What the button takes of the block: all of it, or what the block has reached of it.
-  const overPx = -restPx - (rim && restPx ? 3 : 0);
-  const handlePx = !hasHandle ? SHORT_END : seated ? Math.max(SHORT_END, handleIn) : HANDLE_PX;
-  const nameFloor = nameOut ? 0 : hasHandle ? sz.nameMinPx : sz.nameMinPx * SHORT_NAME;
-  // On two lines the name starts where the fold is, and its inset is the one-line
-  // block's (Patryk), so the fold gives way. A 3px border takes it further in,
-  // because the fold is clipped to the padding box while the name moves with it.
-  const fold = !twoLine ? 14 : rim ? 8 : 11;
-  const { showRing, flags: railFlags } = visibleRail(
-    blockPx,
-    handlePx + (twoLine ? sz.lineTwoPx : nameFloor + (showChip ? sz.chipPx : 0)) + (freeMin != null ? sz.freePx : 0)
-      + STATUS_PX + (clash ? CLASH_PX : 0),
-    nameOut ? Infinity : sz.ringPx, FLAG_PX, allFlags
+  const { left, w, rim, twoLine, fold, showRing, railFlags, seated, restPx, nameOut, ringOut, hasHandle, overPx, slotPx } = blockFace(
+    b, { nowMins, today, totalMins, pxPerMin, roomPx, sz },
+    { warn, clash, late, flags: railFlagsOf(b, noShows, warn, currency), showChip, freeMin, namePx: nameWidth(b.name, sz.name) }
   );
   // v16.0.0: at-a-glance start-time chip. Compact translucent pill before the
   // name. The show/hide decision (`showChip`) is made ONCE at the TimelineView
@@ -1025,28 +795,7 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
     });
   }
 
-  // v17.12.0: what the block SAYS. Unlike the List card this is a leaf control
-  // — its flags are decorative spans, not buttons — so `role="button"` is both
-  // correct and safe here, and ARIA's children-presentational rule costs
-  // nothing because every mark's meaning is folded into this string instead.
-  //
-  // It carries the two states v17.11.0 made visible, since they are the whole
-  // reason a host looks at this block twice: a clash means two parties are
-  // already promised one table, and late is the prediction that leads to one.
-  // /code-review: the identity half comes from `describeBooking` — the one
-  // source ListView's card and PlanView's table read too. Only the STATE
-  // clauses are local, and correctly so: they describe how this block is being
-  // drawn right now, not what the booking is.
-  const a11yLabel =
-    describeBooking(live) +
-    // v18.5.0: the booking's tags ("Allergy, VIP · Birthday"), which the block
-    // draws no mark for (Patryk): they are here and in the hover title only.
-    // Every " · " becomes a comma, not the first: `replace` with a string stops
-    // at one, and a tag's own name may hold the mark ("Nut · sesame").
-    (tags ? ", tagged " + tags.split(" · ").join(", ") : "") +
-    (clash ? ", double-booked" : "") +
-    (warn ? ", overstaying" : "") +
-    (late === "warn" ? ", running late" : late === "noshow" ? ", not arrived" : "");
+  const a11yLabel = blockSays(live, { tags, clash, warn, late });
 
   // v18.3.0 (O1): every handler in one object, so a LEAVING block drops all of
   // them in one place and a handler added later cannot be missed there.
@@ -1320,7 +1069,7 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
       </Reveal>
       {/* The room the button takes of the block; it is drawn over it, below. */}
       <div style={{
-        flexShrink: 0, width: !hasHandle ? (nameOut ? HANDLE_GAP : SHORT_END) : Math.max(nameOut ? HANDLE_GAP : SHORT_END, HANDLE_W + HANDLE_GAP - restPx),
+        flexShrink: 0, width: slotPx,
         transition: "width " + M.shift
       }} />
       </div>

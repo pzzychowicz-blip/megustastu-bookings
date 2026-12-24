@@ -6,13 +6,10 @@
 // its CHILDREN's events reads exactly like one that listens to its own.
 // Comments stripped (tests/test-hygiene.test.js).
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { stripComments } from "../scripts/strip-comments.mjs";
 import { EDGE_BAND, EDGE_MAX_SPEED, dropY, edgeVelocity, edgeStep, rowProbeY, scrollBoundsX } from "../src/lib/edge-scroll.js";
+import { timelineCode } from "./timeline-source.js";
 
-const Timeline = stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"), "utf8")).join("\n");
+const Timeline = timelineCode();
 
 describe("a child's lost capture does not end the drag", () => {
   it("onLostPointerCapture tears down only when the BLOCK lost it", () => {

@@ -38,6 +38,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_FILES, appCode, appSource } from "./app-source.js";
+import { BLOCK_FILES, VIEW_FILES, blockCode, viewCode } from "./timeline-source.js";
 
 const TESTS = dirname(fileURLToPath(import.meta.url));
 
@@ -221,5 +222,36 @@ describe("the stripper answers the question it is imported for", () => {
       expect(stripComments('  if(/Edg\\//.test(ua)) br="Edge";').join(""))
         .toBe('  if(/Edg\\//.test(ua)) br="Edge";');
     });
+  });
+});
+
+// v19.3.0 (#17): the same for the Timeline, whose block is files of its own.
+const READS_TIMELINE = /["'`](?:[^"'`]*\/)?TimelineView\.jsx["'`],?\s*(?:\)|import\.meta|"utf8")/;
+const readsTimeline = (line) => !line.trim().startsWith("//") && !/\bimport\(/.test(line) && READS_TIMELINE.test(line);
+
+describe("a test reads the Timeline's source through tests/timeline-source.js", () => {
+  it("names TimelineView.jsx in no read of its own", () => {
+    expect(files.filter(([, src]) => src.split("\n").some(readsTimeline)).map(([f]) => f)).toEqual([]);
+  });
+  it("the detector knows each shape a read had, and leaves a label and a table of positive pins alone", () => {
+    [
+      'read("components/TimelineView.jsx")',
+      'read("src", "components", "TimelineView.jsx")',
+      'src("TimelineView.jsx")',
+      'code(join(ROOT, "src/components/TimelineView.jsx"), "utf8")',
+      'new URL("../src/components/TimelineView.jsx", import.meta.url)',
+      'join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx")',
+    ].forEach((read) => expect(readsTimeline(read), read).toBe(true));
+    [
+      'for (const f of ["TimelineView.jsx", "ListView.jsx", "PlanView.jsx"]) {',
+      '"components/TimelineView.jsx":     { marks: 2, what: "x" },',
+      '["components/TimelineView.jsx", /title=/],',
+    ].forEach((label) => expect(readsTimeline(label), label).toBe(false));
+  });
+  it("the helper answers with every file, the view last", () => {
+    expect(VIEW_FILES.at(-1)).toBe("components/TimelineView.jsx");
+    expect(BLOCK_FILES.length).toBeGreaterThan(1);
+    expect(viewCode()).toContain("export const TimelineView = memo(");
+    expect(blockCode()).toContain("export function blockFace(");
   });
 });

@@ -14,6 +14,7 @@ import { unlockOffered, reshuffleOffer, applyOpt, checkInefficent } from "../src
 import { ALL_TABLES } from "../src/lib/constants.js";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
+import { timelineCode } from "./timeline-source.js";
 
 const TODAY = todayStr();
 // A day that is not today: the optimiser is always on.
@@ -672,7 +673,7 @@ describe("App: Reshuffle on every day ahead", () => {
     const app = appCode();
     expect(app).toContain("reshuffleOn={!!reshuffleBtn}");
     expect(app.match(/reshuffleLit=\{!!reshuffleBtn&&reshuffleBtn\.lit\}/g)).toHaveLength(2);
-    expect(src("TimelineView.jsx")).toContain("const optBtns = reshuffleOn ? (");
+    expect(timelineCode()).toContain("const optBtns = reshuffleOn ? (");
     for (const f of ["TimelineView.jsx", "Summary.jsx"]) {
       expect(src(f), f).toContain("<OptimiserControls autoOptimizer={autoOptimizer} setAutoOptimizer={setAutoOptimizer} onReshuffle={onReshuffle} isToday={isToday} lit={reshuffleLit} />");
     }

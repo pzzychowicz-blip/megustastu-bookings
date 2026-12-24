@@ -40,6 +40,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -55,7 +56,7 @@ const read = (rel) => stripComments(readFileSync(join(SRC, rel), "utf8")).join("
 const App = appCode();
 const Atoms = read("components/atoms.jsx");
 const List = read("components/ListView.jsx");
-const Timeline = read("components/TimelineView.jsx");
+const Timeline = timelineCode();
 const Zoom = read("components/TimelineZoomControls.jsx");
 const Glyphs = read("components/FloorGlyphs.jsx");
 const Plan = read("components/PlanView.jsx");

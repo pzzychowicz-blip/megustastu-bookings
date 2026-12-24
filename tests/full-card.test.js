@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { SHORTCUT_LAYERS } from "../src/lib/shortcuts.js";
+import { timelineCode } from "./timeline-source.js";
 
 const code = (p) => stripComments(readFileSync(new URL("../src/" + p, import.meta.url), "utf8")).join("\n");
 const flat = (t) => t.replace(/\s+/g, " ");
@@ -318,7 +319,7 @@ describe("how it is wired", () => {
   it("marks the zoom where the row height stands beside it, not on a phone", () => {
     expect(flat(appCode())).toContain("zoomMark={full&&!isMobile}");
     expect(flat(appCode())).toContain("<TimelineZoomControls terse zoom=");
-    expect(flat(code("components/TimelineView.jsx"))).toContain("<TimelineZoomControls terse={full} mark={zoomMark}");
+    expect(flat(timelineCode())).toContain("<TimelineZoomControls terse={full} mark={zoomMark}");
     expect(code("components/TimelineZoomControls.jsx")).toContain("{mark ? <span style={{ marginRight: SP.tight }}><WidthIcon size={IC.inline} /></span> : null}");
     expect(code("components/TimelineRowControls.jsx")).toContain("<RowHeightIcon size={IC.inline} />");
   });
@@ -333,6 +334,6 @@ describe("how it is wired", () => {
       expect(src).toContain("showKey: fit ? fit.showKey : true");
       expect(src, f).not.toMatch(/noKey|full/);
     }
-    for (const f of ["TimelineView", "PlanView"]) expect(flat(code("components/" + f + ".jsx"))).not.toMatch(/use(Row|Plan)Fit\(\{[^}]*full/);
+    for (const src of [timelineCode(), code("components/PlanView.jsx")]) expect(flat(src)).not.toMatch(/use(Row|Plan)Fit\(\{[^}]*full/);
   });
 });

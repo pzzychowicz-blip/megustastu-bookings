@@ -18,6 +18,7 @@ import { comboCapBest, fewestWithin, undoSnapshots, lastStartMins, toTime, toMin
 import { todayStr, addDays } from "../src/lib/day.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const TODAY = todayStr();
 // A day that is not today: no party is live, and the optimiser is always on.
@@ -497,7 +498,7 @@ describe("BookingApp's saveMove", () => {
   // Measured: another device removed the booking under a held finger, and the pill and
   // the amber row outlived the release, until the next tap, because `endDrag` never ran.
   it("a block that leaves under a held drag takes the row's warning with it", () => {
-    const timeline = stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"), "utf8")).join("\n");
+    const timeline = timelineCode();
     const at = timeline.indexOf("cancelAnimationFrame(dragRafRef.current);\n    clearTimeout(dragHoldTimer.current);");
     expect(at).toBeGreaterThan(-1);
     const effect = timeline.slice(timeline.lastIndexOf("useEffect(() => () => {", at), timeline.indexOf("}, []);", at));
@@ -516,7 +517,7 @@ describe("BookingApp's saveMove", () => {
 });
 
 describe("TimelineView asks once per row", () => {
-  const View = stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"), "utf8")).join("\n");
+  const View = timelineCode();
 
   // v18.16.0: a time drag adds the time it has reached, a third plain value, and
   // asks the re-time's question for it. Still nothing from a pointer frame.

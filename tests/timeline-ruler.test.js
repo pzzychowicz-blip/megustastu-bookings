@@ -7,12 +7,13 @@ import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { scrollBounds } from "../src/lib/edge-scroll.js";
+import { timelineCode } from "./timeline-source.js";
 
 const read = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
 const code = (f) => stripComments(read(f)).join("\n");
 
 describe("the ruler is one strip, kept over the grid's minute", () => {
-  const Timeline = code("components/TimelineView.jsx");
+  const Timeline = timelineCode();
 
   it("sticks, and is what a drag's edge scroll looks for", () => {
     expect(Timeline).toMatch(/data-sticky-top="" style=\{\{\s*position: "sticky"/);

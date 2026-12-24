@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { NOT_HELD, STATUS_BEAT, drawnList, heldAfter } from "../src/lib/status-beat.js";
 import { M } from "../src/lib/constants.js";
+import { timelineCode } from "./timeline-source.js";
 
 const code = (p) => stripComments(readFileSync(p, "utf8")).join("\n");
 const b = (id, status, more) => ({ id, status, time: "20:00", duration: 90, tables: ["2"], ...more });
@@ -67,7 +68,7 @@ describe("the beat", () => {
 });
 
 describe("the Timeline", () => {
-  const tl = code("src/components/TimelineView.jsx");
+  const tl = timelineCode();
   it("draws the day from the held shapes, in lists that keep their identity", () => {
     expect(tl).toMatch(/const dayNow = useMemo\(\(\) => bookings\.filter\([\s\S]*?\), \[bookings, date\]\);/);
     expect(tl).toContain("const held = useStatusBeat(dayNow, date, catchingUp);");
@@ -133,7 +134,7 @@ describe("a block's fill on its way", () => {
     expect(hook).not.toMatch(/useEffect|useLayoutEffect|setTimeout/);
   });
   it("is the ONLY fill while it runs, since every fill is see-through", () => {
-    expect(code("src/components/TimelineView.jsx")).toContain('const bgc = flow ? "transparent" : BLOCK_BG[live.status] || BLOCK_BG.confirmed;');
+    expect(timelineCode()).toContain('const bgc = flow ? "transparent" : BLOCK_BG[live.status] || BLOCK_BG.confirmed;');
     expect(css).toMatch(/--block-seated: rgba\([^)]*0\.85\)/);
   });
   it("starts on the old colour alone and ends on the new alone", () => {

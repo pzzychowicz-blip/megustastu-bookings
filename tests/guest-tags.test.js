@@ -44,6 +44,7 @@ import { cleanTagIds, cleanTagEdits, editTagIds, toggleTagEdit, addTag, DEFAULT_
 import { EMPTY_FORM } from "../src/lib/constants.js";
 import { addDays, todayStr } from "../src/lib/day.js";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -519,7 +520,7 @@ describe("what a screen shows for a booking: bookingTags and tagLine", () => {
     expect(src("Summary.jsx")).toContain("dayNotes(bookings, date, guestTags, tagList)");
     expect(stripComments(readFileSync(fileURLToPath(new URL("../src/lib/day-notes.js", import.meta.url)), "utf8")).join("\n"))
       .toContain("tagLine(bookingTags(b, guestTags, tagList))");
-    const timeline = src("TimelineView.jsx");
+    const timeline = timelineCode();
     expect((timeline.match(/tags=\{tagLine\(bookingTags\(b, guestTags, tagList\)\)\}/g) || []).length).toBe(2);   // a placed block, an unplaced one
     // The spoken form turns EVERY " · " into a comma. `replace(" · ", ", ")`
     // changed the first only, so a name holding the mark kept the separator.
@@ -854,7 +855,7 @@ describe("a generated run of saves, deletes and erasures, on clocks that disagre
 // v18.5.1 (Patryk): a tagged booking shows the timeline block's note corner
 // even with nothing in Notes. Read from the source: there is no DOM here.
 describe("the timeline block's note corner", () => {
-  const TL = stripComments(readFileSync(new URL("../src/components/TimelineView.jsx", import.meta.url), "utf8")).join("\n");
+  const TL = timelineCode();
   it("is drawn for a note OR a tag", () => {
     // v19.0.0: one predicate, shared with the legend (tests/day-flags.test.js runs it).
     expect(TL).toContain("const hasNote = hasNoteCorner(b, tags);");

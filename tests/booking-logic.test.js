@@ -40,6 +40,7 @@ import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { applyEdit, buildBooking, editWindow, keptRefusal, releaseSwapped, pickedRefusal, PICKED_REFUSAL } from "../src/lib/booking-save.js";
 import { takeBack } from "../src/lib/delete-undo.js";
 import { APP_FILES, appCode, appSource } from "./app-source.js";
+import { TIMELINE_FILES } from "./timeline-source.js";
 
 const D = "2099-06-15";      // fixed future date — optimizer always active
 // v17.16.2: same source as the app. Derived with toISOString() this drifted
@@ -479,7 +480,7 @@ describe("canAssign / getBusy / getBlockSlots", () => {
   // boundary unmounts the whole app. The predicate is exported and shared now,
   // and this is the guard that fails if a third consumer appears without it.
   it("EVERY consumer that computes with bl.from/bl.to filters on the predicate", () => {
-    const files = ["src/lib/booking-logic.js", "src/components/TimelineView.jsx",
+    const files = ["src/lib/booking-logic.js", ...TIMELINE_FILES.map((f) => "src/" + f),
       "src/components/PlanView.jsx", "src/components/DaySheet.jsx",
       "src/components/BlockModal.jsx", "src/components/ManualModal.jsx",
       "src/components/WalkinForm.jsx", ...APP_FILES.map((f) => "src/" + f)];

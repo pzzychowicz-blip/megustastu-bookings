@@ -10,6 +10,7 @@ import { firstStartOf } from "../src/lib/booking-logic.js";
 import { PREF_SPEC, DEFAULT_USER_PREFS, sanitizeUserPrefs, readPrefValue } from "../src/hooks/useUserPrefs.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const read = (...p) => stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ...p), "utf8")).join("\n");
 const m = (hhmm) => { const [h, mm] = hhmm.split(":").map(Number); return h * 60 + mm; };
@@ -117,7 +118,7 @@ describe("phase 67 — a day opens where its bookings start", () => {
 
   it("the Plan opens a non-today day on it, and the Timeline scrolls to it, from ONE rule", () => {
     const Plan = read("src", "components", "PlanView.jsx");
-    const Timeline = read("src", "components", "TimelineView.jsx");
+    const Timeline = timelineCode();
     expect(Plan).toMatch(/const firstStart = firstStartOf\(bookings, date\);/);
     expect(Plan).toMatch(/const dayStart = \(\) => clampExact\(isToday \? nowMins : \(Number\.isFinite\(firstStart\) \? firstStart : openM\)\);/);
     expect(Plan).toMatch(/useState\(dayStart\)/);

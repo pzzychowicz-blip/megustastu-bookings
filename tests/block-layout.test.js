@@ -15,8 +15,9 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { visibleRail, twoLineBlock, nameOutside, seatedLayout, tapPads, roomAfter } from "../src/lib/block-layout.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
+import { timelineCode } from "./timeline-source.js";
 
-// The measured widths from TimelineView.jsx. Duplicated deliberately: this file
+// The measured widths from lib/timeline-look.js. Duplicated deliberately: this file
 // tests the LADDER, not the measurements, and pinning them here means a retune
 // of the real constants cannot quietly change what these cases assert.
 const RING = 24;
@@ -132,7 +133,7 @@ describe("the fixture matches the component (v18.2.0 phase 22)", () => {
   // RAIL above is a copy of TimelineView's `railFlagsOf`, and a copy of an
   // order is the kind of thing that drifts: this reads the component's own
   // keys and priorities, in rail order, and compares.
-  const tv = stripComments(readFileSync(new URL("../src/components/TimelineView.jsx", import.meta.url), "utf8")).join("\n");
+  const tv = timelineCode();
   // v18.4.0: the list is in blockFlags.jsx, which the printed timeline reads too.
   const bf = stripComments(readFileSync(new URL("../src/components/blockFlags.jsx", import.meta.url), "utf8")).join("\n");
   const body = bf.slice(bf.indexOf("function railFlagsOf("));
@@ -143,13 +144,14 @@ describe("the fixture matches the component (v18.2.0 phase 22)", () => {
   });
 
   it("the chip's room is counted from the SAME list the rail draws", () => {
-    expect(tv).toMatch(/function chipRoomFor\(b, noShows, warn, clash, sz\) \{\s*const flags = railFlagsOf\(b, noShows, warn, ""\)\.length;/);
-    expect(tv).toMatch(/const allFlags = railFlagsOf\(b, noShows, warn, currency\);/);
+    // How much each flag adds is run in tests/block-face.test.js.
+    expect(bf).toMatch(/function chipRoomFor\(b, noShows, warn, clash, sz\) \{\s*return chipRoom\(railFlagsOf\(b, noShows, warn, ""\)\.length, clash, sz\);/);
+    expect(tv).toContain("flags: railFlagsOf(b, noShows, warn, currency), showChip,");
   });
 
   it("there is ONE list, in its own module, and the grid imports it", () => {
     expect(tv).not.toMatch(/function railFlagsOf\(/);
-    expect(tv).toMatch(/import \{ railFlagsOf, dayFlagsOf, hasNoteCorner, RAIL_KEYS \} from "\.\/blockFlags";/);
+    expect(tv).toMatch(/import \{ [^}]*railFlagsOf[^}]* \} from "\.\/blockFlags";/);
   });
 
   // v18.14.0 (correction 23, Patryk): a key missing from the slots is a flag that is
@@ -171,7 +173,7 @@ describe("the fixture matches the component (v18.2.0 phase 22)", () => {
 // v18.14.0 (D1): the rule is Patryk's, and each half of it fails without a sound.
 // A seated block on two lines reopens v16.0.0; a mixed grid is the v16.0.0 defect.
 describe("two-line blocks", () => {
-  const tv = stripComments(readFileSync(new URL("../src/components/TimelineView.jsx", import.meta.url), "utf8")).join("\n");
+  const tv = timelineCode();
 
   it("a day without chips puts every confirmed and pending block on two lines", () => {
     expect(twoLineBlock("confirmed", false)).toBe(true);
@@ -192,7 +194,7 @@ describe("two-line blocks", () => {
     expect(tv).toMatch(/handlePx \+ \(twoLine \? sz\.lineTwoPx : nameFloor \+ \(showChip \? sz\.chipPx : 0\)\)/);
   });
   it("a short row gives up the Assign button before the start time (v19.1.0, Patryk)", () => {
-    expect(tv).toMatch(/: !sz\.short \|\| !waiting\(b\) \|\| blockPx >= chipRoomFor\(/);
+    // The order is run in tests/block-face.test.js.
     expect(tv).toMatch(/return chipsOn \|\| \(sz\.short && shortChipFits\(/);
     // The tablet's 1.5x: 90 minutes are 162px, at both text sizes (chip, name, ring, status, end).
     expect(42 + 55 * 0.85 + 24 + 18 + 6).toBeLessThanOrEqual(162);

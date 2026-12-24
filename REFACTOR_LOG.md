@@ -45424,3 +45424,21 @@ is held to Firebase's emulator by the shared cases (`comings` and `log`, and 18 
 
 *Gate (commit 26):* main entry 613.92 kB / 189.34 kB gz, 6506 tests, rules suite 376, browser flows 16, lint ✖ 60 (0 errors),
 check:style OK.
+
+**Commit 27 — what a Timeline block shows is a function (#17).** `TimelineBlock` had doubled in complexity in eight weeks (67 to
+133). This and the next commits take it apart; nothing on screen changes. First the decisions, which were the first 110 lines of the
+component: `blockFace` (`lib/block-face.js`) answers the block's place, border, lines, the seated outline, the ring, the flags and the
+Assign button, and `blockSays` what is read aloud. The measured widths, the two text sizes and the hour pill are in
+`lib/timeline-look.js`, because more than one file reads them now.
+- **How "nothing changes" is measured.** The browser tests' own rig, with a restaurant of 20 bookings (pending, confirmed, late,
+  seated for 5, 50 and 80 minutes, overstaying, double-booked, locked, unplaced, blocked, waiting) and a stopped clock: tablet, phone
+  and desktop, Light and Dark, both text sizes, three zooms and the next day, five row heights, and the evening scrolled to both
+  ends. 135 stills, each as a picture and as the page's own HTML, inline styles included; and 506 more moments of its HTML through a table
+  drag, a time drag, the edge scroll, three status changes, a mouse with Escape and the keyboard, and another device's changes.
+  Two runs of one version agree, but for anti-aliasing and the frame an animation ends on. A ring moved by 1px shows in 10 of 12.
+- The old lines and the new function gave the same answer for 200,000 random blocks.
+- 26 test files read or list TimelineView.jsx by name, and a "does not contain" passes for ever once its subject has moved out. They
+  read `tests/timeline-source.js` now, which knows every file, and `tests/test-hygiene.test.js` fails one that goes round it.
+- `tests/block-face.test.js` runs the function where three pins used to read it.
+
+*Gate (commit 27):* main entry 614.47 kB / 189.48 kB gz, 6517 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.

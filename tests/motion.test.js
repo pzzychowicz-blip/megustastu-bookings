@@ -43,6 +43,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 import { join } from "node:path";
 import { M, EXIT_MS, REVEAL_EXIT_MS, exitHold } from "../src/lib/constants.js";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const ROOT = join(import.meta.dirname, "..");
 // v17.15.1: duration tokens now live in src/index.css (moved out of the
@@ -179,7 +180,7 @@ describe("exit holds outlast their animations", () => {
     expect(src).toMatch(/import \{ afterFrame(, pageHidden)? \} from "\.\.\/lib\/after-frame"/);
     expect(src).not.toMatch(/\},\s*\d+\s*\)/);
     // …and the timeline asks for the speed its classes run on (--t-move).
-    const tl = code(join(ROOT, "src/components/TimelineView.jsx"), "utf8");
+    const tl = timelineCode();
     expect(tl).toMatch(/useEnterLeave\([\s\S]*?\{ speed: "move"(, quiet: catchingUp)? \}\s*\)/);
     // /code-review: the snapshots' lanes follow the layout and the clock too.
     expect(tl).toMatch(/\[day, late, warnings, clashes, freeing, chipsOn, sz\.short, layoutSig, nowMins\],/);
@@ -246,7 +247,7 @@ describe("exit holds outlast their animations", () => {
     expect(atoms, "a skip is cleared while the surface is open").toMatch(/if \(show && instant\) setInstant\(false\);/);
     // /code-review: a close from OUTSIDE the popup hands off through the prop.
     // The timeline's drag arm closes the card that way, and the parent clears it on reopening.
-    const tl = code(join(ROOT, "src/components/TimelineView.jsx"), "utf8");
+    const tl = timelineCode();
     expect(tl).toMatch(/<ModalPresence show=\{!!quickStatus\} handoff=\{quickHandoff\}>/);
     expect(tl).toMatch(/if \(quickStatus && quickHandoff\) setQuickHandoff\(false\);/);
     expect(tl).toMatch(/if \(handOffQuick\) handOffQuick\(\); else setQuickStatus\(null\);/);
@@ -271,7 +272,7 @@ describe("exit holds outlast their animations", () => {
   // The hook compares its deps by IDENTITY during render, so a map prop that
   // defaults to `{}` is a new object on every pass and the body never settles.
   it("the timeline's snapshotted maps default to one frozen object", () => {
-    const tl = code(join(ROOT, "src/components/TimelineView.jsx"), "utf8");
+    const tl = timelineCode();
     for (const name of ["warnings", "clashes", "late", "freeing"]) {
       expect(tl, name).toMatch(new RegExp("\\b" + name + " = NO_MARKS\\b"));
     }
