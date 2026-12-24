@@ -101,8 +101,9 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
   v18.5.0 has the table and DEV's node-by-node sizes. Not read: the peak-load graph.
 
 - **Firebase 13 and rules-unit-testing 6, together (#36).** After go-live (Patryk), with
-  a tablet check. firebase 13.1 pins the same `@grpc/grpc-js` `~1.9.0`, so it does not
-  clear that package's two advisories (`npm audit` counts them as five packages).
+  a tablet check. **Take 13.5 or later**: it is the first with a fixed `@grpc/grpc-js`
+  (`~1.14.7`; 13.4 still pins `~1.9.0`), which clears that package's two advisories,
+  the five high ones `npm audit` counts (2026-12-24).
 
 - **Make `InboxPanel.onKey` a table (#32).** Complexity 60 on 2026-12-22 (56 on 2026-10-30). The `lib/shortcuts.js`
   pattern, after go-live.

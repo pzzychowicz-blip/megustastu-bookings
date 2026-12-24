@@ -45041,3 +45041,26 @@ Reset is the word alone there, and the row wraps where even that does not fit (3
 its lane. A seated party is packed by its booked end.
 
 *Gate (after the review):* main entry 583.19 kB / 178.42 kB gz, 6079 tests, lint ✖ 60 (0 errors), check:style OK.
+
+## v19.3.0 — All twenty findings of the scan of 24 December
+
+**Date:** 2026-12-24 · **Branch:** `feat/v19.3.0-scan-fixes` · **Behavioural change:** yes, listed per commit.
+**No** `SCHEMA` raise, rules change or persisted node.
+
+A scan of v19.2.0 with four skills found twenty things to fix: four that lose or misdate data, six on the tablet's
+screens, one for the keyboard, two of wording, six of tech debt, and that nobody on the team has been asked. Patryk took
+all of them as one version, built in nine sessions on this branch. Tests come first, because three of the data bugs sit
+in hooks no test runs. `#n` below is the scan's own number.
+
+**Commit 1 — the packages (#15).** `npm audit fix` changed nothing: the four moderate advisories (`glob`, `minimatch`,
+`rimraf`, `google-gax`) sit under `@google-cloud/firestore`, which only a newer `firebase-admin` moves. The eight in-range
+updates did it: `firebase-admin` 14.7.0, `vite` 8.4.6, `vitest` 5.1.2, `eslint` 10.17.0, `@vitejs/plugin-react` 6.4.0,
+`@types/react`, `globals`, `eslint-plugin-react-refresh`. 9 advisories to 5, all five through Firebase's Firestore, which
+the app does not import; firebase 13.5 is the first with the fix, so ROADMAP #36 and `dependabot.yml` say that now, where
+they said a Firebase 13 would not help.
+The lockfile compared package by package: 109 moved, 54 gone, 2 added; all 12 Linux binaries kept; `jose` still 5.10.0.
+All eleven functions in `api/` load with `require(esm)` switched off (`node --no-experimental-require-module`, which does
+refuse an ESM-only package), the fault that once stopped every one of them on Vercel. One deployed call after the merge
+still decides it (`api/CLAUDE.md`).
+
+*Gate (commit 1):* main entry 581.88 kB / 177.74 kB gz, 6079 tests, rules 312, lint ✖ 60 (0 errors), check:style OK.
