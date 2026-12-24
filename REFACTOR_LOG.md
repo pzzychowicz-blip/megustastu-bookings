@@ -45367,3 +45367,22 @@ Chromium at the tablet's size, on Firebase's Database and Auth emulators, with t
 - With it, the way in and out: a wrong password, the right one, Log out, and the sign-in kept when the app is opened again.
 
 *Gate (commit 22):* main entry 613.92 kB / 189.34 kB gz, 6427 tests, rules suite 356, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 23 — the flows (#14).** Sixteen, in about 25 s: a new booking with a phone number, seen on a second tablet · an edit
+saved after another device seated the party · the same field changed on both, and the answer · two parties seated at once on
+two devices · a party for a table still taken · a walk-in, with the kitchen's question · a party dragged by finger to another
+table, changed elsewhere, then Undo · dragged sideways to another time, the grid held still · a voucher attached and spent ·
+booked offline, the app closed, opened with no database, then connected · an edit made offline beside another device's · two
+windows on one device · midnight, and a form open over it.
+- The two windows hold real Web Locks here; the hook tests can only stand in for them. The second window has the connection
+  the first has lost, leaves the change alone while the first is open, and sends it once that one is gone.
+- **Do they notice?** Twelve faults put into copies of the app one at a time (nothing kept on the device, no lock asked, the
+  day never turning, the day turning under a form, Undo putting the whole old row back, a voucher keeping its balance, a
+  drag that never starts, a page not held during one, and so on). Ten were caught at first. The other two gave the
+  two-window flow its present shape, where both windows used to reconnect at once and the owner always won, and added the
+  offline edit. All twelve are caught now.
+- **Are they steady?** Each four times over, the offline ones six times more, and all of them with the browser slowed 4x: the
+  only failures were a clock jump of the test's own, which is fixed.
+- No fault of the app's was found. Two presses the app ignored on purpose looked like one at first (`ARM_GUARD_MS`).
+
+*Gate (commit 23):* main entry 613.92 kB / 189.34 kB gz, 6427 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.

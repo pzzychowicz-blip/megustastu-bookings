@@ -1,0 +1,79 @@
+// tests/e2e/offline.spec.js — v19.3.0 (#1, #14): nothing made offline is lost.
+import { test, expect, party, block, dialog, message, openWindow, setStatus } from "./rig.js";
+
+const kept = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("mgt-unsent:")).length);
+const strip = (page) => page.getByRole("region", { name: "Notifications" });
+async function cut(page) {
+  await page.line.cut();
+  await expect(page.getByRole("button", { name: "Lost connection to the server" })).toBeVisible();
+}
+async function book(page, name) {
+  await page.getByRole("button", { name: "+ New" }).click();
+  const form = dialog(page, "New booking");
+  await form.getByLabel("Customer name").fill(name);
+  await form.getByLabel("Time").fill("20:00");
+  await form.getByRole("button", { name: "Save booking" }).click();
+  await expect(form).toHaveCount(0);
+}
+
+test("booked offline, the app closed, opened again and reconnected: it arrives", async ({ place, device }) => {
+  const page = await device();
+  await cut(page);
+  await book(page, "Ariadna Puig");
+  await expect(message(page, "Saved on this device, not sent yet.")).toBeVisible();
+  await expect(strip(page)).toContainText("1 change is saved on this device");
+  expect([await kept(page), await place.bookings()]).toEqual([1, []]);
+
+  // The app closed and opened again with the database still out of reach, then the wifi back.
+  await page.close();
+  const again = await openWindow(page, { connected: false });
+  await expect(strip(again)).toContainText("1 change is saved on this device");
+  expect(await place.bookings()).toEqual([]);
+  await again.line.mend();
+  await expect(message(again, "Connected again. 1 change sent.")).toBeVisible();
+  await expect(block(again, "Ariadna Puig")).toBeVisible();
+  expect((await place.bookings()).map((b) => [b.name, b.time])).toEqual([["Ariadna Puig", "20:00"]]);
+  await expect.poll(() => kept(again)).toBe(0);
+});
+
+test("an edit made offline goes in beside what another device did meanwhile", async ({ place, device }) => {
+  await place.seed({ bookings: { a: party("a", "Ariadna Puig", { time: "18:00", tables: ["3"] }) } });
+  const page = await device();
+  const other = await device("ben");
+  await cut(page);
+  await block(page, "Ariadna Puig").click();
+  const form = dialog(page, "Edit booking");
+  await form.getByLabel("Notes").fill("Cake at ten");
+  await form.getByRole("button", { name: "Save booking" }).click();
+  await expect(form).toHaveCount(0);
+  await setStatus(other, "Ariadna Puig", "seated");
+  await expect.poll(async () => (await place.read("bookings/a")).status).toBe("seated");
+  await page.line.mend();
+  await expect(message(page, "Connected again. 1 change sent.")).toBeVisible();
+  expect(await place.read("bookings/a")).toMatchObject({ status: "seated", notes: "Cake at ten", tables: ["3"] });
+});
+
+// Each window holds a Web Lock for as long as it lives, which the hook tests can only
+// stand in for: here they are the browser's own. The second window has the connection the
+// first has lost, so it could send the change at any moment, and may only once it is alone.
+test("two windows on one device: a change waits for the window that made it, and goes from the other once that one closes", async ({ place, device }) => {
+  const page = await device();
+  const second = await openWindow(page);
+  await cut(page);
+  await book(page, "Ariadna Puig");
+  expect(await kept(page)).toBe(1);
+  // It looks once a second (`useOutbox`), and leaves what another window holds.
+  await second.waitForTimeout(3000);
+  expect([await place.bookings(), await kept(second)]).toEqual([[], 1]);
+
+  await page.close();
+  // It leaves such a change alone for a quarter of a minute (`LEAVE_MS`), so the clock is
+  // moved on. At each look, because the closed window's lock is let go a moment later.
+  await expect.poll(async () => {
+    await second.clock.fastForward("00:16");
+    return (await place.bookings()).map((b) => b.name);
+  }, { intervals: [500] }).toEqual(["Ariadna Puig"]);
+  await expect(block(second, "Ariadna Puig")).toBeVisible();
+  await expect.poll(() => kept(second)).toBe(0);
+  await expect(second.getByText(/Couldn't save/)).toHaveCount(0);
+});
