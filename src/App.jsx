@@ -108,7 +108,7 @@ import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
-import { restart, readingMs } from "./lib/message-time";
+import { restart, readingMs, coversUndo } from "./lib/message-time";
 import { pageW } from "./lib/page-size";
 import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
@@ -293,6 +293,7 @@ import { BookingFormModal } from "./components/BookingFormModal";
 // pattern. No barrel index — explicit imports keep dependencies visible.
 import { useWinW } from "./hooks/useWinW";
 import { useWinH } from "./hooks/useWinH";
+import { useUndoPill } from "./hooks/useUndoPill";
 import { isCompact } from "./lib/compact-shell";
 // v18.2.0: whether the Summary shares the date controls' flex line — see
 // DATE_CTRL_DROP and the hook's own header.
@@ -1517,8 +1518,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // memo dep when an overlap row is dismissed.
   const { sets: dismissed, dismiss: dismissRow, prune: pruneDismissed, reset: resetDismissed } = useDismissals();
   const waitNotifyDismissed = dismissed.wait; // v16.3.0: session-only ✕-dismissed waitlist-free rows
-  const [undoInfo, setUndoInfo] = useState(null);   // v17.4.0: {snapshot, kind:"cancel"|"delete"|"edit", noShow} — general undo (was cancel/no-show-only, v16.3.0)
-  const undoTimerRef = useRef(null);                // 10s auto-clear timer for the undo toast
+  // v17.4.0: the general undo (cancel and no-show only until then). What `undoInfo`
+  // holds is `armUndo`'s to say; how long it is offered is the hook's.
+  const { undoInfo, showUndo, noteUndo, dropUndo } = useUndoPill(coversUndo({
+    reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled, refusal: permMsg,
+  }));
   const pendingWaitlistRef = useRef(null); // entry id being converted via Book
   // Derived: bookings with seated-today durations synced to live time.
   // Used by form/walk-in availability checks so they match what bookingsAfterAction
@@ -3433,7 +3437,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   }
   function armUndo(snapshots,primaryId,kind,noShow,label){
     if(!snapshots||!snapshots.length) return;
-    if(undoTimerRef.current) clearTimeout(undoTimerRef.current);
     // v18.0.0 session 9: the note belongs to THIS pill, so it is taken once and
     // cleared. Measured before the fix, on a future-date delete: the pill read
     // "Booking deleted · tables re-optimised · Undo" for ~4s and then
@@ -3446,20 +3449,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     flashNoteRef.current="";
     // v18.14.0 (H5): `label` is a whole sentence (`saveMove`), which leaves a note
     // nothing to add.
-    setUndoInfo({snapshots:snapshots,primaryId:primaryId,kind:kind,noShow:!!noShow,note:label?"":note,label:label||""});
-    undoTimerRef.current=setTimeout(function(){setUndoInfo(null);undoTimerRef.current=null;},(generalSettings.undoSecs||10)*1000);
-    return undoTimerRef.current;
-  }
-  // v18.16.0: a clause added to a pill that is already up, for something learned
-  // after it was armed (the form's edit arms at the dispatch and hears at the
-  // landing that its guest's reply was drafted). `pill` is what `armUndo`
-  // returned, its timer, which is this pill's for exactly as long as it is the
-  // one on screen: another arm replaces it, and the Undo and the timeout clear
-  // it. → whether it was said, so the caller can say it some other way.
-  function noteUndo(pill,clause){
-    if(!pill||undoTimerRef.current!==pill) return false;
-    setUndoInfo(function(u){return u?Object.assign({},u,u.label?{label:u.label+" · "+clause}:{note:u.note?u.note+" · "+clause:clause}):u;});
-    return true;
+    return showUndo({snapshots:snapshots,primaryId:primaryId,kind:kind,noShow:!!noShow,note:label?"":note,label:label||""},(generalSettings.undoSecs||10)*1000);
   }
   // v18.5.1 (#17): WHAT is restored is `planUndo` (lib/delete-undo.js), verbatim
   // and never through bookingsAfterAction (src/CLAUDE.md's one exception).
@@ -3468,8 +3458,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     if(!plan) return;
     const ok=saveBookings(plan.transform);
     if(ok){
-      if(undoTimerRef.current){clearTimeout(undoTimerRef.current);undoTimerRef.current=null;}
-      setUndoInfo(null);
+      dropUndo();
       setViewDate(plan.date);
       // v18.16.0: the reply a move drafted in its guest's WhatsApp chat goes
       // with the move, unless somebody has since made it their own. The hook is

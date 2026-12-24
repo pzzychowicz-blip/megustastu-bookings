@@ -45140,3 +45140,17 @@ Seen on DEV with a database that never answers: one line on the tablet, four sho
 as if it had gone, and what was typed is lost. An app opened with no connection stays in that state until there is one.
 
 *Gate (commit 8):* main entry 581.52 kB / 177.83 kB gz, 6216 tests, rules 356, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 9 — Undo gets back the time a message covers it (Patryk, "give it back").** What commit 6 left for him to decide.
+The Undo pill ran on a plain timer, so a refused drop took its own time out of the pill of the move before it. The pill's
+seconds are seconds on the screen now, which Settings ("how long Undo stays on screen") and the delete question ("You can
+undo this for 10 seconds") already said. It holds for every message that leaves by itself and ranks above the pill, not
+only refusals. It does not for "Loading", "Reloading" and "Syncing": those can take minutes, and what Undo puts back is
+the bookings as they were when it was armed.
+The state, the timer and `noteUndo` left App for `useUndoPill`, so a test can run them; App has no timer of its own now.
+Which messages count is `coversUndo`, held to the order `StatusToasts` really draws: a new one above the pill fails until
+it is decided.
+Proof on DEV (`undo.py`: a move lands, the next drop is refused with an 11-word sentence): Undo can be seen for 10.4s,
+fades included, where it was 4.8s. Eighteen faults put in by hand are all caught, the last after one more case.
+
+*Gate (commit 9):* main entry 582.12 kB / 178.08 kB gz, 6246 tests, lint ✖ 60 (0 errors), check:style OK.

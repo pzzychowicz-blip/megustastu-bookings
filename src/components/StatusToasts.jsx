@@ -133,7 +133,8 @@ export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reco
     // left from the press before it. Every drop arms one, so moving two parties in
     // a row is the ordinary case, and the second one's refusal went unsaid under the
     // first one's pill: measured, the block glided home with the slot unchanged.
-    // The pill comes back when these end, and its timer has not stopped.
+    // The pill comes back when these end, and its seconds wait for them (v19.3.0,
+    // useUndoPill): one more message ranked above it is one more in `coversUndo`.
     {key:"dragmsg",on:!!dragMsg,
       node:toast(dragMsg&&dragMsg.good?"var(--success-text)":"var(--warn-text)",dragMsg?dragMsg.text:"")},
     {key:"unmoved",on:reshuffled==="unmoved",

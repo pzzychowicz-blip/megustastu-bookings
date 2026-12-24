@@ -350,18 +350,10 @@ describe("the hook: refs and the store, nothing decided", () => {
   });
 });
 
-describe("noteUndo: a clause for a pill that is already up", () => {
-  const arm = APP.slice(APP.indexOf("function armUndo("), APP.indexOf("function noteUndo("));
-  const note = APP.slice(APP.indexOf("function noteUndo("), APP.indexOf("function undoLastAction("));
-  it("armUndo hands back its timer, which is the pill's identity", () => {
-    expect(arm).toMatch(/undoTimerRef\.current=setTimeout\([\s\S]*?\);\s+return undoTimerRef\.current;\s+\}/);
-  });
-  it("adds nothing to a pill that has gone or been replaced, and says so", () => {
-    expect(note).toContain("if(!pill||undoTimerRef.current!==pill) return false;");
-  });
-  it("extends a sentence pill's label, or the note of a pill that words itself by kind", () => {
-    expect(note).toContain('u.label?{label:u.label+" · "+clause}:{note:u.note?u.note+" · "+clause:clause}');
-  });
+// What a clause does to a pill is run in tests/undo-pill.test.js.
+it("armUndo hands back the pill it put up, which is what noteUndo is given", () => {
+  const arm = APP.slice(APP.indexOf("function armUndo("), APP.indexOf("function undoLastAction("));
+  expect(arm).toMatch(/return showUndo\(\{[\s\S]*\},\(generalSettings\.undoSecs\|\|10\)\*1000\);\s+\}/);
 });
 
 describe("App calls it where a write has landed, and nowhere else", () => {

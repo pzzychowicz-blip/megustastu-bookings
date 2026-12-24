@@ -2,7 +2,9 @@
 //
 // A message that leaves by itself has the whole of its time, whatever was up before it.
 // App's own functions are lifted from its source and run with no page (tests/lift.js);
-// the hook's, "Reconnected", is in tests/use-persistence.test.js.
+// the hook's, "Reconnected", is in tests/use-persistence.test.js. And the Undo pill, whose
+// time waits while one stands in its place: here what counts as that, and the count; the
+// pill itself is run in tests/undo-pill.test.js.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as messageTime from "../src/lib/message-time.js";
@@ -14,9 +16,11 @@ import * as pageSize from "../src/lib/page-size.js";
 import { compiler, liftFunction } from "./lift.js";
 import { appCode, appSource } from "./app-source.js";
 import { PRINT_IGNORED_TEXT } from "../src/lib/print-end.js";
+import { StatusToasts } from "../src/components/StatusToasts.jsx";
+import { RefusalToast } from "../src/components/RefusalToast.jsx";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
-const { restart, readingMs } = messageTime;
+const { restart, readingMs, countdown, coversUndo } = messageTime;
 const APP = stripComments(appSource()).join("\n");
 const compile = compiler({
   "message-time": messageTime, "booking-logic": bookingLogic, constants,
@@ -126,8 +130,111 @@ describe("App's messages", () => {
     expect(isUp(up)).toBeFalsy();
   });
 
-  it("all go through `restart`: App's one timer of its own is the Undo pill's", () => {
-    const own = appCode().match(/[\w.]*=?setTimeout\(/g);
-    expect(own).toEqual(["undoTimerRef.current=setTimeout("]);
+  it("all go through `restart`: App has no timer of its own", () => {
+    expect(appCode().match(/[\w.]*=?setTimeout\(/g)).toBeNull();
+  });
+});
+
+describe("countdown", () => {
+  const start = (ms) => {
+    const done = vi.fn();
+    return { done, count: countdown(ms, done), after: (t) => { vi.advanceTimersByTime(t); return done.mock.calls.length; } };
+  };
+  it("is over after its time, once", () => {
+    const { after } = start(1000);
+    expect([after(999), after(1), after(5000)]).toEqual([0, 1, 1]);
+  });
+  it("stands still while it is held, and goes on from there", () => {
+    const { count, after } = start(1000);
+    after(400);
+    count.hold();
+    expect(after(60000)).toBe(0);
+    count.run();
+    expect([after(599), after(1)]).toEqual([0, 1]);
+  });
+  it("told twice, does it once", () => {
+    const { count, after } = start(1000);
+    after(400);
+    count.run();
+    count.hold();
+    after(300);
+    count.hold();
+    count.run();
+    after(100);
+    count.run();
+    expect([after(499), after(1), after(5000)]).toEqual([0, 1, 1]);
+  });
+  it("called off, never ends, and neither does one that is already over begin again", () => {
+    const off = start(1000);
+    off.count.stop();
+    off.count.run();
+    expect(off.after(5000)).toBe(0);
+    const held = start(1000);
+    held.count.hold();
+    held.count.stop();
+    held.count.run();
+    expect(held.after(5000)).toBe(0);
+    const over = start(1000);
+    over.after(1000);
+    over.count.hold();
+    over.count.run();
+    expect(over.after(5000)).toBe(1);
+  });
+});
+
+// StatusToasts draws one message at a time and decides which by its order. It is called
+// here, not mounted: what it answers is a plain tree, and `show` is on one toast of it.
+describe("coversUndo: what stands in the Undo pill's place", () => {
+  const slot = (props) => {
+    const toasts = StatusToasts({ bookingsReady: true, undoInfo: { kind: "cancel" }, ...props }).props.children.props.children;
+    return { order: toasts.map((t) => t.key), up: toasts.filter((t) => t.props.show).map((t) => t.key).join() };
+  };
+  // What App hands StatusToasts, and the same states as it hands them to `coversUndo`.
+  const OVER = {
+    reconnect: [{ reconnectShown: true }, { reconnected: true }],
+    syncfix: [{ syncFix: true }, { syncFix: true }],
+    waitadded: [{ waitAddedShown: true }, { waitAdded: true }],
+    dragmsg: [{ dragMsg: { text: "Table 9 is blocked then." } }, { dragMsg: { text: "Table 9 is blocked then." } }],
+    unmoved: [{ reshuffled: "unmoved" }, { reshuffled: "unmoved" }],
+  };
+  // On top of it as well, for as long as the server takes: Undo's seconds run on.
+  const CATCHING_UP = { loading: { bookingsReady: false }, reloading: { reloading: true }, resync: { resyncing: true } };
+
+  it.each(Object.entries(OVER))("%s", (key, [drawn, asked]) => {
+    expect(slot(drawn).up).toBe(key);
+    expect(coversUndo(asked)).toBe(true);
+  });
+  it.each(Object.entries(CATCHING_UP))("not %s, though it is drawn over it", (key, drawn) => {
+    expect(slot(drawn).up).toBe(key);
+  });
+  it("and nothing else ranks above it: one more has to be decided here", () => {
+    const { order } = slot({});
+    expect(order.slice(0, order.indexOf("undo")).sort()).toEqual([...Object.keys(OVER), ...Object.keys(CATCHING_UP)].sort());
+  });
+  it("not a message that waits for the pill", () => {
+    expect(slot({}).up).toBe("undo");
+    expect(slot({ reshuffled: "saved", approval: "Approved by Ben", loadShown: true }).up).toBe("undo");
+    expect([coversUndo({}), coversUndo({ reshuffled: "saved" }), coversUndo({ reshuffled: true })]).toEqual([false, false, false]);
+  });
+
+  it("a refusal, whose layer is over the slot, for as long as it is shown", () => {
+    const refusal = { text: "No.", show: true, low: false };
+    expect(RefusalToast({ msg: refusal, approved: false }).props.show).toBe(true);
+    expect(coversUndo({ refusal })).toBe(true);
+    expect(coversUndo({ refusal: { ...refusal, show: false } })).toBe(false);
+  });
+  it("not a refusal at the foot of a phone's sheet, and not an approval, which only shows over a dialog", () => {
+    expect(coversUndo({ refusal: { text: "No.", show: true, low: true } })).toBe(false);
+    const approval = { text: "Approved by Ben", show: true, good: true };
+    expect(RefusalToast({ msg: approval, approved: false }).props.show).toBe(false);
+    expect(coversUndo({ refusal: approval })).toBe(false);
+  });
+
+  it("App asks it of the very states it draws", () => {
+    const code = appCode();
+    expect(code).toMatch(/useUndoPill\(coversUndo\(\{\s+reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled, refusal: permMsg,\s+\}\)\);/);
+    const drawn = code.slice(code.indexOf("<StatusToasts"), code.indexOf("/>", code.indexOf("<StatusToasts")));
+    for (const prop of ["reconnectShown", "syncFix", "waitAddedShown", "dragMsg", "reshuffled", "undoInfo"]) expect(drawn).toContain(prop + "={" + prop + "}");
+    expect(code).toContain("<RefusalToast msg={permMsg}");
   });
 });

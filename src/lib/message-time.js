@@ -19,3 +19,35 @@ export function readingMs(text) {
   const words = String(text == null ? "" : text).split(/\s+/).filter(function (w) { return /[\p{L}\p{N}]/u.test(w); }).length;
   return Math.min(10000, 3500 + Math.max(0, words - 7) * 500);
 }
+
+// A count that can stand still: `hold` stops it, `run` goes on from where it stood, `stop`
+// calls it off. For the Undo pill, whose seconds are seconds on the screen (useUndoPill).
+export function countdown(ms, done) {
+  let left = ms, from = 0, timer = null, over = false;
+  const count = {
+    run() {
+      if (over || timer !== null) return;
+      from = Date.now();
+      timer = setTimeout(function () { over = true; done(); }, left);
+    },
+    hold() {
+      if (over || timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+      left -= Date.now() - from;
+    },
+    stop() { over = true; clearTimeout(timer); },
+  };
+  count.run();
+  return count;
+}
+
+// Does a message stand in the Undo pill's place? The ones that leave by themselves and rank
+// above it in StatusToasts' slot, and a refusal, whose own layer is drawn over that slot: not
+// one over a phone's sheet (`low`), and not an approval (`good`), seen only over a dialog.
+// A device catching up with the server (loading, syncing) covers it too and is left out on
+// purpose: that can take minutes, and Undo puts back what the bookings were when it was armed.
+export function coversUndo({ reconnected, syncFix, waitAdded, dragMsg, reshuffled, refusal }) {
+  return !!(reconnected || syncFix || waitAdded || dragMsg || reshuffled === "unmoved"
+    || (refusal && refusal.show && !refusal.good && !refusal.low));
+}
