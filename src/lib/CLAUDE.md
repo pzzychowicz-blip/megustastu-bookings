@@ -164,7 +164,7 @@ extensions**, or the backend breaks, and neither the build nor the app shows it:
 
 - **drafts.js** — `sameDraft(a, b)` behind the unsaved-changes guard. Not JSON equality: values normalise to strings, arrays sort, `null`/`undefined`/`""`/`false` are one nothing. A NESTED draft must be flattened first. `tests/drafts.test.js`.
 
-- **dbError.js** — `dbError(path)`, the third argument every `onValue()` passes, so a failed read surfaces (without it a cancelled read fires nothing and the app loads forever). **Every new listener passes it.**
+- **dbError.js** — `dbError(path)`, the third argument every `onValue()` passes, so a failed read surfaces (without it a cancelled read fires nothing and the app loads forever). **Every new listener passes it.** Also what staff read when this device stops a save itself (v19.3.0, Patryk's words): `NOT_LOADED_TEXT` before the first read, `removesEveryText(what)` for a save that would leave nothing. **A new guard says one of these, never the database's words** (`tests/save-refusals.test.js`); the console keeps the technical line.
 
 - **revGuard.js** — the rev-CAS writer for whole-node collections: `writeWithRev`, an atomic `update({node, nodeRev: base+1})`. **Its success path is `onDone`, never a `.then` on the returned promise** (a `.catch`-handled promise fulfils on failure too; `tests/rev-guard.test.js`). **`via` (v19.0.0) writes it over an approver's connection**, and then a refusal rolls nothing back here, because this connection never made the write: the rev is read again by this file and the node by the caller's `onReject` (`useRecurring`).
 

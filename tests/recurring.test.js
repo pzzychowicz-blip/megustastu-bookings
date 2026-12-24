@@ -28,6 +28,7 @@ import { buildBooking } from "../src/lib/booking-save.js";
 import * as recurringLib from "../src/lib/recurring.js";
 import * as activity from "../src/lib/activity.js";
 import * as activitySink from "../src/lib/activitySink.js";
+import * as dbError from "../src/lib/dbError.js";
 import { liftFunction, compiler } from "./lift.js";
 import { appCode } from "./app-source.js";
 
@@ -401,7 +402,7 @@ describe("rulesOfCustomer", () => {
 // hook's own code, with its setters and Firebase recorded.
 describe("addSkipDate over an approver's connection", () => {
   const HOOK = stripComments(readFileSync(new URL("../src/hooks/useRecurring.js", import.meta.url), "utf8")).join("\n");
-  const compile = compiler({ recurring: recurringLib, activity, activitySink });
+  const compile = compiler({ recurring: recurringLib, activity, activitySink, dbError });
   const RULE = { id: "R", name: "Ana", phone: "", size: 2, weekday: 5, time: "20:00", preference: "auto", notes: "", active: true, skipDates: [], createdAt: 1 };
   const STORED = { v: 1, enabled: true, horizonWeeks: 4, rules: [RULE] };
   function hook(o) {

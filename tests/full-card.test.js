@@ -166,7 +166,7 @@ describe("the full-screen card", () => {
   it("opens the notices by itself for a save that did not land, and folds them once it is settled", () => {
     render().setFullCard(true);
     expect(render().notesOpen).toBe(false);
-    for (const lost of [{ parked: 1 }, { warning: "Refused to write" }]) {
+    for (const lost of [{ parked: 1 }, { warning: "Couldn't save" }]) {
       expect(twice(lost).notesOpen, JSON.stringify(lost)).toBe(true);
       expect(twice({}).notesOpen, "settled").toBe(false);
     }

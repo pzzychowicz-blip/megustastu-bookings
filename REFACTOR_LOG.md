@@ -45128,3 +45128,15 @@ Proof (`focus.py`): Tab goes INPUT to Attach, where it went to `<body>`. The scr
 swipe still scrolls and a tap still picks.
 
 *Gate (commit 7):* main entry 582.12 kB / 177.84 kB gz, 6213 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 8 — a stopped save says so in plain words (#13, Patryk's choice).** "Refused to write: not connected to the server
+yet", "Refused to write: Firebase not yet connected" and "…contact support" are "Couldn't save — the app is still loading.
+Try again in a moment. If it keeps happening, check the connection and reload the page." and "Couldn't save — that would
+have removed every booking. Reload the page and try again." (vouchers alike). Eight hand-typed copies of the first are one
+constant (`lib/dbError.js`). The console keeps its technical lines. Two snapshots of `write-gate.test.js` quote these
+sentences: their four lines were edited by hand, and nothing else in it moved.
+Seen on DEV with a database that never answers: one line on the tablet, four short ones on a phone.
+**Found on the way, for session 3:** a booking saved before the first read is refused, as it should be, but the form closes
+as if it had gone, and what was typed is lost. An app opened with no connection stays in that state until there is one.
+
+*Gate (commit 8):* main entry 581.52 kB / 177.83 kB gz, 6216 tests, rules 356, lint ✖ 60 (0 errors), check:style OK.

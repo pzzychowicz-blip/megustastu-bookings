@@ -35,7 +35,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { ref, onValue, set, update } from "firebase/database";
 import { db } from "../firebase";
-import { dbError } from "../lib/dbError";
+import { dbError, NOT_LOADED_TEXT } from "../lib/dbError";
 import { EMPTY_FORM } from "../lib/constants";
 // lib/day is the app's ONE answer to "what day is it". Hand-rolling it here as
 // `new Date().toISOString().slice(0,10)` gave the UTC date where every other
@@ -310,7 +310,7 @@ export function useWhatsApp({
   function patchConversation(phoneKey, next) {
     if (!conversationsLoaded.current) {
       console.warn("[SAFE] Refused to write conversations — initial read has not completed yet.");
-      if (setWriteWarning) setWriteWarning("Refused to write: Firebase not yet connected. If this persists, reload the page.");
+      if (setWriteWarning) setWriteWarning(NOT_LOADED_TEXT);
       return;
     }
     const conv = conversationsRef.current.find(function (c) { return c.phoneKey === phoneKey; });
@@ -328,7 +328,7 @@ export function useWhatsApp({
   function upsertConversation(phoneKey, obj) {
     if (!conversationsLoaded.current) {
       console.warn("[SAFE] Refused to write conversations — initial read has not completed yet.");
-      if (setWriteWarning) setWriteWarning("Refused to write: Firebase not yet connected. If this persists, reload the page.");
+      if (setWriteWarning) setWriteWarning(NOT_LOADED_TEXT);
       return;
     }
     const exists = conversationsRef.current.some(function (c) { return c.phoneKey === phoneKey; });

@@ -32,7 +32,7 @@ import { db } from "../firebase";
 import { sanitizeAll, sanitizeBlocks, toMins, bookingsAfterAction, histEntry, pastCloseMins, seatedElapsed } from "../lib/booking-logic";
 import { attachRev, writeWithRev } from "../lib/revGuard";
 import { writesBlocked } from "../lib/schema";
-import { dbError, onDbError, describeWriteError } from "../lib/dbError";
+import { dbError, onDbError, describeWriteError, NOT_LOADED_TEXT, removesEveryText } from "../lib/dbError";
 // v18.0.0 session 8: the activity log. The bookings diff and tableBlocks both
 // log; the legacy array→keyed MIGRATION deliberately does not — it is a one-time
 // shape conversion, not a person changing anything.
@@ -617,13 +617,13 @@ export function usePersistence({ autoOptimizer, nowMins }){
     const gate=writeGate({loaded:bookingsLoaded.current,computed:computed,firstLoadCount:firstLoadCount.current,arrayShape:arrayShapeRef.current});
     if(gate.gate==="not-loaded"){
       console.warn("[SAFE] Refused to write bookings — initial read has not completed yet.");
-      if(!isSilent) setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      if(!isSilent) setWriteWarning(NOT_LOADED_TEXT);
       dropped();
       return false;
     }
     if(gate.gate==="empty"){
       console.warn("[SAFE] Refused to write empty bookings array — Firebase had "+firstLoadCount.current+" entries on load. This is a safety check against accidental wipe.");
-      if(!isSilent) setWriteWarning("Refused to write empty data. Reload the page and try again. If you intended to delete everything, contact support.");
+      if(!isSilent) setWriteWarning(removesEveryText("booking"));
       dropped();
       return false;
     }

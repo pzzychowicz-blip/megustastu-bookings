@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { bench, mountHook, pass } from "./hook-rig.js";
 import { useWaitlist } from "../src/hooks/useWaitlist.js";
+import { NOT_LOADED_TEXT } from "../src/lib/dbError.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -80,7 +81,7 @@ describe("the waitlist", () => {
     warn.mockClear();
     const hook = await mount();
     await hook.run((h) => h.addToWaitlist({ name: "Ben", date: TODAY }));
-    expect(warn.mock.calls).toEqual([[expect.any(String)]]);
+    expect(warn.mock.calls).toEqual([[NOT_LOADED_TEXT]]);
     await pass(100);
     expect([names(hook), stored(), mine()]).toEqual([["Ana"], ["Ana"], []]);
   });

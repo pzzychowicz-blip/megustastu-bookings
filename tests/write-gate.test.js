@@ -376,7 +376,7 @@ describe("the loaded gate refuses", () => {
       {
         "log": [
           "warn: [SAFE] Refused to write bookings — initial read has not completed yet.",
-          "warning: Refused to write: not connected to the server yet. If this persists, reload the page.",
+          "warning: Couldn't save — the app is still loading. Try again in a moment. If it keeps happening, check the connection and reload the page.",
           "onDiscarded",
         ],
         "mirror": "a:2 b:4",
@@ -384,7 +384,7 @@ describe("the loaded gate refuses", () => {
         "queued": [],
         "returned": false,
         "stale": false,
-        "warning": "Refused to write: not connected to the server yet. If this persists, reload the page.",
+        "warning": "Couldn't save — the app is still loading. Try again in a moment. If it keeps happening, check the connection and reload the page.",
       }
     `);
   });
@@ -413,7 +413,7 @@ describe("the empty-array gate refuses a wipe", () => {
       {
         "log": [
           "warn: [SAFE] Refused to write empty bookings array — Firebase had 2 entries on load. This is a safety check against accidental wipe.",
-          "warning: Refused to write empty data. Reload the page and try again. If you intended to delete everything, contact support.",
+          "warning: Couldn't save — that would have removed every booking. Reload the page and try again.",
           "onDiscarded",
         ],
         "mirror": "a:2 b:4",
@@ -421,7 +421,7 @@ describe("the empty-array gate refuses a wipe", () => {
         "queued": [],
         "returned": false,
         "stale": false,
-        "warning": "Refused to write empty data. Reload the page and try again. If you intended to delete everything, contact support.",
+        "warning": "Couldn't save — that would have removed every booking. Reload the page and try again.",
       }
     `);
   });

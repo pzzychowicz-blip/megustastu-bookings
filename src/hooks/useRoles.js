@@ -38,7 +38,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ref, onValue, update } from "firebase/database";
 import { db } from "../firebase";
-import { dbError, describeWriteError } from "../lib/dbError";
+import { dbError, describeWriteError, NOT_LOADED_TEXT } from "../lib/dbError";
 // v18.0.0 session 8: the activity log. `saveKeyed` serves both /roles and
 // /invites and takes the node as its first argument, so one hook point names
 // whichever it was. The self-registration stub at sign-in is NOT logged — a
@@ -179,7 +179,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     if (writesBlocked(node)) return false;
     if (!loadedRef.current) {
       console.warn("[SAFE] Refused to write " + node + " — initial read has not completed yet.");
-      setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      setWriteWarning(NOT_LOADED_TEXT);
       return false;
     }
     const prev = mirrorRef.current;

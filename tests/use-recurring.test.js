@@ -8,6 +8,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { bench, mountHook, pass } from "./hook-rig.js";
 import { useRecurring, REMOVE_RETRIES } from "../src/hooks/useRecurring.js";
+import { NOT_LOADED_TEXT } from "../src/lib/dbError.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -64,7 +65,7 @@ describe("standing bookings", () => {
     warn.mockClear();
     const hook = await mount();
     expect(await hook.run((h) => h.addSkipDate("ana", "2027-01-22"))).toBeNull();
-    expect(warn.mock.calls).toEqual([[expect.any(String)]]);
+    expect(warn.mock.calls).toEqual([[NOT_LOADED_TEXT]]);
     await pass(100);
     expect([ids(hook), mine()]).toEqual([["ana"], []]);
   });

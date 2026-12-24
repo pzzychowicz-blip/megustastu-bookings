@@ -32,7 +32,7 @@ import { BTN, R, T, FW, H } from "../lib/constants";
 import { mkBtn, SmallTag } from "../components/atoms";
 import { BannerRows } from "../components/BannerRows";
 import { genId } from "../lib/booking-logic";
-import { dbError } from "../lib/dbError";
+import { dbError, NOT_LOADED_TEXT } from "../lib/dbError";
 // v18.0.0 session 8: the activity log. `reminderFires` is deliberately NOT
 // wired — it is the app recording that it fired a reminder, not a person doing
 // something, and it writes on a timer.
@@ -93,7 +93,7 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
   function saveReminders(next,isSilent){
     if(!remindersLoaded.current){
       console.warn("[SAFE] Refused to write reminders — initial read has not completed yet.");
-      if(!isSilent) setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      if(!isSilent) setWriteWarning(NOT_LOADED_TEXT);
       return null;
     }
     // Captured ABOVE the mirror assignment — see useWaitlist for the reason.

@@ -10,6 +10,7 @@ import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
 import { bench, mountHook, pass } from "./hook-rig.js";
 import { useReminders } from "../src/hooks/useReminders.jsx";
+import { NOT_LOADED_TEXT } from "../src/lib/dbError.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -91,7 +92,7 @@ describe("writing a reminder", () => {
     warn.mockClear();
     const hook = await mount();
     expect(await hook.run((h) => h.toggleReminderActive("bins"))).toBeNull();
-    expect(warn.mock.calls).toEqual([[expect.any(String)]]);
+    expect(warn.mock.calls).toEqual([[NOT_LOADED_TEXT]]);
     await pass(100);
     expect([mine(), stored().length]).toEqual([[], 1]);
   });

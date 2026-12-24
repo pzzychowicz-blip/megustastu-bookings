@@ -39,7 +39,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ref, onValue, update } from "firebase/database";
 import { db } from "../firebase";
-import { dbError, describeWriteError } from "../lib/dbError";
+import { dbError, describeWriteError, NOT_LOADED_TEXT, removesEveryText } from "../lib/dbError";
 import { buildPatch, patchSignature, isDuplicatePatch } from "../lib/write-path";
 import { writesBlocked } from "../lib/schema";
 // v18.0.0 session 8: the activity log. `activitySink` imports nothing;
@@ -84,7 +84,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     if (writesBlocked("vouchers")) return false;
     if (!vouchersLoaded.current) {
       console.warn("[SAFE] Refused to write vouchers — initial read has not completed yet.");
-      if (!isSilent) setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      if (!isSilent) setWriteWarning(NOT_LOADED_TEXT);
       return false;
     }
     const prev = vouchersRef.current;
@@ -95,7 +95,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     // would null every child — and a nulled child frees its number.
     if (computed.length === 0 && firstLoadCount.current !== null && firstLoadCount.current > 0) {
       console.warn("[SAFE] Refused to write an empty vouchers node.");
-      if (!isSilent) setWriteWarning("Refused to write: that would have removed every voucher. Reload the page and try again.");
+      if (!isSilent) setWriteWarning(removesEveryText("voucher"));
       return false;
     }
 

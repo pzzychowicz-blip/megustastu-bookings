@@ -12,6 +12,7 @@ import { bench, happens, mountHook, pass, sleep } from "./hook-rig.js";
 import { booking } from "./memory-cases.js";
 import { usePersistence } from "../src/hooks/usePersistence.js";
 import { histEntry } from "../src/lib/booking-logic.js";
+import { NOT_LOADED_TEXT, removesEveryText } from "../src/lib/dbError.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -66,7 +67,7 @@ describe("the first read", () => {
     expect(await hook.run((h) => h.saveBookings([], true, silent))).toBe(false);
     expect(hook.now.writeWarning).toBeNull();
     expect(await hook.run((h) => h.saveBookings(resize("a", 6), false, mine))).toBe(false);
-    expect(hook.now.writeWarning).toEqual(expect.any(String));
+    expect(hook.now.writeWarning).toBe(NOT_LOADED_TEXT);
     expect([mine.heard, silent.heard]).toEqual([["discarded"], ["discarded"]]);
     await pass(100);
     expect([onScreen(hook), sent()]).toEqual(["Ana 2, Ben 4", []]);
@@ -149,7 +150,7 @@ describe("a save", () => {
     expect(await hook.run((h) => h.saveBookings([], false, report))).toBe(false);
     await pass(100);
     expect([onScreen(hook), sent(), report.heard]).toEqual(["Ana 2, Ben 4", [], ["discarded"]]);
-    expect(hook.now.writeWarning).toEqual(expect.any(String));
+    expect(hook.now.writeWarning).toBe(removesEveryText("booking"));
   });
 
   it("goes out once on the dev server too, where React does everything twice", async () => {

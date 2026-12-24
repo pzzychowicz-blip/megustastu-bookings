@@ -26,7 +26,7 @@ import { db } from "../firebase";
 import { genId } from "../lib/booking-logic";
 import { attachRev, writeWithRev } from "../lib/revGuard";
 import { clampInt, sanitizeRule, sanitizeRecurring } from "../lib/recurring";
-import { dbError } from "../lib/dbError";
+import { dbError, NOT_LOADED_TEXT } from "../lib/dbError";
 // v18.0.0 session 8: the activity log.
 import { settingsWriteEntry } from "../lib/activity";
 import { emitActivity } from "../lib/activitySink";
@@ -66,7 +66,7 @@ export function useRecurring({ setWriteWarning }) {
   function saveRecurring(next, isSilent, onRefused, via) {
     if (!loaded.current) {
       console.warn("[SAFE] Refused to write recurring — initial read has not completed yet.");
-      if (!isSilent) setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      if (!isSilent) setWriteWarning(NOT_LOADED_TEXT);
       return null;
     }
     // Captured ABOVE the mirror assignment below — one line later and `prev`
