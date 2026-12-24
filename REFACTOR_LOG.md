@@ -45064,3 +45064,10 @@ refuse an ESM-only package), the fault that once stopped every one of them on Ve
 still decides it (`api/CLAUDE.md`).
 
 *Gate (commit 1):* main entry 581.88 kB / 177.74 kB gz, 6079 tests, rules 312, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 2 — `.env.local.example` names every variable a person sets (#16).** Six were missing: `CRON_SECRET`,
+`META_APP_ID`, `META_ES_CONFIG_ID`, `META_WABA_ID`, `VITE_TENANT`, `VITE_FB_TARGET`. The two `VITE_` ones carry a warning:
+the app reads them from this file too, but `vite.config.js` reads only the environment, so set here they would reach half
+the build.
+
+*Gate (commit 2):* unchanged: 581.88 kB / 177.74 kB gz, 6079 tests, lint ✖ 60 (0 errors), check:style OK.
