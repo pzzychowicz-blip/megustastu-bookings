@@ -23,12 +23,13 @@ describe("the ruler is one strip, kept over the grid's minute", () => {
     expect(Timeline).toContain("paddingTop: rulerPad, background");
   });
   it("is painted above the grid and not inside it, whose scroller clips both axes", () => {
-    expect(Timeline.indexOf("{ruler}")).toBeGreaterThan(-1);
-    expect(Timeline.indexOf("{ruler}")).toBeLessThan(Timeline.indexOf("{labelCol}"));
-    expect(Timeline).not.toMatch(/\{headerLabels\}\s*<\/div>\s*\{unplacedGrid\}/);
+    // Mounted once, straight before the row that holds the labels and the scroller.
+    expect(Timeline.match(/<TimelineRuler /g)).toHaveLength(1);
+    expect(Timeline).toMatch(/<TimelineRuler [^>]*\/>\s*<div ref=\{rowsRef\} style=\{\{ display: "flex" \}\}>\s*\{labelCol\}\s*\{gridCol\}/);
   });
   it("shares the grid's side padding, so one scrollLeft means one minute", () => {
-    expect(Timeline).toMatch(/ref=\{rulerClipRef\} style=\{\{ flex: 1, minWidth: 0, overflow: "hidden", padding: "0 8px" \}\}/);
+    expect(Timeline).toContain("clipRef={rulerClipRef}");
+    expect(Timeline).toMatch(/ref=\{clipRef\} style=\{\{ flex: 1, minWidth: 0, overflow: "hidden", padding: "0 8px" \}\}/);
     expect(Timeline).toMatch(/overflowY: "hidden", padding: "0 8px 8px"/);
   });
   it("is told of every way the grid scrolls", () => {

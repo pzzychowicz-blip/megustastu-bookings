@@ -69,7 +69,7 @@ const CELL_CHIP_PX = 78;
 // ── v18.14.0 (H2): Larger text ───────────────────────────────────────────────
 // One geometry per text size, chosen once in TimelineView and handed down, so no
 // block can disagree with the row it sits in. The widths above are measurements of
-// this file's DOM at the normal size, and the large set is the same measurements
+// the block's DOM at the normal size, and the large set is the same measurements
 // taken again. Names, times and table numbers go up two steps, the rest of the
 // Timeline one, and the icons stay: they are read by shape. The print sheet has its
 // own geometry and is not touched.

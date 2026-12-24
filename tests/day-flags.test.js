@@ -80,7 +80,8 @@ describe("the Timeline's legend", () => {
     expect(tv.split("tags={tagLine(bookingTags(b, guestTags, tagList))}").length - 1).toBe(2);
   });
   it("draws them after the pills, of every booking drawn that day, at the legend's size", () => {
-    expect(tv).toMatch(/\{legendEls\}\s*(\{\s*\}\s*)?<FoldRows key=\{date \+ \(bookingsReady \? "" : "\|loading"\)\} items=\{dayFlagsOf\(day, nsMap, warnings, clashes, \(b\) => tagLine\(bookingTags\(b, guestTags, tagList\)\)\)\} idOf=\{\(f\) => f\.id\} gap=\{8\}>/);
+    expect(tv).toMatch(/\{legendEls\}\s*(\{\s*\}\s*)?<FoldRows key=\{flagsKey\} items=\{flags\} idOf=\{\(f\) => f\.id\} gap=\{8\}>/);
+    expect(tv).toMatch(/<TimelineKey [^>]*flagsKey=\{date \+ \(bookingsReady \? "" : "\|loading"\)\}\s*flags=\{dayFlagsOf\(day, nsMap, warnings, clashes, \(b\) => tagLine\(bookingTags\(b, guestTags, tagList\)\)\)\} \/>/);
     expect(tv).toMatch(/fontSize: sz\.legend, color: S\.muted, paddingRight: 4 \}\}>\s*\{f\.icon\}\s*\{f\.legend\}/);
   });
 });

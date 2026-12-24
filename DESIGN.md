@@ -1159,7 +1159,7 @@ Every `button` dips to `scale(0.96)` on `:active`; `.mgt-hover-scale` buttons di
 - **iOS needs the touch listener.** Safari only delivers `:active` when a touch listener exists somewhere on
   the document: the empty passive one in `index.html`'s boot script. Remove it and the whole effect silently
   becomes desktop-only.
-- Inline transforms still win by design (TimelineView's drag `translateY`). The older `.mgt-press` brightness
+- Inline transforms still win by design (a Timeline block's drag, `translateY`). The older `.mgt-press` brightness
   dim stays and composes, because `filter` and `transform` are orthogonal.
 - **The PLATFORM tap highlight is suppressed, and the app owns 100% of its press feedback** (v17.10.1),
   because Android paints its blue as a rectangle that ignores `border-radius`. So a tap target that is not a

@@ -45,9 +45,10 @@ import { useStatusBeat } from "../hooks/useStatusBeat";
 import { drawnList } from "../lib/status-beat";
 import { TimelineBlock } from "./TimelineBlock"; // v19.3.0
 import { CellChip } from "./CellChip";
-import { toMins, toTime, isIn, pct, liveBarDur, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
+import { toMins, isIn, pct, liveBarDur, isReadableBlock, guestsLabel, firstStartOf } from "../lib/booking-logic";
 import { chipRoomFor, dayFlagsOf } from "./blockFlags";
-import { FoldRows } from "./FoldRows";
+import { TimelineRuler } from "./TimelineRuler";
+import { TimelineKey } from "./TimelineKey";
 import { noShowMap, identityKey, bookingTags, tagLine } from "../lib/customers";
 import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES } from "./atoms";
 import { TimelineZoomControls } from "./TimelineZoomControls";
@@ -60,7 +61,7 @@ import { useEnterLeave } from "../hooks/useEnterLeave";
 import { WaitIcon, AssignIcon, StatusIcon } from "./Icons";
 import { QuickStatusPopup } from "./QuickStatusPopup";
 import { EmptyDay } from "./EmptyDay";
-import { hourLabelAt, isHourMark } from "../lib/time-grid";
+import { isHourMark } from "../lib/time-grid";
 import { visibleRail, tapPads, roomAfter } from "../lib/block-layout";
 import { waiting } from "../lib/block-face"; // v19.3.0
 import { TL_MOVE, HOUR_PILL, FLAG_PX, TL_NORMAL, TL_LARGE, sizedTo, shortChipFits } from "../lib/timeline-look";
@@ -1268,59 +1269,6 @@ export const TimelineView = memo(function TimelineView({
   // v15.8.0 TimelineBlock lesson, extended to the grid chrome in v17.1.0
   // (inline component = new type every render = full subtree remount).
 
-  // ── Header lines + labels (drawn once at top of grid column) ─────────────
-  // v14.4.1: map over QUARTER_HOURS only (NOT concat([GRID_CLOSE*60])). The
-  // right-edge line is now drawn separately as a `right:0` div in the header
-  // strip below — matching the grid rows' GridLines convention so the rightmost
-  // header line aligns with the body's (the old left:pct(100%) line sat ~2px to
-  // the right of the body's right:0 line).
-  const headerLines = QUARTER_HOURS.map((m) => {
-    const isH = isHourMark(m);
-    return (
-      <div
-        key={"l" + m}
-        style={{
-          position: "absolute", top: 0, left: pct(m), bottom: 0,
-          borderLeft: isH ? "2px solid var(--tl-gridline-hour)" : "0.5px solid var(--tl-gridline-quarter)"
-        }}
-      />
-    );
-  });
-
-  // v18.2.0: an hour label the now-pill is sitting on steps aside. The two are
-  // the same shape on the same baseline, so "15:17" drawn over "15:00" read as
-  // one smudged pill (the design critique). Measured: hour pill 38.2px wide,
-  // now-pill 34.2px, so they touch when their centres are within ~36px; 38
-  // leaves a hair of air. `pxPerMin` is gridW's LOWER bound (the grid can
-  // stretch wider), so the error is towards hiding a label a little early,
-  // never towards leaving it under the pill. It fades both ways on M.tap, so
-  // the label that comes back as the clock moves on eases in, not snaps.
-  // (`nowInRange` is declared further down; this reads the same condition
-  // inline rather than a const above its declaration — the TDZ gotcha.)
-  const NOW_PILL_CLEAR = sz.nowClear;
-  const nowShown = isToday && nowMins >= OPEN * 60 && nowMins <= GRID_CLOSE * 60;
-  const headerLabels = QUARTER_HOURS
-    .filter((m) => isHourMark(m) && m < GRID_CLOSE * 60)
-    .map((m) => {
-      const center = ((m + 30 - OPEN * 60) / totalMins) * 100;
-      const covered = nowShown && Math.abs(m + 30 - nowMins) * pxPerMin < NOW_PILL_CLEAR;
-      return (
-        <span
-          key={"h" + m}
-          aria-hidden={covered ? "true" : undefined}
-          style={{
-            ...HOUR_PILL,
-            fontSize: sz.time,
-            position: "absolute", top: 3, left: center + "%", transform: "translateX(-50%)",
-            pointerEvents: "none", zIndex: 1,
-            opacity: covered ? 0 : 1, transition: "opacity " + M.tap
-          }}
-        >
-          {hourLabelAt(m)}
-        </span>
-      );
-    });
-
   // ── Labels column (left) — sticky table IDs + optional Unplaced row ──────
   const labelCol = (
     // v18.14.0 (H6): its corner of the header moved to the ruler strip.
@@ -1597,65 +1545,6 @@ export const TimelineView = memo(function TimelineView({
       }} />
     </div>
   ) : null;
-  // v18.14.0 (H6): the pill rides the ruler, so "now" stays readable with the
-  // ruler stuck. The line under it stays with the rows.
-  const nowPill = nowInRange ? (
-    <div style={{
-      position: "absolute", top: 3, left: pct(nowMins), transform: "translateX(-50%)",
-      fontSize: sz.time, fontWeight: FW.semi, color: "var(--text-on-accent)",
-      background: "var(--tl-now-pill)",
-      padding: "2px 4px", borderRadius: R.pill, whiteSpace: "nowrap", zIndex: 11,
-      boxShadow: "var(--shadow-btn)"
-    }}>
-      {toTime(nowMins)}
-    </div>
-  ) : null;
-
-  // ── The sticky ruler (v18.14.0, H6) ──────────────────────────────────────
-  // Scrolled to tables 6–13 the ruler was 198px above the screen, so a booking
-  // late in the day could not be read against the clock. It sticks to the nearest
-  // scrollport, whichever that is: `main` with the lock on, a pane in a split, the
-  // body with it off, which is why this is not the Timeline owning its own
-  // vertical scroll: that needs a definite height, which only two of the three
-  // have, and it would have pinned the notification strip above the grid.
-  // Opaque (DESIGN.md: a surface that carries data), because rows pass under it.
-  // `top` is its own padding negated, so that gap scrolls away and the ticks sit
-  // at the very top, or under an installed app's strip where the page itself is
-  // what scrolls (`--edge-h`, 0 everywhere else). `data-sticky-top` is how a drag's
-  // edge scroll finds it.
-  const rulerPad = toolbarFolded ? SP.tight : SP.base;
-  const ruler = (
-    <div ref={rulerRef} data-sticky-top="" style={{
-      position: "sticky", top: "calc(var(--edge-h, 0px) - " + rulerPad + "px)", zIndex: 20, display: "flex",
-      paddingTop: rulerPad, background: "var(--tl-ruler-bg)"
-    }}>
-      <div style={{
-        width: LABEL_W + "px", flexShrink: 0,
-        height: 24,   /* @canvas */ background: "var(--tl-header-strip)",
-        borderRadius: "6px 0 0 0",
-        borderBottom: "2px solid var(--tl-header-border)",
-        boxSizing: "border-box"
-      }} />
-      {/* The same side padding and the same inner width as the grid's scroller, so
-          the two share a scroll range and one scrollLeft means one minute. */}
-      <div ref={rulerClipRef} style={{ flex: 1, minWidth: 0, overflow: "hidden", padding: "0 8px" }}>
-        <div style={{
-          width: gridW + "px", minWidth: "100%", transition: "width " + M.shift,
-          position: "relative",
-          borderBottom: "2px solid var(--tl-header-border)",
-          background: "var(--tl-header-strip)",
-          borderRadius: "0 6px 0 0",
-          height: 24,   /* @canvas */ overflow: "visible", boxSizing: "border-box"
-        }}>
-          {headerLines}
-          <div style={{ position: "absolute", top: 0, bottom: 0, right: 0, borderLeft: "2px solid var(--tl-gridline-hour)" }} />
-          {headerLabels}
-          {nowPill}
-        </div>
-      </div>
-    </div>
-  );
-
   // ── Grid column (right, scrollable) ──────────────────────────────────────
   const gridCol = (
     <div
@@ -1718,47 +1607,6 @@ export const TimelineView = memo(function TimelineView({
     <OptimiserControls autoOptimizer={autoOptimizer} setAutoOptimizer={setAutoOptimizer} onReshuffle={onReshuffle} isToday={isToday} lit={reshuffleLit} />
   ) : null;
 
-  // ── Legend chips (status colours + indoor/outdoor + blocked) ─────────────
-  const legendEls = [];
-  Object.keys(STATUS_COLORS).forEach((s) => {
-    legendEls.push(
-      <span
-        key={s}
-        style={{
-          fontSize: sz.legend, padding: "2px 8px", borderRadius: R.pill,
-          background: BLOCK_BG[s] || BLOCK_BG.confirmed,
-          color: BLOCK_INK[s] || "var(--text-on-accent)",
-          border: RIM_SOLID,
-          fontWeight: FW.semi, textTransform: "capitalize",
-          boxShadow: "var(--shadow-flat)",
-          display: "inline-flex", alignItems: "center", gap: 4
-        }}
-      >
-        {/* v17.11.0: the legend chip carries the MARK as well as the colour and
-            the word, so it teaches the pairing a block now uses. A legend that
-            listed only colours while the blocks had gained a second encoding
-            would explain the half that never needed explaining. */}
-        <StatusIcon status={s} size={IC.inline} />
-        {s}
-      </span>
-    );
-  });
-  legendEls.push(
-    <span key="in" style={{ fontSize: sz.legend, padding: "2px 8px", borderRadius: R.pill, background: TBL.ind.bg, color: "var(--text-on-accent)", border: RIM_SOLID, fontWeight: FW.semi }}>
-      indoor
-    </span>
-  );
-  legendEls.push(
-    <span key="out" style={{ fontSize: sz.legend, padding: "2px 8px", borderRadius: R.pill, background: TBL.out.bg, color: "var(--text-on-accent)", border: RIM_SOLID, fontWeight: FW.semi }}>
-      outdoor
-    </span>
-  );
-  legendEls.push(
-    <span key="blocked" style={{ fontSize: sz.legend, padding: "2px 8px", borderRadius: R.pill, background: "var(--tl-blocked-badge)", color: "var(--text-on-accent)", border: RIM_SOLID, fontWeight: FW.semi }}>
-      blocked
-    </span>
-  );
-
   // ── Quick-status popup (long-press → choose new status) ──────────────────
   // v17.0.0: the popup body moved VERBATIM to QuickStatusPopup.jsx so PlanView
   // shares the same status-gating (pending → Confirmed/Cancel; late no-show).
@@ -1816,67 +1664,14 @@ export const TimelineView = memo(function TimelineView({
           (Reveal caches only truthy children and collapses that cache). */}
       {/* The plain box is what useRowFit watches: a closed Reveal is no box at all. */}
       <div><Reveal show={isEmpty}>{isEmpty ? <EmptyDay closed={dayClosed} onNew={onNew} onWalkin={emptyWalkin} /> : null}</Reveal></div>
-      {ruler}
+      <TimelineRuler rulerRef={rulerRef} clipRef={rulerClipRef} gridW={gridW} totalMins={totalMins} pxPerMin={pxPerMin}
+        isToday={isToday} nowMins={nowMins} sz={sz} folded={toolbarFolded} />
       <div ref={rowsRef} style={{ display: "flex" }}>
         {labelCol}
         {gridCol}
       </div>
-      {/* v19.1.0 (Patryk): the legend and the hint fold away where the rows would have
-          to shrink for them. A fold of its own rather than a Reveal, because it stays
-          mounted: useRowFit asks its natural height while it is shut. */}
-      <div ref={keyBoxRef} aria-hidden={showKey ? undefined : true} style={{
-        display: "grid", gridTemplateRows: showKey ? "1fr" : "0fr", opacity: showKey ? 1 : 0,
-        transition: "grid-template-rows " + M.shift + ", opacity " + M.shift
-      }}>
-      <div style={{ overflow: "hidden", paddingInline: SP.tight, marginInline: -SP.tight }}>
-      <div ref={keyRef} style={{ display: "flow-root" }}>
-      <div style={{
-        marginTop: 10, display: "flex", gap: 8, alignItems: "center",
-        justifyContent: "space-between", flexWrap: "wrap"
-      }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: "1 1 auto", minWidth: 0 }}>
-          {legendEls}
-          {/* v19.0.0 (Patryk): the day's flags and the note corner, icon and words, only
-              those a booking of the day carries. No pill: the pills stand for a block's colours, and
-              a flag has none. Keyed to the day, so a day change replaces the list and
-              only a flag that comes or goes on the day on screen slides. */}
-          <FoldRows key={date + (bookingsReady ? "" : "|loading")} items={dayFlagsOf(day, nsMap, warnings, clashes, (b) => tagLine(bookingTags(b, guestTags, tagList)))} idOf={(f) => f.id} gap={8}>{(f) => (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: sz.legend, color: S.muted, paddingRight: 4 }}>
-              {f.icon}
-              {f.legend}
-            </span>
-          )}</FoldRows>
-        </div>
-        {/* v17.0.0 round 8: the Find/Settings pair moved OUT of this legend,
-            first to App's date-nav row and (v17.9.0) up into App's header, so
-            it sits in one place for all three views. The WA sandbox simulator
-            button did NOT follow them — it lives in InboxPanel's own header. */}
-      </div>
-      {/* v17.9.0: this line said "= assign" and described a glyph that no longer
-          exists — the block's handle is AssignIcon now. Exactly the trap
-          CLAUDE.md records from the first icon pass ("update the COPY with the
-          glyphs"), caught by a rendered-text sweep rather than by reading the
-          diff, because nothing about the handle's change touches this file's
-          hint string. It shows the icon inline instead of naming a character, so
-          the two cannot come apart again. */}
-      <div style={{ marginTop: 6, fontSize: sz.legend, color: S.muted, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-        <span>tap booking to edit</span>
-        <span aria-hidden="true">·</span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><AssignIcon size={IC.inline} />assign</span>
-        <span aria-hidden="true">·</span>
-        <span>hold to change status</span>
-        <span aria-hidden="true">·</span>
-        <span>tap table label to block</span>
-        {cellOn ? (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>tap an empty cell to book</span>
-          </>
-        ) : null}
-      </div>
-      </div>
-      </div>
-      </div>
+      <TimelineKey boxRef={keyBoxRef} keyRef={keyRef} show={showKey} cellOn={cellOn} sz={sz} flagsKey={date + (bookingsReady ? "" : "|loading")}
+        flags={dayFlagsOf(day, nsMap, warnings, clashes, (b) => tagLine(bookingTags(b, guestTags, tagList)))} />
       {quickPopup}
     </div>
   );

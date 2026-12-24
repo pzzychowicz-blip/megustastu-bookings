@@ -18,7 +18,7 @@ const FOLD = /<div[^>]*gridTemplateRows:[^>]*>\s*<div style=\{\{([^}]*)\}\}/g;
 describe("a fold is as tall as what is in it, at any width", () => {
   it("in every fold written out by hand", () => {
     const boxes = files.flatMap((f) => [...code(f).matchAll(FOLD)].map((m) => [f, m[1]]));
-    expect(boxes.map(([f]) => f).sort()).toEqual(["PlanView.jsx", "TimelineView.jsx", "atoms.jsx"]);
+    expect(boxes.map(([f]) => f).sort()).toEqual(["PlanView.jsx", "TimelineKey.jsx", "atoms.jsx"]);
     boxes.forEach(([f, style]) => {
       expect(style, f).toContain('overflow: "hidden"');
       expect(style, f).not.toContain("minHeight");

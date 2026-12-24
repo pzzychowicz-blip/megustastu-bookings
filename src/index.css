@@ -262,7 +262,7 @@
      `solid` was 26 hand-written copies of one value across 12 files, the
      single most-duplicated literal in the app; `strong` is the party-size
      ring and the waitlist ghost's dashed edge, and its 0.55 is a RECORDED
-     MEASUREMENT (see SIZE_RING in TimelineView.jsx — at --blk-rule's 0.3
+     MEASUREMENT (see SizeRing in atoms.jsx — at --blk-rule's 0.3
      the ring does not render at all on the amber fills). Retuning either
      is a change to every block in the app; tests/contrast.test.js reads
      `strong` back out of here and floors it per status. */

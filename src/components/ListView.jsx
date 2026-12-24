@@ -458,7 +458,7 @@ export const ListView = memo(function ListView({
     // The `data-flip-id` selector was written out twice in this effect, so the
     // contract "a card is identified by its flip id" was asserted in two places
     // and a change to it could move the scroll and the focus to different
-    // elements. (`data-bk`'s note in TimelineView is the precedent for that
+    // elements. (`data-bk`'s note in TimelineBlock is the precedent for that
     // identity changing.)
     // v18.3.2 (O3): a card folding out of the active list keeps its flip id —
     // it is drawn from Reveal's cache — and the same booking can already be in

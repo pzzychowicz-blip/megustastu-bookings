@@ -14,13 +14,13 @@
 // rail for visual reasons, and the marker that disappears first on a crowded
 // evening becomes the one that says a party is sitting in a table the next
 // booking needs. The house rule is that logic worth a REFACTOR_LOG paragraph is
-// worth being reachable by a test, so the DECISION lives here and TimelineView
-// keeps the JSX. (Same reasoning as `waitlist-match.js` and `presence-state.js`,
+// worth being reachable by a test, so the DECISION lives here and the block's parts
+// keep the JSX. (Same reasoning as `waitlist-match.js` and `presence-state.js`,
 // applied one level down: this decides pixels, not tables, but it decides them
 // with a rule nobody can see by reading the render.)
 //
-// The widths themselves stay in `TimelineView.jsx` — they are measurements of
-// that component's own DOM, and this module never needs to know them.
+// The widths themselves are in `timeline-look.js` — they are measurements of the
+// block's own DOM, handed over by `blockFace`, and this module never needs to know them.
 
 // ── The ladder ───────────────────────────────────────────────────────────────
 // never dropped  the guest name (it truncates — that is what an ellipsis is
@@ -41,8 +41,8 @@
 // the LAST flags to go — only the ring and the overstaying mark outlast them.
 // Then repeat no-show, locked, and the preferred-tables star, first to drop.
 // Overstaying stays on top: it is the one mark a host acts on during service,
-// and the red border says it too. The numbers live in TimelineView's
-// `railFlagsOf`; tests/block-layout.test.js pins its fixture to them.
+// and the red border says it too. The numbers live in `railFlagsOf`
+// (blockFlags.jsx); tests/block-layout.test.js pins its fixture to them.
 
 /**
  * v18.14.0 (D1): is this block drawn on two lines?

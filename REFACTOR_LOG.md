@@ -45472,3 +45472,10 @@ branch, and nine of the block's were `= null` on a handler that is asked for bef
 at 54, from 133; the most complex function it uses is the drag's `endDrag`, at 34.
 
 *Gate (commit 33):* main entry 615.28 kB / 189.98 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 34 — the ruler and the key leave the view (#17).** `TimelineRuler.jsx`: the hours, the now-pill, and which hour steps aside for it.
+`TimelineKey.jsx`: the legend, the day's flags and the line of hints, with the fold Fit height shuts. The view still holds the ruler over
+the grid's minute and asks the key its height, so both hand their elements back by a ref. A check that the ruler is "not inside the
+grid" would have passed for ever once it had a file of its own; it reads where the ruler is mounted now.
+
+*Gate (commit 34):* main entry 615.60 kB / 190.09 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.

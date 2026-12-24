@@ -24,6 +24,8 @@ export const BLOCK_FILES = [
 // `export const TimelineView` runs to the end of it and of nothing else.
 export const VIEW_FILES = [
   "components/CellChip.jsx",
+  "components/TimelineRuler.jsx",
+  "components/TimelineKey.jsx",
   "components/TimelineView.jsx",
 ];
 export const TIMELINE_FILES = [...BLOCK_FILES, ...VIEW_FILES];
