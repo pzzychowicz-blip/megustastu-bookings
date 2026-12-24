@@ -45035,3 +45035,5 @@ restaurant's tablet and a real iPhone.
 **/code-review (high): 3 findings, 3 fixed.** (1) A seated party's outline takes taps now, so on a double-booked table it
 answered for the start of the next booking: 52 of its 162px at 1.5x, 42 of them the Assign button. It ends where that
 booking starts (`roomAfter`).
+(2) On a phone 360px wide or less the Duration row could neither shrink nor wrap and pushed the form's fields past its edge.
+Reset is the word alone there, and the row wraps where even that does not fit (320px).

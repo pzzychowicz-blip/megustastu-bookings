@@ -505,7 +505,7 @@ export function WalkinForm({
       <Section>
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <Fld label="Duration">
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
               <button
                 className="mgt-hover-scale"
                 style={stepperBtnStyle}

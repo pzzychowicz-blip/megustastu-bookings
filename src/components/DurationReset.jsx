@@ -4,8 +4,8 @@
 // (v18.14.0), because a two-column form's cell has no room for it beside "End:", and
 // there it seemed to belong to neither field. So Duration takes the form's whole width,
 // where the row keeps its height and nothing in it moves when this comes or goes. It
-// says what it does; on a phone, where the sentence does not fit, the hover text and
-// the name do. Enter and Space reach it through stepPress, as they reach the steppers.
+// says what it does; on a phone, where the sentence does not fit (nor the mark, at 360px),
+// it is the word alone, and the hover text and the name say the rest. Enter and Space reach it through stepPress, as they reach the steppers.
 import { Presence, mkBtn } from "./atoms";
 import { ResetIcon } from "./Icons";
 import { stepPress } from "../lib/keyboard";
@@ -18,10 +18,10 @@ export function DurationReset({ show, mins, short, onReset }) {
     <Presence show={show} inClass="mgt-appear" outClass="mgt-ghost-out" style={{ marginLeft: "auto" }}>
       <button
         className="mgt-hover-scale mgt-press"
-        style={mkBtn({ background: BTN.quiet, minHeight: H.control, padding: "4px 14px", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" })}
+        style={mkBtn({ background: BTN.quiet, minHeight: H.control, padding: short ? "4px 10px" : "4px 14px", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" })}
         aria-label={words}
         title="Go back to the length the party's size gives"
-        {...stepPress(onReset)}><ResetIcon size={IC.control} />{short ? "Reset" : words}</button>
+        {...stepPress(onReset)}>{short ? null : <ResetIcon size={IC.control} />}{short ? "Reset" : words}</button>
     </Presence>
   );
 }

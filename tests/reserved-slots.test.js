@@ -53,6 +53,9 @@ describe("the duration Reset", () => {
     expect(read("BookingFormModal.jsx")).toContain('<Fld label="Duration" style={{gridColumn:"1 / -1"}}>');
     expect(read("WalkinForm.jsx")).toMatch(/<div style=\{\{ display: "flex", flexDirection: "column", gap: 12 \}\}>\s*<Fld label="Duration">/);
     for (const form of ["BookingFormModal.jsx", "WalkinForm.jsx"]) expect(read(form), form).toContain("<DurationReset show={!!");
+    // A row that cannot wrap widened the whole form on a 360px phone.
+    expect(read("BookingFormModal.jsx")).toContain('<Fld label="Duration" style={{gridColumn:"1 / -1"}}><div style={{display:"flex",flexWrap:"wrap",');
+    expect(read("WalkinForm.jsx")).toMatch(/<Fld label="Duration">\s*<div style=\{\{ display: "flex", flexWrap: "wrap",/);
   });
 });
 
