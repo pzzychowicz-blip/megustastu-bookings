@@ -338,6 +338,10 @@ export function usePersistence({ autoOptimizer, nowMins }){
   // Force-pull the server's current bookings + tableBlocks, replace local state,
   // then lift the gate. Runs ONLY when connected: an offline get() can resolve
   // from the stale local cache, which must never be allowed to clear the gate.
+  // v19.3.0 (measured, tests/use-persistence.test.js): an ONLINE one does too, for
+  // a path that is watched, and these are. So the gate can lift on what this device
+  // remembers, and what stands behind it is the server's compare-and-swap: the
+  // replay is refused, and tried again on the listener's fresh data.
   function resync(){
     if(resyncInFlightRef.current||!isConnectedRef.current) return;
     resyncInFlightRef.current=true;

@@ -45088,3 +45088,16 @@ A real database cannot be reached from it: the socket throws for any host it did
 
 *Gate (commit 3):* main entry 581.88 kB / 177.74 kB gz (nothing the app ships changed), 6125 tests, rules 356, lint ✖ 60
 (0 errors), check:style OK.
+
+**Commit 4 — tests that run the five saving hooks (#14, first half).** 66 of them, for `usePersistence`, `useVouchers`,
+`useWaitlist`, `useReminders` and `useRecurring`: the first read, a save, a refusal, two devices at once, a sleep, no
+connection, the clock, and the old list shape. Most say what the hooks were already believed to do; nothing had shown it.
+The hooks were then broken on purpose in 39 places, one at a time. The first run missed ten: five were the mutation's own
+fault or a line Firebase's echo makes redundant (an advanced rev, a mirror set twice), and five were gaps, closed. The
+v16.0.0 waitlist bug, a write inside a state updater, was put back and is caught.
+**One thing was not as written down.** After a sleep, `resync()` was said to pull the server's bookings. It reads them with
+`get()`, which answers from the device's own memory for anything it watches, online too: a woken device sent its held tap
+on the old version, was refused, and landed on the second try. Nothing is lost, because the compare-and-swap is what
+protects it, and not the gate. The notes say so now; whether the gate should wait for the server is for session 3.
+
+*Gate (commit 4):* main entry 581.88 kB / 177.74 kB gz (comments only), 6191 tests, lint ✖ 60 (0 errors), check:style OK.

@@ -9,9 +9,13 @@
 
 import { act, createElement, StrictMode, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
+import { closeDb, openDb } from "./memory-db.js";
+import { setActivitySink, resetActivitySink } from "../src/lib/activitySink.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const mounted = [];
 
 function Host({ useIt, args, onRender }) {
   const value = useIt(args);
@@ -41,13 +45,52 @@ export async function mountHook(useIt, args = {}, { strict = false } = {}) {
     return answer;
   };
   rig.unmount = () => act(async () => { root.unmount(); });
+  mounted.push(rig);
   await draw();
   return rig;
 }
 
-// Let `ms` of the test's clock go by, with everything that falls due in it.
-export const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+// Something that happens TO the page and not through the hook: the wifi going, a push.
+export const happens = (fn) => act(async () => { fn(); });
+
+// Let `ms` of the test's clock go by, one timer at a time: React draws only when an `act`
+// ends, so a wait taken in one step would hide what an effect does on the way.
+export async function pass(ms) {
+  let over = false;
+  setTimeout(() => { over = true; }, ms);
+  while (!over) await act(async () => { await vi.advanceTimersToNextTimerAsync(); });
+}
 
 // The device asleep: the clock moves and nothing on it runs, so no timer fires for the
 // time that went by.
 export const sleep = (ms) => { vi.setSystemTime(Date.now() + ms); };
+
+// ── What every file that runs a saving hook starts from ──────────────────────
+// A clock standing at `at` (this machine's own time, as a tablet's is), an empty database
+// with this device signed in to it, and the console listened to: the hooks and the SDK
+// both speak there on purpose when a write is refused, and React when something is wrong,
+// which fails the test; a test that expects an error line names it in `mayError`. `logged`
+// is what would have gone to the activity log.
+export function bench(at) {
+  const b = { server: null, logged: [], warned: [], mayError: null };
+  beforeEach(() => {
+    vi.useFakeTimers({ now: at });
+    b.server = openDb();
+    b.logged = [];
+    b.warned = [];
+    b.mayError = null;
+    setActivitySink((entries) => { b.logged.push(...entries); });
+    vi.spyOn(console, "warn").mockImplementation((...words) => { b.warned.push(words.join(" ")); });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    const wrong = console.error.mock.calls.map((words) => words.join(" ")).filter((line) => !b.mayError?.test(line));
+    for (const rig of mounted.splice(0)) await rig.unmount();
+    await closeDb(b.server);
+    resetActivitySink();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    expect(wrong).toEqual([]);
+  });
+  return b;
+}

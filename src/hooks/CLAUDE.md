@@ -7,7 +7,8 @@ works is in the hook's own comments. Trimmed to that on 2026-10-27 and again on 
 (full text: `git show 222a4490:src/hooks/CLAUDE.md`). `tests/doc-size.test.js` fails this
 file above 56,000 characters: cut the story, never the rule. The root `CLAUDE.md` holds
 the write guards and the Rule of law; `src/CLAUDE.md` holds the app-code architecture and
-gotchas.
+gotchas. **Five of the saving hooks are RUN by `tests/use-*.test.js`** (v19.3.0;
+`tests/CLAUDE.md`): a change to what one writes, or says, belongs in its file there too.
 
 - **usePersistence.js** — bookings and table blocks: the listeners, the write guards, the retry queue, auto-extend, auto-complete after close, `bookingsReady` (false until the FIRST bookings snapshot lands) and the reconnect watchdog. Its pure core is `lib/write-path.js`; the five guards' mechanics are in `src/CLAUDE.md`.
   - **Never write inside a `setState` updater** (v17.16.10): `saveBookings`/`saveBlocks` compute from the `bookingsRef`/`blocksRef` mirrors, then `setState` and write as plain statements (why: the root Gotchas row).
