@@ -353,7 +353,8 @@ export default async function handler(req, res) {
   // it. It was asked for only when NOTHING had landed: with two messages in one delivery
   // and the second refused, the answer was 200 and a customer's message was gone for good.
   // Every record is keyed (by wamid or phone key), so the resend finds what is stored and
-  // skips it, its parse and its auto-reply too, and writes only the rest.
+  // skips it, its parse and its auto-reply too, and writes only the rest. So phase B stays
+  // ABOVE this: a message stored in a delivery answered 500 is parsed now or never.
   //   A receipt alone is not worth a resend: what is lost is a tick, and the next one
   // moves it on. Unless nothing else landed either, which is a database out of reach.
   const done = Object.keys(results).reduce((n, k) => (k === "errors" ? n : n + results[k]), 0);

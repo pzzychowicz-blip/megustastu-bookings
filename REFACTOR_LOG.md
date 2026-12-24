@@ -45287,3 +45287,9 @@ Proof: `stale.py` in the real app, with the other device seating the party while
 completed elsewhere) keep the other device's change and the note, all four. Five faults put in by hand, five caught.
 
 *Gate (commit 17):* main entry 597.09 kB / 183.36 kB gz, 6372 tests, rules suite 356, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 18 — the test of commit 16 holds the order too (#4).** A message stored in a delivery that is asked for again is
+read by the AI at once, or never: the resend finds it stored and skips it. The code did that only by where the lines stand,
+so the test counts what was scheduled, and the comment says why it stays above the answer.
+
+*Gate (commit 18):* main entry 597.09 kB / 183.36 kB gz, 6372 tests, lint ✖ 60 (0 errors), check:style OK.

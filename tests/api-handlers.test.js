@@ -1746,12 +1746,14 @@ describe("wa-inbound — when to ask Meta to deliver again", () => {
     const first = await without((p) => p.includes(OTHER), two);
     expect([first.statusCode, first.body]).toMatchObject([500, { messages: 1, errors: 1 }]);
     expect([said(KEY), said(OTHER)]).toEqual([["hola", "auto-reply"], []]);
+    expect(scheduled, "the one that landed is read now: the resend will skip it").toHaveLength(1);
     // Still out of reach: asked for again, though all that lands this time is a skip.
     const second = await without((p) => p.includes(OTHER), two);
     expect([second.statusCode, second.body]).toMatchObject([500, { messages: 0, skipped: 1, errors: 1 }]);
     const third = await two();
     expect([third.statusCode, third.body]).toMatchObject([200, { messages: 1, skipped: 1, errors: 0 }]);
     expect([said(KEY), said(OTHER)]).toEqual([["hola", "auto-reply"], ["somos 4", "auto-reply"]]);
+    expect(scheduled, "and each of them once").toHaveLength(2);
   });
   it("so does whatever else failed beside a message: the phone's contacts, which Meta sends once", async () => {
     fake.state.failWrite = (op, path) => path === "waContacts";
