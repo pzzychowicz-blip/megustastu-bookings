@@ -14,6 +14,7 @@ import { toTime, pct } from "../lib/booking-logic";
 import { blockFace, blockSays } from "../lib/block-face";
 import { TL_MOVE, TL_SETTLE, HANDLE_W, TL_NORMAL } from "../lib/timeline-look";
 import { railFlagsOf, hasNoteCorner } from "./blockFlags";
+import { NoteCorner } from "./NoteCorner";
 import { BlockLabel } from "./BlockLabel";
 import { SeatedOutline } from "./SeatedOutline";
 import { HandleFace } from "./HandleFace";
@@ -44,12 +45,13 @@ function nameWidth(name, size) {
 // differ for STATUS_BEAT after a status change (useStatusBeat): the colour, the status
 // mark and what a tap opens are the live one's, and the block keeps its old length and
 // place until the colour is under way. `quiet` is TimelineView's catch-up window.
-export function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null, padL = 0, padR = 0, roomPx = Infinity }) {
+// A leaving copy is handed no handler, and a block in the Unplaced row none for the time drag:
+// each is asked for before it is called.
+export function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY, setDragHover, onDropOnTable, seedFlip, handOffQuick, leaving = false, arriving = false, focusFallbackRef, sz = TL_NORMAL, onRetime, setDragTime, syncGridScroll, padL = 0, padR = 0, roomPx = Infinity }) {
   const warn = warnings[b.id];
   const [flow, flowDone] = useStatusFlow(live.status, quiet);
   const bgc = flow ? "transparent" : BLOCK_BG[live.status] || BLOCK_BG.confirmed;
-  // v15.8.2: note marker — bookings with a note get a subtle "dog-ear" folded
-  // corner. Kept OUT of the label string so it never truncates on narrow blocks.
+  // v15.8.2: the folded corner (NoteCorner.jsx) of a booking with a note.
   // v18.5.1 (Patryk): a booking with a tag shows the corner too, note or no
   // note. "Allergy" is the note that matters most at the table, and until now a
   // tagged booking with nothing typed in Notes looked like one with nothing to
@@ -165,30 +167,7 @@ export function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, tod
       {padL + padR > 0 && !leaving ? <div aria-hidden="true" style={{ position: "absolute", top: -3, bottom: -5, left: -padL, right: -padR }} /> : null}
       <div style={{ position: "absolute", inset: 0, borderRadius: "inherit", overflow: "hidden", display: "flex", alignItems: "center" }}>
       <StatusFlow flow={flow} onDone={flowDone} />
-      {/* v15.8.2: top-LEFT dog-ear note marker (clear of the right-edge "=" handle). The
-          block's overflow:hidden + borderRadius clip it into a clean folded corner. The
-          white triangle (14px) sits in the top ~14px of the 36px block, so it never
-          overlaps the vertically-centred guest name (`fold`: on two lines it must
-          shrink to stay that true). A small dark note/pencil glyph nests
-          in the corner where the triangle is thickest. Near-solid white + dark icon give
-          strong contrast on every saturated BLOCK_BG fill in both themes. */}
-      {/* v18.14.0 (correction 24, Patryk): always drawn, at nothing without a note, so
-          the corner grows from the block's own corner and the pencil fades with it. */}
-      <div style={{
-        position: "absolute", top: 0, left: 0, width: 0, height: 0,
-        borderTop: (hasNote ? fold : 0) + "px solid rgba(255,255,255,0.95)",  /* @fixed-fill */
-        borderRight: (hasNote ? fold : 0) + "px solid transparent",
-        pointerEvents: "none", transition: "border-width " + M.reveal
-      }} />
-      <svg viewBox="0 0 24 24" width={fold < 11 ? 6 : 8} height={fold < 11 ? 6 : 8} style={{
-        position: "absolute", top: "0.5px", left: "0.5px", pointerEvents: "none",
-        opacity: hasNote ? 1 : 0, transition: "opacity " + M.reveal
-      }}>
-        <path
-          d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
-          fill={"#1f2937" /* @fixed-fill */}
-        />
-      </svg>
+      <NoteCorner hasNote={hasNote} fold={fold} />
       <BlockLabel b={b} live={live} face={face} says={says} showChip={showChip} freeMin={freeMin} clash={clash} tags={tags} sz={sz} leaving={leaving} onOpen={press} />
       <HandleFace show={hasHandle} right={overPx} ink="inherit" rule="var(--blk-rule)" />
       </div>

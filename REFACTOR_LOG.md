@@ -45466,3 +45466,9 @@ the edge scroll, Escape and the settle home, moved line for line. The block's el
 The drag's tests needed no edit but the file's name in the list, and the browser flows drag by a real finger.
 
 *Gate (commit 32):* main entry 615.23 kB / 189.98 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 33 — the note's corner, and nine defaults that did nothing (#17).** `NoteCorner.jsx`. ESLint counts a parameter's default as a
+branch, and nine of the block's were `= null` on a handler that is asked for before it is called, so they went. `TimelineBlock` is
+at 54, from 133; the most complex function it uses is the drag's `endDrag`, at 34.
+
+*Gate (commit 33):* main entry 615.28 kB / 189.98 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.

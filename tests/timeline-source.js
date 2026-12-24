@@ -14,6 +14,7 @@ export const BLOCK_FILES = [
   "lib/timeline-look.js",
   "lib/block-face.js",
   "components/TimelineBlock.jsx",
+  "components/NoteCorner.jsx",
   "components/BlockLabel.jsx",
   "components/SeatedOutline.jsx",
   "components/HandleFace.jsx",
