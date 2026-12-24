@@ -45255,3 +45255,19 @@ runs beside it: a form open at midnight, a day open until 01:00 at 00:00 and at 
 app's own clock, in four time zones, a tablet asleep over it included. Twelve faults put in by hand, twelve caught.
 
 *Gate (commit 15):* main entry 597.13 kB / 183.38 kB gz, 6364 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 16 — a WhatsApp message is asked for until it is stored (#4).** Meta puts several items in one delivery and takes
+one answer for all of them. The webhook answered 500 ("send it again") only when nothing at all had landed, so one message
+the database refused beside one it stored was gone for good behind a 200, and a test pinned exactly that.
+- Now anything that did not land makes it a 500: a customer's message, a reply typed on the phone, a contact, a piece of
+  the chat history. The resend is safe because everything is stored under its own id: what is there is skipped, with its
+  draft and its automatic reply. A delivery receipt alone asks for nothing, since what is lost is a tick.
+- The history import had its own way of asking (`{ retry: true }`). Each place that set it also counted an error, so the
+  one rule covers it and the second mechanism is gone.
+- An entry that cannot be read (`null`) ended the whole delivery with a 200. It is skipped now, and what follows is read.
+Proof: the webhook run whole on the in-memory database, first with one path out of reach and then on Meta's resend: one copy
+of each message, one automatic reply. Nine faults put in by hand; one was missed, an old gap (a history photo that fails),
+which has its test now. Not run against Meta: production has no WhatsApp yet, and the rehearsal is the first real delivery.
+
+*Gate (commit 16):* main entry 597.13 kB / 183.38 kB gz (unchanged, server code only), 6368 tests, lint ✖ 60 (0 errors),
+check:style OK.

@@ -288,13 +288,16 @@ a reason for a line of `wa-inbound.js` or `_lib/coexist-core.js`:
   sends each ONCE. No id on the change, or nothing configured (the mock sandbox, the
   harness), is allowed. `waLink` is read at most once per delivery, and only when the env
   id did not answer.
-- **The retry rule still holds because every handler is keyed** (by wamid or phone key).
-  A history chunk with a thread that failed answers `{ retry: true }`, which the webhook
-  turns into a 500, so Meta resends the chunk and only what did not land is written. So
-  does a `waLink.history` record that failed (the progress, a declined share), and the
-  chunks after it are still read: a write that THROWS out of a handler is counted once and
-  answered 200 whenever anything before it landed, so what it skipped is never resent.
-  The counters it sums are ONE record, `freshResults()` (`_lib/coexist-core.js`), which the
+- **Whatever did not land is asked for again (v19.3.0).** The webhook answers 500 when
+  anything but a delivery receipt failed, whatever landed beside it, and Meta resends the
+  delivery for up to seven days. It was a 500 only when NOTHING had landed, so a message the
+  database refused beside one it stored was gone for good behind a 200. The resend is safe
+  because every handler is keyed (by wamid or phone key): what is stored is skipped, its parse
+  and its auto-reply with it. A receipt alone asks for nothing (a lost tick), unless nothing
+  else landed either, which is a database out of reach. So **a handler catches per item, counts
+  `results.errors++` and reads on**; what it answers is not read. And because a resend repeats
+  whatever always fails, an input the database REFUSES must never reach a write (the last
+  passage of this file). The counters it sums are ONE record, `freshResults()` (`_lib/coexist-core.js`), which the
   simulator's events start from too: a counter a handler bumps and the record lacks reads
   NaN, and the sum then never equals 0, so a delivery that failed everywhere is not resent.
 - **What the rehearsal measures (v18.9.0 follow-up, "What a delivery measures" in
