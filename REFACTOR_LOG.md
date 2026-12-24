@@ -45386,3 +45386,14 @@ windows on one device · midnight, and a form open over it.
 - No fault of the app's was found. Two presses the app ignored on purpose looked like one at first (`ARM_GUARD_MS`).
 
 *Gate (commit 23):* main entry 613.92 kB / 189.34 kB gz, 6427 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 24 — the flows run on every pull request (#14).** A third CI job, `e2e`, beside `verify` and `rules`: the same Java,
+CLI and emulators, and Playwright's own Chromium. A flow that fails leaves its picture and trace on the run for a week.
+- On `ubuntu-24.04` by name. GitHub's latest is 26.04, which Playwright 1.60 does not know.
+- `npm run gate` names `test:e2e` when the branch changes what it covers, as it does `test:rules`. The workflow skill says
+  when to run it.
+- **Run here only, not on GitHub:** nothing of this branch is pushed. What could be tried was: a clean clone, `npm ci`, no
+  cache of any kind, `CI=true`. The browser's download and its system libraries are the two steps that have not run.
+- It is not a required check yet. That is a setting on GitHub, and can be made once the job has run there.
+
+*Gate (commit 24):* main entry 613.92 kB / 189.34 kB gz, 6430 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.

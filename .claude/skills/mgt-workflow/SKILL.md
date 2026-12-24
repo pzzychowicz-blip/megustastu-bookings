@@ -127,7 +127,7 @@ For each change, one at a time:
 3. Added or edited a transition? Check it plays in **and** out (`DESIGN.md`). A node that
    simply unmounts is the usual miss.
 4. Update any living doc this change made stale (§7).
-5. `npm run gate`, and report its numbers.
+5. `npm run gate`, and report its numbers. Run what it names under `next`.
 6. Commit straight away, without asking.
 
 When the version is ready, say so and name the level its ship run wants (§1). After the PR,
@@ -156,6 +156,10 @@ and exits non-zero if any of them fails. The reason for each step is in `scripts
 - **It names `npm run test:rules`** when the branch changes the database rules. Run that too:
   it is a separate CI job. If Java or `firebase-tools` is missing here, say it did not run.
   A new `<name>Rev` pair also joins `PAIRS` in the same PR (`database.rules.README.md`).
+- **It names `npm run test:e2e`** when the branch changes the app: whole flows in a browser
+  (`tests/CLAUDE.md`), a CI job of its own, about 25 s. Run it before a commit that touches
+  saving, signing in, the forms or the Timeline, and always in the ship run. It and
+  `test:rules` use the same ports, so one after the other.
 - **Lint is capped at 60 warnings.** Lower the cap when warnings go; raising it is his call.
 - **Red?** First see whether the same test fails on `origin/main`: a stale date once turned
   every branch red. Check in a temporary clone, never with a bare `git stash`, because every
