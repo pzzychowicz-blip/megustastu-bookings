@@ -44976,3 +44976,10 @@ the length of its fold, because the booking was still there to draw it from.
 amber block for the length of the beat. It fades in as the block draws back.
 
 *Gate (commit 10):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 11 — the lint cap goes from 63 to 60**, the count after the three `Date.now()`-in-render findings left with the old
+code.
+
+*Gate (commit 11):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK. Checked last on
+DEV: Reduce animations and three quick changes in a row leave no layer mounted and no block without its fill, in the
+List and on the Timeline. Not checked: the restaurant's tablet and a real iPhone.

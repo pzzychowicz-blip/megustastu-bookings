@@ -11,12 +11,12 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CEILING = 63;
+const CEILING = 60;
 
 describe("the lint gate", () => {
   const lint = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.lint;
 
-  it("caps warnings, at no more than the 2026-10-07 count", () => {
+  it("caps warnings, at no more than the count of v19.2.0", () => {
     const m = lint.match(/--max-warnings[ =](\d+)/);
     expect(m, "the lint script has no --max-warnings").not.toBeNull();
     expect(Number(m[1])).toBeLessThanOrEqual(CEILING);

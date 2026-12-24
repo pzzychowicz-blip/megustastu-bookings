@@ -156,7 +156,7 @@ and exits non-zero if any of them fails. The reason for each step is in `scripts
 - **It names `npm run test:rules`** when the branch changes the database rules. Run that too:
   it is a separate CI job. If Java or `firebase-tools` is missing here, say it did not run.
   A new `<name>Rev` pair also joins `PAIRS` in the same PR (`database.rules.README.md`).
-- **Lint is capped at 63 warnings.** Lower the cap when warnings go; raising it is his call.
+- **Lint is capped at 60 warnings.** Lower the cap when warnings go; raising it is his call.
 - **Red?** First see whether the same test fails on `origin/main`: a stale date once turned
   every branch red. Check in a temporary clone, never with a bare `git stash`, because every
   worktree shares the stash.
