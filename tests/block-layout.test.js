@@ -13,7 +13,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { visibleRail, twoLineBlock, nameOutside } from "../src/lib/block-layout.js";
+import { visibleRail, twoLineBlock, nameOutside, seatedLayout } from "../src/lib/block-layout.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
 // The measured widths from TimelineView.jsx. Duplicated deliberately: this file
@@ -208,11 +208,44 @@ describe("two-line blocks", () => {
     expect(nameOutside(-40, -30, 78), "overstayed: there is no outline left").toBe(false);
   });
   it("that label is the block's own child, so a tap, a hold and a drag on it are the block's", () => {
-    const at = tv.indexOf("{b.status === \"seated\" || live.status === \"seated\" ? (");
+    const at = tv.indexOf("{seated || live.status === \"seated\" ? (");
     const block = tv.indexOf("return (", tv.indexOf("const handlers = leaving"));
     expect(at).toBeGreaterThan(block);
-    expect(tv.slice(at, at + 900)).toContain('left: "100%"');
+    expect(tv.slice(at, at + 900)).toContain('left: "calc(100% + " + (rim ? 3 : 0) + "px)", width: restPx');
     expect(tv.slice(at, at + 900), "said by the block's own label, not twice").toContain("<div aria-hidden=\"true\"");
+  });
+  // The figures are the drawn ones: a 90-minute booking is 162px at 1.5x and 131px at 1x.
+  it("the Assign button is at the booked end from the first minute to the last (Patryk)", () => {
+    for (const full of [131, 162, 216]) for (let m = 15; m <= 120; m += 0.5) {
+      const block = (full / 90) * m, rest = Math.max(0, full - block);
+      for (const name of [30, 78, 140]) for (const pill of [0, m >= 75 ? 36 : 0]) {
+        const l = seatedLayout(block, rest, 24, pill, 41, 8, name), what = `${full}px, ${m} min, name ${name}`;
+        expect(l.button, what).toBe(true);
+        expect(l.handleIn, what).toBe(Math.max(0, 41 - rest));
+        const room = l.nameOut ? l.outPx : block - 24 - pill - l.handleIn;
+        if (!pill) expect(room, what).toBeGreaterThanOrEqual(24);
+      }
+    }
+  });
+  it("on a very short booking it waits for three letters beside it, and once there it stays", () => {
+    expect(seatedLayout(22, 65, 24, 0, 41, 8, 78), "an hour's booking at 1x, just seated").toEqual({ nameOut: true, button: false, handleIn: 0, outPx: 49 });
+    for (const mins of [30, 45, 60, 75]) for (const px of [131 / 90, 1.8, 2.4]) for (const name of [30, 78]) {
+      let shown = false;
+      for (let m = 15; m <= mins + 20; m += 0.5) {
+        const l = seatedLayout(m * px, Math.max(0, mins - m) * px, 24, m > mins - 15 ? 36 : 0, 41, 8, name);
+        if (shown) expect(l.button, `${mins} min at ${px.toFixed(2)}px, ${m} in`).toBe(true);
+        shown = shown || l.button;
+      }
+      expect(shown).toBe(true);
+    }
+  });
+  it("is one button over two drawings held at one place, eased as the block's width is", () => {
+    expect(tv.match(/<HandleFace /g)).toHaveLength(2);
+    expect(tv).toContain('<HandleFace show={hasHandle} right={overPx} ink="inherit" rule="var(--blk-rule)" />');
+    expect(tv).toContain('<HandleFace show={hasHandle && live.status === "seated"} right={0} ink="inherit" rule={BLOCK_BG.seated} />');
+    expect(tv).toContain("right: overPx, width: HANDLE_W");
+    expect(tv).toMatch(/const TL_MOVE = "left " \+ M\.shift \+ ", width " \+ M\.shift/);
+    expect(tv).toContain('overflow: "hidden", color: S.text, transition: "width " + M.shift');
   });
   it("and what it would let out is clipped by a box inside the block", () => {
     expect(tv).toContain('<div style={{ position: "absolute", inset: 0, borderRadius: "inherit", overflow: "hidden", display: "flex", alignItems: "center" }}>');

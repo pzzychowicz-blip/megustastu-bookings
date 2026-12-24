@@ -44996,3 +44996,15 @@ amber ring, and stood out more than Save booking beside it. Back's shape now, at
 `--pending-outline` is gone, and its test is now the words' own contrast on the quiet fill.
 
 *Gate (commit 13):* main entry 581.67 kB / 177.81 kB gz, 6074 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 14 — Assign at the end of the booked time (Patryk: "the mix of Today and A").** A seated party's block lost its
+Assign button until it was wide enough again: about an hour at 1x, past half an hour at 1.5x. It stands at the end of the
+dashed outline now, from the tap to the bill, 42px wide at every minute and at 1x, 1.5x and 2x (measured by hit test),
+and does not move while the block draws back or grows under it. The outline opens the booking wherever it is tapped, as it
+did, and now does so after the name has gone inside too, where the empty part offered a new booking. The name is shorter
+for it: 50px in the outline at 1x, 77 at 1.5x, and longer late in the visit, where the "~15m" pill had squeezed it: 20px at 1x
+75 minutes in, where none of it showed, and 52 at 1.5x, where 25 did. Only a very short booking (an hour at 1x) waits for
+its button. That is asked of the booked length: asked of each minute's room, the button left for a minute half way
+through a visit (found by its test).
+
+*Gate (commit 14):* main entry 582.38 kB / 178.06 kB gz, 6077 tests, lint ✖ 60 (0 errors), check:style OK.

@@ -110,4 +110,38 @@ export function nameOutside(insidePx, outsidePx, namePx) {
   return insidePx < namePx && outsidePx >= NAME_OUT_MIN && outsidePx > insidePx;
 }
 // Under three letters and an ellipsis is no name.
-const NAME_OUT_MIN = 28;
+const NAME_OUT_MIN = 24;
+
+/**
+ * v19.2.0 (Patryk): a seated party's name and its Assign button.
+ *
+ * The button stands at the end of the BOOKED time from the tap to the bill, where it stood
+ * before the party sat: in the outline while the block is short, and the block grows under
+ * it. So only what the block has already reached of it (`handleIn`) takes the block's room.
+ * The name is cut shorter to make room for it. On a very short booking, where there would
+ * be a moment with fewer than three letters, the button waits. That is asked of the BOOKED
+ * length, which is the same all visit: asked of the room of the minute, the button left
+ * for a minute or two half way through, as the name changed sides.
+ *
+ * @param {number} blockPx   the block's width
+ * @param {number} restPx    the outline past the block's end (0 once they have overstayed)
+ * @param {number} fixedPx   what the block's lasting parts take (mark, clash marker, edge)
+ * @param {number} pillPx    the "~Nm" pill, which comes late
+ * @param {number} handlePx  the button's width
+ * @param {number} insetPx   the name's inset at each side of the outline
+ * @param {number} namePx    the name's full width
+ * @returns {{nameOut:boolean, button:boolean, handleIn:number, outPx:number}}
+ */
+export function seatedLayout(blockPx, restPx, fixedPx, pillPx, handlePx, insetPx, namePx) {
+  const handleIn = Math.max(0, handlePx - restPx);
+  const inside = blockPx - fixedPx - pillPx - handleIn;
+  const alone = restPx - 2 * insetPx;
+  const beside = alone - handlePx;
+  // The name is at its shortest where it changes sides, with half of this sum's slack.
+  const roomy = blockPx + restPx >= fixedPx + 2 * insetPx + handlePx + 2 * NAME_OUT_MIN;
+  if (!roomy && inside < Math.min(NAME_OUT_MIN, namePx) && nameOutside(inside + handleIn, alone, namePx)) {
+    return { nameOut: true, button: false, handleIn: 0, outPx: alone };
+  }
+  const nameOut = nameOutside(inside, beside, namePx);
+  return { nameOut, button: true, handleIn, outPx: nameOut ? beside : 0 };
+}

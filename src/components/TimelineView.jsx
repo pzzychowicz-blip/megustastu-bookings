@@ -68,7 +68,7 @@ import { pulse } from "../lib/haptics";
 import { dragHoldMs } from "../lib/drag-hold";
 import { EmptyDay } from "./EmptyDay";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { visibleRail, twoLineBlock, nameOutside } from "../lib/block-layout";
+import { visibleRail, twoLineBlock, seatedLayout } from "../lib/block-layout";
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
@@ -222,7 +222,22 @@ const waiting = (b) => b.status === "confirmed" || b.status === "pending";
 // v19.2.0: a seated party's name in its outline (`nameOutside`). The label's inset from the
 // block's end, and the least a block needs to draw its status mark and the button both.
 const OUT_GAP = 8;
-const HANDLE_ROOM = STATUS_PX + HANDLE_PX + SHORT_END;
+// Any block that is not a seated one: its button is in it.
+const NOT_SEATED = { nameOut: false, button: true, handleIn: HANDLE_PX, outPx: 0 };
+// The button as it is drawn. It is drawn twice, white on the block and in the card's ink in
+// the outline, both held at the same place, so the block's edge turns the one into the other.
+const HANDLE_W = 42;
+const HANDLE_GAP = 4;
+function HandleFace({ show, right, ink, rule }) {
+  return (
+    <div aria-hidden="true" style={{
+      position: "absolute", top: 0, bottom: 0, right, width: HANDLE_W, boxSizing: "border-box",
+      display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none",
+      color: ink, borderLeft: "2px solid " + rule,
+      opacity: show ? 1 : 0, transition: "right " + M.shift + ", opacity " + M.move
+    }}><AssignIcon size={IC.control} /></div>
+  );
+}
 let nameFamily = null;
 function nameWidth(name, size) {
   if (typeof document === "undefined") return 0;
@@ -389,21 +404,23 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
   // ladder's order.
   const twoLine = !sz.short && twoLineBlock(b.status, showChip);
   // v19.2.0 (Patryk): a party that has just sat down has its name in the outline, and its
-  // block, a few pixels wide, draws the status mark alone until the button fits too.
+  // Assign button at the outline's end for the whole visit (`seatedLayout`).
   const blockPx = d * pxPerMin;
-  const bookedMins = b.originalDuration || b.duration;
-  const outsidePx = b.status !== "seated" ? 0 : (bookedMins - d) * pxPerMin - 2 * OUT_GAP;
+  const seated = b.status === "seated";
+  const restPx = !seated ? 0 : Math.max(0, ((b.originalDuration || b.duration) - d) * pxPerMin);
   const fullName = nameWidth(b.name, sz.name);
-  const nameOut = b.status === "seated" && nameOutside(
-    blockPx - HANDLE_PX - STATUS_PX - SHORT_END - (clash ? CLASH_PX : 0) - (freeMin != null ? sz.freePx : 0),
-    outsidePx, fullName
+  const { nameOut, button, handleIn, outPx } = !seated ? NOT_SEATED : seatedLayout(
+    blockPx, restPx, STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0), freeMin != null ? sz.freePx : 0,
+    HANDLE_PX, OUT_GAP, fullName
   );
   // The ring goes where the whole name still fits beside it, or where the name is cut anyway.
-  const outRoom = outsidePx - sz.ringPx;
-  const ringOut = outRoom >= fullName || (outsidePx < fullName && outRoom >= sz.nameMinPx);
-  const hasHandle = nameOut ? blockPx >= HANDLE_ROOM + (clash ? CLASH_PX : 0)
+  const outRoom = outPx - sz.ringPx;
+  const ringOut = outRoom >= fullName || (outPx < fullName && outRoom >= sz.nameMinPx);
+  const hasHandle = seated ? button
     : !sz.short || !waiting(b) || blockPx >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz);
-  const handlePx = hasHandle ? HANDLE_PX : SHORT_END;
+  // What the button takes of the block: all of it, or what the block has reached of it.
+  const overPx = -restPx - (rim && restPx ? 3 : 0);
+  const handlePx = !hasHandle ? SHORT_END : seated ? Math.max(SHORT_END, handleIn) : HANDLE_PX;
   const nameFloor = nameOut ? 0 : hasHandle ? sz.nameMinPx : sz.nameMinPx * SHORT_NAME;
   // On two lines the name starts where the fold is, and its inset is the one-line
   // block's (Patryk), so the fold gives way. A 3px border takes it further in,
@@ -1294,22 +1311,41 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
           }}>{"~" + freeMin + "m"}</span>
         ) : null}
       </Reveal>
-      {/* The manual-assign handle. v17.9.0: the ASCII "=" became the AssignIcon
-          the Assign buttons in the form and the List card already use — the same
-          action reached from three surfaces should not be a drawn icon in two of
-          them and an equals sign in the third. The divider went 1px → 2px
-          (Patryk): at 1px against `--blk-rule`'s 0.3 white it disappeared into
-          the saturated fills, so the handle read as part of the flag rail rather
-          than as a separate control. */}
+      {/* The room the button takes of the block; it is drawn over it, below. */}
+      <div style={{
+        flexShrink: 0, width: !hasHandle ? (nameOut ? HANDLE_GAP : SHORT_END) : Math.max(nameOut ? HANDLE_GAP : SHORT_END, HANDLE_W + HANDLE_GAP - restPx),
+        transition: "width " + M.shift
+      }} />
       </div>
-      {/* v17.12.0 (/code-review): a real <button>, and OUTSIDE the button-role
-          wrapper above. It was a bare `<span onClick>` — no role, no tab stop,
-          `title` its only name — so it has never been reachable or even
-          announced; moving the role off the block is what makes fixing that
-          possible at all. `type="button"` because this is not a form.
-          The reset (`background:none;border:0;font:inherit;color:inherit`) is
-          what keeps a UA button from repainting the handle: everything visual
-          here is unchanged from the span, `borderLeft` included. */}
+      <HandleFace show={hasHandle} right={overPx} ink="inherit" rule="var(--blk-rule)" />
+      </div>
+      {/* v19.2.0 (Patryk): the rest of the booked time, inside the outline: the name and the
+          size while the block has no room for them, and the part of the button the block has
+          not reached. A child of the block, so a tap, a hold and a drag anywhere on it are
+          the block's, and it travels with it. In a List card's ink, since it stands on the
+          card. Mounted from the tap (`live`) at no width, in px, and eased as the block's
+          own width is, so its right edge never moves while the block draws back. The block's
+          own label says the name, so this is not said twice. */}
+      {seated || live.status === "seated" ? (
+        <div aria-hidden="true" style={{
+          position: "absolute", top: 0, bottom: 0, left: "calc(100% + " + (rim ? 3 : 0) + "px)", width: restPx,
+          overflow: "hidden", color: S.text, transition: "width " + M.shift
+        }}>
+          <div style={{
+            position: "absolute", top: 0, bottom: 0, left: OUT_GAP, width: Math.max(0, restPx - 2 * OUT_GAP - (hasHandle ? HANDLE_W : 0)),
+            display: "flex", alignItems: "center",
+            opacity: nameOut ? 1 : 0, transition: "opacity " + M.move + (nameOut ? " var(--t-move)" : "")
+          }}>
+            <span style={{ minWidth: 0, fontSize: sz.name, fontWeight: FW.bold, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.name}</span>
+            {ringOut ? <SizeRing n={b.size} rim="var(--chip-neutral-border)" style={{ marginLeft: 6, ...sz.ringStyle }} /> : null}
+          </div>
+          <HandleFace show={hasHandle && live.status === "seated"} right={0} ink="inherit" rule={BLOCK_BG.seated} />
+        </div>
+      ) : null}
+      {/* The manual-assign button: one real <button> over the two drawings of it, so its
+          place is one place whichever of them shows. v17.12.0: OUTSIDE the button-role
+          wrapper, whose children are presentational. The UA look is reset; the block lifts
+          as a group (data-bk), so it takes no lift of its own. */}
       <button /* @no-lift the block already lifts as a group (data-bk) — a nested lift double-scales */
         type="button"
         tabIndex={leaving || !hasHandle ? -1 : undefined}
@@ -1318,42 +1354,11 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
         title={"Choose tables for " + (b.name || "(no name)") + " by hand"}
         aria-label={"Assign tables for " + b.name}
         style={{
-          // Always mounted, and folded to nothing where the row is short (`hasHandle`),
-          // so it eases with the row that made or took its room.
-          paddingBlock: 0, paddingInline: hasHandle ? 6 : 0, cursor: "pointer", position: "relative",
-          marginLeft: hasHandle || nameOut ? 4 : SHORT_END, flexShrink: 0, overflow: "hidden",
-          opacity: hasHandle ? 1 : 0, visibility: hasHandle ? "visible" : "hidden",
-          transition: ["width", "padding", "margin", "border-width", "opacity", "visibility"].map((k) => k + " " + M.shift).join(", "),
-          background: "none", border: 0, borderLeft: (hasHandle ? 2 : 0) + "px solid var(--blk-rule)",
-          font: "inherit", color: "inherit",
-          // A <button> resolves `min-width` against its BORDER box where the
-          // <span> resolved it against its content box, so without this the
-          // handle silently narrows from 42px to 28 — measured. `box-sizing` is
-          // the one property a UA button stylesheet changes that the visual
-          // reset above does not cover.
-          boxSizing: "content-box",
-          height: "100%", display: "flex", alignItems: "center", justifyContent: "center", width: hasHandle ? 28 : 0
+          position: "absolute", top: 0, bottom: 0, right: overPx, width: HANDLE_W, padding: 0,
+          background: "none", border: 0, cursor: "pointer",
+          visibility: hasHandle ? "visible" : "hidden", transition: "right " + M.shift
         }}
-      >
-        <AssignIcon size={IC.control} />
-      </button>
-      </div>
-      {/* v19.2.0 (Patryk): the name and the size beside a block that has no room for them,
-          inside the outline. A child of the block, so a tap, a hold and a drag on it are
-          the block's, and it travels with it. In a List card's ink, since it stands on the
-          card. Mounted from the tap (`live`), so it can wait for the block to draw back
-          and then fade in; it goes at once. The block's own label says the name, so this is not said twice. */}
-      {b.status === "seated" || live.status === "seated" ? (
-        <div aria-hidden="true" style={{
-          position: "absolute", top: 0, bottom: 0, left: "100%", width: Math.max(0, (bookedMins - d) / d) * 100 + "%",
-          paddingInline: OUT_GAP, boxSizing: "border-box", display: "flex", alignItems: "center",
-          color: S.text, pointerEvents: nameOut ? undefined : "none",
-          opacity: nameOut ? 1 : 0, transition: "opacity " + M.move + (nameOut ? " var(--t-move)" : "")
-        }}>
-          <span style={{ minWidth: 0, fontSize: sz.name, fontWeight: FW.bold, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.name}</span>
-          {ringOut ? <SizeRing n={b.size} rim="var(--chip-neutral-border)" style={{ marginLeft: 6, ...sz.ringStyle }} /> : null}
-        </div>
-      ) : null}
+      />
     </div>
     {/* v18.16.0: the time this drag would give the booking, with its table: the
         cell marker's chip, standing at the block's leading edge, which is the
