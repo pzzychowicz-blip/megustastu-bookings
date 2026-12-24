@@ -45154,3 +45154,12 @@ Proof on DEV (`undo.py`: a move lands, the next drop is refused with an 11-word 
 fades included, where it was 4.8s. Eighteen faults put in by hand are all caught, the last after one more case.
 
 *Gate (commit 9):* main entry 582.12 kB / 178.08 kB gz, 6246 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 10 — a refusal is over once the next press is answered.** Found while measuring commit 9, and commit 6 had made
+it worse. A drop is refused, the next one works, and the refusal, which ranks above what worked, stood on: the party was
+on its new table and the screen still said "Can't re-seat the parties there…" for 4.3s, with the new Undo behind it.
+Whatever answers a press now calls `clearRefusal` first: a save, the waitlist, another refusal, an edit's Undo, and a move
+at its press. Not a move at its landing, because a refusal raised in between answers a later press.
+Proof (`undo.py B`): the refusal goes 0.1s after the move that works, where it stood 4.3s.
+
+*Gate (commit 10):* main entry 582.30 kB / 178.16 kB gz, 6257 tests, lint ✖ 60 (0 errors), check:style OK.

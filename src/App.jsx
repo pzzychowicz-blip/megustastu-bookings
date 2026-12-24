@@ -1811,6 +1811,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     return map;
   },[freeingList]);
 
+  // v19.3.0: a refusal is over once the next press is answered. It can stand for ten
+  // seconds now, over the slot where that answer comes: a party had been moved, and the
+  // screen went on saying "Can't re-seat the parties there…" for four seconds.
+  // Above the first of its callers: below them the compiler's lint took `refused` for a
+  // function called during render.
+  function clearRefusal(){
+    clearTimeout(dragMsgTimer.current);setDragMsg(null);
+    clearTimeout(permMsgTimer.current);setPermMsg(function(m){return m&&m.show?Object.assign({},m,{show:false}):m;});
+  }
   // v18.0.0 session 8 (C8): `kind` is what the ACTION did, for the toast to
   // read. `"saved"` means this action suppressed the optimiser, so it must not
   // claim a reshuffle; every other caller passes nothing and is unchanged.
@@ -1833,6 +1842,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.3.1: `note`, a sentence appended to the toast (a party seated outside
   // the zone it asked for, `offZoneNote`).
   function flash(kind,note){
+    clearRefusal();
     const k=kind||true;
     const active=optimizerActiveFor(viewDate,autoOptimizer);
     setReshuffledMsg(savedToast(k,active)+(note?" "+note:""));
@@ -1845,7 +1855,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     restart(reshuffledTimer,function(){setReshuffled(false);flashNoteRef.current="";},3000);
   }
   function flashSyncFix(){setSyncFix(true);restart(syncFixTimer,function(){setSyncFix(false);},4000);}
-  function flashWaitAdded(){setWaitAddedShown(true);restart(waitAddedTimer,function(){setWaitAddedShown(false);},3000);}
+  function flashWaitAdded(){clearRefusal();setWaitAddedShown(true);restart(waitAddedTimer,function(){setWaitAddedShown(false);},3000);}
 
   // v15.6.1 — Post-sync conflict reconciliation.
   // v17.14.0: the DECISION moved to `src/lib/reconcile.js` — which dates are
@@ -2776,6 +2786,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v19.0.0: over a phone's sheet it is at the bottom of the screen instead (`low`).
   function flashRefusal(text){flashPerm({text:text});}
   function flashPerm(msg){
+    clearRefusal();
     const el=toastAnchorRef.current;
     setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,pageW(window))));
     restart(permMsgTimer,function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},readingMs(msg.text));
@@ -2838,7 +2849,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     flashPerm({text:approvalText(by.name,ask.lacks),good:true});
     ask.again();
   }
-  function flashDragMsg(text,good){setDragMsg({text:text,good:!!good});restart(dragMsgTimer,function(){setDragMsg(null);},readingMs(text));}
+  function flashDragMsg(text,good){clearRefusal();setDragMsg({text:text,good:!!good});restart(dragMsgTimer,function(){setDragMsg(null);},readingMs(text));}
   // v18.14.0 (H5): a drop, the picker's Save and Reshuffle can each move several
   // parties, and none of them could be taken back. Arming the Undo is the one
   // thing they share, so it lives here.
@@ -2868,6 +2879,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     return {replayRefusal:function(prev){return (gone&&gone(prev))||plan.replayRefusal(prev);}};
   }
   function saveMove(transform,id,kind,sentence,quiet,plan){
+    clearRefusal();   // at the press: one raised before the write lands answers a later one
     const move=withUndoDelta(transform,undoDelta);
     return saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id),{onLanded:function(){
       const delta=move.delta();
@@ -3437,6 +3449,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   }
   function armUndo(snapshots,primaryId,kind,noShow,label){
     if(!snapshots||!snapshots.length) return;
+    if(!label) clearRefusal();   // armed at its press; a move's (`saveMove`) at its landing
     // v18.0.0 session 9: the note belongs to THIS pill, so it is taken once and
     // cleared. Measured before the fix, on a future-date delete: the pill read
     // "Booking deleted · tables re-optimised · Undo" for ~4s and then

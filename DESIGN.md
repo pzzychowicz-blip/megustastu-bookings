@@ -454,7 +454,8 @@ read its reason before simplifying it.
   - **A sentence nobody expected stays as long as it takes to read** (v19.3.0, Patryk): a refusal, an approval
     and a drop's answer have 3.5s up to seven words, half a second for each word after that and ten seconds at
     most (`readingMs`, `lib/message-time.js`). A confirmation ("Booking saved.") keeps its fixed 3s. **Every
-    message counts from the last time it was said**, so the one before never takes it away.
+    message counts from the last time it was said**, so the one before never takes it away. **And a refusal is
+    over once the next press is answered** (`clearRefusal`), or it stands over what worked after it.
   - **Register every new pane's ink and tint in `tests/contrast.test.js` when you add the pane.** Neither the
     coverage guard nor `check:style` can see that pairing.
 - **A semantic pane picks a ROLE, not two tokens** (v17.15.2). `ALERT_TONES` (atoms) names `danger` · `warn` ·

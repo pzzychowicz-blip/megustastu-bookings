@@ -81,13 +81,18 @@ function app() {
   const up = {};
   const set = (name) => (v) => { up[name] = typeof v === "function" ? v(up[name]) : v; };
   const ref = () => ({ current: null });
-  const names = ["flash", "flashSyncFix", "flashWaitAdded", "flashPerm", "flashRefusal", "flashDragMsg"];
+  const names = ["flash", "flashSyncFix", "flashWaitAdded", "flashPerm", "flashRefusal", "clearRefusal", "flashDragMsg", "saveMove", "armUndo"];
   const fns = compile(APP, names.map((n) => liftFunction(APP, n)), {
     setReshuffled: set("saved"), setReshuffledMsg: set("words"), setSyncFix: set("syncFix"),
     setWaitAddedShown: set("waitAdded"), setPermMsg: set("refusal"), setDragMsg: set("drag"),
     reshuffledTimer: ref(), syncFixTimer: ref(), waitAddedTimer: ref(), permMsgTimer: ref(), dragMsgTimer: ref(),
     flashNoteRef: { current: "" }, toastAnchorRef: ref(), viewDate: "2027-01-15", autoOptimizer: false,
     window: { innerWidth: 998, innerHeight: 507, document: { documentElement: { clientWidth: 998, clientHeight: 507 } } },
+    // A move: the write is `landed` by hand, as the server would.
+    withUndoDelta: () => ({ transform: null, delta: () => ["a"], post: () => [], age: () => 0 }), undoDelta: null,
+    saveBookings: (_, silent, report) => { up.landed = report.onLanded; return true; },
+    goneReport: () => ({}), planReplay: () => ({}), landedSentence: (plan, sentence) => sentence, draftMoved: () => null, movedSlot: () => null,
+    generalSettings: {}, clearTimeout: (t) => clearTimeout(t), showUndo: (info) => { up.undo = info; return "pill"; },
   });
   return { up, fns };
 }
@@ -132,6 +137,58 @@ describe("App's messages", () => {
 
   it("all go through `restart`: App has no timer of its own", () => {
     expect(appCode().match(/[\w.]*=?setTimeout\(/g)).toBeNull();
+  });
+});
+
+// The answer to the last press is the one on the screen: a refusal can stand for ten seconds,
+// over the place where the next one is said.
+describe("a refusal is over once the next press is answered", () => {
+  const REFUSALS = [
+    ["a drop's answer", (f) => f.flashDragMsg("Can't re-seat the parties there without stranding one — use Manual assign."), (up) => up.drag],
+    ["a refusal", (f) => f.flashRefusal(PRINT_IGNORED_TEXT), (up) => up.refusal.show],
+  ];
+  const ANSWERS = [
+    ["a save", (f) => f.flash("saved")],
+    ["a party on the waitlist", (f) => f.flashWaitAdded()],
+    ["a move, before it lands", (f) => f.saveMove(null, "a", "move", "Ana moved to 2.")],
+    ["an edit with nothing to say but its Undo", (f) => f.armUndo(["a"], "a", "edit", false)],
+  ];
+  it.each(REFUSALS.flatMap(([refusal, raise, isUp]) => ANSWERS.map(([answer, act]) => [refusal, answer, raise, isUp, act])))("%s: by %s", (_, __, raise, isUp, act) => {
+    const { up, fns } = app();
+    raise(fns);
+    vi.advanceTimersByTime(1000);
+    expect(isUp(up)).toBeTruthy();
+    act(fns);
+    expect(isUp(up)).toBeFalsy();
+  });
+
+  it("each by the other, which then has its own time", () => {
+    const { up, fns } = app();
+    fns.flashRefusal(PRINT_IGNORED_TEXT);
+    fns.flashDragMsg("Table 9 is blocked then.");
+    expect([up.refusal.show, up.drag.text]).toEqual([false, "Table 9 is blocked then."]);
+    fns.flashRefusal(PRINT_IGNORED_TEXT);
+    expect([up.refusal.show, up.drag]).toEqual([true, null]);
+    vi.advanceTimersByTime(7499);
+    expect(up.refusal.show).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(up.refusal.show).toBe(false);
+  });
+
+  it("keeps its words while it fades", () => {
+    const { up, fns } = app();
+    fns.flashRefusal("No.");
+    fns.flash("saved");
+    expect(up.refusal).toMatchObject({ text: "No.", show: false });
+  });
+
+  it("not by a move that lands after it was raised: that is the older press", () => {
+    const { up, fns } = app();
+    fns.saveMove(null, "a", "move", "Ana moved to 2.");
+    fns.flashDragMsg("Table 9 is blocked then.");
+    up.landed();
+    expect(up.undo.label).toBe("Ana moved to 2.");
+    expect(up.drag.text).toBe("Table 9 is blocked then.");
   });
 });
 
