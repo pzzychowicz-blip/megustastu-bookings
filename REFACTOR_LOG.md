@@ -45517,3 +45517,15 @@ right under "13:00", and at 20:10 the now-pill was left of "20:00". The Plan and
 - The reference pictures of session 5: with the hour labels taken out, all 135 stills and every state of the moving ones are the same (one frame of a status colour comes and goes with the number of workers, on the old code too).
 
 *Gate (commit 39):* main entry 615.93 kB / 190.22 kB gz, 6521 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 40 — on a short screen, "Not on the grid" alone starts as one line (#9; Patryk picked it from pictures).** With two such
+bookings the notice took 143px of 507, over the Unplaced rows that show the same two, each with its Assign. Now 37px, so five table
+rows show whole and not two. A tap opens it, and it still gives the reason.
+- Only with the Timeline up, below 640px tall, out of full screen and with nothing else to say (`stripTold`, App). The List has no Unplaced
+  rows, so there it opens in full.
+- **News told nowhere else opens it**, by "Collapse banners above" as always. What resolves never folds it, and one press makes it the
+  person's (`told` and `place`, `NotificationStrip`).
+- In the real app at 998×507: 37px on the Timeline, 143 on the List, 37 back on it, open and left open once tapped; 143 at 900px tall.
+- `tests/strip-told.test.js` mounts the strip itself.
+
+*Gate (commit 40):* main entry 616.24 kB / 190.36 kB gz, 6527 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.

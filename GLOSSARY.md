@@ -90,7 +90,7 @@ however many fire — that is the whole point of it.
 |---|---|---|
 | The single pane above the view | **notification strip** (`NotificationStrip.jsx`) | Holds every in-flow notification. `role="region"`, not a live region. |
 | One titled block inside it | **section** (`notifSections` in `App.jsx`) | `{id, tone, tint, icon, title, count, node}`. Severity order is decided in App, not in the strip. |
-| The always-visible top row | **lid** | Worst section's title + the tally. Press it to expand. |
+| The always-visible top row | **lid** | Worst section's title + the tally. Press it to expand. On a short screen's Timeline a strip with only **Not on the grid** in it starts as this row (v19.3.0), because the Unplaced rows are right under it. |
 | "⧉2 ⏳1" on the right | **tally** | Icon + count per live section. Stays visible when the strip opens. |
 | "+2 more" | **overflow count** | How many sections the collapsed lid isn't naming. |
 | Amber "Running late" rows | **Running late** section (`LateBanner.jsx`) | Confirmed bookings past their time today. Offers No show. |

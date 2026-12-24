@@ -88,11 +88,29 @@ function SectionMark({ icon: Icon, tone, size, fallbackDot }) {
 // documented for.
 const SWAP = { duration: M.dur.move, easing: M.easeOut };
 
-export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, swapKey }) {
+export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, swapKey, told = false, place }) {
   const liveTotal = sections.reduce(function (n, s) { return n + (s.count || 1); }, 0);
   // Initial-only, like BannerRows' own collapse was: a strip the user opened
   // must not slam shut because a seventh late booking arrived.
-  const [open, setOpen] = useState(function () { return liveTotal <= collapseMax; });
+  const [open, setOpen] = useState(function () { return !told && liveTotal <= collapseMax; });
+
+  // v19.3.0 (#9, Patryk): `told` says everything in here is already on the screen under it
+  // (App: a short screen's Timeline, whose Unplaced rows show the bookings that are not on
+  // the grid, each with its Assign). Then it starts as its one line. `place` is the day and
+  // the view, and arriving at another is a start too, but not for a strip somebody opened.
+  // News that is told nowhere else opens it, by the same rule as always. What resolves
+  // never folds it: somebody may be reading.
+  const [byHand, setByHand] = useState(false);
+  const [folded, setFolded] = useState(told);   // folded by itself, for `told`
+  const [seen, setSeen] = useState(place);
+  if (seen !== place) {
+    setSeen(place);
+    if (told && !byHand) { setFolded(true); setOpen(false); }
+  }
+  if (folded && !told) {
+    setFolded(false);
+    if (!byHand && liveTotal <= collapseMax) setOpen(true);
+  }
 
   // ── Sections ease in and out, on the same lifecycle their ROWS already use ──
   // Without this a resolved notification vanished mid-frame and everything below
@@ -300,7 +318,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
     }}>
       <button /* @no-lift full-width lid row — a 1.08 lift clips inside the pane, per the Collapsible header */
         ref={lidRef}
-        onClick={function () { setOpen(!open); }}
+        onClick={function () { setByHand(true); setOpen(!open); }}
         aria-expanded={open}
         aria-label={open ? "Collapse notifications" : "Expand notifications"}
         title="Show or hide every notification for this day"

@@ -1103,8 +1103,7 @@ height to the grid. The tablet on the pass is 998 × 507 with Chrome's bars and 
   steps down to `T.title`, the Summary's headline row is the date controls' 40px, and the gaps around them
   step down a notch.
 - **What stays: 12px above the header** (v18.14.2). An installed app paints `.mgt-edge`, 12px tall, over the
-  top of the page, so a smaller padding puts the top of the header's buttons under it, and a browser tab,
-  which has no strip, does not show it.
+  top of the page, so a smaller padding puts the top of the header's buttons under it.
 - **What moves, on a lone Timeline only** (`toolbarFolded`): Follow and zoom go into the header, first among
   its controls, right before Timeline / List / Plan (v18.18.0). There the reset button is "2x" and not "2x ·
   Whole day" (`terse`, v19.1.0), because the words wrapped the header. They ride a horizontal `Reveal` held to
@@ -1117,8 +1116,9 @@ height to the grid. The tablet on the pass is 998 × 507 with Chrome's bars and 
 - **The inbox gets the same treatment** (Patryk), because a conversation is there to be read. With two panes
   the panel takes the screen less 8px each way, Select, Needs action and search join the title row, and the
   number leaves the conversation's header, because the list beside it shows it.
-- **It is a breakpoint, not a transition**, like `isMobile`. A screen does not change height in service, and
-  on Android the keyboard can only flip it behind a modal.
+- **News the Timeline already shows starts as one line** (v19.3.0, Patryk): a strip with only Not on the grid
+  in it, since the Unplaced rows are under it. Anything else to say opens it (`told`, NotificationStrip).
+- **It is a breakpoint, not a transition**, like `isMobile`. A screen does not change height in service.
 
 ### A control keeps its side (v18.18.0)
 

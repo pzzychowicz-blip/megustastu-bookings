@@ -4473,6 +4473,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // The strip in full screen waits behind the bar's bell. FullBar adds up what it holds:
   // a `reduce` over the sections HERE makes the React Compiler give up on this component.
   const stripShown=notifSections.length>0&&(!full||notesOpen);
+  // v19.3.0 (#9, Patryk): a booking not on the grid is told by the Timeline's own Unplaced
+  // rows, so on a short screen a strip with only that to say starts as its one line.
+  const timelineUp=split?split.a==="timeline"||split.b==="timeline":view==="timeline";
+  const stripTold=compact&&!full&&timelineUp&&notifSections.length===1&&notifSections[0].id==="unplaced";
   // The last one has gone: the next waits behind the bell again, like any other.
   if(notesOpen&&!notifSections.length) setNotesOpen(false);
   const viewEl={timeline:timelineEl,list:listEl,plan:planView};
@@ -4985,7 +4989,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                   thing `inert` is meant to describe. This is the same finding
                   as notifAnnounce living outside <main>, one level down. */}<div inert={anyModal}><Reveal speed="move" show={stripShown}>{/* null, not an empty strip: Reveal caches its last truthy
                   children, so the pane fades out fully drawn instead of blanking a
-                  frame and then collapsing an empty box. */}{stripShown?<NotificationStrip sections={notifSections} collapseMax={full?Infinity:generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                  frame and then collapsing an empty box. */}{stripShown?<NotificationStrip sections={notifSections} collapseMax={full?Infinity:generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} told={stripTold} place={viewDate+(timelineUp?" timeline":"")} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
                 anchorRef={toastAnchorRef}
                 /* v19.0.0: 6 and the pill's own 6 clear .mgt-edge's 12px, the
                    installed app's strip over the top of a scrolled page. */
