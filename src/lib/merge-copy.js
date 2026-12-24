@@ -40,14 +40,14 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 // {lead, items, also}, or null for nothing to say: who changed it and when, each field
 // that followed ("guests 6 → 5"), and a note added on both devices, whose other half is
 // not in the box this person is typing in (`joinNotes` puts the two together at Save).
-// A note that followed is named and not quoted: it is in the form.
+// A `long` text that followed is named and not quoted: it is in the form.
 export function changedLine(spec, follow, draft, ctx) {
   if (!follow) return null;
   const news = follow.news;
   const items = spec.fields.filter(function (f) { return news.changed[f.key]; }).map(function (f) {
     const c = news.changed[f.key];
     const label = f.label.toLowerCase();
-    return f.key === "notes" ? "notes updated" : label + " " + f.text(c.was, ctx) + " → " + f.text(c.now, ctx);
+    return f.long ? label + " updated" : label + " " + f.text(c.was, ctx) + " → " + f.text(c.now, ctx);
   });
   const open = follow.clash.notes;
   let also = "";
@@ -80,15 +80,15 @@ export function clashAsk(spec, follow, draft, ctx) {
   });
   const who = whoChanged(by, ctx), clock = clockTime(at);
   const what = "the " + wordList(asks.map(function (a) { return fieldOf(spec, a.key).word; })) + " of this " + spec.noun;
-  const were = !one || fieldOf(spec, asks[0].key).plural ? " were" : " was";
+  const many = !one || !!fieldOf(spec, asks[0].key).plural;
   return {
     keys: asks.map(function (a) { return a.key; }),
     rows: asks.map(function (a) {
       const f = fieldOf(spec, a.key);
       return { key: a.key, label: f.label, mine: f.text(a.mine, ctx), theirs: f.text(a.theirs, ctx) };
     }),
-    sentence: (who ? "You and " + who + " both changed " + what + "." : cap(what) + were + " changed on another device too.")
-      + (one ? " Which is right?" : " Which are right?"),
+    sentence: (who ? "You and " + who + " both changed " + what + "." : cap(what) + (many ? " were" : " was") + " changed on another device too.")
+      + (many ? " Which are right?" : " Which is right?"),
     theirs: ["Theirs", [who, clock].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
   };
 }
@@ -104,11 +104,11 @@ export function keptSentence(spec, what, kept, by, ctx) {
   const at = (what ? what + ": " : "");
   const said = kept.map(function (k) {
     const f = fieldOf(spec, k.key);
-    const quote = k.key === "notes" ? function (s) { return "“" + s + "”"; } : function (s) { return s; };
-    return { label: f.label.toLowerCase(), mine: quote(f.text(k.mine, ctx)), theirs: quote(f.text(k.theirs, ctx)) };
+    const quote = f.long ? function (s) { return "“" + s + "”"; } : function (s) { return s; };
+    return { label: f.label.toLowerCase(), it: f.plural ? "them" : "it", mine: quote(f.text(k.mine, ctx)), theirs: quote(f.text(k.theirs, ctx)) };
   });
   if (said.length === 1) {
-    return at + said[0].label + " stayed " + said[0].theirs + ", because " + who + " changed it too. Your " + said[0].mine + " was not saved.";
+    return at + said[0].label + " stayed " + said[0].theirs + ", because " + who + " changed " + said[0].it + " too. Your " + said[0].mine + " was not saved.";
   }
   const pairs = function (side) { return said.map(function (s) { return s.label + " " + s[side]; }).join(", "); };
   return at + who + " changed the same things. Kept: " + pairs("theirs") + ". Not saved: your " + pairs("mine") + ".";

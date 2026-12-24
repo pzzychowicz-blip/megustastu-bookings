@@ -213,13 +213,16 @@ describe("what is said about it", () => {
     expect(many.theirs).toMatch(/^Theirs · \d\d:42$/);
     const status = open(bk(), { status: "seated" }, by("me@mgt.test", { status: "cancelled" }));
     expect(clashAsk(BOOKING_MERGE, status.follow, status.draft, ctx).sentence).toBe("The status of this booking was changed on another device too. Which is right?");
+    // Notes are "they", one field or not.
+    const notes = open(bk({ notes: "Window" }), { notes: "Rewritten" }, by("ana@mgt.test", { notes: "Nuts" }));
+    expect(clashAsk(BOOKING_MERGE, notes.follow, notes.draft, ctx).sentence).toBe("You and Ana both changed the notes of this booking. Which are right?");
     expect(sameAsk(one, one) && !sameAsk(one, many) && !sameAsk(one, null)).toBe(true);
     expect(clashAsk(BOOKING_MERGE, startFollow(bk()), draftFromBooking(bk()), ctx)).toBe(null);
   });
   it("the strip: several at once, and a note is quoted because it is gone", () => {
     const m = mergeOnto(BOOKING_MERGE, bk({ notes: "Window" }), Object.assign(draftFromBooking(bk()), { size: 4, notes: "Rewritten" }), bk({ size: 5, notes: "Nuts" }), {});
     expect(keptSentence(BOOKING_MERGE, "Ana, 20:00", m.kept, [], ctx)).toBe("Ana, 20:00: another device changed the same things. Kept: guests 5, notes “Nuts”. Not saved: your guests 4, notes “Rewritten”.");
-    expect(keptSentence(BOOKING_MERGE, "", m.kept.slice(1), ["ana@mgt.test"], ctx)).toBe("notes stayed “Nuts”, because Ana changed it too. Your “Rewritten” was not saved.");
+    expect(keptSentence(BOOKING_MERGE, "", m.kept.slice(1), ["ana@mgt.test"], ctx)).toBe("notes stayed “Nuts”, because Ana changed them too. Your “Rewritten” was not saved.");
     expect(keptSentence(BOOKING_MERGE, "x", [], [], ctx)).toBe(null);
   });
 });

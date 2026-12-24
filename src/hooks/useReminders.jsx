@@ -42,9 +42,18 @@ import { sameDraft } from "../lib/drafts";
 import {
   getActiveReminderBanners,
   pruneOldReminderFires,
-  validateReminderDraft
+  validateReminderDraft,
+  draftFromReminder,
+  REMINDER_MERGE,
+  REMINDER_GONE
 } from "../lib/reminders";
+import { answerClash, mergeOnto, startFollow } from "../lib/draft-merge";
+import { changedLine, clashAsk, keptSentence } from "../lib/merge-copy";
+import { useFollowRow } from "./useFollowRow";
 import { todayStr } from "../lib/day";
+
+// What the words of a change can need of the app (lib/merge-copy.js): nothing here.
+const NO_CTX={};
 
 // v17.14.0: `reminderEditor` and `confirmReminderDel` are now OWNED BY APP and
 // passed in, because they are two entries in the app's one modal stack — the
@@ -52,7 +61,7 @@ import { todayStr } from "../lib/day";
 // Everything else about this hook is unchanged; the editor's baseline, dirty
 // flag and save path still live here, because they are about REMINDERS rather
 // than about which surface is on top.
-export function useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel }){
+export function useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged }){
   // v14 p7 deployment: same write-guard pattern as bookings/tableBlocks.
   const remindersLoaded=useRef(false);
   const reminderFiresLoaded=useRef(false);
@@ -73,6 +82,9 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
   // setReminderEditor is a user edit and correctly reads as dirty. State rather
   // than a ref: it feeds a value derived during render.
   const [reminderBaseline, setReminderBaseline] = useState(null);
+  // v19.3.0 (#2): the stored reminder as the editor last showed it, and what another
+  // device has changed on it since (lib/draft-merge.js). null for a new one.
+  const [reminderFollow, setReminderFollow] = useState(null);
   const [, setReminderTick] = useState(0);
   // v14 p7 deployment: Firebase-persisted reminder writes, write-guarded.
   //   `reminders` uses the same empty-array safety guard as bookings: if the
@@ -187,37 +199,70 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
   }
   const reminderDirty=!!reminderEditor&&!sameDraft(flatReminder(reminderEditor.draft),flatReminder(reminderBaseline));
 
+  // v19.3.0 (#2, Patryk): the open editor follows its reminder as the booking form does
+  // its booking, so Save writes what was changed HERE. It wrote all four fields back as
+  // the editor had them: fix a typo, and a reminder paused elsewhere was running again.
+  const openRow=reminderEditor&&reminderFollow?reminders.find(function(r){return r.id===reminderEditor.id;})||null:null;
+  const reminderGone=reminderEditor&&reminderFollow&&!openRow?REMINDER_GONE:"";
+  useFollowRow({
+    spec:REMINDER_MERGE,follow:reminderFollow,setFollow:setReminderFollow,row:openRow,
+    draft:reminderEditor&&reminderEditor.draft,setDraft:function(d){setReminderEditor(function(prev){return prev?Object.assign({},prev,{draft:d}):null;});},
+    baseline:reminderBaseline,setBaseline:setReminderBaseline,ctx:NO_CTX
+  });
+  const reminderChanged=openRow?changedLine(REMINDER_MERGE,reminderFollow,reminderEditor.draft,NO_CTX):null;
+  // What Save has to ask first, as "Changed on another device too" takes it, or null.
+  // App has the one window for this editor and the booking form, and `of` says whose.
+  function reminderAsk(){
+    const ask=openRow?clashAsk(REMINDER_MERGE,reminderFollow,reminderEditor.draft,NO_CTX):null;
+    return ask?Object.assign({of:"reminder"},ask):null;
+  }
+
   function openNewReminder(){
     const today=todayStr();
     const draft={text:"",times:["21:00"],recurrence:{type:"once",date:today,days:[]},active:true};
     setReminderBaseline(draft);
+    setReminderFollow(null);
     setReminderEditor({id:"new",draft:draft});
   }
   function openEditReminder(r){
-    // Deep-clone to prevent live-editing the stored reminder.
-    const draft={
-      text:r.text,
-      times:(r.times||[]).slice(),
-      recurrence:Object.assign({},r.recurrence||{},{days:(r.recurrence&&r.recurrence.days||[]).slice()}),
-      active:!!r.active
-    };
+    const draft=draftFromReminder(r);
     setReminderBaseline(draft);
+    setReminderFollow(startFollow(r));
     setReminderEditor({id:r.id,draft:draft});
   }
-  function saveReminderFromEditor(){
+  // `answer` is {keys, side} from the window: the save it stopped, going on. It goes into
+  // the editor first, which stays open when the reminder it makes is one Save refuses.
+  function saveReminderFromEditor(answer){
     if(!reminderEditor) return null;
-    const d=reminderEditor.draft;
-    if(validateReminderDraft(d)) return null; // UI button is disabled; guard here too.
+    const id=reminderEditor.id;
+    let d=reminderEditor.draft;
+    if(answer){
+      const a=answerClash(REMINDER_MERGE,reminderFollow,d,reminderBaseline,answer.keys,answer.side);
+      d=a.draft;
+      setReminderEditor({id:id,draft:d});setReminderBaseline(a.baseline);setReminderFollow(a.follow);
+    }
+    if(reminderGone||validateReminderDraft(d)) return null; // UI button is disabled; guard here too.
+    const ask=answer?null:reminderAsk();
+    if(ask){setBothChanged(ask);return null;}
     // Normalize: dedupe times, sort ascending, trim text.
     const uniqTimes=Array.from(new Set(d.times));uniqTimes.sort();
     const cleanDraft=Object.assign({},d,{times:uniqTimes,text:d.text.trim()});
-    const id=reminderEditor.id;
     let saved;
     if(id==="new"){
       const newR=Object.assign({id:genId(),createdAt:Date.now()},cleanDraft);
       saved=saveReminders(function(prev){return prev.concat([newR]);});
     } else {
-      saved=saveReminders(function(prev){return prev.map(function(r){return r.id===id?Object.assign({},r,cleanDraft):r;});});
+      // Onto the reminder as this device holds it now, which can be a frame ahead of the
+      // one the editor has followed. By then there is nobody to ask, so theirs stays.
+      let kept=[];
+      saved=saveReminders(function(prev){return prev.map(function(r){
+        if(r.id!==id) return r;
+        const m=mergeOnto(REMINDER_MERGE,answer?r:reminderFollow.seen,cleanDraft,r,NO_CTX);
+        kept=m.kept;
+        return Object.assign({},r,m.draft);
+      });});
+      const told=keptSentence(REMINDER_MERGE,"Reminder",kept,[],NO_CTX);
+      if(told) setWriteWarning(told);
     }
     setReminderEditor(null);
     return saved;
@@ -303,5 +348,6 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
     openNewReminder, openEditReminder,
     deleteReminder, toggleReminderActive,
     reminderBanners, reminderCount,
+    reminderChanged, reminderGone, reminderAsk,
   };
 }

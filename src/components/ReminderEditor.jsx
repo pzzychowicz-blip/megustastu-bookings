@@ -36,6 +36,7 @@ import { S, BTN, R, T, FW, H, IC } from "../lib/constants";
 import { validateReminderDraft } from "../lib/reminders";
 import { Overlay, Fld, InlineAlert, ModalTitle, Toggle, Reveal, RowSlot, mkBtn, mkSolidBtn, mkInp, mkArea, AutoHeight, DateField, mkRemoveX } from "./atoms";
 import { FoldRows } from "./FoldRows";
+import { ChangedLine } from "./ChangedLine";
 import { CloseIcon } from "./Icons";
 import { todayStr, wallClock } from "../lib/day";
 import { keyHint } from "../lib/shortcuts";
@@ -47,8 +48,11 @@ const DAY_LABELS = [
   { i: 5, s: "Fri" }, { i: 6, s: "Sat" }, { i: 0, s: "Sun" },
 ];
 
-export function ReminderEditor({ draft, setDraft, onSave, onCancel, isNew }) {
-  const err = validateReminderDraft(draft);
+// v19.3.0 (#2): `changed` is what another device has changed on this reminder since the
+// editor opened (ChangedLine); `gone` the sentence for one deleted there, which is Save's
+// refusal and so takes the place of any other.
+export function ReminderEditor({ draft, setDraft, onSave, onCancel, isNew, changed = null, gone = "" }) {
+  const err = gone || validateReminderDraft(draft);
   const rec = draft.recurrence || {};
   const today = todayStr();
   // The open/close animation, the scrim, the body-scroll lock, the dialog
@@ -120,6 +124,7 @@ export function ReminderEditor({ draft, setDraft, onSave, onCancel, isNew }) {
           `role="alert"`, so it is announced at all — a live region reports a
           change to its content, and one that arrives already holding its
           message reports nothing. */}
+      <ChangedLine line={gone ? null : changed} />
       <div role="alert">
         <Reveal show={!!err}>
           {err ? <InlineAlert style={{ marginBottom: 12 }}>{err}</InlineAlert> : null}

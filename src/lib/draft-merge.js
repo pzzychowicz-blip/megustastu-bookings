@@ -30,7 +30,7 @@
 //   clashes   are the two changes about the same decision? When not, this person's
 //             stands and nothing is asked. Default: yes
 //   told      is the change worth a word in the line? Default: yes
-//   label, word, plural, text   how it is said (lib/merge-copy.js)
+//   label, word, plural, long, text   how it is said (lib/merge-copy.js)
 //
 // `ctx` is handed through to a field's functions: what only the app knows (the phone
 // prefix, the tag list). Imports nothing. `tests/draft-merge.test.js`.

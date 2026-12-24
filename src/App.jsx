@@ -1469,7 +1469,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     openNewReminder, openEditReminder,
     deleteReminder, toggleReminderActive,
     reminderBanners, reminderCount,
-  } = useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel });
+    reminderChanged, reminderGone, reminderAsk,
+  } = useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged });
   // ── v16.0.0: Waitlist state ─────────────────────────────────────────────────
   const { waitlist, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry: holdWaitlistEntry, releaseEntry: releaseWaitlistEntry } = useWaitlist({ setWriteWarning });
   // ── v18.0.0: Gift vouchers ──────────────────────────────────────────────────
@@ -2778,11 +2779,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // the effect further down, never from here (`resumeSaveRef`): it is a change of fields
   // like a tapped country code's (`pickPhoneCode`). Asked again first: what was changed
   // once more while the window stood is a question nobody has read yet.
+  // The reminder editor raises the same window. Its save takes the answer with it, through
+  // the tracked saver, so Settings' Undo has the step.
   function answerBoth(side){
     if(!armSettled()||!bothChanged) return;
-    const now=bothAsk();
+    const ofReminder=bothChanged.of==="reminder";
+    const now=ofReminder?reminderAsk():bothAsk();
     if(now&&!sameAsk(now,bothChanged)){markArmed();setBothChanged(now);return;}
     const keys=bothChanged.keys;
+    if(ofReminder){setBothChanged(null);settingsUndo.save.reminderSave({keys:keys,side:side});return;}
     const next=answerClash(BOOKING_MERGE,formFollow,formRef.current,formBaseline,keys,side);
     // "Save & confirm" set the status beside the form. The answer puts it there, or drops it.
     const pressed=statusOverrideRef.current;
@@ -5213,6 +5218,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
           setDraft={function(d){setReminderEditor(function(prev){return prev?Object.assign({},prev,{draft:d}):null;});}}
           onSave={settingsUndo.save.reminderSave}
           onCancel={requestCloseReminderEditor}
+          changed={reminderChanged}
+          gone={reminderGone}
           isNew={reminderEditor.id==="new"} />:null}</ModalPresence><ModalPresence show={!!specialDay}>{/* v18.10.0: the special-day editor. Opened from Settings too, so it
           stacks above it the way the reminder editor does (z=250 vs 200). */
         specialDay?<div style={{position:"relative",zIndex:250}}><Suspense fallback={null}><SpecialDayModal

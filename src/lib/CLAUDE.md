@@ -76,7 +76,7 @@ extensions**, or the backend breaks, and neither the build nor the app shows it:
 
 - **tab-rows.js** — Settings' tab bar as one row if it fits, else the fewest balanced rows of equal cells. The one-row test adds the most any ONE label gains in bold, so choosing a tab cannot flip the layout. `tests/tab-rows.test.js`.
 
-- **reminders.js** — reminder helpers (validate, fire window, prune).
+- **reminders.js** — reminder helpers (validate, fire window, prune). `recurrenceText` is the one wording of a recurrence, and `REMINDER_MERGE` what the editor changes (v19.3.0).
 
 - **recurring.js** — `sanitizeRule` / `sanitizeRecurring` are the whitelist over `recurring` (a key missing from it is deleted by the next write, from every rule). `dueOccurrences`: active rules' weekdays across the horizon, **STRICTLY AFTER the rule's start** (the root row on occurrence ids), minus skips, closed days, a time outside `open … lastStartMins(close)` and occurrences already stamped. `ruleStart` is `startDate`, else the earliest booking the FORM stamped, else null. `withOccurrences`, the generator's transform, re-asks existence against `prev`, since a replay gets a different one. `rulesOfCustomer` is what Delete customer removes. `weekComesBack` (v19.0.0): would the generator bring this deleted booking back? Then its delete also needs Manage standing bookings. `tests/recurring.test.js`.
 - **waitlist-match.js** — which table the app offers each waiting party, in turn (`src/CLAUDE.md`, Waitlist active matching, says why each hold is `_locked`). An entry's `preference` is honoured STRICTLY (a `trialFits` answer outside the zone is no offer). `withoutHeld` returns the list itself when nothing is held. `tests/waitlist-match.test.js`.

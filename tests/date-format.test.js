@@ -173,7 +173,8 @@ describe("every date on screen goes through formatDay", () => {
     ["components/HistoryPopup.jsx", /const dateStr = formatDay\(localDay\(h\.at\)\);/],
     ["components/HistoryPopup.jsx", /\{formatDaysIn\(h\.action\)\}/],
     ["components/HistoryPopup.jsx", /booking\.name \+ " — " \+ formatDay\(booking\.date\)/],
-    ["components/Reminders.jsx", /recText = "Once on " \+ formatDay\(rec\.date\);/],
+    ["lib/reminders.js", /return "Once on "\+formatDay\(rec\.date\);/],   // the card, and the editor's line
+    ["components/Reminders.jsx", /recText = recurrenceText\(r\.recurrence\);/],
     ["components/WaitlistPanel.jsx", /\{"Waitlist — "\+formatDay\(date\)\}/],
     ["components/DaySheet.jsx", /weekdayName\(date\) \+ " · " \+ formatDay\(date, \{ weekday: false, year: "always" \}\)/],
     ["components/BlockModal.jsx", /"Table " \+ tableId \+ " — " \+ formatDay\(date\)/],

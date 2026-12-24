@@ -45201,3 +45201,16 @@ tests caught 20; three more after sharper cases; one was a parameter nothing nee
 
 *Gate (commit 12):* main entry 591.68 kB / 181.50 kB gz (+9.3 kB: the merge, its words and the window), 6324 tests, rules
 356, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 13 — and one reminder (#2, the reminder editor).** It saved the same way: fix a typo in a reminder somebody had
+paused or moved meanwhile, and it was running again at the old time. It keeps the booking form's rules now, through the
+same three files, with its own list of what a reminder is made of (`REMINDER_MERGE`). A reminder keeps no history, so the
+line says "Changed on another device:" and names nobody. Its save has no queue, so nothing goes out late; the one frame
+between a change arriving and being drawn is covered (theirs stays, and the strip says so).
+Found with it: a reminder deleted elsewhere while its editor was open closed on Save as if it had been saved. Save is off
+now, and the reason is where a refusal goes. An answer that makes a reminder Save refuses ("All times are in the past.")
+goes back into the editor. The card's words for a recurrence are one function now, which the line uses too.
+Proof on DEV, as a second device: paused, other days and another time against a time added here, both answers, Settings'
+Undo, and a delete. Of eleven faults put in by hand four needed a sharper test first; all are caught.
+
+*Gate (commit 13):* main entry 593.83 kB / 182.27 kB gz, 6333 tests, lint ✖ 60 (0 errors), check:style OK.

@@ -177,6 +177,7 @@ Save used to write every field back as the form had it, so whatever another devi
 - **Save asks only where both changed one field** (`bothAsk`): after the field's own refusals, before the kitchen, the voucher and the seat, which its answer can change. The answer goes into the form and the save goes on from an effect (`resumeSaveRef`), for the reason above.
 - **`applyEdit` decides again for each attempt** (`attemptOn`), because a held or refused save meets newer data with its form closed: theirs stays for a field both changed, the rest is saved, and the strip names it. **What follows a landing reads `plan.landed()`, never the `fin` of the dispatch.**
 - **A new form field gets its line in `BOOKING_MERGE`, or in `NOT_MERGED` with the reason.**
+- **The reminder editor keeps the same rules** (`REMINDER_MERGE`, `useReminders`) and raises the same window, with `of: "reminder"`. Its save takes the answer with it, through Settings' tracked saver, and never queues, so it has no late one.
 
 ### The app's name and the restaurant's name
 **Never compose one out of the other**, the root's rule; a FALLBACK from restaurant name to app name is fine. Four hand-typed copies of the app's name had drifted with no gate able to see it, so the seven that cannot import `APP_NAME` (`index.html` ×3, the manifest ×2, `public/sw.js` ×2) are pinned by site AND count in `tests/stylesheet.test.js`. The first guard claimed coverage it did not have: count, don't claim.

@@ -305,6 +305,9 @@ function appEnv(opts) {
     formBaseline: opts.baseline || opts.form || null,
     setForm: rec("setForm"), setFormBaseline: rec("setFormBaseline"), setFormFollow: rec("setFormFollow"),
     resumeSaveRef: { current: false },
+    // The reminder editor raises the same window; its save is the one Settings' Undo tracks.
+    reminderAsk: () => opts.reminderAsk || null,
+    settingsUndo: { save: { reminderSave: rec("reminderSave") } },
     setWriteWarning: (v) => { h.calls.push(["setWriteWarning", typeof v === "function" ? v(opts.warned || null) : v]); },
     pendingWaitlistRef: h.pendingWaitlistRef,
     getUser: () => "staff@mgt.test",
@@ -2761,6 +2764,15 @@ describe("Save — another device changed the same booking", () => {
     const a = answer("theirs", { bothChanged: old });
     expect(a.h.calls.map((c) => c[0])).toEqual(["setBothChanged"]);
     expect([a.h.calls[0][1].rows[0].theirs, a.resume]).toEqual(["5", false]);
+  });
+  it("the reminder editor's window hands its answer to the tracked save, and the form is left alone", () => {
+    const ask = { of: "reminder", keys: ["times"], rows: [{ key: "times", label: "Times", mine: "20:00", theirs: "23:30" }] };
+    const a = answer("mine", { bothChanged: ask, reminderAsk: ask });
+    expect(a.h.calls).toEqual([["setBothChanged", null], ["reminderSave", { keys: ["times"], side: "mine" }]]);
+    expect(a.resume).toBe(false);
+    // Changed there once more while it stood: the new question, and no save.
+    const newer = { ...ask, rows: [{ ...ask.rows[0], theirs: "23:45" }] };
+    expect(answer("mine", { bothChanged: ask, reminderAsk: newer }).h.calls).toEqual([["setBothChanged", newer]]);
   });
   it("a booking that has gone is refused by name, never asked about", () => {
     const b1 = stored();

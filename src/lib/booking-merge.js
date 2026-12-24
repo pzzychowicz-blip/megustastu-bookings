@@ -85,7 +85,7 @@ export const BOOKING_MERGE = {
     { key: "preferredTables", label: "Preferred tables", word: "preferred tables", plural: true,
       same: (a, b) => set(a.preferredTables) === set(b.preferredTables),
       text: (d) => list(d.preferredTables) },
-    { key: "notes", label: "Notes", word: "notes", plural: true,
+    { key: "notes", label: "Notes", word: "notes", plural: true, long: true,
       same: (a, b) => String(a.notes || "").trim() === String(b.notes || "").trim(),
       join: function (was, d, now) { const n = joinNotes(was.notes, d.notes, now.notes); return n === null ? null : { notes: n }; },
       text: (d) => String(d.notes || "").trim() || "none" },
