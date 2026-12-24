@@ -45410,3 +45410,17 @@ is held to Firebase's emulator by the shared cases (`comings` and `log`, and 18 
   then cleared; reopening the log mends it. Nothing changed for it: the fact is in `tests/CLAUDE.md`.
 
 *Gate (commit 25):* main entry 613.92 kB / 189.34 kB gz, 6472 tests, rules suite 376, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 26 — the last four hooks run in a test (#14, done).** `useWhatsApp`, `useOperatingHours`, `useTagSettings` and
+`useSchemaGate`, on the in-memory server. With them every hook the finding named runs, not only the code lifted out of it.
+- 34 tests. WhatsApp: a tap writes its own field, so a message that comes in the same moment stays; nothing is read with
+  the module off; a chat archived once when its party has left; delete and erase; one listener per open chat; a reply that
+  failed; a request accepted only by the booking saved from it. Hours: what every slot check reads, the special days carried
+  along by a change of the week, a refused save taken back. The gate: a device that has fallen behind stops saving the moment
+  the number goes up, and starts again when it is lowered.
+- 37 faults put in by hand: 34 caught at first, all 37 now. One of the three was a change of the week that dropped the special
+  days, which is what a real loss there would look like.
+- No fault of the app's was found.
+
+*Gate (commit 26):* main entry 613.92 kB / 189.34 kB gz, 6506 tests, rules suite 376, browser flows 16, lint ✖ 60 (0 errors),
+check:style OK.
