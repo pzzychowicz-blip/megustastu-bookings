@@ -247,7 +247,7 @@ read its reason before simplifying it.
     above it comes out of the text. **Where the armed label is the SHORTER one, the button keeps its resting
     width** (`DELETE_W`).
   - **Any control whose width changes does the same** (v18.14.0, Patryk): Follow keeps "Following"'s width
-    (`FOLLOW_W`), a template's buttons reserve the armed one, and the duration Reset has a slot of its own.
+    (`FOLLOW_W`), a template's buttons reserve the armed one, and the duration Reset ends a row as wide as the form.
 - **Who asked decides which side the solid sits on** (v18.14.0, Patryk). A confirm that follows your own press
   of Delete, Cancel booking or Archive keeps `Back` on the left and the action on the right, because the
   right-hand button is what you came for. "Unsaved changes" follows a Back, ✕ or outside tap, perhaps by

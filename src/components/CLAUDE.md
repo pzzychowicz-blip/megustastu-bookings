@@ -290,7 +290,7 @@ words to look for: read it there before changing what it is about.
 
 - **TablesPreview.jsx** (v18.14.0) — the booking form's Tables row (DESIGN.md, "An answer being re-checked leaves at once and keeps its room"). "Checking…" stands over that room, absolute and past the grace (v19.1.0; `cue={false}` while the availability line says it). "(auto)" and the badges stay in the row itself, because a phone needs the badges to wrap one by one. `was:` is a `RowSlot`, held through the scan.
 
-- **DurationReset.jsx** (v18.14.0) — the Duration field's Reset, absolute on the label line of both forms, so it takes a `position: relative` row: in the stepper row "End:" wrapped on the tap that set a duration. Enter and Space reach it through `stepPress`.
+- **DurationReset.jsx** (v19.2.0, Patryk) — the Duration field's Reset, "Reset to 90 min", at the right end of the field's own row in both forms. **Duration takes the form's whole width for it**: in a two-column cell it wraps "End:" on the tap that sets a duration. On a phone it says "Reset" (`short`). Enter and Space reach it through `stepPress`.
 
 - **ParkedDiscard.jsx** (v18.14.0) — the parked write's Discard: two taps with `lib/arm-guard.js`' wait, in a slot reserved at its armed width, so arming grows left and Retry stays put. A file of its own because `AppBanners.jsx` exports a function, and `only-export-components` fails a component beside one.
 

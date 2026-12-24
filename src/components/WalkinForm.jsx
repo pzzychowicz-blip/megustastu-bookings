@@ -503,13 +503,9 @@ export function WalkinForm({
       {wKitchenSection}
 
       <Section>
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
-          gap: 12
-        }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <Fld label="Duration">
-            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <button
                 className="mgt-hover-scale"
                 style={stepperBtnStyle}
@@ -535,10 +531,10 @@ export function WalkinForm({
               >
                 +
               </button>
-              <span style={{ fontSize: T.body, color: S.muted, marginLeft: 4 }}>
+              <span style={{ fontSize: T.body, color: S.muted, marginLeft: 4, whiteSpace: "nowrap" }}>
                 {"End: " + toTime(toMins(wTime) + wDur)}
               </span>
-              <DurationReset show={!!wf.customDur} onReset={() => setDraft({ ...wf, customDur: null })} />
+              <DurationReset show={!!wf.customDur && wf.customDur !== getDur(wSize)} mins={getDur(wSize)} short={isMobile} onReset={() => setDraft({ ...wf, customDur: null })} />
             </div>
           </Fld>
           <Fld label="Notes">{(fid) => (

@@ -1032,7 +1032,7 @@ export function BookingFormModal({
   // aria-describedby can only ever name an element that is on screen.
   function invalidField(name){return !!error&&errorField===name;}
 
-  const resetDurBtn=<DurationReset show={!!form.customDur} onReset={function(){setForm(function(f){return Object.assign({},f,{customDur:null});});}} />;
+  const resetDurBtn=<DurationReset show={!!form.customDur} mins={auto} short={isMobile} onReset={function(){setForm(function(f){return Object.assign({},f,{customDur:null});});}} />;
   const endTime=form.time?toTime(toMins(form.time)+dur):"--";
 
   // v14.4.1: action row pinned to the modal bottom via Overlay's `footer` slot.
@@ -1196,7 +1196,7 @@ export function BookingFormModal({
               style={{background:"var(--bg-stepper)",border:"1px solid var(--border-soft)",borderRadius:R.pill,width:H.control,height:H.control,fontSize: T.display,cursor:"pointer",color:S.text,fontWeight: FW.semi,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"var(--shadow-input)"}}
               aria-label="Increase number of guests"
               title="Increase the number of guests, one at a time"
-              {...stepPress(function(){const v=Math.min(25,(Number(form.size)||2)+1);setForm(function(f){return Object.assign({},f,{size:v});});})}>+</button></div></Fld><Fld label="Duration"><div style={{position:"relative",display:"flex",alignItems:"center",gap:6}}><button
+              {...stepPress(function(){const v=Math.min(25,(Number(form.size)||2)+1);setForm(function(f){return Object.assign({},f,{size:v});});})}>+</button></div></Fld><Fld label="Duration" style={{gridColumn:"1 / -1"}}><div style={{display:"flex",alignItems:"center",gap:6}}><button
               className="mgt-hover-scale"
               style={{background:"var(--bg-stepper)",border:"1px solid var(--border-soft)",borderRadius:R.pill,width:H.control,height:H.control,fontSize: T.display,cursor:"pointer",color:S.text,fontWeight: FW.semi,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"var(--shadow-input)"}}
               aria-label="Decrease duration"
@@ -1207,7 +1207,7 @@ export function BookingFormModal({
               style={{background:"var(--bg-stepper)",border:"1px solid var(--border-soft)",borderRadius:R.pill,width:H.control,height:H.control,fontSize: T.display,cursor:"pointer",color:S.text,fontWeight: FW.semi,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"var(--shadow-input)"}}
               aria-label="Increase duration"
               title="Increase how long the party stays, 15 minutes at a time"
-              {...stepPress(function(){const v=Math.max(15,Math.min(480,dur+15));setForm(function(f){return Object.assign({},f,{customDur:v===auto?null:v});});})}>+</button><span style={{fontSize: T.body,color:S.text,marginLeft:4}}>{"End: "+endTime}</span>{resetDurBtn}</div></Fld></div></Section><Reveal show={!!kitchenLoad}>{kitchenSection}</Reveal>{tablesBtn}{quickStatusBtns}<Section style={{display:"flex",flexDirection:"column",gap:12}}><Fld label="Notes">{function(fid){return <textarea
+              {...stepPress(function(){const v=Math.max(15,Math.min(480,dur+15));setForm(function(f){return Object.assign({},f,{customDur:v===auto?null:v});});})}>+</button><span style={{fontSize: T.body,color:S.text,marginLeft:4,whiteSpace:"nowrap"}}>{"End: "+endTime}</span>{resetDurBtn}</div></Fld></div></Section><Reveal show={!!kitchenLoad}>{kitchenSection}</Reveal>{tablesBtn}{quickStatusBtns}<Section style={{display:"flex",flexDirection:"column",gap:12}}><Fld label="Notes">{function(fid){return <textarea
           id={fid}
           value={form.notes}
           onChange={function(e){setForm(function(f){return Object.assign({},f,{notes:e.target.value});});}}

@@ -44983,3 +44983,10 @@ code.
 *Gate (commit 11):* main entry 581.60 kB / 177.78 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK. Checked last on
 DEV: Reduce animations and three quick changes in a row leave no layer mounted and no block without its fill, in the
 List and on the Timeline. Not checked: the restaurant's tablet and a real iPhone.
+
+**Commit 12 — the duration's Reset at the end of its own row (Patryk, from a second lab page).** It floated between Seating
+preference and Duration and seemed to belong to neither. Duration takes the form's whole width, so Reset stands on the
+line it resets, at the steppers' size, and says "Reset to 90 min" ("Reset" on a phone). In the walk-in form Notes goes
+under Duration, and Reset no longer shows for a length that is already the party's own.
+
+*Gate (commit 12):* main entry 581.80 kB / 177.84 kB gz, 6073 tests, lint ✖ 60 (0 errors), check:style OK.

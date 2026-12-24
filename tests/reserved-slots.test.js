@@ -42,15 +42,16 @@ describe("a control that changes width keeps its widest", () => {
 
 describe("the duration Reset", () => {
   const reset = read("DurationReset.jsx");
-  it("sits on the label line, taking nothing from the row", () => {
-    expect(reset).toMatch(/position: "absolute", right: 0, bottom: "100%"/);
+  it("ends its own row, at the steppers' height, so nothing in the row moves", () => {
+    expect(reset).toContain('style={{ marginLeft: "auto" }}');
+    expect(reset).toContain("minHeight: H.control");
   });
   it("comes and goes on both halves of the fade", () => {
     expect(reset).toMatch(/inClass="mgt-appear" outClass="mgt-ghost-out"/);
   });
-  it("is the same control on both forms, in a row it can anchor to", () => {
-    expect(read("BookingFormModal.jsx")).toMatch(/<Fld label="Duration"><div style=\{\{position:"relative",/);
-    expect(read("WalkinForm.jsx")).toMatch(/<Fld label="Duration">\s*<div style=\{\{ position: "relative",/);
+  it("is the same control on both forms, in a row as wide as the form", () => {
+    expect(read("BookingFormModal.jsx")).toContain('<Fld label="Duration" style={{gridColumn:"1 / -1"}}>');
+    expect(read("WalkinForm.jsx")).toMatch(/<div style=\{\{ display: "flex", flexDirection: "column", gap: 12 \}\}>\s*<Fld label="Duration">/);
     for (const form of ["BookingFormModal.jsx", "WalkinForm.jsx"]) expect(read(form), form).toContain("<DurationReset show={!!");
   });
 });
