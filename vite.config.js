@@ -276,11 +276,14 @@ export default defineConfig(function ({ command }) {
   // the emulator via `firebase emulators:exec` and shuts it down afterwards.
   // See vitest.rules.config.js and database.rules.README.md.
   //
+  // `tests/e2e/**` (v19.3.0) is the browser's, for the same reason: `npm run test:e2e`,
+  // with playwright.config.js.
+  //
   // The import above moved from 'vite' to 'vitest/config' (a superset) so that
   // `configDefaults` is available — spelling the default excludes out by hand
   // would silently drop node_modules/dist the day vitest changes them.
   test: {
-    exclude: [...configDefaults.exclude, "tests/rules/**"],
+    exclude: [...configDefaults.exclude, "tests/rules/**", "tests/e2e/**"],
   },
 
   build: {

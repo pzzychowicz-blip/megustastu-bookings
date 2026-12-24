@@ -269,8 +269,8 @@ Keep that in mind when writing either.
   `EMAIL_NOT_FOUND` is allowed, "Requests from referer … are blocked" is refused): all
   six pass, `127.0.0.1:5173` and an outside origin are refused.
 
-  Not listed, on purpose: `127.0.0.1` (only the rules emulator uses it, with no
-  key), and the sandbox project's per-deployment URLs (a sign-in from one of those is
+  Not listed, on purpose: `127.0.0.1` (only the emulators of the rules suite and the
+  browser tests use it, with no key), and the sandbox project's per-deployment URLs (a sign-in from one of those is
   refused, which is the intent). Google's page documents the port rule and the two
   entries per host; it does not mention `localhost` as a website entry at all, which
   is one more reason DEV goes first.

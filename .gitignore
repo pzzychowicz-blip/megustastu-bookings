@@ -47,3 +47,6 @@ ds-bundle/
 .design-sync/.lib/
 .design-sync/learnings/
 .design-sync/node_modules
+
+# The browser tests (npm run test:e2e): pictures and traces of a flow that failed.
+test-results/

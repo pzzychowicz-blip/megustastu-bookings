@@ -259,7 +259,7 @@ Four rules stay here, because each one ships a bug from code that is not visual:
 ### Local dev server — `npm run dev` ONLY (LOCKED)
 - **Every coding session starts the dev server with `preview_start` and the `dev` entry** of `.claude/launch.json`, when edits begin at the latest and sooner for visual work. One call runs `npm run dev` (DEV Firebase) in this session's own folder, worktrees included, and opens it in the Browser pane, so any change can be checked live before it is called done. Keep it running and tell Patryk the URL. HMR takes under a second; suggest ⌘⇧R if an edit doesn't appear.
 - **Never run `npm run preview`.** `npm run dev` only — it hits the **DEV Firebase project** (the safe sandbox). Prod-build verification is **Patryk's** job; Claude never loads the production app.
-- DEV is the sandbox by design — never click Save against PROD data while inspecting. The split is enforced in `src/firebase.js` (`isDev`: the dev server, the sandbox's build and, since v19.0.0, a Vercel preview); **never bypass it.**
+- DEV is the sandbox by design — never click Save against PROD data while inspecting. The split is enforced in `src/firebase.js` (`isDev`: the dev server, the sandbox's build and, since v19.0.0, a Vercel preview; the browser tests' own dev server is on an emulator, v19.3.0); **never bypass it.**
 - **Skip the server** only for doc-only commits, planning and exploration.
 - DEV sign-in `auth/invalid-credential` on localhost is almost always environmental, not a code bug.
 

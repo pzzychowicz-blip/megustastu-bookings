@@ -45352,3 +45352,18 @@ of the app cleared, the page, then the connection and Try again: "Connected agai
 worker still in charge, and showed the old sentence. Tests hold all three sentences.
 
 *Gate (commit 21):* main entry 613.92 kB / 189.34 kB gz, 6423 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 22 — the browser tests have a database of their own (#14, second half).** `npm run test:e2e` opens the real app in
+Chromium at the tablet's size, on Firebase's Database and Auth emulators, with the real sign-in form and the real rules.
+- `src/firebase.js` has a third choice beside DEV and PROD, in the dev server only and only for `VITE_FB_TARGET=emulator`.
+  Patryk saw the change and said yes before it was committed. The production build is the same file to the byte
+  (`index-CHd0viZR.js`). A build made WITH the word set still opens the restaurant's project and holds none of the new
+  code; with the guard taken out by hand it does, and the test fails.
+- `tests/e2e/rig.js`: a database per test, so the flows run side by side; a second tablet; the app opened again on the same
+  one; the database out of reach of one window; a real finger. The browser can resolve no name but this machine's.
+- **An emulator database nobody gave rules to lets everybody in**, and only `<project>-default-rtdb` is given them. The rig
+  puts `database.rules.json` in force in each and asks it to refuse a stranger before the test starts.
+- Playwright 1.60.0, pinned exactly, because each version wants a browser build of its own; this one was on this Mac.
+- With it, the way in and out: a wrong password, the right one, Log out, and the sign-in kept when the app is opened again.
+
+*Gate (commit 22):* main entry 613.92 kB / 189.34 kB gz, 6427 tests, rules suite 356, lint ✖ 60 (0 errors), check:style OK.

@@ -147,10 +147,12 @@ of the rules for testing; a copy is a thing that drifts.
 npm run dev        → DEV Firebase      → manual app testing
 production build   → PROD Firebase     → never reached from a dev machine
 npm run test:rules → LOCAL EMULATOR    → the real database.rules.json
+npm run test:e2e   → LOCAL EMULATORS   → the whole app in a browser, on the same rules
 ```
 
-The emulator does **not** become the backend for `npm run dev`. The DEV/PROD
-split in `src/firebase.js` is untouched and must stay that way.
+The emulator does **not** become the backend for `npm run dev`. Since v19.3.0
+`src/firebase.js` has a third choice beside DEV and PROD, for the dev server that
+`test:e2e` starts and nothing else: no build contains it (`tests/firebase-split.test.js`).
 
 ### Prerequisites (one-off, per machine)
 
