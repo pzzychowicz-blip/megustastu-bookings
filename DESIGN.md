@@ -1437,6 +1437,9 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   three letters would be left does the button wait. Both take the List card's ink, because they stand on the
   card. The name goes inside once it fits there, or once there is more room inside than out; it fades in after
   the block has drawn back, and out at once. The whole outline is the block's to tap.
+- **A block narrower than a finger takes 44px of taps** (Patryk; `tapPads`), the height of its row, and looks the
+  same: a party that left after ten minutes is 18px at 1.5×. Never over a neighbour. A block with no room for the
+  Assign button beside its status mark (65px) has none, so a finger always has the block to open.
 - The seated outline fades in as the block draws back and out from the tap, never under a block that is still
   whole: a block's fill is see-through, and its dashes would show on the old colour.
 - A change during a wash starts a second one over the first, which goes on fading.

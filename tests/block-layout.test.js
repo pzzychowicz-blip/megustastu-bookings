@@ -13,7 +13,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { visibleRail, twoLineBlock, nameOutside, seatedLayout } from "../src/lib/block-layout.js";
+import { visibleRail, twoLineBlock, nameOutside, seatedLayout, tapPads } from "../src/lib/block-layout.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
 // The measured widths from TimelineView.jsx. Duplicated deliberately: this file
@@ -238,6 +238,18 @@ describe("two-line blocks", () => {
       }
       expect(shown).toBe(true);
     }
+  });
+  it("a narrow block takes a finger's width of taps, never a neighbour's", () => {
+    const at = (spans) => tapPads(spans, 1000, 44);
+    expect(at([{ id: "a", from: 100, to: 118 }]).a, "alone").toEqual({ left: 13, right: 13 });
+    expect(at([{ id: "a", from: 100, to: 200 }]), "wide enough").toEqual({});
+    const next = at([{ id: "a", from: 100, to: 118 }, { id: "b", from: 122, to: 300 }]);
+    expect(next, "a neighbour 4px on: the rest is taken before it").toEqual({ a: { left: 22, right: 4 } });
+    const two = at([{ id: "b", from: 126, to: 140 }, { id: "a", from: 100, to: 118 }]);
+    expect(two.a.right + two.b.left, "two narrow ones share their gap").toBeLessThanOrEqual(8);
+    expect(at([{ id: "a", from: 990, to: 1000 }]).a, "nothing past the grid's end").toEqual({ left: 34, right: 0 });
+    expect(at([{ id: "a", from: 0, to: 10 }]).a).toEqual({ left: 0, right: 34 });
+    expect(at([{ id: "a", from: 100, to: 120 }, { id: "b", from: 110, to: 300 }]).a.right, "a clash").toBe(0);
   });
   it("is one button over two drawings held at one place, eased as the block's width is", () => {
     expect(tv.match(/<HandleFace /g)).toHaveLength(2);

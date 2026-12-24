@@ -145,3 +145,30 @@ export function seatedLayout(blockPx, restPx, fixedPx, pillPx, handlePx, insetPx
   const nameOut = nameOutside(inside, beside, namePx);
   return { nameOut, button: true, handleIn, outPx: nameOut ? beside : 0 };
 }
+
+/**
+ * v19.2.0 (Patryk): how far past its own edges a narrow block takes a tap, so a party that
+ * left after ten minutes can be opened with a finger. It looks the same. Up to `want` in
+ * all, never over a neighbour, half of a gap two narrow blocks share, and never past the
+ * grid's ends, where it would widen the scroller.
+ *
+ * @param {Array<{id:string, from:number, to:number}>} spans  one row's blocks, in px
+ * @param {number} gridPx  the row's width
+ * @param {number} want    the width a finger needs
+ * @returns {Object<string, {left:number, right:number}>}  only the blocks that need it
+ */
+export function tapPads(spans, gridPx, want) {
+  const list = spans.slice().sort((a, b) => a.from - b.from || a.to - b.to);
+  const narrow = (s) => s.to - s.from < want;
+  const pads = {};
+  list.forEach((s, i) => {
+    if (!narrow(s)) return;
+    const prev = list[i - 1], next = list[i + 1];
+    const before = Math.max(0, prev ? (s.from - prev.to) / (narrow(prev) ? 2 : 1) : s.from);
+    const after = Math.max(0, next ? (next.from - s.to) / (narrow(next) ? 2 : 1) : gridPx - s.to);
+    const need = want - (s.to - s.from);
+    const left = Math.min(before, Math.max(need / 2, need - after));
+    pads[s.id] = { left, right: Math.min(after, need - left) };
+  });
+  return pads;
+}

@@ -41,7 +41,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, use
 import { createPortal } from "react-dom";
 import {
   OPEN, GRID_CLOSE, QUARTER_HOURS,
-  ROW_H, LABEL_W, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
+  ROW_H, LABEL_W, H, STATUS_COLORS, BLOCK_BG, BLOCK_INK,
   S, TBL, TIMELINE_TABLES, R, M, T, FW, IC, SP, RIM_SOLID, exitHold } from "../lib/constants";
 import { useStatusBeat } from "../hooks/useStatusBeat";
 import { useStatusFlow } from "../hooks/useStatusFlow";
@@ -68,7 +68,7 @@ import { pulse } from "../lib/haptics";
 import { dragHoldMs } from "../lib/drag-hold";
 import { EmptyDay } from "./EmptyDay";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { visibleRail, twoLineBlock, seatedLayout } from "../lib/block-layout";
+import { visibleRail, twoLineBlock, seatedLayout, tapPads } from "../lib/block-layout";
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
@@ -222,12 +222,15 @@ const waiting = (b) => b.status === "confirmed" || b.status === "pending";
 // v19.2.0: a seated party's name in its outline (`nameOutside`). The label's inset from the
 // block's end, and the least a block needs to draw its status mark and the button both.
 const OUT_GAP = 8;
+// The least width with room for the status mark and the button.
+const HANDLE_ROOM = STATUS_PX + HANDLE_PX + SHORT_END;
 // Any block that is not a seated one: its button is in it.
 const NOT_SEATED = { nameOut: false, button: true, handleIn: HANDLE_PX, outPx: 0 };
 // The button as it is drawn. It is drawn twice, white on the block and in the card's ink in
 // the outline, both held at the same place, so the block's edge turns the one into the other.
 const HANDLE_W = 42;
 const HANDLE_GAP = 4;
+const NO_PAD = { left: 0, right: 0 };
 function HandleFace({ show, right, ink, rule }) {
   return (
     <div aria-hidden="true" style={{
@@ -320,7 +323,7 @@ const touchesOn = (e) => Array.from(e.touches).filter((t) => e.currentTarget.con
 // differ for STATUS_BEAT after a status change (useStatusBeat): the colour, the status
 // mark and what a tap opens are the live one's, and the block keeps its old length and
 // place until the colour is under way. `quiet` is TimelineView's catch-up window.
-function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null }) {
+function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, totalMins, warnings, clash = null, late = null, noShows = 0, tags = "", showChip = false, freeMin = null, currency = "€", pxPerMin = 1, onEdit, onManual, setQuickStatus, homeTable = null, tableAtY = null, setDragHover = null, onDropOnTable = null, seedFlip = null, handOffQuick = null, leaving = false, arriving = false, focusFallbackRef = null, sz = TL_NORMAL, onRetime = null, setDragTime = null, syncGridScroll = null, padL = 0, padR = 0 }) {
   const d = liveBarDur(b, nowMins, today);
   const sm = toMins(b.time) - OPEN * 60;
   const left = pct(OPEN * 60 + sm);
@@ -416,8 +419,9 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
   // The ring goes where the whole name still fits beside it, or where the name is cut anyway.
   const outRoom = outPx - sz.ringPx;
   const ringOut = outRoom >= fullName || (outPx < fullName && outRoom >= sz.nameMinPx);
-  const hasHandle = seated ? button
-    : !sz.short || !waiting(b) || blockPx >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz);
+  // No button where it would leave a finger nothing of the block to open it by.
+  const hasHandle = blockPx + restPx >= HANDLE_ROOM && (seated ? button
+    : !sz.short || !waiting(b) || blockPx >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz));
   // What the button takes of the block: all of it, or what the block has reached of it.
   const overPx = -restPx - (rim && restPx ? 3 : 0);
   const handlePx = !hasHandle ? SHORT_END : seated ? Math.max(SHORT_END, handleIn) : HANDLE_PX;
@@ -1160,6 +1164,9 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
         transition: tx ? "transform " + M.tap : lifted ? "none" : settling ? TL_SETTLE : TL_MOVE
       }}
     >
+      {/* v19.2.0 (Patryk): a narrow block takes a finger's width of taps (`tapPads`), the
+          height of its row, and looks the same. */}
+      {padL + padR > 0 && !leaving ? <div aria-hidden="true" style={{ position: "absolute", top: -3, bottom: -5, left: -padL, right: -padR }} /> : null}
       <div style={{ position: "absolute", inset: 0, borderRadius: "inherit", overflow: "hidden", display: "flex", alignItems: "center" }}>
       <StatusFlow flow={flow} onDone={flowDone} />
       {/* v15.8.2: top-LEFT dog-ear note marker (clear of the right-edge "=" handle). The
@@ -2764,7 +2771,7 @@ export const TimelineView = memo(function TimelineView({
   // outline and the block. v18.3.0 (O1): a function now, because a LEAVING
   // booking draws the same three things from its snapshot `snap` (see
   // useEnterLeave above); `snap` is null for a live one.
-  function cellFor(b, id, snap) {
+  function cellFor(b, id, snap, pad = NO_PAD) {
     // The fade the tail and the outline share with their block, so the three
     // leave and arrive as one thing: both are opacity-only (from and to the
     // element's own opacity, which is how the tail keeps its 0.28).
@@ -2846,7 +2853,7 @@ export const TimelineView = memo(function TimelineView({
       <Fragment key={b.id}>
         {tail}
         {ghost}
-        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} />
+        <TimelineBlock sz={sz} arriving={arriving.has(b.id)} focusFallbackRef={scrollRef} b={b} pxPerMin={railPxPerMin} live={liveOf(b)} quiet={catchingUp} flipId={primary ? b.id : null} nowMins={nowMins} today={today} totalMins={totalMins} warnings={warnings} clash={clashes[b.id] || null} currency={currency} late={late[b.id] || null} noShows={nsMap[identityKey(b)] || 0} tags={tagLine(bookingTags(b, guestTags, tagList))} showChip={chipFor(b)} freeMin={primary ? (freeing[b.id] != null ? freeing[b.id] : null) : null} onEdit={onEdit} onManual={onManual} setQuickStatus={setQuickStatus} homeTable={id} tableAtY={tableForClientY} setDragHover={hoverRow} onDropOnTable={onDropOnTable} seedFlip={seedFlip} handOffQuick={handOffQuick} onRetime={onRetime} setDragTime={hoverTime} syncGridScroll={syncGridScroll} padL={pad.left} padR={pad.right} />
       </Fragment>
     );
   }
@@ -2855,6 +2862,10 @@ export const TimelineView = memo(function TimelineView({
     const id = tbl.id;
     const rows = day.filter((b) => (b.tables || []).includes(id));
     const tblBlocks = dayBlocks.filter((bl) => bl.tableId === id);
+    const pads = tapPads(rows.map((b) => {
+      const from = toMins(b.time) - OPEN * 60, sat = liveBarDur(b, nowMins, today);
+      return { id: b.id, from: from * railPxPerMin, to: (from + (b.status === "seated" ? Math.max(sat, b.originalDuration || b.duration) : sat)) * railPxPerMin };
+    }), totalMins * railPxPerMin, H.touch);
     return (
       <div
         key={id}
@@ -2912,7 +2923,7 @@ export const TimelineView = memo(function TimelineView({
             ghost paints under its block but, being its immediate preceding sibling, is
             scaled by the `.mgt-tlghost:has(+ .mgt-hover-scale:hover)` rule (index.css)
             so it lifts in lockstep with the block. */}
-        {rows.map((b) => cellFor(b, id, null))}
+        {rows.map((b) => cellFor(b, id, null, pads[b.id]))}
         {/* v18.3.0 (O1): bookings that have just LEFT the day and drew a cell
             in this row, fading out from their snapshot. After the live blocks,
             as the plan has it: a copy fading over whatever slides into its
