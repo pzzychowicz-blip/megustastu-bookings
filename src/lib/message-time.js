@@ -42,12 +42,16 @@ export function countdown(ms, done) {
   return count;
 }
 
+// Is a refusal (App's `permMsg`) drawn over StatusToasts' slot? Its layer is, but not for one
+// over a phone's sheet (`low`), nor for an approval (`good`), seen only over a dialog.
+export function refusalOver(msg) {
+  return !!(msg && msg.show && !msg.good && !msg.low);
+}
+
 // Does a message stand in the Undo pill's place? The ones that leave by themselves and rank
-// above it in StatusToasts' slot, and a refusal, whose own layer is drawn over that slot: not
-// one over a phone's sheet (`low`), and not an approval (`good`), seen only over a dialog.
-// A device catching up with the server (loading, syncing) covers it too and is left out on
-// purpose: that can take minutes, and Undo puts back what the bookings were when it was armed.
-export function coversUndo({ reconnected, syncFix, waitAdded, dragMsg, reshuffled, refusal }) {
-  return !!(reconnected || syncFix || waitAdded || dragMsg || reshuffled === "unmoved"
-    || (refusal && refusal.show && !refusal.good && !refusal.low));
+// above it in that slot. A device catching up with the server (loading, syncing) covers it too
+// and is left out on purpose: that can take minutes, and Undo puts back what the bookings were
+// when it was armed.
+export function coversUndo({ refusal, reconnected, syncFix, waitAdded, dragMsg, reshuffled }) {
+  return !!(refusal || reconnected || syncFix || waitAdded || dragMsg || reshuffled === "unmoved");
 }

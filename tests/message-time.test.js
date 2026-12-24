@@ -20,7 +20,7 @@ import { StatusToasts } from "../src/components/StatusToasts.jsx";
 import { RefusalToast } from "../src/components/RefusalToast.jsx";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
-const { restart, readingMs, countdown, coversUndo } = messageTime;
+const { restart, readingMs, countdown, coversUndo, refusalOver } = messageTime;
 const APP = stripComments(appSource()).join("\n");
 const compile = compiler({
   "message-time": messageTime, "booking-logic": bookingLogic, constants,
@@ -248,6 +248,7 @@ describe("coversUndo: what stands in the Undo pill's place", () => {
   };
   // What App hands StatusToasts, and the same states as it hands them to `coversUndo`.
   const OVER = {
+    refusal: [{ refusal: true }, { refusal: true }],
     reconnect: [{ reconnectShown: true }, { reconnected: true }],
     syncfix: [{ syncFix: true }, { syncFix: true }],
     waitadded: [{ waitAddedShown: true }, { waitAdded: true }],
@@ -274,24 +275,30 @@ describe("coversUndo: what stands in the Undo pill's place", () => {
     expect([coversUndo({}), coversUndo({ reshuffled: "saved" }), coversUndo({ reshuffled: true })]).toEqual([false, false, false]);
   });
 
-  it("a refusal, whose layer is over the slot, for as long as it is shown", () => {
+  // Its layer lets taps through, and the pill was left under it: a tap on the message, where
+  // the Undo was, took the last move back.
+  it("under a refusal nothing at all is drawn, whatever is on", () => {
+    expect(slot({ refusal: true, bookingsReady: false, resyncing: true, dragMsg: { text: "No." } }).up).toBe("refusal");
+  });
+  it("a refusal is over the slot for as long as it is shown", () => {
     const refusal = { text: "No.", show: true, low: false };
     expect(RefusalToast({ msg: refusal, approved: false }).props.show).toBe(true);
-    expect(coversUndo({ refusal })).toBe(true);
-    expect(coversUndo({ refusal: { ...refusal, show: false } })).toBe(false);
+    expect([refusalOver(refusal), refusalOver({ ...refusal, show: false }), refusalOver(null)]).toEqual([true, false, false]);
   });
-  it("not a refusal at the foot of a phone's sheet, and not an approval, which only shows over a dialog", () => {
-    expect(coversUndo({ refusal: { text: "No.", show: true, low: true } })).toBe(false);
+  it("but not at the foot of a phone's sheet, and an approval only shows over a dialog", () => {
+    expect(refusalOver({ text: "No.", show: true, low: true })).toBe(false);
     const approval = { text: "Approved by Ben", show: true, good: true };
     expect(RefusalToast({ msg: approval, approved: false }).props.show).toBe(false);
-    expect(coversUndo({ refusal: approval })).toBe(false);
+    expect(refusalOver(approval)).toBe(false);
   });
 
   it("App asks it of the very states it draws", () => {
     const code = appCode();
-    expect(code).toMatch(/useUndoPill\(coversUndo\(\{\s+reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled, refusal: permMsg,\s+\}\)\);/);
+    expect(code).toContain("const refusalUp = refusalOver(permMsg);");
+    expect(code).toMatch(/useUndoPill\(coversUndo\(\{\s+refusal: refusalUp, reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,\s+\}\)\);/);
     const drawn = code.slice(code.indexOf("<StatusToasts"), code.indexOf("/>", code.indexOf("<StatusToasts")));
     for (const prop of ["reconnectShown", "syncFix", "waitAddedShown", "dragMsg", "reshuffled", "undoInfo"]) expect(drawn).toContain(prop + "={" + prop + "}");
+    expect(drawn).toContain("refusal={refusalUp}");
     expect(code).toContain("<RefusalToast msg={permMsg}");
   });
 });

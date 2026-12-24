@@ -45163,3 +45163,14 @@ at its press. Not a move at its landing, because a refusal raised in between ans
 Proof (`undo.py B`): the refusal goes 0.1s after the move that works, where it stood 4.3s.
 
 *Gate (commit 10):* main entry 582.30 kB / 178.16 kB gz, 6257 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 11 — an Undo nobody can see takes no tap.** Found in a screenshot of commit 9. A refusal has a layer of its own
+over the toast slot, and that layer lets taps through (v18.4.5, for the dialog under it). The Undo pill was left under it,
+so a tap on the message, where the button was, moved the party back without a word (done on DEV: table 2 to table 1).
+Older than this version, and likelier in it, since refusals stay longer and Undo now always waits for them. While a
+refusal is over the slot, the slot draws nothing, as it already did for a drop's answer; `refusalOver` is the one question,
+for that and for the pill's count.
+Proof (`undo-tap.py`): the same tap leaves the party at table 2. `undo-c.py`: Undo is still seen for 10.0s, after 8.5s of
+"Dark mode follows this device…".
+
+*Gate (commit 11):* main entry 582.39 kB / 178.20 kB gz, 6259 tests, lint ✖ 60 (0 errors), check:style OK.

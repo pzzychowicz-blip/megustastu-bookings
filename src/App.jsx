@@ -108,7 +108,7 @@ import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
-import { restart, readingMs, coversUndo } from "./lib/message-time";
+import { restart, readingMs, coversUndo, refusalOver } from "./lib/message-time";
 import { pageW } from "./lib/page-size";
 import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
@@ -1520,8 +1520,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const waitNotifyDismissed = dismissed.wait; // v16.3.0: session-only ✕-dismissed waitlist-free rows
   // v17.4.0: the general undo (cancel and no-show only until then). What `undoInfo`
   // holds is `armUndo`'s to say; how long it is offered is the hook's.
+  const refusalUp = refusalOver(permMsg);
   const { undoInfo, showUndo, noteUndo, dropUndo } = useUndoPill(coversUndo({
-    reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled, refusal: permMsg,
+    refusal: refusalUp, reconnected: reconnectShown, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,
   }));
   const pendingWaitlistRef = useRef(null); // entry id being converted via Book
   // Derived: bookings with seated-today durations synced to live time.
@@ -4819,6 +4820,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                 /* v19.0.0: 6 and the pill's own 6 clear .mgt-edge's 12px, the
                    installed app's strip over the top of a scrolled page. */
                 stickAt={split?0:SP.snug}
+                refusal={refusalUp}
                 bookingsReady={bookingsReady}
                 loadStalled={loadStalled}
                 reloading={loadRetry==="asking"}

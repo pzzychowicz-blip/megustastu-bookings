@@ -450,7 +450,8 @@ read its reason before simplifying it.
     height, so the Undo pill never scrolls away.
   - **The Undo pill's seconds are seconds on the screen** (v19.3.0, Patryk): they wait while a message that
     leaves by itself has its place (`coversUndo`, `lib/message-time.js`), but not while the device catches up
-    with the server, which can take minutes: what Undo would put back is old by then.
+    with the server, which can take minutes: what Undo would put back is old by then. Covered, it is gone,
+    and takes no tap.
   - **A sentence nobody expected stays as long as it takes to read** (v19.3.0, Patryk): a refusal, an approval
     and a drop's answer have 3.5s up to seven words, half a second for each word after that and ten seconds at
     most (`readingMs`, `lib/message-time.js`). A confirmation ("Booking saved.") keeps its fixed 3s. **Every

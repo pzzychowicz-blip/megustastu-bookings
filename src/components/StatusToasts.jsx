@@ -51,8 +51,11 @@
 //                    the only cue that the optimizer moved OTHER bookings.
 //                    App passes it when a reshuffle actually happened.
 //  dragMsg         — v17.0.0 {text, good} | null (timeline drag&drop feedback)
-//  (permMsg left in v18.4.5: a refusal has its own layer, RefusalToast, above
-//   every modal — in here it was drawn under the dialog it was raised from.)
+//  refusal         — v19.3.0: a refusal stands over this slot (`refusalOver`). It has
+//                    its own layer, RefusalToast, above every modal, since v18.4.5:
+//                    in here it was drawn under the dialog it was raised from. But
+//                    that layer lets taps through, so with the Undo pill left under
+//                    it, a tap on the message took the last move back, unseen
 //  reshuffled      — the post-save flag
 //  reshuffledMsg   — "Tables re-optimised." / "Booking saved." / "No tables needed moving." (computed in
 //                    App — it reads optimizerActiveFor(viewDate, autoOptimizer))
@@ -98,7 +101,7 @@ function toast(tone, body, opts) {
   return <ToastPill tone={tone} busy={busy} style={styleOverrides}>{body}</ToastPill>;
 }
 
-export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
+export function StatusToasts({refusal,bookingsReady,loadStalled,reloading,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
   // v17.8.0: the "Couldn't load bookings" node USED to live here. It moved to
   // NotificationStrip (see appBannerSections) in the strip audit: it is the one
   // message this layer carried that neither passes on its own nor can be acted
@@ -112,6 +115,8 @@ export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reco
   // top one changes, the old floats out as the new floats in; they overlap in
   // the same grid cell (gridArea 1/1) so the swap is a crossfade in place.
   const statusToasts=[
+    // First and with nothing to draw: the message is in its own layer, over this one.
+    {key:"refusal",on:refusal,node:null},
     // Connection-shaped toasts borrow the header dot's OWN tokens, so
     // "connecting" and "connected" are literally the same amber and green the
     // user already reads in the connection dot.
