@@ -6,33 +6,24 @@
 // it was the first half of TimelineView.jsx.)
 
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
-import { OPEN, GRID_CLOSE, BLOCK_BG, BLOCK_INK, S, R, M, FW, IC, SP, exitHold } from "../lib/constants";
+import { OPEN, GRID_CLOSE, BLOCK_BG, BLOCK_INK, M, FW, SP, exitHold } from "../lib/constants";
 import { useStatusFlow } from "../hooks/useStatusFlow";
 import { StatusFlow } from "./StatusFlow";
 import { toMins, toTime, pct } from "../lib/booking-logic";
 import { blockFace, blockSays } from "../lib/block-face";
-import { TL_MOVE, TL_SETTLE, HANDLE_W, OUT_GAP, TL_NORMAL } from "../lib/timeline-look";
+import { TL_MOVE, TL_SETTLE, HANDLE_W, TL_NORMAL } from "../lib/timeline-look";
 import { railFlagsOf, hasNoteCorner } from "./blockFlags";
 import { BlockLabel } from "./BlockLabel";
+import { SeatedOutline } from "./SeatedOutline";
+import { HandleFace } from "./HandleFace";
 import { CellChip } from "./CellChip";
-import { SizeRing, Presence, textWidth } from "./atoms";
-import { AssignIcon } from "./Icons";
+import { Presence, textWidth } from "./atoms";
 import { beginHold } from "../lib/holdSelection";
 import { pulse } from "../lib/haptics";
 import { dragHoldMs } from "../lib/drag-hold";
 import { edgeVelocity, edgeStep, scrollParentY, scrollBounds, scrollBoundsX, dropY, rowTopOf } from "../lib/edge-scroll";
 import { dragAxis, draggedStart } from "../lib/cell-offer";
 
-function HandleFace({ show, right, ink, rule }) {
-  return (
-    <div aria-hidden="true" style={{
-      position: "absolute", top: 0, bottom: 0, right, width: HANDLE_W, boxSizing: "border-box",
-      display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none",
-      color: ink, borderLeft: "2px solid " + rule,
-      opacity: show ? 1 : 0, transition: "right " + M.shift + ", opacity " + M.move
-    }}><AssignIcon size={IC.control} /></div>
-  );
-}
 let nameFamily = null;
 function nameWidth(name, size) {
   if (typeof document === "undefined") return 0;
@@ -77,7 +68,7 @@ export function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, tod
     b, { nowMins, today, totalMins, pxPerMin, roomPx, sz },
     { warn, clash, late, flags: railFlagsOf(b, noShows, warn, currency), showChip, freeMin, namePx: nameWidth(b.name, sz.name) }
   );
-  const { left, w, rim, fold, seated, restPx, nameOut, ringOut, hasHandle, overPx } = face;
+  const { left, w, rim, fold, seated, hasHandle, overPx } = face;
 
   // v18.3.0 (O1): a block that UNMOUNTS while holding focus hands it to the grid
   // scroller — WaitGhost's focusFallbackRef, moved to where focus actually is.
@@ -697,36 +688,9 @@ export function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, tod
       <BlockLabel b={b} live={live} face={face} says={says} showChip={showChip} freeMin={freeMin} clash={clash} tags={tags} sz={sz} leaving={leaving} onOpen={handleClick} />
       <HandleFace show={hasHandle} right={overPx} ink="inherit" rule="var(--blk-rule)" />
       </div>
-      {/* v19.2.0 (Patryk): the rest of the booked time: its dashed outline, the name and the
-          size while the block has no room for them, and the part of the button the block has
-          not reached. A child of the block, so a tap, a hold and a drag anywhere on it are
-          the block's, and it goes where the block goes: a drag, a drop, a swap, a hover. In a List card's ink, since it stands on the
-          card. Mounted from the tap (`live`) at no width, in px, and eased as the block's
-          own width is, so its right edge never moves while the block draws back. The block's
-          own label says the name, so this is not said twice. */}
-      {seated || live.status === "seated" ? (
-        <div aria-hidden="true" style={{
-          position: "absolute", top: 0, bottom: 0, left: "calc(100% + " + (rim ? 3 : 0) + "px)", width: restPx,
-          overflow: "hidden", color: S.text, transition: "width " + M.shift
-        }}>
-          {/* The booked time's dashed outline. It comes as the block draws back and goes from
-              the tap, never under a block that is still whole. */}
-          <div style={{
-            position: "absolute", inset: 0, boxSizing: "border-box", borderRadius: "0 10px 10px 0",   /* @canvas */
-            border: "2px dashed " + BLOCK_BG.seated, borderLeft: 0,
-            opacity: seated && live.status === "seated" ? 1 : 0, transition: "opacity " + M.move
-          }} />
-          <div style={{
-            position: "absolute", top: 0, bottom: 0, left: OUT_GAP, width: Math.max(0, restPx - 2 * OUT_GAP - (hasHandle ? HANDLE_W : 0)),
-            display: "flex", alignItems: "center",
-            opacity: nameOut ? 1 : 0, transition: "opacity " + M.move + (nameOut ? " var(--t-move)" : "")
-          }}>
-            <span style={{ minWidth: 0, fontSize: sz.name, fontWeight: FW.bold, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.name}</span>
-            {ringOut ? <SizeRing n={b.size} rim="var(--chip-neutral-border)" style={{ marginLeft: 6, ...sz.ringStyle }} /> : null}
-          </div>
-          <HandleFace show={hasHandle && live.status === "seated"} right={0} ink="inherit" rule={BLOCK_BG.seated} />
-        </div>
-      ) : null}
+      {/* The rest of the booked time (SeatedOutline.jsx): a child of the block, so nothing the
+          block does leaves it behind. Mounted from the tap (`live`). */}
+      {seated || live.status === "seated" ? <SeatedOutline b={b} live={live} face={face} sz={sz} /> : null}
       {/* The manual-assign button: one real <button> over the two drawings of it, so its
           place is one place whichever of them shows. v17.12.0: OUTSIDE the button-role
           wrapper, whose children are presentational. The UA look is reset; the block lifts

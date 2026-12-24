@@ -45454,3 +45454,9 @@ the flags, on one line or two, with the wrapper that is the block's button for a
 and decides nothing. The status mark's own check follows it (`tests/a11y.test.js`).
 
 *Gate (commit 30):* main entry 614.69 kB / 189.80 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 31 — the seated outline is a part of its own (#17).** `SeatedOutline.jsx`, still the block's child, and `HandleFace.jsx`, the
+drawing of the Assign button that the block and the outline both hold. The test that kept the outline inside the block reads
+where it is mounted now.
+
+*Gate (commit 31):* main entry 614.79 kB / 189.78 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.

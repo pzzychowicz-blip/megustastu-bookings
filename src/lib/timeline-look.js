@@ -116,8 +116,7 @@ export function shortChipFits(widthPx, clash, sz) {
   return widthPx >= sz.chipPx + sz.nameMinPx * SHORT_NAME + sz.ringPx + STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0);
 }
 
-// The button as it is drawn. It is drawn twice, white on the block and in the card's ink in
-// the outline, both held at the same place, so the block's edge turns the one into the other.
+// The Assign button's width as it is drawn (HandleFace.jsx), and the gap before it.
 export const HANDLE_W = 42;
 export const HANDLE_GAP = 4;
 // A seated party's name in its outline (`nameOutside`): its inset from the block's end.

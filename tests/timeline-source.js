@@ -15,6 +15,8 @@ export const BLOCK_FILES = [
   "lib/block-face.js",
   "components/TimelineBlock.jsx",
   "components/BlockLabel.jsx",
+  "components/SeatedOutline.jsx",
+  "components/HandleFace.jsx",
 ];
 // The view the blocks stand in. TimelineView.jsx stays last: a slice from
 // `export const TimelineView` runs to the end of it and of nothing else.

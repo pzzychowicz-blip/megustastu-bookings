@@ -210,11 +210,11 @@ describe("two-line blocks", () => {
     expect(nameOutside(-40, -30, 78), "overstayed: there is no outline left").toBe(false);
   });
   it("that label is the block's own child, so a tap, a hold and a drag on it are the block's", () => {
-    const at = tv.indexOf("{seated || live.status === \"seated\" ? (");
-    const block = tv.indexOf("return (", tv.indexOf("const handlers = leaving"));
-    expect(at).toBeGreaterThan(block);
-    expect(tv.slice(at, at + 900)).toContain('left: "calc(100% + " + (rim ? 3 : 0) + "px)", width: restPx');
-    expect(tv.slice(at, at + 900), "said by the block's own label, not twice").toContain("<div aria-hidden=\"true\"");
+    const block = tv.slice(tv.indexOf("ref={elRef}"), tv.indexOf("<Presence\n", tv.indexOf("ref={elRef}")));
+    expect(block, "between the block's own tag and its button's, which closes it").toMatch(/\{seated \|\| live\.status === "seated" \? <SeatedOutline [^>]*\/> : null\}[\s{}]*<button[\s\S]*?\/>\s*<\/div>[\s{}]*$/);
+    const outline = tv.slice(tv.indexOf("function SeatedOutline("));
+    expect(outline).toMatch(/return \(\s*<div aria-hidden="true" style=\{\{/);
+    expect(outline.slice(0, 900)).toContain('left: "calc(100% + " + (rim ? 3 : 0) + "px)", width: restPx');
   });
   // The figures are the drawn ones: a 90-minute booking is 162px at 1.5x and 131px at 1x.
   it("the Assign button is at the booked end from the first minute to the last (Patryk)", () => {
