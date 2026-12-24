@@ -45460,3 +45460,9 @@ drawing of the Assign button that the block and the outline both hold. The test 
 where it is mounted now.
 
 *Gate (commit 31):* main entry 614.79 kB / 189.78 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 32 — a block's hold and drag are a hook (#17).** `useBlockDrag`: the status card's hold, the drag to another table or time,
+the edge scroll, Escape and the settle home, moved line for line. The block's element is the block's, so it hands the hook its ref.
+The drag's tests needed no edit but the file's name in the list, and the browser flows drag by a real finger.
+
+*Gate (commit 32):* main entry 615.23 kB / 189.98 kB gz, 6518 tests, browser flows 16, lint ✖ 60 (0 errors), check:style OK.
