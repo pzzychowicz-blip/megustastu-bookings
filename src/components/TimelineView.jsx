@@ -51,7 +51,7 @@ import { toMins, toTime, isIn, pct, liveBarDur, describeBooking, isReadableBlock
 import { railFlagsOf, dayFlagsOf, hasNoteCorner, RAIL_KEYS } from "./blockFlags";
 import { FoldRows } from "./FoldRows";
 import { noShowMap, identityKey, bookingTags, tagLine } from "../lib/customers";
-import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES } from "./atoms";
+import { Reveal, useFlip, SizeRing, ModalPresence, Presence, ALERT_TONES, textWidth } from "./atoms";
 import { TimelineZoomControls } from "./TimelineZoomControls";
 import { TimelineRowControls } from "./TimelineRowControls"; // v19.1.0
 import { RowEdge } from "./RowEdge"; // v19.1.0
@@ -68,7 +68,7 @@ import { pulse } from "../lib/haptics";
 import { dragHoldMs } from "../lib/drag-hold";
 import { EmptyDay } from "./EmptyDay";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { visibleRail, twoLineBlock } from "../lib/block-layout";
+import { visibleRail, twoLineBlock, nameOutside } from "../lib/block-layout";
 import { useRowFit } from "../hooks/useRowFit";
 import { FIT_ROW_MIN } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, unplacedHeight } from "../lib/unplaced";
@@ -219,6 +219,16 @@ function chipRoomFor(b, noShows, warn, clash, sz) {
 const SHORT_NAME = 0.85;   // of the name's floor: Larger text needs 9px less than it
 const SHORT_END = 6;       // what the button leaves behind it, between the status and the edge
 const waiting = (b) => b.status === "confirmed" || b.status === "pending";
+// v19.2.0: a seated party's name in its outline (`nameOutside`). The label's inset from the
+// block's end, and the least a block needs to draw its status mark and the button both.
+const OUT_GAP = 8;
+const HANDLE_ROOM = STATUS_PX + HANDLE_PX + SHORT_END;
+let nameFamily = null;
+function nameWidth(name, size) {
+  if (typeof document === "undefined") return 0;
+  if (!nameFamily) nameFamily = getComputedStyle(document.body).fontFamily;
+  return textWidth(String(name || ""), FW.bold, size + "px", nameFamily);
+}
 function shortChipFits(widthPx, clash, sz) {
   return widthPx >= sz.chipPx + sz.nameMinPx * SHORT_NAME + sz.ringPx + STATUS_PX + SHORT_END + (clash ? CLASH_PX : 0);
 }
@@ -378,18 +388,32 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
   // takes the name's place in this sum, and the ring and flags still drop in the
   // ladder's order.
   const twoLine = !sz.short && twoLineBlock(b.status, showChip);
-  const hasHandle = !sz.short || !waiting(b) || d * pxPerMin >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz);
+  // v19.2.0 (Patryk): a party that has just sat down has its name in the outline, and its
+  // block, a few pixels wide, draws the status mark alone until the button fits too.
+  const blockPx = d * pxPerMin;
+  const bookedMins = b.originalDuration || b.duration;
+  const outsidePx = b.status !== "seated" ? 0 : (bookedMins - d) * pxPerMin - 2 * OUT_GAP;
+  const fullName = nameWidth(b.name, sz.name);
+  const nameOut = b.status === "seated" && nameOutside(
+    blockPx - HANDLE_PX - STATUS_PX - SHORT_END - (clash ? CLASH_PX : 0) - (freeMin != null ? sz.freePx : 0),
+    outsidePx, fullName
+  );
+  // The ring goes where the whole name still fits beside it, or where the name is cut anyway.
+  const outRoom = outsidePx - sz.ringPx;
+  const ringOut = outRoom >= fullName || (outsidePx < fullName && outRoom >= sz.nameMinPx);
+  const hasHandle = nameOut ? blockPx >= HANDLE_ROOM + (clash ? CLASH_PX : 0)
+    : !sz.short || !waiting(b) || blockPx >= chipRoomFor(b, noShows, warnings[b.id], !!clash, sz);
   const handlePx = hasHandle ? HANDLE_PX : SHORT_END;
-  const nameFloor = hasHandle ? sz.nameMinPx : sz.nameMinPx * SHORT_NAME;
+  const nameFloor = nameOut ? 0 : hasHandle ? sz.nameMinPx : sz.nameMinPx * SHORT_NAME;
   // On two lines the name starts where the fold is, and its inset is the one-line
   // block's (Patryk), so the fold gives way. A 3px border takes it further in,
   // because the fold is clipped to the padding box while the name moves with it.
   const fold = !twoLine ? 14 : rim ? 8 : 11;
   const { showRing, flags: railFlags } = visibleRail(
-    d * pxPerMin,
+    blockPx,
     handlePx + (twoLine ? sz.lineTwoPx : nameFloor + (showChip ? sz.chipPx : 0)) + (freeMin != null ? sz.freePx : 0)
       + STATUS_PX + (clash ? CLASH_PX : 0),
-    sz.ringPx, FLAG_PX, allFlags
+    nameOut ? Infinity : sz.ringPx, FLAG_PX, allFlags
   );
   // v16.0.0: at-a-glance start-time chip. Compact translucent pill before the
   // name. The show/hide decision (`showChip`) is made ONCE at the TimelineView
@@ -1072,13 +1096,15 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
       style={{
         position: "absolute", top: 3, height: sz.rowH - 8 + "px",
         left, width: w,
-        background: bgc, borderRadius: 10, overflow: "hidden",   /* @canvas */
+        // v19.2.0: what must not leave the block is clipped by the box inside it, because
+        // the name's label stands beside the block and belongs to it.
+        background: bgc, borderRadius: 10,   /* @canvas */
         // v17.8.0: the block owns its ink; every text child inherits it via
         // currentColor. Every fill takes white today (see BLOCK_INK) — the
         // indirection is here because fill and ink are ONE decision, not
         // because the values currently differ.
         color: BLOCK_INK[live.status] || BLOCK_INK.confirmed,
-        display: "flex", alignItems: "center", boxSizing: "border-box",
+        boxSizing: "border-box",
         cursor: lifted ? "grabbing" : "pointer",
         // v18.3.0 (O1): the other half of "inert while leaving", as on the
         // ghost — a press aimed at the grid behind a fading block reaches it.
@@ -1117,6 +1143,7 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
         transition: tx ? "transform " + M.tap : lifted ? "none" : settling ? TL_SETTLE : TL_MOVE
       }}
     >
+      <div style={{ position: "absolute", inset: 0, borderRadius: "inherit", overflow: "hidden", display: "flex", alignItems: "center" }}>
       <StatusFlow flow={flow} onDone={flowDone} />
       {/* v15.8.2: top-LEFT dog-ear note marker (clear of the right-edge "=" handle). The
           block's overflow:hidden + borderRadius clip it into a clean folded corner. The
@@ -1203,8 +1230,9 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
           spacer element and no marginLeft:auto that would have to be moved onto
           whichever conditional flag happens to render first. */}
       <div style={{
-        flex: "1 1 0%", minWidth: 0, paddingLeft: 6, overflowX: "clip",
-        display: "flex", flexDirection: "column", position: "relative"
+        flex: "1 1 0%", minWidth: 0, paddingLeft: nameOut ? 0 : 6, overflowX: "clip",
+        display: "flex", flexDirection: "column", position: "relative",
+        opacity: nameOut ? 0 : 1, transition: "opacity " + M.move
       }}>
         <span style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
           <span style={{
@@ -1293,7 +1321,7 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
           // Always mounted, and folded to nothing where the row is short (`hasHandle`),
           // so it eases with the row that made or took its room.
           paddingBlock: 0, paddingInline: hasHandle ? 6 : 0, cursor: "pointer", position: "relative",
-          marginLeft: hasHandle ? 4 : SHORT_END, flexShrink: 0, overflow: "hidden",
+          marginLeft: hasHandle || nameOut ? 4 : SHORT_END, flexShrink: 0, overflow: "hidden",
           opacity: hasHandle ? 1 : 0, visibility: hasHandle ? "visible" : "hidden",
           transition: ["width", "padding", "margin", "border-width", "opacity", "visibility"].map((k) => k + " " + M.shift).join(", "),
           background: "none", border: 0, borderLeft: (hasHandle ? 2 : 0) + "px solid var(--blk-rule)",
@@ -1309,6 +1337,23 @@ function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, today, tot
       >
         <AssignIcon size={IC.control} />
       </button>
+      </div>
+      {/* v19.2.0 (Patryk): the name and the size beside a block that has no room for them,
+          inside the outline. A child of the block, so a tap, a hold and a drag on it are
+          the block's, and it travels with it. In a List card's ink, since it stands on the
+          card. Mounted from the tap (`live`), so it can wait for the block to draw back
+          and then fade in; it goes at once. The block's own label says the name, so this is not said twice. */}
+      {b.status === "seated" || live.status === "seated" ? (
+        <div aria-hidden="true" style={{
+          position: "absolute", top: 0, bottom: 0, left: "100%", width: Math.max(0, (bookedMins - d) / d) * 100 + "%",
+          paddingInline: OUT_GAP, boxSizing: "border-box", display: "flex", alignItems: "center",
+          color: S.text, pointerEvents: nameOut ? undefined : "none",
+          opacity: nameOut ? 1 : 0, transition: "opacity " + M.move + (nameOut ? " var(--t-move)" : "")
+        }}>
+          <span style={{ minWidth: 0, fontSize: sz.name, fontWeight: FW.bold, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.name}</span>
+          {ringOut ? <SizeRing n={b.size} rim="var(--chip-neutral-border)" style={{ marginLeft: 6, ...sz.ringStyle }} /> : null}
+        </div>
+      ) : null}
     </div>
     {/* v18.16.0: the time this drag would give the booking, with its table: the
         cell marker's chip, standing at the block's leading edge, which is the

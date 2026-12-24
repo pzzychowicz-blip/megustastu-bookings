@@ -1430,6 +1430,11 @@ it returns six expected lines: the three curve tokens and the scale's own histor
 - **A button that leaves a row fades first, then its room closes; one that comes gets its room while that closes,
   then fades in** (`RowSlot`'s `fade`), so no word is cut through and the row keeps its length.
 - **What folds inside a block closes on `--t-shift`, with its width**, never on a `Reveal`'s own 520ms.
+- **A party that has just sat down has its name and size in the outline, beside its block** (`nameOutside`):
+  the block is drawn at the minutes it has been there, and at the tablet's 1.5× no letter of a name fitted for
+  the first 35. It goes inside once the whole name fits there, or once there is more room inside than out. In
+  the List card's ink, because it stands on the card, not on the fill. Until the Assign button fits as well, the
+  block shows its status mark alone. It fades in after the block has drawn back, and out at once.
 - The seated outline is under the block from the tap, so the block uncovers it as it draws back.
 - A change during a wash starts a second one over the first, which goes on fading.
 - **One see-through fill at a time**: a block's fills are 85% opaque, so the crossing is one band holding both

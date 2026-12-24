@@ -44956,3 +44956,13 @@ opaque, so a block was a shade denser until the layer went. Now one band holds b
 band: the block's background takes the short fade it gets anyway.
 
 *Gate (commit 7):* main entry 580.40 kB / 177.44 kB gz, 6063 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 8 — a seated party's name in its outline (Patryk).** A block is drawn at the minutes the party has been there, so
+a party that had just sat down had no name: at 1.5x nothing of it for 35 minutes, 20 of its 78px at 50. While the block is
+too short the name and size stand beside it, inside the dashed outline (`nameOutside`, `lib/block-layout.js`), and go
+in when the whole name fits or there is more room inside. Measured after, at 1.5x: 78 of 78px from the first minute to
+15, 68 at 30, 65 at 45, 47 at 55, 47 inside at 65. The ink is the List card's: the seated green read 4.03:1 on the
+turnaround tail in Light. A tap on it opens the form, a right-click the status card, and a drag moves the block.
+Still short of room, as before: a name inside a block that also wears its "~15m", 25px at 1.5x and none at 1x.
+
+*Gate (commit 8):* main entry 581.59 kB / 177.78 kB gz, 6072 tests, lint ✖ 60 (0 errors), check:style OK.

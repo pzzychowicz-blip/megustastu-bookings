@@ -91,3 +91,23 @@ export function visibleRail(blockPx, fixedPx, ringPx, flagPx, flags) {
   );
   return { showRing, flags: list.filter((f) => kept.has(f.k)) };
 }
+
+/**
+ * v19.2.0 (Patryk): does a seated party's name stand BESIDE its block, inside the dashed
+ * outline of the time it booked?
+ *
+ * A seated block is drawn at the minutes the party has been there, so a party that had
+ * just sat down lost its name: at the tablet's 1.5x no letter of it showed for the first
+ * 35 minutes. Until the block has room the name takes the outline's, and it goes in when
+ * the whole of it fits there, or when there is more room inside than out. A party that
+ * has overstayed has no outline left, so its name is always inside.
+ *
+ * @param {number} insidePx   the room the block's own parts leave a name
+ * @param {number} outsidePx  the outline past the block's end, less the label's inset
+ * @param {number} namePx     the name's full width
+ */
+export function nameOutside(insidePx, outsidePx, namePx) {
+  return insidePx < namePx && outsidePx >= NAME_OUT_MIN && outsidePx > insidePx;
+}
+// Under three letters and an ellipsis is no name.
+const NAME_OUT_MIN = 28;

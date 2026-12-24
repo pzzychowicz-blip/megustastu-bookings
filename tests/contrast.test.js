@@ -1556,3 +1556,21 @@ describe("the alias resolver (v18.2.0)", () => {
     expect(() => resolveAliases({ "--a": "var(--b)", "--b": "var(--a)" })).toThrow(/cycle/);
   });
 });
+
+// v19.2.0 (Patryk): a seated party's name in its outline has no fill of its own: it is read
+// on the row, on an indoor row's tint, and on the turnaround tail, which starts where the
+// block ends and is the seated fill at 0.28.
+describe("a seated name in the outline", () => {
+  for (const [theme, vars] of Object.entries({ Light: LIGHT_VARS, Dark: DARK_VARS })) {
+    const card = over(parse(vars["--tl-card-bg"]), parse(vars["--bg-app"]));
+    const indoor = over(parse(vars["--tl-indoor-bg"].replace("var(--tbl-ind-rgb)", vars["--tbl-ind-rgb"])), card);
+    const fill = parse(vars["--block-seated"]);
+    const tail = over({ ...fill, a: fill.a * 0.28 }, indoor);
+    for (const [what, ground] of Object.entries({ "a row": card, "an indoor row": indoor, "the turnaround tail": tail })) {
+      it(`reads on ${what} in ${theme}`, () => {
+        const got = +ratio(parse(vars["--text-primary"]), ground).toFixed(2);
+        expect(got, `the seated name on ${what}, ${theme}: ${got}:1`).toBeGreaterThanOrEqual(NEED.label);
+      });
+    }
+  }
+});
