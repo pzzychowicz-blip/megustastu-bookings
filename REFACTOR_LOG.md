@@ -45101,3 +45101,11 @@ on the old version, was refused, and landed on the second try. Nothing is lost, 
 protects it, and not the gate. The notes say so now; whether the gate should wait for the server is for session 3.
 
 *Gate (commit 4):* main entry 581.88 kB / 177.74 kB gz (comments only), 6191 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 5 — a second message has its whole time (#6).** "Booking saved.", "Added to the waitlist." (two doors), the sync
+fix and "Reconnected" each left on a timer nobody stopped, so the one before took the next away with it. All of them, and
+the two that already restarted, go through `restart` (`lib/message-time.js`).
+Proof (`toast.py`, tablet, two parties seated 2.8s apart): the second message now stands 3.1s after its tap, fade
+included; it stood 350ms.
+
+*Gate (commit 5):* main entry 581.90 kB / 177.78 kB gz, 6200 tests, lint ✖ 60 (0 errors), check:style OK.

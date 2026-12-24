@@ -48,6 +48,7 @@ import {
   isStaleGap, replayOutcome, tellDiscarded, describeWrite, STALE_GAP_MS, MAX_RETRIES,
 } from "../lib/write-path";
 import { todayStr } from "../lib/day";
+import { restart } from "../lib/message-time";
 import { useAskAgain } from "./useAskAgain";
 
 // v17.10.1: how long `.info/connected` may stay false, with the page in the
@@ -150,6 +151,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
   // the very first successful Firebase connection (avoids a false flash on boot).
   const [isOnline, setIsOnline] = useState(true);
   const [reconnectShown, setReconnectShown] = useState(false);
+  const reconnectShownTimer=useRef(null);
   const hasConnectedRef=useRef(false);
   // v19.1.0 (Patryk): what the two buttons that ask the server again are waiting
   // for. `retryLoad` and `reconnectNow`, below, start them.
@@ -879,7 +881,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
         // connection on purpose, and "changes synced" then named nothing.
         if(!bookingsLoaded.current) return;
         setReconnectShown(true);
-        setTimeout(function(){setReconnectShown(false);},4000);
+        restart(reconnectShownTimer,function(){setReconnectShown(false);},4000);
       } else {
         if(hasConnectedRef.current) setIsOnline(false);
       }

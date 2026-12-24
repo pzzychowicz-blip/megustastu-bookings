@@ -295,6 +295,19 @@ describe("offline", () => {
     expect([stored("a").size, report.heard, hook.now.isOnline]).toEqual([6, ["landed"], true]);
   });
 
+  it("says it is back for four seconds, counted from the last time it came back", async () => {
+    const hook = await start();
+    const blip = async () => { await happens(() => wifiOff(b.server)); await happens(() => wifiOn(b.server)); await pass(100); };
+    await blip();
+    expect(hook.now.reconnectShown).toBe(true);
+    await pass(3500);
+    await blip();
+    await pass(3500);
+    expect(hook.now.reconnectShown).toBe(true);
+    await pass(500);
+    expect(hook.now.reconnectShown).toBe(false);
+  });
+
   it("two devices that each changed another booking both keep their change", async () => {
     const hook = await start();
     await happens(() => wifiOff(b.server));

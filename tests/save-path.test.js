@@ -2773,9 +2773,8 @@ describe("Add to waitlist is one party for one open of the form", () => {
       generalSettings: { pinnedCountries: ["ES"], phonePrefix: "+34" }, viewDate: TODAY,
       refused: () => false, later: () => () => {}, addToWaitlist: (e) => added.push(e.name),
       setShowForm: (v) => calls.push("setShowForm(" + v + ")"),
-      setWaitAddedShown: (v) => { if (v) calls.push("toast"); },
+      flashWaitAdded: () => calls.push("toast"),
       setErrorField: (v) => calls.push("setErrorField(" + v + ")"), setError: () => calls.push("setError"),
-      setTimeout: () => {},
     });
     return { fns, added, calls, guard };
   }
@@ -2803,8 +2802,7 @@ describe("Add to waitlist is one party for one open of the form", () => {
       generalSettings: { phonePrefix: "+34" }, refused: () => false, later: () => () => {},
       addToWaitlist: (e) => added.push(e.size),
       setShowWalkin: (v) => calls.push("setShowWalkin(" + v + ")"),
-      setWaitAddedShown: (v) => { if (v) calls.push("toast"); },
-      setTimeout: () => {},
+      flashWaitAdded: () => calls.push("toast"),
     });
     return { addWalkinToWaitlist, added, calls, ref };
   }

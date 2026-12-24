@@ -108,6 +108,7 @@ import { StatusToasts } from "./components/StatusToasts";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
+import { restart } from "./lib/message-time";
 import { pageW } from "./lib/page-size";
 import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
@@ -951,6 +952,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // visibility timer — so clearing it at +3000ms rewrote the text of a toast
   // that was still on screen for its exit. See `flash`.
   const [reshuffledMsg, setReshuffledMsg] = useState("");
+  const reshuffledTimer = useRef(null);
   // The undo pill's note, handed from `flash` to `armUndo` and consumed once.
   // It cannot be read live from `reshuffled` for the same reason the toast's
   // words cannot: the pill outlives that flag by `undoSecs` (10s default).
@@ -958,6 +960,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v15.6.1: transient banner shown when the post-sync reconciliation resolves
   // a same-table overlap that arrived via an offline multi-device merge.
   const [syncFix, setSyncFix] = useState(false);
+  const syncFixTimer = useRef(null);
   // v17.0.0 correction: drag&drop feedback toast — {text, good} or null.
   const [dragMsg, setDragMsg] = useState(null);
   const dragMsgTimer = useRef(null);
@@ -1505,6 +1508,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // scan budget cut its pass short, instead of blinking the banner row.
   const waitAvailRef = useRef({});
   const [waitAddedShown, setWaitAddedShown] = useState(false);
+  const waitAddedTimer = useRef(null);
   // ── v17.14.0: the four ✕-dismissal Sets, one mechanism ──────────────────────
   // `late` · `overlap` · `wait` · `clash` — see src/hooks/useDismissals.js for
   // the two lifecycles (three are emptied on a day change; `clash` prunes
@@ -1834,9 +1838,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // 3s bound the old live derivation had, now without the truncation.
     flashNoteRef.current=(k===true&&active)?"tables re-optimised":"";
     setReshuffled(k);
-    setTimeout(function(){setReshuffled(false);flashNoteRef.current="";},3000);
+    restart(reshuffledTimer,function(){setReshuffled(false);flashNoteRef.current="";},3000);
   }
-  function flashSyncFix(){setSyncFix(true);setTimeout(function(){setSyncFix(false);},4000);}
+  function flashSyncFix(){setSyncFix(true);restart(syncFixTimer,function(){setSyncFix(false);},4000);}
+  function flashWaitAdded(){setWaitAddedShown(true);restart(waitAddedTimer,function(){setWaitAddedShown(false);},3000);}
 
   // v15.6.1 — Post-sync conflict reconciliation.
   // v17.14.0: the DECISION moved to `src/lib/reconcile.js` — which dates are
@@ -2011,8 +2016,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     addToWaitlist(w.entry);
     saveGuardRef.current=DISPATCHED;
     setShowForm(false);
-    setWaitAddedShown(true);
-    setTimeout(function(){setWaitAddedShown(false);},3000);
+    flashWaitAdded();
   }
   // Same from the walk-in form (today, current draft time).
   function addWalkinToWaitlist(){
@@ -2023,8 +2027,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     onceWalkin(function(){
       addToWaitlist(waitlistEntry(Object.assign({},walkinForm,{date:todayStr(),preference:undefined}),{prefix:generalSettings.phonePrefix}).entry);
       setShowWalkin(false);
-      setWaitAddedShown(true);
-      setTimeout(function(){setWaitAddedShown(false);},3000);
+      flashWaitAdded();
     });
   }
 
@@ -2771,8 +2774,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function flashPerm(msg){
     const el=toastAnchorRef.current;
     setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,pageW(window))));
-    clearTimeout(permMsgTimer.current);
-    permMsgTimer.current=setTimeout(function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},3500);
+    restart(permMsgTimer,function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},3500);
   }
   // v19.0.0 phase 10: on a PIN device a refusal can become a question, when
   // somebody else on it holds the right: the approval dialog opens, they type
@@ -2832,7 +2834,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     flashPerm({text:approvalText(by.name,ask.lacks),good:true});
     ask.again();
   }
-  function flashDragMsg(text,good){setDragMsg({text:text,good:!!good});clearTimeout(dragMsgTimer.current);dragMsgTimer.current=setTimeout(function(){setDragMsg(null);},3500);}
+  function flashDragMsg(text,good){setDragMsg({text:text,good:!!good});restart(dragMsgTimer,function(){setDragMsg(null);},3500);}
   // v18.14.0 (H5): a drop, the picker's Save and Reshuffle can each move several
   // parties, and none of them could be taken back. Arming the Undo is the one
   // thing they share, so it lives here.
