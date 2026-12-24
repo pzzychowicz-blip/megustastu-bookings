@@ -45071,3 +45071,20 @@ the app reads them from this file too, but `vite.config.js` reads only the envir
 the build.
 
 *Gate (commit 2):* unchanged: 581.88 kB / 177.74 kB gz, 6079 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 3 — a database in memory, so a test can run the saving hooks (#14, first half).** Eleven hooks write to the
+database and no test had ever run one: their pure parts were tested and the hooks themselves read as text. `happy-dom` is
+a dev package now, switched on per file.
+The plan had a hand-written stand-in for `firebase/database`. Read against the SDK's source, too much of what the hooks
+stand on would have been a guess: `get()` of a watched path answers from the device's own memory and never asks the
+server; a refusal rolls back before its promise rejects; after a reconnect the listeners go out before the waiting
+writes, and `.info/connected` turns true before either is answered. So the SDK is the real one, on a `WebSocket` that
+ends in this process, and only the server is replaced. It applies `database.rules.json` itself.
+What holds it to the real one is `tests/memory-cases.js`: 43 writes with the verdict each must get, and one device's
+evening in the order it hears it, run on the stand-in by `npm test` and on Firebase's emulator by `npm run test:rules`.
+They agreed on the first run. Broken on purpose six ways, the cases caught four; the other two (a listener told
+"nothing" before what is stored, a rule that throws) were gaps in the cases, closed.
+A real database cannot be reached from it: the socket throws for any host it did not make.
+
+*Gate (commit 3):* main entry 581.88 kB / 177.74 kB gz (nothing the app ships changed), 6125 tests, rules 356, lint ✖ 60
+(0 errors), check:style OK.

@@ -116,7 +116,7 @@ report("style", style.ok, style.ok ? "0 violations" : style.lines[breach] ?? "no
 // ── The fifth gate ────────────────────────────────────────────────────────
 // The rules suite is a separate CI job, so nothing above can catch a rules
 // regression. It needs Java and firebase-tools, so it is named, not run.
-const RULES = ["database.rules.json", "tests/rules", "firebase.json", "vitest.rules.config.js"];
+const RULES = ["database.rules.json", "tests/rules", "tests/memory-cases.js", "firebase.json", "vitest.rules.config.js"];
 try {
   const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const base = git("merge-base", "origin/main", "HEAD");

@@ -5,8 +5,7 @@
 // the whole tree — turned any throw into an empty `#root`. A white screen on a
 // tablet, mid-service.
 //
-// This repo has no jsdom and no testing-library, and does not want them (CLAUDE.md
-// lists UI/component tests as out of scope). It does not need them here: an error
+// No test here mounts a component (tests/CLAUDE.md), and this one needs none: an error
 // boundary's two decisions are a static method and a `render()` that branches on
 // one state field, and both can be exercised by constructing the class directly
 // and reading the returned element tree. Nothing below mounts anything.
