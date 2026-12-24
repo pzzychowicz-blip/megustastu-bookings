@@ -45,7 +45,7 @@ import { spendApproval } from "../lib/approval";
 // this hook keeps the refs, listeners, effects and setState. See its header.
 import {
   buildPatch, patchSignature, isDuplicatePatch, writeGate,
-  isStaleGap, replayOutcome, tellDiscarded, describeWrite, STALE_GAP_MS, MAX_RETRIES,
+  isStaleGap, replayOutcome, tellDiscarded, describeWrite, withWarning, STALE_GAP_MS, MAX_RETRIES,
 } from "../lib/write-path";
 import { todayStr } from "../lib/day";
 import { restart } from "../lib/message-time";
@@ -325,16 +325,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
       // callers (not loaded, empty-array refusal, blocks rejected) unchanged.
       else{parkedRef.current=parkedRef.current.concat([item]);}
     });
-    // Added to a warning already showing, not over it (/code-review): the
-    // slot is one string, and a block edit's "please redo the change" would
-    // have gone undismissed the moment this spoke.
-    if(refusals.length){
-      const said=refusals.filter(function(m,i){return refusals.indexOf(m)===i;});
-      setWriteWarning(function(was){
-        const fresh=said.filter(function(m){return !was||was.indexOf(m)<0;});
-        return fresh.length?(was?was+" ":"")+fresh.join(" "):was;
-      });
-    }
+    if(refusals.length) setWriteWarning(function(was){return withWarning(was,refusals);});
     syncParked();
   }
   // Force-pull the server's current bookings + tableBlocks, replace local state,

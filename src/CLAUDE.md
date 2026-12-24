@@ -161,7 +161,7 @@ A wrong order throws during render and the build passes over it. `no-use-before-
 
 ### Unsaved-changes guard — every drafting surface registers
 Seven surfaces hold drafts: the booking form, the walk-in form, `ManualModal`'s picks, `ReminderEditor`, `BlockModal`, `SpecialDayModal` and Settings' text boxes. Each snapshots its opening draft and diffs (`sameDraft`, `lib/drafts.js`); **an untouched surface closes silently** (a confirm on every Cancel trains people to tap through it).
-- **`openForm` is the ONE door that sets the booking form's baseline** (`openWalkin` for the walk-in); any other `setForm` is an edit. Baselines are STATE (read in render).
+- **`openForm` is the ONE door that sets the booking form's baseline** (`openWalkin` for the walk-in); any other `setForm` is an edit, but for `useFollowRow`'s, which moves the baseline with it. Baselines are STATE (read in render).
 - A child that owns its draft reports `onDirty` up with an unmount cleanup `onDirty(false)`, or a closed modal leaves `beforeunload` armed.
 - **Flatten a nested draft before diffing** (`flatReminder()`): `sameDraft` falls back to key-order-sensitive `JSON.stringify`. Settings aggregates through `reportDirty(id, on)` backed by a **Set of ids, not a counter**; its reset lives in `closeSettings()`. Steppers and toggles commit per tap and are unguarded.
 - **A new drafting surface needs three things**: a baseline at its open site, its mount-site `onClose` pointed at a `requestClose*`, and that `requestClose*` named in `escapeAction` for its modal id (`tests/modal-stack.test.js` fails an id with none). Closes that already represent a decision keep the raw setter.
@@ -170,6 +170,13 @@ Seven surfaces hold drafts: the booking form, the walk-in form, `ManualModal`'s 
 Event handlers and async callbacks read `formRef.current` (always fresh), not `form`; the mirror is kept by an effect on `[form]`.
 
 **A handler that changes a form field and then saves must not save in the same breath** (v18.14.0): the field change fires the stale-error effect a commit later, which would clear whatever that save refused with. `pickPhoneCode` writes the number and arms a ref; an effect declared BELOW the stale-error effect resumes `doSave` or `addFormToWaitlist`. Effects run in declaration order, so that order is load-bearing (`tests/save-path.test.js`).
+
+### An open form and another device (v19.3.0, Patryk)
+Save used to write every field back as the form had it, so whatever another device had changed since the form opened was undone and nobody was told. `lib/draft-merge.js` holds the rules, `lib/booking-merge.js` what a booking is made of.
+- **The open form follows its row** (`useFollowRow`): a field nobody touched here takes the new value, in the draft and its baseline, and the line over the buttons names it. So `openForm` takes the row an edit opens on, and a save tells its own changes apart by the stored row.
+- **Save asks only where both changed one field** (`bothAsk`): after the field's own refusals, before the kitchen, the voucher and the seat, which its answer can change. The answer goes into the form and the save goes on from an effect (`resumeSaveRef`), for the reason above.
+- **`applyEdit` decides again for each attempt** (`attemptOn`), because a held or refused save meets newer data with its form closed: theirs stays for a field both changed, the rest is saved, and the strip names it. **What follows a landing reads `plan.landed()`, never the `fin` of the dispatch.**
+- **A new form field gets its line in `BOOKING_MERGE`, or in `NOT_MERGED` with the reason.**
 
 ### The app's name and the restaurant's name
 **Never compose one out of the other**, the root's rule; a FALLBACK from restaurant name to app name is fine. Four hand-typed copies of the app's name had drifted with no gate able to see it, so the seven that cannot import `APP_NAME` (`index.html` ×3, the manifest ×2, `public/sw.js` ×2) are pinned by site AND count in `tests/stylesheet.test.js`. The first guard claimed coverage it did not have: count, don't claim.

@@ -58,6 +58,7 @@ const PLAIN = {
   splitmenu: ["setSplitMenuFor", null],
   approve: ["setApproveAsk", null], // v19.0.0 phase 10: Escape is Cancel
   discard: ["setConfirmDiscard", null],
+  bothchanged: ["setBothChanged", null], // v19.3.0 (#2): Escape is Back, to the form
   reminderdel: ["setConfirmReminderDel", null],
   roles: ["setRolesFor", null],
   activity: ["setActivityOpen", null],
@@ -116,7 +117,7 @@ describe("enterAction", () => {
 
   it("Enter's order is its own, and every id in it is a modal", () => {
     // Deliberately not MODAL_Z reversed: unifying the two would be a keyboard change.
-    expect(MODAL_ENTER_ORDER).toEqual(["approve", "discard", "reminder", "reminderdel", "manual", "kitchen",
+    expect(MODAL_ENTER_ORDER).toEqual(["approve", "discard", "bothchanged", "reminder", "reminderdel", "manual", "kitchen",
       "reshuffle", "del", "prefpicker", "walkin", "form"]);
     MODAL_ENTER_ORDER.forEach((id) => expect(MODAL_Z).toContain(id));
   });
@@ -152,6 +153,12 @@ describe("enterAction", () => {
   it("Enter does nothing while an approval is asked for, whatever is under it", () => {
     expect(press("approve", { confirmDel: "b1" })).toEqual({ calls: [], prevented: 0 });
     expect(MODAL_ENTER_ORDER[0]).toBe("approve");
+  });
+  // v19.3.0 (#2): the Enter that saved the form is often still going down when the window
+  // opens over it, and neither of its two values is the one a key should pick.
+  it("Enter picks neither value when both devices changed one field", () => {
+    expect(press("bothchanged", { form: { date: "2026-11-02" } })).toEqual({ calls: [], prevented: 0 });
+    ["form", "reminder"].forEach((id) => expect(MODAL_ENTER_ORDER.indexOf("bothchanged")).toBeLessThan(MODAL_ENTER_ORDER.indexOf(id)));
   });
   it("the manual picker keeps its own Enter, and an id outside the order does nothing", () => {
     expect(press("manual")).toEqual({ calls: [], prevented: 0 });

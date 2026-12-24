@@ -76,6 +76,7 @@ import { stepPress } from "../lib/keyboard";
 import { normalizePhone, formatPhone, hasRealPhone, customerIndex, searchCustomers, searchGuestsByName, matchCustomerFor, identityKey, findPhoneOverlaps, regularChipLabel, DEFAULT_REGULAR_MIN } from "../lib/customers";
 import { ALERT_TONES, BusyMark, Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkArea, mkSel, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence } from "./atoms";
 import { AvailLine } from "./AvailLine";
+import { ChangedLine } from "./ChangedLine";
 import { TimeChip } from "./TimeChip";
 import { AlertPanel, AlertRow } from "./AlertPanel";
 import { NOTIF_GUTTER, NOTIF_PAD_X } from "./NotificationStrip";
@@ -143,6 +144,7 @@ export function BookingFormModal({
   swap = null,                    // v18.4.10: the live swap (`swapAffected`), for `pickedRefusal`
   tagList = null,                 // v18.5.0: settings/tags — the chips this form offers
   phonePrefix = "",               // v18.5.0: settings/general — a bare prefix is no number (`enteredPhone`), as the save reads it
+  changed = null, gone = "",      // v19.3.0 (#2): what another device changed on this booking (ChangedLine)
 }){
   // ── Build form ─────────────────────────────────────────────────────────────
   // Pre-E1, these all lived inline in BookingApp's body. Moved here because
@@ -1048,6 +1050,10 @@ export function BookingFormModal({
   const origPendingBooking=editId?bookings.find(function(b){return b.id===editId&&b.status==="pending";}):null;
   const footerEl=(
     <>
+      {/* v19.3.0 (#2): what another device has changed on this booking since the form
+          opened. First, over the refusal and the availability line, which are about
+          Save. Its sentence for a booking that has gone gives way to Save's own. */}
+      <ChangedLine line={changed} gone={gone&&!error?gone:""} />
       {errorEl}
       {/* v18.14.0 (H3): the live region stays mounted for the reason `errorEl`'s
           does: a region that arrives holding its message says nothing. A named

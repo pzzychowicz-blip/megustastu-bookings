@@ -12,6 +12,8 @@ import { bench, happens, mountHook, pass, sleep } from "./hook-rig.js";
 import { booking } from "./memory-cases.js";
 import { usePersistence } from "../src/hooks/usePersistence.js";
 import { histEntry } from "../src/lib/booking-logic.js";
+import { applyEdit } from "../src/lib/booking-save.js";
+import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { NOT_LOADED_TEXT, removesEveryText } from "../src/lib/dbError.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
@@ -317,6 +319,28 @@ describe("offline", () => {
     await happens(() => wifiOn(b.server));
     await pass(1000);
     expect([onScreen(hook), stored("a").size, stored("b").size]).toEqual(["Ana 6, Ben 8", 6, 8]);
+  });
+
+  // v19.3.0 (#2, Patryk): the form's own save, handed over as App does. Its form has long
+  // closed when it meets what another device did to the same booking.
+  it("an edit that waited keeps both devices' changes, and theirs where both changed one thing", async () => {
+    const hook = await start();
+    const rows = hook.now.bookings;
+    const plan = applyEdit({
+      id: "a", draft: { ...draftFromBooking(rows.find((x) => x.id === "a")), size: 6, notes: "window" }, list: rows, live: rows,
+      blocks: [], swap: null, autoOptimizer: false, today: "2027-01-15", nowMins: SIX, phonePrefix: "", getUser: () => "me@mgt.test", tagList: null,
+    });
+    const ended = [];
+    await happens(() => wifiOff(b.server));
+    await hook.run((h) => h.saveBookings(plan.next, false, { replayRefusal: plan.replayRefusal, onLanded: () => ended.push(plan.landed()) }));
+    expect(onScreen(hook)).toBe("Ana 6, Ben 4");
+    b.server.device("u2").change("bookings", "a", { size: 3, status: "seated", deposit: 20 });
+    await happens(() => wifiOn(b.server));
+    await pass(5000);
+    expect(sent()).toEqual(["refused bookings/a", "took bookings/a"]);
+    expect(stored("a")).toMatchObject({ size: 3, status: "seated", deposit: 20, notes: "window" });
+    expect(onScreen(hook)).toBe("Ana 3, Ben 4");
+    expect(ended.map((end) => end.kept.map((k) => [k.key, k.mine.size, k.theirs.size]))).toEqual([[["size", 6, 3]]]);
   });
 
   // By then the SDK waits five minutes between two tries. Four moments spread over those

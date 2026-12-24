@@ -45,4 +45,4 @@ export function statusTap(id, now = performance.now()) {
 // top of the modal stack, and each action asks `armSettled()` as it is tapped. Inside
 // the handler, not through a wrapper called in render: that made the React Compiler
 // give up on BookingApp, 21 lint errors for one helper.
-export const CONFIRM_MODALS = ["discard", "del", "cancel", "reminderdel", "reshuffle", "wadelete", "waarchive"];
+export const CONFIRM_MODALS = ["discard", "del", "cancel", "reminderdel", "reshuffle", "wadelete", "waarchive", "bothchanged"];

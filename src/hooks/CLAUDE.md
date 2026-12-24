@@ -40,6 +40,8 @@ gotchas. **Five of the saving hooks are RUN by `tests/use-*.test.js`** (v19.3.0;
 
 - **useWalkin.js** — the walk-in draft and its handlers; the record it writes is `walkinBooking` (`lib/booking-save.js`). `doSaveWalkin` keeps the commit-once guard (`onceWalkin` lends it to App's Add to waitlist), both refusals, the write (`prev.concat([nb])`, which `tests/submit-guard.test.js` reads) and the close. `walkinBaseline` is STATE set in `openWalkin` only (→ `walkinDirty`). Visibility is App's modal stack; the draft stays here.
 
+- **useFollowRow.js** (v19.3.0, Patryk) — an open form kept in step with the stored row it edits (`followRow`, `lib/draft-merge.js`). **It adjusts the caller's states during the render that brings the row**, not in an effect, which would paint the old value once and leave a press in that frame a draft older than the bookings it is saved on. A row that is gone, or whose guest was erased, is passed as null: Save refuses it by name. `tests/use-follow-row.test.js`.
+
 - **useWinW.js** — the page's width.
 - **useWinH.js** — the page's height, for the WhatsApp inbox (`INBOX_COMPACT_HEIGHT`) and App (`isCompact`). **Both ask `lib/page-size.js`, never `innerWidth` / `innerHeight`** (v19.1.0), and this one hears the page grow back from `visualViewport`: an iOS keyboard that goes sends the window no `resize`, so an iPad turned with one up would stay compact.
 

@@ -1226,6 +1226,15 @@ voucher, Backup, the log, Remove person and the invitations, WhatsApp's Disconne
   dialog (Patryk).
 - Ctrl+Z / ⌘Z does the same while Settings is open, never inside a text box.
 
+### Two devices, one form (v19.3.0, Patryk)
+
+What another device changes while a form is open shows at once in every field nobody has touched here, and a
+line over the buttons says who, when and what (`ChangedLine`: History's mark, the lead in bold). A record
+deleted there is said in the same place, as a refusal. **Save stops only where both changed one field**
+(`BothChangedModal`): Mine beside Theirs, and ONE answer for all of it. Keep theirs and Save mine are both
+solid, because neither is the safe one; Back, Escape and the scrim go to the form, and Enter does nothing. Two
+notes that were only added to are both kept, theirs first, and nothing is asked.
+
 ### The lock screen (v19.0.0)
 
 PIN login's lock (`LockCover`, `LockScreen`, `PinPad`). **A SCREEN, not a modal**: it covers the whole app on

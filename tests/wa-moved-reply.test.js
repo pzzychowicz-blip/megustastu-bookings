@@ -364,8 +364,10 @@ describe("App calls it where a write has landed, and nowhere else", () => {
   });
   it("the form: inside its write's onLanded, only for an edit that moved the guest's time", () => {
     const fn = APP.slice(APP.indexOf("function doSaveEdit("), APP.indexOf("function standingOn("));
-    expect(fn).toContain("const moved=movedSlot(bookings.find(function(b){return b.id===id;}),plan.fin.find(function(b){return b.id===id;}));");
-    expect(fn).toMatch(/moved\?\{onLanded:function\(\)\{\s+const said=draftMoved\(id,moved\);\s+if\(said&&!noteUndo\(pill,said\.pill\)\) flashDragMsg\(said\.toast,said\.good\);\s+\}\}:null/);
+    // v19.3.0 (#2): as the write that landed found the booking and left it, since a save
+    // sent again on newer data may have kept the time another device set.
+    expect(fn).toMatch(/onLanded:function\(\)\{\s+const end=plan\.landed\(\);/);
+    expect(fn).toMatch(/const said=draftMoved\(id,movedSlot\(end\.before,end\.after\)\);\s+if\(said&&!noteUndo\(pill,said\.pill\)\) flashDragMsg\(said\.toast,said\.good\);/);
     expect(fn, "the pill is this edit's own").toContain('if(ok&&plan.changed) pill=armUndo(undoDelta(bookings,plan.fin),editId,"edit",false);');
     expect(fn.indexOf("draftMoved(")).toBeGreaterThan(fn.indexOf("onLanded:function(){"));
   });

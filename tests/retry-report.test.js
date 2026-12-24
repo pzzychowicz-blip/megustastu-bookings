@@ -43,8 +43,9 @@ describe("a queued bookings write keeps its report", () => {
   });
   it("the drain asks replayOutcome on the mirror, and shows what it refuses", () => {
     expect(DRAIN).toContain("replayOutcome(item,bookingsRef.current)");
-    // Added to a warning already on screen, never over it: the slot is one string.
-    expect(DRAIN).toMatch(/if\(refusals\.length\)\{[\s\S]*setWriteWarning\(function\(was\)\{[\s\S]*return fresh\.length\?\(was\?was\+" ":""\)\+fresh\.join\(" "\):was;/);
+    // Added to a warning already on screen, never over it: the slot is one string
+    // (`withWarning`, tests/write-path.test.js; v19.3.0, shared with App's late save).
+    expect(DRAIN).toContain("if(refusals.length) setWriteWarning(function(was){return withWarning(was,refusals);});");
   });
 });
 
@@ -211,7 +212,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // v18.16.0: the report gains an `onLanded` when the edit moved the guest's
     // time (a WhatsApp guest's reply is drafted there); `id` is `editId`, read
     // once above the call.
-    ["the form's edit", "saveBookings(plan.next,false,Object.assign({subject:id,replayRefusal:plan.replayRefusal},moved?{onLanded:"],
+    ["the form's edit", "saveBookings(plan.next,false,{subject:id,replayRefusal:plan.replayRefusal,onLanded:"],
     // v18.5.1 (#17): reassign hands over `planReassign`'s transform too, told
     // apart by the error it cleared on the next line; since v18.17.0 (K) its
     // refusal is the toast, the line went, and it is told apart by the flash.

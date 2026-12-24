@@ -102,6 +102,9 @@ export const MODAL_Z=[
   "specialday",
   "reminderdel", // renders above Settings in DOM order…
   "reminder",    // …and the editor is checked before it (v14 p7 order, kept)
+  // v19.3.0 (#2): "Changed on another device too", z=260 like the one below, and raised
+  // like it by the form under it: the booking's, or the reminder editor's over Settings.
+  "bothchanged",
   "discard",     // z=260 — raised by the surface below it, so it must be near the top
   // v19.0.0 phase 10: a manager's approval (ApprovalModal), z=270. It can be asked
   // from any surface a refusal comes from, the Settings and Voucher ones included.

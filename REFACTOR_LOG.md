@@ -45174,3 +45174,30 @@ Proof (`undo-tap.py`): the same tap leaves the party at table 2. `undo-c.py`: Un
 "Dark mode follows this device…".
 
 *Gate (commit 11):* main entry 582.39 kB / 178.20 kB gz, 6259 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 12 — two devices can change one booking (#2, the edit form; the window, the line and both rules are Patryk's
+choices from drawn pictures).** Save wrote every field back as the form had it. So a form that only added a note put a
+seated party back to Confirmed, undid another device's phone number, deposit and table, and revived a cancelled and a
+finished booking, all of it without a word (the scan's four cases, now `tests/booking-merge.test.js` turned round).
+Three versions of the booking settle it now (`lib/draft-merge.js`; what a booking is made of is `lib/booking-merge.js`,
+the words `lib/merge-copy.js`):
+- The open form follows the booking. A field nobody touched here shows the other device's value at once, and a line over
+  the buttons says "Ana changed this booking at 13:42: guests 6 → 5". A booking deleted there is said there too.
+- Where both changed one field, Save stops once: Mine beside Theirs, and Keep theirs, Save mine or Back. Asked before the
+  kitchen, the voucher and the seat, because its answer can change all three.
+- Notes both devices only added to are both kept. Occasion tags are a set, so both devices' taps apply.
+- A save that goes out late (offline, or refused once) finds its form closed and nobody to ask. Theirs stays for that one
+  field, the rest is saved, and the strip says "Nadia, 14:00: guests stayed 5, because Ana changed it too. Your 4 was not
+  saved."
+`applyEdit` used to decide once, at the press, and put those decisions on whatever the booking had become. Each attempt
+decides on the row it finds now (`editOn`), signed with who pressed Save and when. No snapshot of `save-path.test.js`
+moved in what is written: 37 lines gained the write's `onLanded`, which every edit has now, and three name the row the
+form opens on. One case came from reading my own change: Save & confirm sets a status no field holds, so a booking
+cancelled elsewhere while the kitchen question stood was revived; it is asked about now. And the strip's red line is
+added to, never overwritten (`withWarning`), since an evening offline can send several of these.
+Proof on DEV, as a second device: guests, time, name, notes and a delete, at 998 × 507 and 375 wide, light and dark; and
+the real saving hook offline against the real rules (`tests/use-persistence.test.js`). Of 25 faults put in by hand the
+tests caught 20; three more after sharper cases; one was a parameter nothing needed, which went; one changes nothing.
+
+*Gate (commit 12):* main entry 591.68 kB / 181.50 kB gz (+9.3 kB: the merge, its words and the window), 6324 tests, rules
+356, lint ✖ 60 (0 errors), check:style OK.

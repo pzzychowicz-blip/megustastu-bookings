@@ -167,7 +167,7 @@ describe("the booking form is wired to the guard", () => {
   });
 
   it("openForm resets the guard — the single door, per rule 3", () => {
-    const line = app.split("\n").find((l) => l.includes("function openForm(next)"));
+    const line = app.split("\n").find((l) => l.includes("function openForm(next,row)"));
     expect(line).toBeTruthy();
     expect(line).toContain("saveGuardRef.current=READY");
   });

@@ -82,8 +82,16 @@ import { undismissedClashes, clashByBooking, clashSpansByTable } from "./lib/cla
 import { draftFromBooking } from "./lib/booking-fields";
 // v18.3.4: the booking form's two saves as pure plans, the memo every save
 // transform shares.
-import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE } from "./lib/booking-save";
+import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE, ERASED_REFUSAL } from "./lib/booking-save";
 import { normalizePhone, guestTagMap, customerTagTap, GUEST_TAGS_UPDATED } from "./lib/customers";
+// v19.3.0 (#2): two devices, one booking. The open edit form follows what another device
+// changed and Save asks where both changed one thing; the rules are lib/draft-merge.js.
+import { startFollow, settleForSave, setBeside, answerClash } from "./lib/draft-merge";
+import { BOOKING_MERGE } from "./lib/booking-merge";
+import { changedLine, clashAsk, sameAsk, keptSentence } from "./lib/merge-copy";
+import { useFollowRow } from "./hooks/useFollowRow";
+import { withWarning } from "./lib/write-path";
+import { BothChangedModal } from "./components/BothChangedModal";
 import { joinPhone } from "./lib/phone-countries";
 import { sameDraft } from "./lib/drafts";
 import { draftPrefill } from "./lib/draft-check";
@@ -997,7 +1005,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // unsaved-changes baseline), so the guard cannot be left armed by a path
   // that forgot it — see src/lib/submitGuard.js, sequencing rule 3.
   const saveGuardRef = useRef(READY);
-  function openForm(next){saveGuardRef.current=READY;setFormBaseline(next);setForm(next);}
+  // v19.3.0 (#2): the stored row as the edit form last showed it, and what another device
+  // has changed on it since (`startFollow`, lib/draft-merge.js). null for a new booking.
+  const [formFollow, setFormFollow] = useState(null);
+  function openForm(next,row){saveGuardRef.current=READY;setFormBaseline(next);setForm(next);setFormFollow(startFollow(row));}
   // Which surface the discard confirm is asking about: "form" | "walkin" |
   // "manual" | "reminder" | "block" | "settings" | null. One shared modal, six
   // callers as of v17.8.0.
@@ -1033,6 +1044,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const swapAffected = liveSwap(swapPicked, swapPickedFor, form);
   const confirmKitchen = modalOpen.kitchen || null;
   const setConfirmKitchen = setModalFns.kitchen;
+  // v19.3.0 (#2): "Changed on another device too", asked by a save. Payload: `clashAsk`'s.
+  const bothChanged = modalOpen.bothchanged || null;
+  const setBothChanged = setModalFns.bothchanged;
+  // …and answered: the effect below the stale-error one goes on with the save.
+  const resumeSaveRef=useRef(false);
   // v18.0.0: the redeem prompt, raised BY a completion exactly as the kitchen
   // confirm is raised by a save. Payload: {id, status, from:"status"|"form"}.
   const voucherAsk = modalOpen.voucher || null;
@@ -1354,6 +1370,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // opens the form with the occasions a message named); a `const` read above its
   // declaration is the TDZ blank screen (src/CLAUDE.md).
   const { tagList, saveTagList, tagError, clearTagError } = useTagSettings();
+  // v19.3.0 (#2, Patryk): while the edit form is open, a field nobody touched here follows
+  // the other device at once, and the line over the buttons says so (`formChanged`). Not
+  // the row of a booking deleted or erased meanwhile: Save refuses those by name, and an
+  // erased guest's values are not what the form should be showing next (`formGone`).
+  const mergeCtx={prefix:generalSettings.phonePrefix,currency:generalSettings.currency,tagList:tagList,me:getUser(),roles:roles};
+  const formRow=showForm&&editId&&formFollow?bookings.find(function(b){return b.id===editId;})||null:null;
+  const formErased=!!formRow&&formRow.anonymized&&!formFollow.seen.anonymized;
+  const formGone=formErased?ERASED_REFUSAL:showForm&&editId&&formFollow&&bookingsReady&&!formRow?DELETED_NOW:"";
+  useFollowRow({spec:BOOKING_MERGE,follow:formFollow,setFollow:setFormFollow,row:formErased?null:formRow,draft:form,setDraft:setForm,baseline:formBaseline,setBaseline:setFormBaseline,ctx:mergeCtx});
+  const formChanged=formRow&&!formGone?changedLine(BOOKING_MERGE,formFollow,form,mergeCtx):null;
   const wa = useWhatsApp({
     enabled: whatsappOn,
     // v18.16.0: whose reply drafts a moved booking's new time is written into.
@@ -2323,7 +2349,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.3.4: the draft is the field table's (`draftFromBooking`), so a field the
   // form edits cannot be left out of what it opens with — the silent wipe
   // ROADMAP #13 named, where Save writes the gap.
-  function openEdit(b,changes,how){if(refused("bookingEdit",Object.assign({again:laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id),how)))return false;pendingWaitlistRef.current=null;openForm(changes?Object.assign(draftFromBooking(b),changes):draftFromBooking(b));setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
+  // v19.3.0 (#2): and it is the booking as it is STORED now, whatever version of it the
+  // caller was drawing, because that row is what the form's changes are told apart by.
+  function openEdit(b,changes,how){if(refused("bookingEdit",Object.assign({again:laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id),how)))return false;pendingWaitlistRef.current=null;const row=bookings.find(function(x){return x.id===b.id;})||b;openForm(changes?Object.assign(draftFromBooking(row),changes):draftFromBooking(row),row);setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
   // v18.5.1 (#17): WHAT the form opens with is `againDraft` (lib/booking-save.js),
   // which holds the reasoning: the planned time and length, the voucher that
   // follows a completed visit, the guest it joins. App keeps the door.
@@ -2502,13 +2530,19 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // its 10 seconds (measured on DEV, 2026-11-10; Patryk chose the pill). The
     // toast is what is left for a landing that finds the pill gone: a held save
     // arms none, and a slow one can outlast it.
+    // v19.3.0 (#2): both are read off the booking as the write that LANDED found it and
+    // left it (`plan.landed`). A save that was held or refused goes out again on newer
+    // data, where a time another device set may have stood, and the fields this save gave
+    // up to another device are named in the strip: the form is long closed.
     const id=editId;
-    const moved=movedSlot(bookings.find(function(b){return b.id===id;}),plan.fin.find(function(b){return b.id===id;}));
     let pill=null;
-    const ok=saveBookings(plan.next,false,Object.assign({subject:id,replayRefusal:plan.replayRefusal},moved?{onLanded:function(){
-      const said=draftMoved(id,moved);
+    const ok=saveBookings(plan.next,false,{subject:id,replayRefusal:plan.replayRefusal,onLanded:function(){
+      const end=plan.landed();
+      const kept=keptSentence(BOOKING_MERGE,[end.after.name,end.after.time].filter(Boolean).join(", "),end.kept,end.by,mergeCtx);
+      if(kept) setWriteWarning(function(was){return withWarning(was,[kept]);});
+      const said=draftMoved(id,movedSlot(end.before,end.after));
       if(said&&!noteUndo(pill,said.pill)) flashDragMsg(said.toast,said.good);
-    }}:null));
+    }});
     // WhatsApp sandbox: if this edit came from a modify request's "Apply
     // changes", auto-mark that request handled — but only on a real save.
     wa.completeModifyApply(editId, ok);
@@ -2614,7 +2648,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // effect would then clear any error this same save sets.
     const origB=editId?bookings.find(function(x){return x.id===editId;}):null;
     const forSave=draftForSave(formRef.current,statusOverrideRef.current,origB,generalSettings.pinnedCountries,generalSettings.phonePrefix);
-    const f=forSave.draft;
+    // v19.3.0 (#2): notes both devices only added to go out as one text, in `f` too.
+    const f=settleForSave(BOOKING_MERGE,formFollow,forSave.draft,mergeCtx).draft;
     // v17.12.0: cleared here, set only by a field's own refusal below, so the
     // form-level errors further down leave it null without having to say so.
     setErrorField(null);
@@ -2637,6 +2672,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // the form's availability line asks too, so the two cannot disagree.
       const pickedNo=pickedRefusal(saveLive,f,editId,tableBlocks,swapAffected,nowMins,today);
       if(pickedNo){setError(pickedNo);return;}
+      // v19.3.0 (#2, Patryk): a field this person and another device both changed. Asked
+      // before the money and the seat, which are asked of the status and the tables this
+      // answer may change. A booking that has gone is refused below, not asked about.
+      const ask=bothAsk();
+      if(ask){setBothChanged(ask);return;}
       // v18.0.0: the second hook point. AFTER validation and immediately before
       // the dispatch, so a form that is about to be refused for a missing name
       // never asks a money question first. Both entries to `doSave` pass
@@ -2717,12 +2757,40 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // which refuses it in its own order. The kitchen question used to come
     // first, answered for a save that could not go through.
     if(pickedRefusal(withClearedSeats(liveBookings),f,editId,tableBlocks,swapAffected,nowMins,today)){setConfirmKitchen(null);return doSave();}
+    // v19.3.0 (#2): so does one with a question of its own (`clashAsk`): its answer can
+    // change the time and the size the kitchen is asked about, and comes back here.
+    if(bothAsk()){setConfirmKitchen(null);return doSave();}
     // v18.6.0 (#17): whether to ask is `kitchenAsk` (lib/booking-save.js).
     const kitchenOrig=editId?bookings.find(function(b){return b.id===editId;}):null;
     if(kitchenAsk(f,kitchenOrig,bookings,editId)&&!confirmKitchen&&!planRefused()){
       setConfirmKitchen("form");return;
     }
     setConfirmKitchen(null);doSave();
+  }
+  // v19.3.0 (#2): what Save has to ask first, of the draft it would work on, or null.
+  // Nothing about a booking that has gone, which is refused by name instead.
+  function bothAsk(){
+    if(!editId||formGone) return null;
+    const f=draftForSave(formRef.current,statusOverrideRef.current,formRow,generalSettings.pinnedCountries,generalSettings.phonePrefix).draft;
+    return clashAsk(BOOKING_MERGE,statusOverrideRef.current?setBeside(formFollow,"status"):formFollow,f,mergeCtx);
+  }
+  // "Keep theirs" or "Save mine". The answer goes into the form and the save goes on from
+  // the effect further down, never from here (`resumeSaveRef`): it is a change of fields
+  // like a tapped country code's (`pickPhoneCode`). Asked again first: what was changed
+  // once more while the window stood is a question nobody has read yet.
+  function answerBoth(side){
+    if(!armSettled()||!bothChanged) return;
+    const now=bothAsk();
+    if(now&&!sameAsk(now,bothChanged)){markArmed();setBothChanged(now);return;}
+    const keys=bothChanged.keys;
+    const next=answerClash(BOOKING_MERGE,formFollow,formRef.current,formBaseline,keys,side);
+    // "Save & confirm" set the status beside the form. The answer puts it there, or drops it.
+    const pressed=statusOverrideRef.current;
+    if(pressed&&keys.indexOf("status")>=0){statusOverrideRef.current=null;if(side==="mine") next.draft=Object.assign({},next.draft,{status:pressed});}
+    if(side==="theirs"&&keys.indexOf("tables")>=0) setSwapAffected(null);
+    setBothChanged(null);
+    setForm(next.draft);setFormBaseline(next.baseline);setFormFollow(next.follow);
+    resumeSaveRef.current=true;
   }
 
   // v18.18.0 commit 15: the ONE door to the Reshuffle confirm. Reshuffle moves
@@ -3110,6 +3178,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     setConfirmReshuffle:setConfirmReshuffle,openReshuffle:openReshuffle,
     setConfirmCancel:setConfirmCancel,
     confirmKitchen:confirmKitchen,setConfirmKitchen:setConfirmKitchen,
+    setBothChanged:setBothChanged,
     setVoucherAsk:setVoucherAsk,
     setVoucherBack:setVoucherBack,
     setSeatNote:setSeatNote,
@@ -4086,6 +4155,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // whose own closure is declared below it (`doSave` reaches `armUndo`).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only the code's own change resumes; the door is read from its ref, and both doors read the form from formRef
   useEffect(function(){const door=resumeDoorRef.current;if(!door)return;resumeDoorRef.current=null;if(door==="waitlist") addFormToWaitlist();else doSave();},[form.phone]);
+  // v19.3.0 (#2): and `answerBoth`'s, here for the same two reasons. Through `save`, which
+  // asks about the kitchen with the answer in the form.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only an answer resumes, and every answer makes a new formFollow
+  useEffect(function(){if(!resumeSaveRef.current)return;resumeSaveRef.current=false;save(statusOverrideRef.current);},[formFollow]);
   const viewActionsRef=useRef({});
   viewActionsRef.current={full,setFullCard,onSetRowSize,onSetPlanWide,openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
     // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
@@ -4498,6 +4571,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         style={mkSolidBtn(S.accent)}
         title={"Go back to the changes, still unsaved"+keyHint("close")}
         onClick={function(){setConfirmDiscard(null);}}>Keep editing</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Unsaved changes</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>{(DISCARD_BODY[confirmDiscard]||"Your changes haven't been saved yet.")+" Discarding can't be undone."}</div></Overlay>:null}</ModalPresence></div>;
+
+  // v19.3.0 (#2): over the form that raised it.
+  const bothModal=<div style={{position:"relative",zIndex:260}}><ModalPresence show={!!bothChanged}>{bothChanged?<BothChangedModal
+    ask={bothChanged}
+    onBack={function(){setBothChanged(null);}}
+    onTheirs={function(){answerBoth("theirs");}}
+    onMine={function(){answerBoth("mine");}} />:null}</ModalPresence></div>;
 
   const manualModal=<ModalPresence show={!!manualBooking}>{manualBooking?<ManualModal
     booking={manualBooking}
@@ -4914,11 +4994,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               onOpenManualAssign={function(target){setManualTarget(target);}}
               onOpenHistory={function(){setShowHistory(true);}}
               onOpenCustomer={function(query,key){openCustomerCard(query,key);}}
+              changed={formChanged}
+              gone={formGone}
               covered={showSettings}
               onRequestCancel={function(id){setConfirmCancel(id);}}
               onRequestDelete={function(id){requestDelete(id);}}
               onAddToWaitlist={addFormToWaitlist}
-              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{discardModal}{approvalModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
+              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{bothModal}{discardModal}{approvalModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
           tableId={blockTarget}
           date={viewDate}
           blocks={tableBlocks}
