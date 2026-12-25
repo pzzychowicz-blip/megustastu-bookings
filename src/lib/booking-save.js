@@ -242,8 +242,9 @@ export function goneRefusal(id,list){
 // is where it is, and what somebody has decided on another device since stays (Patryk's rule for
 // a change sent late): another hour, or a table placed by hand, but not one the Optimiser chose
 // there, which is nobody's (booking-merge.js). The table and the hour are two things, so theirs
-// may have changed the one and this the other. `move` is the write's own transform, for where it
-// puts the party: one that is there already is no quarrel.
+// may have changed the one and this the other. `move` is the write's own transform, asked where it
+// would put the party NOW: a new hour leaves her at her table, whichever that is, and an Assign
+// on the table she had names it all the same. One that is there already is no quarrel.
 const when=function(b){return b.date+" "+b.scheduledTime;};
 const where=function(b){return (b.tables||[]).slice().sort().join("|");};
 export function movedRefusal(id,list,move){
@@ -254,8 +255,8 @@ export function movedRefusal(id,list,move){
     const b=prev.find(its),sat=!givesTables(b);
     const theirs=[when,where].filter(function(at){return sat||(at(b)!==at(was)&&(at===when||b._manual||b._locked));});
     if(!theirs.length) return null;
-    const to=move(list).find(its)||was;
-    if(!theirs.some(function(at){return at(to)!==at(was)&&at(to)!==at(b);})) return null;
+    const to=move(prev).find(its);
+    if(!to||!theirs.some(function(at){return at(to)!==at(b);})) return null;
     const who=[b.name,b.time].filter(Boolean).join(", ")||"a booking";
     return "The move of "+who+" was not saved: "+(sat?"it has been "+b.status+" since.":"it was moved on another device.");
   };

@@ -3177,3 +3177,10 @@ strip says "The move of Ariadna Puig, 18:00 was not saved: it has been seated si
 was not saved."
 
 *After commit 81:* browser flows 20, rules 376.
+
+**Commit 82 — /code-review of commits 77 to 81: an Assign on the table a party has already.** It only pins her there, so it changes no table, and
+`movedRefusal`, which asked what the move changes, let it through: Ana, moved to 9 and seated there on another device, was put back at 3 without a
+word. It asks now where the move would put her on the newest list. A closed app kept her at 9 and said nothing; it says so too. Four more cases
+both ways, two of which failed.
+
+*Gate (commit 82):* main entry 623.41 kB / 193.09 kB gz, 6673 tests, lint ✖ 58 (0 errors), check:style OK. Browser flows 20, rules 376.

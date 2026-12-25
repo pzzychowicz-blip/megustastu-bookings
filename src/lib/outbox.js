@@ -112,6 +112,14 @@ function bookingRow(r, stored, live, how) {
   if (stays && how.along) lines = [];
   const m = mergeColumns(!lines.length && chosenAnew(base, now) ? NOT_THE_SEAT : UNDO_THINGS, undoValue, base, mine, now, live,
     function (keys) { return stays && isSeat(keys); });
+  // An Assign on the table a party had already changes no table, and names one all the same.
+  const same = function (a, b) { return undoValue(a.tables) === undoValue(b.tables); };
+  const pinned = !base._manual && !!mine._manual && same(base, mine) && !same(base, now);
+  if (pinned && !m.clashes.some(function (keys) { return keys[0] === "tables"; })) {
+    const seat = UNDO_THINGS.find(function (keys) { return keys[0] === "tables"; });
+    seat.forEach(function (k) { delete m.back[k]; });
+    m.clashes.push(seat);
+  }
   const held = m.clashes.some(isSeat);
   const clashes = m.clashes.filter(function (keys) {
     const key = keys[0];
@@ -130,7 +138,7 @@ function bookingRow(r, stored, live, how) {
   const kept = BOOKING_MERGE.fields.filter(function (f) {
     const cols = COLUMNS[f.key] || [f.key];
     return f.text && clashes.some(function (keys) { return cols.some(function (k) { return keys.indexOf(k) >= 0; }); })
-      && cols.some(function (k) { return undoValue(base[k]) !== undoValue(mine[k]); })
+      && ((pinned && f.key === "tables") || cols.some(function (k) { return undoValue(base[k]) !== undoValue(mine[k]); }))
       && f.text(a, {}) !== f.text(b, {});
   }).map(function (f) { return { key: f.key, mine: a, theirs: b }; });
   return { row: row, held: held, told: kept.length ? { what: "kept", row: row, kept: kept, by: writersSince(base, now).by } : null };

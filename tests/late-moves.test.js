@@ -16,6 +16,7 @@ import { bench, happens, mountHook, pass } from "./hook-rig.js";
 import { booking } from "./memory-cases.js";
 import { usePersistence } from "../src/hooks/usePersistence.js";
 import { planDrop, planRetime } from "../src/lib/drop-plan.js";
+import { planAssign } from "../src/lib/manual-assign.js";
 import { movedRefusal, goneRefusal, applyEdit } from "../src/lib/booking-save.js";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { BOOKING_MERGE } from "../src/lib/booking-merge.js";
@@ -35,6 +36,7 @@ const ctx = (id, list) => ({ id, liveBookings: list, bookings: list, viewDate: F
 const moved = (id, list, plan) => [plan.transform, { subject: id, replayRefusal: movedRefusal(id, list, plan.transform) }];
 const drop = (id, targetId) => (list) => moved(id, list, planDrop({ ...ctx(id, list), targetId }));
 const retime = (id, time) => (list) => moved(id, list, planRetime({ ...ctx(id, list), targetId: null, time }));
+const assign = (id, tables, affected) => (list) => moved(id, list, planAssign({ ...ctx(id, list), bookingId: id, tables, locked: true, affected }));
 const edit = (id, fields, action) => (list) => [
   (prev) => prev.map((x) => (x.id === id ? { ...x, ...fields, history: x.history.concat([{ at: 5, by: "ana@x", action }]) } : x)),
   { subject: id, replayRefusal: goneRefusal(id, list) },
@@ -108,6 +110,11 @@ const CASES = [
   ["a swap, then Ben on to 9; Ana gets a note there", [drop("a", "4"), drop("b", "9")], ana({ notes: "nut allergy" }), "4", "9"],
   ["a swap, then a note on Ben; Ben is moved there", [drop("a", "4"), note("b")], ben({ tables: ["9"] }), "4", "9"],
   ["a swap, then a seat; Ben is moved there", [drop("a", "4"), seat("a")], ben({ tables: ["9"] }), "4 seated", "9"],
+  // Assign, on another table and on the one she has already, which only pins her there.
+  ["Assign with Swap; Ben is moved there", [assign("a", ["4"], [{ id: "b", tables: ["4"] }])], ben(placed("9")), "4", "9"],
+  ["Assign on her own table; Ana gets a note there", [assign("a", ["3"])], ana({ notes: "nut allergy" }), "3", "4"],
+  ["Assign on her own table; Ana is moved there", [assign("a", ["3"])], ana(placed("9")), "9", "4", true],
+  ["Assign on her own table; Ana is moved and sits down there", [assign("a", ["3"])], ana({ tables: ["9"], status: "seated" }), "9 seated", "4", true],
   // The booking form, saved with no connection.
   ["another table by hand; Ana sits down there", [form({ manualTables: ["5"], notes: "window" })], ana({ status: "seated" }), "3 seated", "4", true],
   ["Swap busy in the form; Ana sits down there", [form({ manualTables: ["4"], notes: "window" }, [{ id: "b", name: "Ben", tables: ["4"] }])], ana({ status: "seated" }), "3 seated", "4", true],
@@ -136,6 +143,12 @@ describe("moved here with no connection, and something done there meanwhile", ()
   it("a move; the Optimiser moves Ana there", async () => {
     const { open, closed } = await late([drop("a", "5")], ana({ tables: ["9"] }));
     expect([at(open.list, "a"), open.said, at(closed.list, "a"), closed.said]).toEqual(["5", "", "9", expect.stringMatching(/^Ana, 20:00: tables stayed 9/)]);
+  });
+
+  it("nor does Ana's say she was given the table she is not at", async () => {
+    const { closed } = await late([assign("a", ["3"])], ana({ tables: ["9"] }));
+    const a = closed.list.find((x) => x.id === "a");
+    expect([a.tables, !!a._manual, a.history.map((h) => h.action)]).toEqual([["9"], false, ["tables manually assigned: 3 (sent later, not all of it saved)"]]);
   });
 
   it("nobody's history says Ben was swapped when he was not, and his lock there stays", async () => {
