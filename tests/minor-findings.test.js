@@ -127,6 +127,6 @@ describe("X7 — Find a booking's results are columns", () => {
     expect(P).toMatch(/\.\.\.CELL_FONT, color: S\.muted, width: paxCol, flexShrink: 0/);
     expect(P).toMatch(/\.\.\.CELL_FONT, color: S\.muted, width: phoneCol, flexShrink: 0, whiteSpace: "nowrap" \}\}>\{b\.phone \? formatPhone\(b\.phone\) : ""\}/);
     expect(P).toMatch(/<span style=\{\{ width: SBADGE_W, flexShrink: 0, display: "flex" \}\}><SBadge status=\{b\.status\} \/><\/span>/);
-    expect(P, "the widths must come from the one canvas measure").toMatch(/textWidth\(l, font\.fontWeight, font\.fontSize \+ "px", family\)/);
+    expect(P, "the widths must come from the one canvas measure").toMatch(/textWidth\(l, font\.fontWeight, stepPx\(font\.fontSize\) \+ "px", family\)/);
   });
 });

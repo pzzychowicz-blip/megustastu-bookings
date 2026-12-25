@@ -677,7 +677,15 @@ export var R={pill:"var(--r-pill)",auth:"var(--r-auth)",sheet:"var(--r-sheet)",c
 // in ways a mechanical sweep of 497 sites cannot be verified against. 9→10 and
 // 20→22 round up because those four sites have room and the steps are the
 // scale's own ends.
-export var T={micro:10,small:11,body:12,lead:14,title:17,display:22};
+//
+// v19.3.0 (#10): a step is a CSS variable (`--fs-*`, index.css), so a surface Larger text
+// reaches (`.mgt-larger`) is drawn at larger ones with no render and no second set of styles.
+// The numbers are for what cannot read a variable, a canvas that measures text
+// (`stepPx`, lib/large-text.js) and the Timeline, which has a size set of its own
+// (lib/timeline-look.js). `tests/large-text.test.js` holds them to the stylesheet.
+export var T={micro:"var(--fs-micro)",small:"var(--fs-small)",body:"var(--fs-body)",lead:"var(--fs-lead)",title:"var(--fs-title)",display:"var(--fs-display)"};
+export var T_PX={micro:10,small:11,body:12,lead:14,title:17,display:22};
+export var T_PX_LARGE={micro:12,small:13,body:14,lead:16,title:17,display:22};
 
 // ── IC — the icon-size scale (v17.9.1) ───────────────────────────────────────
 // The last unscaled axis. R (radius), T/FW (type), M (motion) and SP/H (spacing,

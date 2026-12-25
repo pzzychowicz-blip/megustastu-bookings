@@ -47,6 +47,7 @@ import { TagChips } from "./TagChips";
 import { StatusWash } from "./StatusWash";
 import { SBadge, SBADGE_W, TBadge, SizeRing, mkBtn, Collapsible, Reveal, RowSlot, useFlip, InlineAlert, ALERT_TONES, textWidth, ModalPresence } from "./atoms";
 import { reduceMotionOn } from "../lib/reduce-motion";
+import { stepPx } from "../lib/large-text";
 import { AssignIcon, BookAgainIcon, NoShowIcon, StarIcon, StatusIcon, OverlapIcon, LockIcon, DepositIcon, ClashIcon, VoucherIcon, MoreIcon, IndoorIcon, OutdoorIcon } from "./Icons";
 import { QuickStatusPopup } from "./QuickStatusPopup";
 // v18.19.0: the Book again slot names its key (B on a selected card).
@@ -197,7 +198,7 @@ function nameWidth(name) {
   if (!s) return 0;
   if (typeof document === "undefined") return NAME_COL;
   if (!nameFamily) nameFamily = getComputedStyle(document.body).fontFamily;
-  return textWidth(s, NAME_FONT.fontWeight, NAME_FONT.fontSize + "px", nameFamily) || NAME_COL;
+  return textWidth(s, NAME_FONT.fontWeight, stepPx(NAME_FONT.fontSize) + "px", nameFamily) || NAME_COL;
 }
 // v18.5.1: the default `tagFilter`, one array for every render (a fresh `[]`
 // would defeat the memos keyed on it).

@@ -5,7 +5,7 @@
 // until v19.3.0 (#17), when the block became files of its own; a value two of them read
 // is here, so neither can hold a copy.
 
-import { ROW_H, R, M, T, FW } from "./constants";
+import { ROW_H, R, M, T, T_PX, FW } from "./constants";
 
 // A block moves in two ways at once and they are NOT the same kind of motion:
 // left/width is the schedule changing (geometry — M.shift), transform is the
@@ -86,14 +86,14 @@ const CELL_CHIP_PX = 78;
 // Timeline one, and the icons stay: they are read by shape. The print sheet has its
 // own geometry and is not touched.
 export const TL_NORMAL = {
-  rowH: ROW_H, name: T.small, time: T.micro, timeLine: 12, label: T.small, note: T.micro, legend: T.small,
+  rowH: ROW_H, name: T_PX.small, time: T_PX.micro, timeLine: 12, label: T_PX.small, note: T_PX.micro, legend: T_PX.small,
   ring: 18, ringStyle: null, twoLineRow: 41,
   chipPx: CHIP_PX, ringPx: RING_PX, freePx: FREE_PX, nameMinPx: NAME_MIN_PX, lineTwoPx: LINE_TWO_PX,
   cellChipPx: CELL_CHIP_PX, nowClear: 38
 };
 export const TL_LARGE = {
-  rowH: 52, name: T.lead, time: T.body, timeLine: 14, label: T.lead, note: T.small, legend: T.body,
-  ring: 22, ringStyle: { width: 22, height: 22, fontSize: T.body }, twoLineRow: 49,   /* @canvas */
+  rowH: 52, name: T_PX.lead, time: T_PX.body, timeLine: 14, label: T_PX.lead, note: T_PX.small, legend: T_PX.body,
+  ring: 22, ringStyle: { width: 22, height: 22, fontSize: T_PX.body }, twoLineRow: 49,   /* @canvas */
   chipPx: 49, ringPx: 28, freePx: 44, nameMinPx: 70, lineTwoPx: 58,
   cellChipPx: 86 /* 77.3 measured, plus the gap */, nowClear: 44
 };

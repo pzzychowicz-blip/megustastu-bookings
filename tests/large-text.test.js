@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { timelineCode } from "./timeline-source.js";
+import { T, T_PX, T_PX_LARGE } from "../src/lib/constants.js";
+import { stepPx } from "../src/lib/large-text.js";
 
 const read = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
 const code = (f) => stripComments(read(f)).join("\n");
@@ -46,7 +48,7 @@ describe("one geometry, and nothing on the grid reads around it", () => {
     expect(Timeline.match(/transition: "height " \+ M\.shift/g).length).toBeGreaterThanOrEqual(4);
   });
   it("the ring grows with its digits, and the name's row still ignores it", () => {
-    expect(Timeline).toMatch(/ring: 22, ringStyle: \{ width: 22, height: 22, fontSize: T\.body \}/);
+    expect(Timeline).toMatch(/ring: 22, ringStyle: \{ width: 22, height: 22, fontSize: T_PX\.body \}/);
     expect(Timeline).toMatch(/height: sz\.ring, marginBottom: 2/);
     // 22 less the name's 17 at T.lead is the same 5px as 18 less 13, so one margin
     // holds both sizes. Change either size and this is what must change with it.
@@ -74,5 +76,20 @@ describe("it is this device's, not the account's", () => {
     const settings = code("components/Settings.jsx");
     expect(settings).toMatch(/<Toggle label="Larger text" description="[^"]+" on=\{largeText\} onClick=\{onToggleLargeText\} \/>/);
     expect(settings.indexOf('label="Larger text"')).toBeGreaterThan(settings.indexOf(">Timeline<"));
+  });
+});
+
+// v19.3.0 (#10): the scale is CSS variables, and the numbers beside it are for canvases.
+describe("the type scale and its numbers say the same", () => {
+  const css = read("index.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const sizes = (body) => Object.fromEntries([...body.matchAll(/--fs-(\w+):\s*(\d+)px/g)].map((m) => [m[1], Number(m[2])]));
+  it("at rest", () => {
+    expect(sizes(css.match(/:root \{[^}]*--fs-micro[^}]*\}/)[0])).toEqual(T_PX);
+    Object.keys(T).forEach((k) => { expect(T[k]).toBe("var(--fs-" + k + ")"); expect(stepPx(T[k])).toBe(T_PX[k]); });
+  });
+  it("and at Larger text, inside a surface that asks for it alone", () => {
+    const large = css.match(/:root\[data-text="large"\] \.mgt-larger \{[^}]*\}/)[0];
+    expect({ ...T_PX, ...sizes(large) }).toEqual(T_PX_LARGE);
+    Object.keys(T).forEach((k) => expect(stepPx(T[k], true)).toBe(T_PX_LARGE[k]));
   });
 });

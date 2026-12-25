@@ -35,7 +35,7 @@
 // The offline shell's effect below is the registration. Its `bookingsReady` gate is
 // load-bearing: read the `mgt-service-worker` skill before changing it.
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { VIEW_ORDER, SPLIT_DIVIDER_PX } from "../lib/constants";
 import { readSwEnabled, setSwEnabled, applyServiceWorker } from "../lib/serviceWorker";
 import { readVibrate, setVibrate } from "../lib/haptics";
@@ -397,6 +397,11 @@ export function useShellPrefs({
     return v;
   }
   const [largeText,setLargeText]=useState(readLargeText);
+  // v19.3.0 (#10): for the surfaces drawn in CSS variables (`.mgt-larger`, index.css), before
+  // the paint that shows it. What measures text asks `useLargeText` (lib/large-text.js).
+  useLayoutEffect(function(){
+    if(largeText) document.documentElement.dataset.text="large"; else delete document.documentElement.dataset.text;
+  },[largeText]);
   function onToggleLargeText(){
     const next=!largeText;
     try{

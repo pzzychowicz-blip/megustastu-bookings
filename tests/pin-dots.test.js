@@ -1,5 +1,6 @@
 // tests/pin-dots.test.js — v19.0.0 follow-up: a PIN typed on a keyboard, in a box that
 // holds dots (src/lib/pin-dots.js, src/components/PinField.jsx).
+import { stepPx } from "../src/lib/large-text.js";
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
@@ -102,7 +103,7 @@ describe("PinField: a box a browser does not take for a password", () => {
   });
   it("draws its dots larger than its placeholder", () => {
     const empty = PinField({ digits: "", onDigits: () => {}, label: "x" }).props.style.fontSize;
-    expect(p.style.fontSize).toBeGreaterThan(empty);
+    expect(stepPx(p.style.fontSize)).toBeGreaterThan(stepPx(empty));
   });
 });
 

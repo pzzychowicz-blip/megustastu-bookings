@@ -57,7 +57,7 @@ describe("the name row", () => {
     // so the measured and the rendered font cannot drift apart.
     expect(List).toMatch(/const NAME_FONT = \{ fontWeight: FW\.bold, fontSize: T\.title \};/);
     // Since phase 75 through the shared `textWidth` (atoms.jsx).
-    expect(List).toMatch(/return textWidth\(s, NAME_FONT\.fontWeight, NAME_FONT\.fontSize \+ "px", nameFamily\) \|\| NAME_COL;/);
+    expect(List).toMatch(/return textWidth\(s, NAME_FONT\.fontWeight, stepPx\(NAME_FONT\.fontSize\) \+ "px", nameFamily\) \|\| NAME_COL;/);
     expect(List).toMatch(/flex: "1 0 " \+ nameCol \+ "px", minWidth: 0, \.\.\.NAME_FONT, color: S\.text,/);
   });
 

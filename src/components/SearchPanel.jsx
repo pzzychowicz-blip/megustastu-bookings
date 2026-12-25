@@ -22,6 +22,7 @@ import { BTN, S, R, T, FW, IC } from "../lib/constants";
 import { searchBookings, matchedTagLabels, formatPhone } from "../lib/customers";
 import { formatDay, showsYear } from "../lib/day";
 import { keyHint } from "../lib/shortcuts";
+import { stepPx } from "../lib/large-text";
 import { guestsLabel, bookAgainOffered } from "../lib/booking-logic";
 import { BookAgainIcon } from "./Icons";
 import { Overlay, ModalTitle, mkInp, mkBtn, AutoHeight, SBadge, SBADGE_W, textWidth } from "./atoms";
@@ -67,7 +68,7 @@ function widest(labels, font) {
   if (typeof document === "undefined") return undefined;
   const family = getComputedStyle(document.body).fontFamily;
   let w = 0;
-  labels.forEach(function (l) { w = Math.max(w, textWidth(l, font.fontWeight, font.fontSize + "px", family)); });
+  labels.forEach(function (l) { w = Math.max(w, textWidth(l, font.fontWeight, stepPx(font.fontSize) + "px", family)); });
   return w || undefined;
 }
 

@@ -31,6 +31,7 @@ import { hourLabel as hh } from "../lib/time-grid";
 import { PrintIcon, DepositIcon } from "./Icons";
 import { money } from "../lib/vouchers";
 import { keyHint } from "../lib/shortcuts";
+import { stepPx } from "../lib/large-text";
 function coversLabel(n){ return countLabel(n, "cover", "covers"); }
 function bookingsLabel(n){ return countLabel(n, "booking", "bookings"); }
 
@@ -119,7 +120,7 @@ let noteFamily = null;
 function noteColumns(notes, currency) {
   if (typeof document === "undefined") return {};
   if (!noteFamily) noteFamily = getComputedStyle(document.body).fontFamily;
-  const w = function (s, f) { return textWidth(s, f.fontWeight, f.fontSize + "px", noteFamily); };
+  const w = function (s, f) { return textWidth(s, f.fontWeight, stepPx(f.fontSize) + "px", noteFamily); };
   let time = 0, name = 0, tables = 0, deposit = 0;
   notes.forEach(function (n) {
     time = Math.max(time, w(n.time, NOTE_TIME_FONT));
