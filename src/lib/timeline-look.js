@@ -6,6 +6,7 @@
 // is here, so neither can hold a copy.
 
 import { ROW_H, R, M, T, T_PX, FW } from "./constants";
+import { toMins, isReadableBlock } from "./booking-logic";
 
 // A block moves in two ways at once and they are NOT the same kind of motion:
 // left/width is the schedule changing (geometry — M.shift), transform is the
@@ -145,3 +146,14 @@ export const HANDLE_W = 42;
 export const HANDLE_GAP = 4;
 // A seated party's name in its outline (`nameOutside`): its inset from the block's end.
 export const OUT_GAP = 8;
+
+// From where to where a table block's bar is drawn, in minutes, or null when none of it is
+// on the grid (`openM` to `endM`). It may be stored to any time ("until 23:59" on a day that
+// closes at 22:00), and a bar past the grid's end made the grid scroll further than its
+// ruler, so at the far right every hour label stood over another hour (v19.3.0).
+export function barSpan(bl, openM, endM) {
+  if (!isReadableBlock(bl)) return null;
+  const from = bl.allDay ? openM : Math.max(toMins(bl.from), openM);
+  const to = bl.allDay ? endM : Math.min(toMins(bl.to), endM);
+  return to > from ? { from, to } : null;
+}

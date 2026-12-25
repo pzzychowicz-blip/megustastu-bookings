@@ -3073,3 +3073,11 @@ Only an app closed and reopened held her there, and that not after a drop's swap
   takes, in a drop's straight swap, and in `applyKept` for the other party of one. Two then share a table, which the strip says.
 
 *Gate (commit 70):* main entry 620.20 kB / 191.95 kB gz, 6606 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 71 — a table block ends where the Timeline ends.** Found on the tablet; it was there since the ruler became a strip of its own.
+A block stored past the grid's end (closing time plus an hour, or the day's last booking), "until 23:59" on a day that closes at 22:00, was
+drawn past it and made the grid scroll further than its ruler: 208px on the tablet with a block three hours over. At the far right the hour
+labels and the time now then stood over other hours. The bar is cut to the grid now (`barSpan`), as the waitlist's preview and the printed
+sheet already were.
+
+*Gate (commit 71):* main entry 620.34 kB / 191.98 kB gz, 6609 tests, lint ✖ 58 (0 errors), check:style OK.

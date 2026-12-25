@@ -8,7 +8,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { scrollBounds } from "../src/lib/edge-scroll.js";
 import { timelineCode } from "./timeline-source.js";
-import { hourLabelSpot, nowPillSpot, TL_NORMAL, TL_LARGE } from "../src/lib/timeline-look.js";
+import { barSpan, hourLabelSpot, nowPillSpot, TL_NORMAL, TL_LARGE } from "../src/lib/timeline-look.js";
 
 const read = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
 const code = (f) => stripComments(read(f)).join("\n");
@@ -165,5 +165,23 @@ describe("scrollBounds: the top of the band under a stuck ruler", () => {
     const sc = scrollerWith({ top: 100, bottom: 128 });
     vi.stubGlobal("document", { querySelector: (sel) => (sel === ".mgt-edge" ? { getBoundingClientRect: () => ({ bottom: 400 }) } : null), body: {}, documentElement: {}, scrollingElement: {} });
     expect(scrollBounds(sc).top).toBe(128);
+  });
+});
+
+describe("a table block's bar ends where the grid ends (v19.3.0)", () => {
+  const at = (from, to, more) => barSpan({ from, to, ...more }, 13 * 60, 23 * 60);
+  it("whatever it is stored to, or the grid scrolls further than its ruler", () => {
+    expect(at("19:00", "23:59")).toEqual({ from: 19 * 60, to: 23 * 60 });
+    expect(at("8:00", "25:00")).toEqual({ from: 13 * 60, to: 23 * 60 });
+    expect(at("14:00", "16:00")).toEqual({ from: 14 * 60, to: 16 * 60 });
+    expect(at("", "", { allDay: true })).toEqual({ from: 13 * 60, to: 23 * 60 });
+  });
+  it("and one wholly outside it draws none", () => {
+    expect(at("09:00", "12:00")).toBe(null);
+    expect(at("23:15", "23:45")).toBe(null);
+    expect(at("junk", "23:45")).toBe(null);
+  });
+  it("the bar asks it", () => {
+    expect(timelineCode()).toContain("barSpan(bl, OPEN * 60, GRID_CLOSE * 60)");
   });
 });

@@ -68,7 +68,7 @@ import { EmptyDay } from "./EmptyDay";
 import { isHourMark } from "../lib/time-grid";
 import { visibleRail, tapPads, roomAfter } from "../lib/block-layout";
 import { waiting } from "../lib/block-face"; // v19.3.0
-import { TL_MOVE, HOUR_PILL, FLAG_PX, TL_NORMAL, TL_LARGE, sizedTo, shortChipFits } from "../lib/timeline-look";
+import { TL_MOVE, HOUR_PILL, FLAG_PX, TL_NORMAL, TL_LARGE, sizedTo, shortChipFits, barSpan } from "../lib/timeline-look";
 import { useDropHint } from "../hooks/useDropHint"; // v19.3.0
 import { useUnplacedRow } from "../hooks/useUnplacedRow"; // v19.3.0
 import { useRowFit } from "../hooks/useRowFit";
@@ -227,10 +227,10 @@ function ClashBands({ spans, totalMins, twoLine, date, quiet }) {
 }
 
 function BlockBar({ bl, totalMins, sz }) {
-  const bS = bl.allDay ? OPEN * 60 : toMins(bl.from);
-  const bE = bl.allDay ? GRID_CLOSE * 60 : toMins(bl.to);
-  const left = pct(bS);
-  const w = Math.max(((bE - bS) / totalMins) * 100, 0.5) + "%";
+  const at = barSpan(bl, OPEN * 60, GRID_CLOSE * 60);
+  if (!at) return null;
+  const left = pct(at.from);
+  const w = Math.max(((at.to - at.from) / totalMins) * 100, 0.5) + "%";
   return (
     <div style={{
       position: "absolute", top: 1, height: sz.rowH - 4 + "px",
@@ -906,7 +906,7 @@ export const TimelineView = memo(function TimelineView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per date: nowMins / totalMins are read, not watched
   }, [date, firstStart, isToday, followNow]);
   // v17.16.6 (/code-review): filtered through the SAME predicate getBlockSlots
-  // uses, because BlockBar below calls toMins(bl.from) itself. Guarding only the
+  // uses, because BlockBar above reads bl.from itself. Guarding only the
   // placement path left an unreadable block throwing during RENDER, where the
   // error boundary unmounts the whole app — the day stayed unusable and the
   // crash simply moved somewhere worse.
