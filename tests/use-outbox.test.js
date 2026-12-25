@@ -267,6 +267,19 @@ describe("two windows", () => {
     await pass(1500);
     expect([stored("bookings/a").size, hook.now.O.sent, hook.now.O.unsent.late]).toEqual([6, 1, 0]);
   });
+  // It looks for what was left behind just as the other window takes its own off: by the time
+  // the browser says so, this one no longer knew it, and waited for it for good.
+  it("…also when this one looks between the two", async () => {
+    const hook = await offline();
+    const entry = JSON.stringify({ id: "zz", uid: "u1", by: "staff@test", win: "other", tap: "other1", at: 1, schema: SCHEMA, node: "waitlist", rows: [{ id: "w", base: null, mine: { id: "w" } }] });
+    const said = (value) => window.dispatchEvent(new StorageEvent("storage", { key: "mgt-unsent:zz", newValue: value }));
+    await happens(() => { localStorage.setItem("mgt-unsent:zz", entry); said(entry); });
+    expect(hook.now.O.unsent.late).toBe(1);
+    localStorage.removeItem("mgt-unsent:zz");
+    await claimUnsent("u1");
+    await happens(() => said(null));
+    expect([hook.now.O.unsent.n, hook.now.O.unsent.late]).toEqual([0, 0]);
+  });
   it("one leaves alone what the other is seeing through, and takes it over when that has gone", async () => {
     vi.stubGlobal("navigator", { ...navigator, locks });
     try {

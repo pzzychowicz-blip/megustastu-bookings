@@ -161,6 +161,8 @@ export async function claimUnsent(uid) {
       if (!e.silent) late.add(e.tap);
       out.push(e);
     });
+    // The index is new, so the word that another window has sent one (`listen`) finds it gone.
+    late.forEach(function (t) { if (!tapWaits(t)) late.delete(t); });
     if (out.length) changed();
     return out;
   };

@@ -3050,3 +3050,9 @@ said nothing, and they did it to the person signed in as well, who stays signed 
 the app closed before the connection was back. Theirs stays now, and both warnings name whose changes will be lost, in Remove me's words.
 
 *Gate (commit 67):* main entry 620.03 kB / 191.82 kB gz, 6595 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 68 — "Connected again" in both windows, also when they look at the same moment.** The rest of commit 53. A window looks every quarter of
+a minute for what a closed one left, and reads the device's list afresh. Done between the other window taking its change off and the browser
+saying so, it no longer knew the change by the time it heard, and went on waiting for it.
+
+*Gate (commit 68):* main entry 620.08 kB / 191.83 kB gz, 6596 tests, lint ✖ 58 (0 errors), check:style OK.
