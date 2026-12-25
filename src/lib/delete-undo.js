@@ -9,7 +9,7 @@
 // timer and the date it navigates to.
 //
 // `todayStr()` is read inside the undo's transform, when the write runs.
-import { bookingsAfterAction, syncLiveDurations, undoValue, histEntry as defaultHistEntry, countLabel, optimizerActiveFor } from "./booking-logic.js";
+import { bookingsAfterAction, syncLiveDurations, undoValue, histEntry as defaultHistEntry, linesBeside, BROUGHT_BACK, countLabel, optimizerActiveFor } from "./booking-logic.js";
 import { BOOKING_FIELDS, sanitize } from "./booking-fields.js";
 import { memoByPrev } from "./booking-save.js";
 import { writersSince } from "./draft-merge.js";
@@ -182,9 +182,6 @@ export const UNDO_THINGS=TOGETHER.concat(BOOKING_FIELDS.map(function(row){return
 function alike(keys,a,b){return keys.every(function(k){return undoValue(a[k])===undoValue(b[k]);});}
 function offTheDay(after,now){return !now||(now.status==="cancelled"&&after.status!=="cancelled");}
 function satSince(after,now){return now.status!==after.status&&(now.status==="seated"||now.status==="completed");}
-export function linesBeside(list,other){
-  return (list||[]).filter(function(h){return !(other||[]).some(function(o){return o&&h&&o.at===h.at&&o.by===h.by&&o.action===h.action;});});
-}
 
 // One party: the row it goes back to (`now` itself when nothing is left to put back), or
 // null when it cannot. `live` gives a seated party the length it has by now, which grows
@@ -266,7 +263,7 @@ function lateWords(stuck){
 //    refusal()      what the pill says then, "" when it was taken back
 //    party()        the booking acted on as it now stands, whose day App goes to
 //    report         `saveBookings`': an Undo that waited is asked again, of newer data
-const UNDO_NOTES={delete:"deletion undone",edit:"edit undone",move:"move undone",assign:"table change undone"};
+const UNDO_NOTES={delete:BROUGHT_BACK,edit:"edit undone",move:"move undone",assign:"table change undone"};
 export function planUndo(ctx){
   const info=ctx.info,nowMins=ctx.nowMins;
   const histEntry=ctx.stamp||defaultHistEntry;

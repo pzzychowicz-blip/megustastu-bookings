@@ -2786,3 +2786,17 @@ row's date, time and name left the words 36px, so a sentence stood eight lines t
 off the screen. The words take a line of their own now where the columns leave them under 160px. On the tablet an entry looks as it did.
 
 *Gate (commit 44):* main entry 617.28 kB / 190.76 kB gz, 6535 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 45 — an Undo is in the activity log.** Older than this version, found while making the research sheets (#20), which count Undo from
+this log. An Undo takes its action's line out of the booking's history and puts its own in, and the log only asked whether the history had
+grown longer:
+- an undone edit or cancel was nowhere in it;
+- an undone move or table change read "1 booking re-placed", Automatic, as if the app had done it;
+- an undone delete copied the booking's whole history in again, every old line under the present time.
+
+It asks line by line now (`newHistory`, `activity.js`). In the real app each of the four gives one line, in the Undo's own words, under the
+person who pressed it. An undone Reshuffle still reads "N bookings re-placed", as the Reshuffle itself does.
+- **`linesBeside` moved to `booking-logic.js`**, beside `histEntry`. Imported from `delete-undo.js`, it took 41 kB out of the startup file into
+  a second one (the gate's build line showed it).
+
+*Gate (commit 45):* main entry 617.06 kB / 190.73 kB gz, 6542 tests, lint ✖ 58 (0 errors), check:style OK.

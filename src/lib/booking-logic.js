@@ -335,6 +335,13 @@ export function bookEnd(b){return toMins(b.time)+((b&&b.duration)||90)+TURN_BUFF
 // with them. Each field's history (why a read normalises it the way it does) is
 // on its row there.
 export function histEntry(action,user){return {at:new Date().toISOString(),by:user||"staff",action:action};}
+// The lines of one history that another has not got. Here with what an Undo writes on a
+// booking it brings back, because the activity log asks both (v19.3.0) and importing
+// `delete-undo.js` there took 41 kB out of the startup file into a second one.
+export function linesBeside(list,other){
+  return (list||[]).filter(function(h){return !(other||[]).some(function(o){return o&&h&&o.at===h.at&&o.by===h.by&&o.action===h.action;});});
+}
+export const BROUGHT_BACK="deletion undone";
 // ── v18.0.0 session 8 (C8): what the save toast is allowed to claim ─────────
 // "Tables re-optimised." was chosen from `optimizerActiveFor(viewDate, …)` —
 // the state of the TOGGLE on the day you happen to be looking at — rather than

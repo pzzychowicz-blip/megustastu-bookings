@@ -18,8 +18,8 @@
 // what only this device changed goes in, what both changed stays theirs and is said.
 // `tests/outbox.test.js`.
 import { bookingChanged } from "./write-path.js";
-import { UNDO_THINGS, linesBeside } from "./delete-undo.js";
-import { undoValue, countLabel } from "./booking-logic.js";
+import { UNDO_THINGS } from "./delete-undo.js";
+import { undoValue, countLabel, linesBeside } from "./booking-logic.js";
 import { sanitize } from "./booking-fields.js";
 import { BOOKING_MERGE } from "./booking-merge.js";
 import { writersSince } from "./draft-merge.js";
