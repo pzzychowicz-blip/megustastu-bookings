@@ -39,6 +39,7 @@ import { fileURLToPath } from "node:url";
 import { parseAst } from "vite";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 // v17.15.1: the token blocks moved out of index.html into src/index.css (the
 // service worker can cache a hashed asset; it re-sent the inline block on every
@@ -301,7 +302,7 @@ const FILLS = [
   // omission this file has already been caught by twice.
   { fill: "--bg-soft", alpha: null, ink: "--text-secondary", role: "label", what: "panel chip, neutral (voucher row: balance left / manual)" },
   { fill: "--bg-soft", alpha: null, ink: "--success-text", role: "label", what: "panel chip, success (voucher row: open)" },
-  { fill: "--bg-soft", alpha: null, ink: "--warn-text", role: "label", what: "panel chip, warn (voucher row: expired)" },
+  { fill: "--bg-soft", alpha: null, ink: "--warn-text", role: "label", what: "panel chip, warn (voucher row: expired); the form's past date" },
   { fill: "--bg-soft", alpha: null, ink: "--danger-text", role: "label", what: "panel chip, danger (voucher row: void)" },
   { fill: "--bg-soft", alpha: null, ink: "--text-muted", role: "label", what: "panel secondary text + the voucher row's disclosure chevron" },
   { fill: "--bg-soft", alpha: null, ink: "--text-primary", role: "label", what: "panel body text (redemption rows, customer history)" },
@@ -631,7 +632,7 @@ function measure(entry, theme) {
 //
 // v17.9.0 dropped the 0.8 (the hierarchy is carried by FW.medium instead).
 //
-// The opacity is read back OUT OF TimelineView.jsx rather than assumed, because
+// The opacity is read back OUT OF the block's own file rather than assumed, because
 // the first version of this test asserted "if the opacity comes back, this
 // fails" and that was not true: the opacity lives in JSX and this file only ever
 // read index.html, so re-adding it would have left all ten cases green. A guard
@@ -646,10 +647,7 @@ function measure(entry, theme) {
 const BLOCK_FILLS = ["--block-confirmed", "--block-pending", "--block-seated",
                      "--block-completed", "--block-cancelled"];
 
-const TIMELINE_SRC = stripComments(readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"),
-  "utf8"
-)).join("\n");
+const TIMELINE_SRC = timelineCode();
 
 // v17.15.5: `SIZE_RING` moved to atoms.jsx when the List card became its third
 // consumer, so `ringAlpha()` reads THIS file now. Re-anchored rather than
@@ -684,7 +682,7 @@ function chipOpacity(anchor = /const\s+timeChip\s*=/) {
   const start = lines.findIndex((l) => anchor.test(l));
   if (start < 0) {
     throw new Error(
-      "contrast.test: could not find `const timeChip` in TimelineView.jsx. " +
+      "contrast.test: could not find `const timeChip` in the Timeline's files. " +
       "The block start-time chip was renamed or moved — re-anchor chipOpacity() " +
       "on it rather than deleting this guard."
     );

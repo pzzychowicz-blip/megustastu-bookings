@@ -12,10 +12,12 @@
 // transformed, so a stubbed environment would never reach it.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 
+const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const read = (f) => readFileSync(fileURLToPath(new URL("../" + f, import.meta.url)), "utf8");
 const fb = stripComments(read("src/firebase.js")).join("\n");
 
@@ -58,6 +60,30 @@ describe("which database a build opens", () => {
         expect(configFor({ DEV: true, VITE_DEPLOY_ENV, VITE_FB_TARGET }).config).toBe("DEV");
       }
     }
+  });
+  it("the browser tests' dev server is on this machine, and no build can be", () => {
+    // v19.3.0: the third choice. A build that is told "emulator" is what it was without it.
+    for (const VITE_DEPLOY_ENV of ["", "preview", "production", undefined]) {
+      const { config, isDevDb } = configFor({ DEV: true, VITE_DEPLOY_ENV, VITE_FB_TARGET: "emulator" });
+      expect([new URL(config.databaseURL).hostname, config.projectId, isDevDb]).toEqual(["127.0.0.1", "demo-mgt-bookings", true]);
+      expect(configFor({ DEV: false, VITE_DEPLOY_ENV, VITE_FB_TARGET: "emulator" })).toEqual(configFor({ DEV: false, VITE_DEPLOY_ENV }));
+    }
+  });
+  it("only that exact word reaches it", () => {
+    for (const VITE_FB_TARGET of [undefined, "", "dev", "prod", "Emulator", "true", "1"]) {
+      expect(configFor({ DEV: true, VITE_DEPLOY_ENV: "", VITE_FB_TARGET }).config).toBe("DEV");
+    }
+  });
+  // Each is a string of the third choice's own, so finding none says it was dropped whole.
+  // Firebase's Auth has emulator code of its own in every build, which does nothing unasked.
+  const OURS = ["demo-mgt-bookings", "127.0.0.1:9000", "127.0.0.1:9099", "for the browser tests"];
+  it("the marks looked for in a build are in the source", () => {
+    expect(OURS.filter((mark) => !fb.includes(mark))).toEqual([]);
+  });
+  it.runIf(existsSync(DIST))("a production build does not contain it", () => {
+    const built = readdirSync(DIST, { recursive: true }).filter((f) => /\.(js|html)$/.test(f));
+    const holding = built.filter((f) => OURS.some((mark) => readFileSync(join(DIST, f), "utf8").includes(mark)));
+    expect([built.some((f) => /assets\/index-/.test(f)), holding]).toEqual([true, []]);
   });
   it("both builds hand the environment's name over, the /wa-connect page's too", () => {
     const line = 'define: { "import.meta.env.VITE_DEPLOY_ENV": JSON.stringify(process.env.VERCEL_ENV || "") },';

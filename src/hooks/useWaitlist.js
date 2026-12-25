@@ -38,7 +38,7 @@ import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { genId } from "../lib/booking-logic";
 import { attachRev, writeWithRev } from "../lib/revGuard";
-import { dbError } from "../lib/dbError";
+import { dbError, NOT_LOADED_TEXT } from "../lib/dbError";
 // v18.0.0 session 8: the activity log.
 import { settingsWriteEntry } from "../lib/activity";
 import { emitActivity } from "../lib/activitySink";
@@ -47,6 +47,10 @@ import { spendApproval } from "../lib/approval";
 import { todayStr } from "../lib/day";
 import { withoutHeld } from "../lib/waitlist-match";
 import { cleanTagIds } from "../lib/tags";
+// v19.3.0 (#1): a party is on the device until the server has it.
+import { MAX_RETRIES, RETRY_MS } from "../lib/write-path";
+import { rowsBetween, applyKept } from "../lib/outbox";
+import { keepUnsent, forgetUnsent, releaseUnsent } from "../lib/outbox-store";
 
 export function useWaitlist({ setWriteWarning }){
   const waitlistLoaded=useRef(false);
@@ -56,10 +60,18 @@ export function useWaitlist({ setWriteWarning }){
 
   // v18.3.2: a useCallback, so the prune below can list it. It reads refs, two
   // state setters and imports, and the lint now checks that it keeps to them.
-  const saveWaitlist=useCallback(function(next,isSilent){
+  // v19.3.0 (#1): the write is kept on the device until it lands, and one the server
+  // refused, because another device had changed the list, is made again on the list as it
+  // is now (`again`): parties are only added and removed, so both devices' changes stand.
+  // It used to be said and dropped, and a party taken offline went with it.
+  const saveRef=useRef(null);
+  const aliveRef=useRef(false);
+  useEffect(function(){aliveRef.current=true;return function(){aliveRef.current=false;};},[]);
+  const saveWaitlist=useCallback(function(next,isSilent,again){
     if(!waitlistLoaded.current){
       console.warn("[SAFE] Refused to write waitlist — initial read has not completed yet.");
-      if(!isSilent) setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      if(!isSilent) setWriteWarning(NOT_LOADED_TEXT);
+      if(again) releaseUnsent(again.kept);
       return;
     }
     // Captured ABOVE the mirror assignment — one line later and `prev` and
@@ -68,16 +80,29 @@ export function useWaitlist({ setWriteWarning }){
     const computed=typeof next==="function"?next(prev):next;
     waitlistRef.current=computed;
     setWaitlist(computed);
-    if(!isSilent) spendApproval();
+    if(!isSilent&&!again) spendApproval();
+    const rows=rowsBetween(prev,computed),tries=(again&&again.tries)||0;
+    const kept=isSilent||!rows.length?null:keepUnsent({node:"waitlist",rows:rows,label:rows.map(function(r){return (r.mine||r.base).name;}).filter(Boolean).join(", ")+" (waitlist)"},again&&again.kept);
+    if(again&&!rows.length){forgetUnsent(again.kept,true);return;}   // it had arrived
     // v16.0.0: revision-CAS write — a stale device's overwrite is rejected
     // server-side; the rollback echo restores waitlistRef/state via onValue.
     writeWithRev("waitlist",computed,waitlistRevRef,function(){
+      if(kept&&tries<MAX_RETRIES){
+        setTimeout(function(){
+          if(aliveRef.current) saveRef.current(function(now){return applyKept(now,{node:"waitlist",rows:rows}).list;},isSilent,{kept:kept,tries:tries+1});
+          else releaseUnsent(kept);
+        },RETRY_MS*(tries+1));
+        return;
+      }
+      forgetUnsent(kept,false);
       if(!isSilent) setWriteWarning("Couldn't save — this device's data was out of date and has been refreshed. Please redo the change.");
     },function(){
+      forgetUnsent(kept,true);
       const entry=settingsWriteEntry("waitlist",prev,computed,{auto:isSilent===true});
       if(entry) emitActivity([entry]);
-    });
+    },null,{loose:!isSilent&&!kept,onBlocked:function(){releaseUnsent(kept);}});
   },[setWriteWarning]);
+  useEffect(function(){saveRef.current=saveWaitlist;},[saveWaitlist]);
 
   useEffect(function(){
     const unsub=onValue(ref(db,"waitlist"),function(snap){
@@ -144,5 +169,5 @@ export function useWaitlist({ setWriteWarning }){
   },[]);
   const shown=useMemo(function(){return withoutHeld(waitlist,held);},[waitlist,held]);
 
-  return { waitlist:shown, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry, releaseEntry };
+  return { waitlist:shown, waitlistLoaded, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry, releaseEntry };
 }

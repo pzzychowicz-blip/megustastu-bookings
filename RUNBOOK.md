@@ -165,6 +165,22 @@ resort, clearing the site's data in the tablet's Chrome (Settings → Site setti
 app → Delete data) turns PIN login off on that device, and with it every preference
 kept there; the next open shows the normal login screen.
 
+## 7. Changes that were never sent (v19.3.0)
+
+A device that worked offline keeps each change until the server has it, through a reload,
+a closed app or a flat battery. **To send them, open the app on that same device with a
+connection, signed in as the person who made them.** The strip counts them ("Working
+offline" or "Not sent yet") and says when they have gone.
+
+- **"… made by Ana …"**: they wait for that person to sign in there. Nobody else can send
+  them, because each change is signed by whoever makes it.
+- **They were kept by an older version of the app**: the strip asks, Retry or Discard.
+- **What loses them**: Log out (it asks first), clearing the site's data in the browser,
+  removing the person from a PIN device, and a device that is lost or wiped. Write the
+  bookings down from the screen before any of these.
+- **A lost device holds them too**, with guests' names and phones, only if it was offline
+  when it went. Section 6 is what to do about the sign-ins on it.
+
 ---
 
 *Keep this file current: a change to how the app is deployed, backed up or watched

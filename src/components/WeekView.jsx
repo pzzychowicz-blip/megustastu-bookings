@@ -27,6 +27,7 @@ import { useState, useEffect } from "react";
 import { Overlay, mkBtn, AutoHeight, SEG_TRACK, segStyle, TBadge } from "./atoms";
 import { daySummary, rangeStats, countLabel } from "../lib/booking-logic";
 import { S, BTN, R, T, FW, IC, H, TIMELINE_TABLES } from "../lib/constants";
+import { useLargeText } from "../lib/large-text";
 import { hourLabel } from "../lib/time-grid";
 import { ChevronLeftIcon, ChevronRightIcon } from "./Icons";
 import { todayStr, addDays, isReadableDate, formatDay } from "../lib/day";
@@ -120,6 +121,7 @@ const HEAT = 0.3;
 const OUT_OF_MONTH = 0.4;
 
 export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
+  const large = useLargeText();
   const [mode, setMode] = useState("week");   // "week" | "month"
   // v17.16.11: seed from `viewDate` only when it is a date this view can step
   // FROM. `viewDate` can hold a booking's stored date verbatim (SearchPanel's
@@ -311,7 +313,7 @@ export function WeekView({ bookings, viewDate, isMobile, onPick, onClose }){
                 boxShadow: isFocused ? "0 0 0 2px var(--accent)" : "none"
               }}
             >
-              <div style={{ minWidth: 56, flexShrink: 0 }}>
+              <div style={{ minWidth: large ? 64 : 56, flexShrink: 0 }}>{/* "30 · today": 52.9, and 61 at Larger text */}
                 <div style={{ fontSize: T.body, fontWeight: FW.bold, color: isToday ? "var(--accent-text)" : "var(--text-primary)" }}>{WD[i]}</div>
                 <div style={{ fontSize: T.small, fontWeight: FW.regular, color: "var(--text-muted)" }}>{dnum + (isToday ? " · today" : "")}</div>
               </div>

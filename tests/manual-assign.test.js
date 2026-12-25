@@ -14,6 +14,7 @@ import { unlockOffered, reshuffleOffer, applyOpt, checkInefficent } from "../src
 import { ALL_TABLES } from "../src/lib/constants.js";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
+import { timelineCode } from "./timeline-source.js";
 
 const TODAY = todayStr();
 // A day that is not today: the optimiser is always on.
@@ -27,6 +28,14 @@ const assign = (bookingId, tables, locked, affected, more) => planAssign(Object.
   bookingId, tables, locked, affected, viewDate: D, tableBlocks: [], autoOptimizer: true, user: "u@x", stamp,
 }, more || {}));
 const byId = (list, id) => list.find((b) => b.id === id);
+
+describe("planAssign: a swap sent late (v19.3.0)", () => {
+  it.each(["seated", "completed", "cancelled"])("takes no table from a party %s since", (status) => {
+    const list = [bk("a", "19:00", 2, ["3"]), bk("b", "19:00", 2, ["5"], { status })];
+    const out = assign("a", ["5"], true, [{ id: "b", tables: ["5"] }]).transform(list);
+    expect([byId(out, "a").tables, byId(out, "b").tables, byId(out, "b").status]).toEqual([["5"], ["5"], status]);
+  });
+});
 
 describe("planAssign: a plain assignment", () => {
   const list = [bk("a", "19:00", 2, ["3"], { _conflict: true }), bk("b", "19:00", 2, ["4"])];
@@ -312,7 +321,7 @@ describe("App's reassignBooking is the plan and its three effects", () => {
   // form's line, and Reassign is pressed on the Overlap banner with no form open.
   it("shows a refusal in the refusal toast, else writes with the deleted-elsewhere report and flashes when the write went", () => {
     const flat = body.replace(/\s+/g, "");
-    expect(flat).toContain("constplan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});if(plan.refuse){flashRefusal(plan.refuse);return;}constok=saveBookings(plan.transform,false,goneReport(id));if(ok)flash();");
+    expect(flat).toContain("constplan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});if(plan.refuse){flashRefusal(plan.refuse);return;}constok=saveBookings(plan.transform,false,goneReport(id,plan.transform));if(ok)flash();");
     expect(body).not.toContain("setError");
   });
 });
@@ -672,7 +681,7 @@ describe("App: Reshuffle on every day ahead", () => {
     const app = appCode();
     expect(app).toContain("reshuffleOn={!!reshuffleBtn}");
     expect(app.match(/reshuffleLit=\{!!reshuffleBtn&&reshuffleBtn\.lit\}/g)).toHaveLength(2);
-    expect(src("TimelineView.jsx")).toContain("const optBtns = reshuffleOn ? (");
+    expect(timelineCode()).toContain("const optBtns = reshuffleOn ? (");
     for (const f of ["TimelineView.jsx", "Summary.jsx"]) {
       expect(src(f), f).toContain("<OptimiserControls autoOptimizer={autoOptimizer} setAutoOptimizer={setAutoOptimizer} onReshuffle={onReshuffle} isToday={isToday} lit={reshuffleLit} />");
     }

@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
+import { timelineCode } from "./timeline-source.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const read = (rel) => stripComments(readFileSync(join(SRC, rel), "utf8")).join("\n");
@@ -138,7 +139,7 @@ describe("AutoHeight's effects reach no prop and no state value", () => {
 // from the old span. Found by reading; measured after, Follow on today's DEV
 // timeline scrolled to 0.5166 of the grid, against (18:10 − 13:00) / 600 min.
 describe("the timeline's follow effect lists the span it divides by", () => {
-  const Tl = read("components/TimelineView.jsx");
+  const Tl = timelineCode();
   it("names totalMins and scrollPosRef", () => {
     expect(Tl).toMatch(/\}, \[followNow, isToday, nowMins, gridW, followLeadMins, totalMins, scrollPosRef\]\);/);
     expect(Tl).toMatch(/const fraction = \(targetMins - OPEN \* 60\) \/ totalMins;/);

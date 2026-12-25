@@ -174,7 +174,8 @@ export function usePresence(){
       unsub();
       offPin();
       stopBeat();
-      // Graceful teardown (logout / unmount) — onDisconnect covers ungraceful drops.
+      // An unmount, or a person switch: the next one's sign-in may take it away. After a log
+      // out nobody's may, and the connection takes it instead (`logOut`, lib/leave.js).
       if(myRefRef.current){ remove(myRefRef.current).catch(function(){}); myRefRef.current=null; }
     };
   },[authEmail]);

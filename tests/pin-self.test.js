@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import {
-  backFrom, needsThemHere, emailCopy, emailNext, newPinNext, PINS_DIFFER, padCopy, removeCopy, keepErrorText,
+  backFrom, needsThemHere, emailCopy, emailNext, newPinNext, PINS_DIFFER, padCopy, removeCopy, lostWith, keepErrorText,
 } from "../src/lib/pin-self.js";
 import { CLEAR_AFTER } from "../src/lib/pin.js";
 
@@ -86,6 +86,13 @@ describe("a person's own place on the device", () => {
     const c = removeCopy("Ana");
     expect(c.title).toBe("Remove Ana from this device?");
     expect(c.line).toMatch(/^Your account is not changed\./);
+  });
+  it("Settings says whose changes go too, over Remove and over turning PIN login off, never the person's who stays signed in", () => {
+    expect(lostWith([])).toBe("");
+    expect(lostWith(["Ana", "Ben"])).toBe("Some changes made here by Ana, Ben have not been sent yet, and will be lost. ");
+    const S = stripComments(readFileSync(new URL("../src/components/PinSettings.jsx", import.meta.url), "utf8")).join("\n").replace(/\s+/g, " ");
+    expect(S).toContain("{lostWith(people.filter(function (p) { return p.uid !== myUid && hasUnsent(p.uid); }).map(shortName))} Turning PIN login off");
+    expect(S).toContain("{lostWith(armed && !isMe && hasUnsent(p.uid) ? [label] : [])}Takes");
   });
   it("a step that could not keep, change or remove somebody says which", () => {
     expect(keepErrorText({ error: "gone" }, "Ana")).toBe("Ana is no longer on this device.");

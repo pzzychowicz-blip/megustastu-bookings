@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { canVibrate, readVibrate, setVibrate, pulse } from "../src/lib/haptics.js";
+import { timelineCode } from "./timeline-source.js";
 
 const code = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
 
@@ -70,7 +71,7 @@ describe("the pulse", () => {
 });
 
 describe("where it is wired", () => {
-  const View = code("components/TimelineView.jsx");
+  const View = timelineCode();
   // v18.16.0: a time drag adds two, and only two: each quarter the block steps
   // to (a hand under a finger cannot see the chip), and a release that changes
   // the time. A release on the minute it began says nothing, like a drop home.

@@ -14,7 +14,7 @@ import { useState, useEffect } from "react";
 import { Section, Collapsible, Toggle, mkStep, mkBtn, mkDangerBtn, mkRemoveX, Reveal, SEG_TRACK, segStyle, TBadge } from "./atoms";
 import { FloorPlanEditor } from "./FloorPlanEditor"; // v17.0.0: the drag-&-drop plan editor
 import { AlertPanel, AlertRow } from "./AlertPanel";
-import { contiguousRuns, comboKey, activePickRules, PICK_RULES_MAX, R, T, FW, H, IC, M, SP } from "../lib/constants";
+import { barredInTableId, contiguousRuns, comboKey, activePickRules, PICK_RULES_MAX, R, T, FW, H, IC, M, SP } from "../lib/constants";
 import { AlertIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CloseIcon, EditIcon, GripIcon, TrashIcon } from "./Icons";
 import { todayStr } from "../lib/day";
 import { countLabel, joinFirstMatters } from "../lib/booking-logic";
@@ -115,10 +115,9 @@ const CHIP_GRIP = {
 const LIFT_EASE = { transition: "box-shadow " + M.tap + ", background-color " + M.tap };
 // The neutral face the five add buttons share.
 const ADD_BTN = { ...ACT_BTN, background: "var(--bg-stepper)", color: "var(--text-primary)", border: "1px solid var(--border-soft)" };
-// A table id is joined into combo keys with "|" (comboKey), so it must be
-// non-empty AND must not contain that separator — otherwise the key can't be
-// split back to the right ids (comboCaps overrides + rename remap would corrupt).
-const idOk = (s) => s.length > 0 && s.indexOf("|") < 0;
+// A table id must be non-empty and hold nothing the layout cannot be stored with
+// (`barredInTableId`, constants.js).
+const idOk = (s) => s.length > 0 && !barredInTableId(s);
 // v17.15.5: what to call ONE row of each repeating priorities editor, so the
 // controls inside it can carry the row's identity. Each is the row's own
 // visible heading, which is what makes the name findable on screen — the same
@@ -231,7 +230,7 @@ export function LayoutTabContent({ layout, onSaveLayout = () => {}, bookings = [
   // survive the rename instead of silently dropping.
   function commitEdit(oldId) {
     const nid = editVal.trim();
-    if (!idOk(nid) || (nid !== oldId && idSet[nid])) return; // invalid: empty, contains "|", or collision
+    if (!idOk(nid) || (nid !== oldId && idSet[nid])) return; // invalid: empty, a barred character, or collision
     if (nid !== oldId) {
       const rmap = function (x) { return x === oldId ? nid : x; };
       const cc = {};
@@ -711,9 +710,9 @@ export function LayoutTabContent({ layout, onSaveLayout = () => {}, bookings = [
                   KEYSTROKE as you rename a table, which is the most
                   under-your-eye appearance in the app, and both were hard cuts
                   that shoved the rows below them by a line. */}
-              <Reveal show={!!(editing && editTrim && (editTrim.indexOf("|") >= 0 || (editTrim !== t.id && idSet[editTrim])))}>
-                {editing && editTrim && editTrim.indexOf("|") >= 0 ? (
-                  <div style={{ fontSize: T.small, fontWeight: FW.semi, color: "var(--warn-text)", marginTop: 4 }}>A table id can’t contain “|”.</div>
+              <Reveal show={!!(editing && editTrim && (barredInTableId(editTrim) || (editTrim !== t.id && idSet[editTrim])))}>
+                {editing && barredInTableId(editTrim) ? (
+                  <div style={{ fontSize: T.small, fontWeight: FW.semi, color: "var(--warn-text)", marginTop: 4 }}>A table id can’t contain “{barredInTableId(editTrim)}”.</div>
                 ) : editing && editTrim && editTrim !== t.id && idSet[editTrim] ? (
                   <div style={{ fontSize: T.small, fontWeight: FW.semi, color: "var(--warn-text)", marginTop: 4 }}>A table “{editTrim}” already exists.</div>
                 ) : null}
@@ -779,9 +778,9 @@ export function LayoutTabContent({ layout, onSaveLayout = () => {}, bookings = [
             {/* v17.15.2 /code-review: the ORIGINAL of the pair the rename row
                 mirrors — and the first pass wrapped the mirror and left this.
                 Same keystroke trigger, same ease. */}
-            <Reveal show={!!(newIdTrim && (newIdTrim.indexOf("|") >= 0 || idSet[newIdTrim]))}>
-              {newIdTrim && newIdTrim.indexOf("|") >= 0 ? (
-                <div style={{ width: "100%", fontSize: T.small, fontWeight: FW.semi, color: "var(--warn-text)" }}>A table id can’t contain “|”.</div>
+            <Reveal show={!!(newIdTrim && (barredInTableId(newIdTrim) || idSet[newIdTrim]))}>
+              {barredInTableId(newIdTrim) ? (
+                <div style={{ width: "100%", fontSize: T.small, fontWeight: FW.semi, color: "var(--warn-text)" }}>A table id can’t contain “{barredInTableId(newIdTrim)}”.</div>
               ) : newIdTrim && idSet[newIdTrim] ? (
                 <div style={{ width: "100%", fontSize: T.small, fontWeight: FW.semi, color: "var(--warn-text)" }}>A table “{newIdTrim}” already exists.</div>
               ) : null}

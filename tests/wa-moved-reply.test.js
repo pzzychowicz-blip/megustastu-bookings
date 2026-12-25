@@ -350,37 +350,31 @@ describe("the hook: refs and the store, nothing decided", () => {
   });
 });
 
-describe("noteUndo: a clause for a pill that is already up", () => {
-  const arm = APP.slice(APP.indexOf("function armUndo("), APP.indexOf("function noteUndo("));
-  const note = APP.slice(APP.indexOf("function noteUndo("), APP.indexOf("function undoLastAction("));
-  it("armUndo hands back its timer, which is the pill's identity", () => {
-    expect(arm).toMatch(/undoTimerRef\.current=setTimeout\([\s\S]*?\);\s+return undoTimerRef\.current;\s+\}/);
-  });
-  it("adds nothing to a pill that has gone or been replaced, and says so", () => {
-    expect(note).toContain("if(!pill||undoTimerRef.current!==pill) return false;");
-  });
-  it("extends a sentence pill's label, or the note of a pill that words itself by kind", () => {
-    expect(note).toContain('u.label?{label:u.label+" · "+clause}:{note:u.note?u.note+" · "+clause:clause}');
-  });
+// What a clause does to a pill is run in tests/undo-pill.test.js.
+it("armUndo hands back the pill it put up, which is what noteUndo is given", () => {
+  const arm = APP.slice(APP.indexOf("function armUndo("), APP.indexOf("function undoLastAction("));
+  expect(arm).toMatch(/return showUndo\(\{[\s\S]*\},\(generalSettings\.undoSecs\|\|10\)\*1000\);\s+\}/);
 });
 
 describe("App calls it where a write has landed, and nowhere else", () => {
   it("one door: draftMoved, which asks nothing without a slot", () => {
     expect(APP).toContain("function draftMoved(id,slot){return slot?movedReplyWords(wa.draftMovedReply(id,slot)):null;}");
     expect((APP.match(/wa\.draftMovedReply\(/g) || []).length).toBe(1);
-    expect((APP.match(/draftMoved\(/g) || []).length, "the declaration, the time drag and the form").toBe(3);
+    expect((APP.match(/draftMoved\(/g) || []).length, "the declaration, the time drag, the form, and what an earlier page left (followBooking)").toBe(4);
   });
   it("the form: inside its write's onLanded, only for an edit that moved the guest's time", () => {
     const fn = APP.slice(APP.indexOf("function doSaveEdit("), APP.indexOf("function standingOn("));
-    expect(fn).toContain("const moved=movedSlot(bookings.find(function(b){return b.id===id;}),plan.fin.find(function(b){return b.id===id;}));");
-    expect(fn).toMatch(/moved\?\{onLanded:function\(\)\{\s+const said=draftMoved\(id,moved\);\s+if\(said&&!noteUndo\(pill,said\.pill\)\) flashDragMsg\(said\.toast,said\.good\);\s+\}\}:null/);
+    // v19.3.0 (#2): as the write that landed found the booking and left it, since a save
+    // sent again on newer data may have kept the time another device set.
+    expect(fn).toMatch(/onLanded:function\(\)\{\s+const end=plan\.landed\(\);/);
+    expect(fn).toMatch(/const said=draftMoved\(id,movedSlot\(end\.before,end\.after\)\);\s+if\(said&&!noteUndo\(pill,said\.pill\)\) flashDragMsg\(said\.toast,said\.good\);/);
     expect(fn, "the pill is this edit's own").toContain('if(ok&&plan.changed) pill=armUndo(undoDelta(bookings,plan.fin),editId,"edit",false);');
     expect(fn.indexOf("draftMoved(")).toBeGreaterThan(fn.indexOf("onLanded:function(){"));
   });
   it("Undo takes the draft with the move, once its own write is dispatched", () => {
     const fn = APP.slice(APP.indexOf("function undoLastAction("), APP.indexOf("function manualAssign("));
-    const call = "wa.undoMovedReply(undoInfo.primaryId,undoInfo.snapshots.find(function(s){return s.id===undoInfo.primaryId;}));";
-    expect(fn.indexOf(call), "with the booking as it was put back").toBeGreaterThan(fn.indexOf("const ok=saveBookings(plan.transform);"));
+    const call = "wa.undoMovedReply(undoInfo.primaryId,plan.party());";
+    expect(fn.indexOf(call), "with the booking as it was put back").toBeGreaterThan(fn.indexOf("saveBookings(plan.transform,"));
     expect(fn.slice(fn.indexOf("if(ok){"))).toContain(call);
   });
 });

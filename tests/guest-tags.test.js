@@ -33,7 +33,8 @@ import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { BOOKING_FIELDS, sanitize, draftFromBooking } from "../src/lib/booking-fields.js";
 import { applyEdit, buildBooking } from "../src/lib/booking-save.js";
-import { undoSnapshots, applyUndo } from "../src/lib/booking-logic.js";
+import { undoSnapshots } from "../src/lib/booking-logic.js";
+import { takeBack } from "../src/lib/delete-undo.js";
 import {
   guestTagMap, guestTagsOf, guestTagBase, guestTagsChange, saveGuestTags, rehomeGuestTags,
   anonymizeBooking, matchesIdentity, normalizePhone, customerIndex,
@@ -43,6 +44,7 @@ import { cleanTagIds, cleanTagEdits, editTagIds, toggleTagEdit, addTag, DEFAULT_
 import { EMPTY_FORM } from "../src/lib/constants.js";
 import { addDays, todayStr } from "../src/lib/day.js";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -308,7 +310,7 @@ describe("a booking that leaves its guest takes nothing from them", () => {
     const after = rehomeGuestTags(list, list.filter((b) => b.id !== "a4"), "a4");
     const snaps = undoSnapshots(list, after);
     expect(snaps.map((b) => b.id).sort()).toEqual(["a2", "a4"]);
-    expect(applyUndo(after, snaps).slice().sort((x, y) => x.id.localeCompare(y.id))).toStrictEqual(list);
+    expect(takeBack(after, snaps, (b) => b).list.slice().sort((x, y) => x.id.localeCompare(y.id))).toStrictEqual(list);
   });
   it("deleted while another booking holds it, or stating nothing: the list it was given", () => {
     const list = [says("a1", ANA, [V], 100), bk("a2", { phone: ANA }), says("a4", ANA, [A], 300)];
@@ -518,7 +520,7 @@ describe("what a screen shows for a booking: bookingTags and tagLine", () => {
     expect(src("Summary.jsx")).toContain("dayNotes(bookings, date, guestTags, tagList)");
     expect(stripComments(readFileSync(fileURLToPath(new URL("../src/lib/day-notes.js", import.meta.url)), "utf8")).join("\n"))
       .toContain("tagLine(bookingTags(b, guestTags, tagList))");
-    const timeline = src("TimelineView.jsx");
+    const timeline = timelineCode();
     expect((timeline.match(/tags=\{tagLine\(bookingTags\(b, guestTags, tagList\)\)\}/g) || []).length).toBe(2);   // a placed block, an unplaced one
     // The spoken form turns EVERY " · " into a comma. `replace(" · ", ", ")`
     // changed the first only, so a name holding the mark kept the separator.
@@ -646,7 +648,7 @@ describe("App is wired to it", () => {
     // v19.0.0 phase 10: the same transform, over the approver's connection or this
     // one (`withUndoDelta` only reads what it returns).
     expect(app).toContain("const move=via?withUndoDelta(plan.transform,undoDelta):null;");
-    expect(app).toContain("}}):saveBookings(plan.transform);setConfirmDel(null);");
+    expect(app).toContain("}}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);");
   });
   it("a customer's tap asks for the capability a booking edit asks for, and goes through customerTagTap", () => {
     const fn = app.slice(app.indexOf("function saveCustomerTag("));
@@ -853,7 +855,7 @@ describe("a generated run of saves, deletes and erasures, on clocks that disagre
 // v18.5.1 (Patryk): a tagged booking shows the timeline block's note corner
 // even with nothing in Notes. Read from the source: there is no DOM here.
 describe("the timeline block's note corner", () => {
-  const TL = stripComments(readFileSync(new URL("../src/components/TimelineView.jsx", import.meta.url), "utf8")).join("\n");
+  const TL = timelineCode();
   it("is drawn for a note OR a tag", () => {
     // v19.0.0: one predicate, shared with the legend (tests/day-flags.test.js runs it).
     expect(TL).toContain("const hasNote = hasNoteCorner(b, tags);");

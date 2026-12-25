@@ -8,15 +8,16 @@
 // its refusal, the confirm and the form it closes, the flash, the undo pill's
 // timer and the date it navigates to.
 //
-// Moved verbatim apart from where the values come from, with the comments that
-// explain each rule. `todayStr()` is still read inside the undo's transform,
-// when the write runs, as it was.
-import { bookingsAfterAction, syncLiveDurations, applyUndo, histEntry as defaultHistEntry, countLabel, optimizerActiveFor } from "./booking-logic.js";
+// The date and the minutes are handed in as one reading (`useNowMins`, v19.3.0).
+import { bookingsAfterAction, syncLiveDurations, undoValue, histEntry as defaultHistEntry, linesBeside, BROUGHT_BACK, countLabel, optimizerActiveFor } from "./booking-logic.js";
+import { BOOKING_FIELDS, sanitize } from "./booking-fields.js";
 import { memoByPrev } from "./booking-save.js";
+import { writersSince } from "./draft-merge.js";
+import { normalizeEmail } from "./roles.js";
+import { UNDO_CONFLICT } from "./settings-undo.js";
 import { rehomeGuestTags, matchesIdentity, anonymizeBooking } from "./customers.js";
 import { rulesOfCustomer } from "./recurring.js";
 import { voucherHeld } from "./vouchers.js";
-import { todayStr } from "./day.js";
 
 // ── What the two confirms say ───────────────────────────────────────────────
 // v18.14.0 (correction 21, Patryk): these were fixed sentences, and two of their
@@ -109,7 +110,7 @@ export function withUndoDelta(transform,deltaOf){
 // be a party that only changed some other field, so the tables are compared, as
 // a set, because the optimiser may hand the same ones back in another order.
 // `first` are the parties the action itself displaced, who lead the sentence.
-function sameTables(a,b){return (a.tables||[]).slice().sort().join("+")===(b.tables||[]).slice().sort().join("+");}
+export function sameTables(a,b){return (a.tables||[]).slice().sort().join("+")===(b.tables||[]).slice().sort().join("+");}
 export function movedNames(delta,post,id,first){
   const byId={};
   (post||[]).forEach(function(b){byId[b.id]=b;});
@@ -126,9 +127,13 @@ export function moveSentence(lead,names){
   return lead+" — "+names[0]+" and "+(names.length-1)+" others moved.";
 }
 // A plan with no `lead` (a swap, a free table, a reshuffle) already says all of it.
-export function landedSentence(plan,sentence,delta,post,id){
-  if(plan&&plan.retime) return retimeSentence(plan.lead,movedNames(delta,post,id,plan.moved));
-  return plan&&plan.lead?moveSentence(plan.lead,movedNames(delta,post,id,plan.moved)):sentence;
+// `delta` is `undoSnapshots`' here, the parties the write really changed.
+// v19.3.0: a swap whose other party stayed where it is by then (`planDrop`) was a move.
+export function landedSentence(plan,sentence,delta,id){
+  if(plan&&plan.alone&&!delta.some(function(s){return s.id===plan.other&&s.after&&!sameTables(s.before,s.after);})) return plan.alone;
+  if(!plan||!plan.lead) return sentence;
+  const names=movedNames(delta.map(function(s){return s.before;}),delta.map(function(s){return s.after;}).filter(Boolean),id,plan.moved);
+  return (plan.retime?retimeSentence:moveSentence)(plan.lead,names);
 }
 // v18.16.0: a time drag's pill is compact (Patryk): "Marcos · 19:00 → 19:30", with
 // Undo beside it. A table drop keeps its sentence. Who else the write moved follows
@@ -141,20 +146,109 @@ export function retimeSentence(lead,names){
   return lead+" · moved "+names[0]+" and "+(names.length-1)+" others";
 }
 
-// ── planUndo ─────────────────────────────────────────────────────────────────
-// v17.4.0 — GENERAL undo: one pending snapshot set ({snapshots, primaryId,
-// kind: "cancel"|"delete"|"edit"}) and one restore. The exists?map:concat shape
-// of `applyUndo` covers all three kinds (delete → the booking is gone from prev
-// → it is re-added; cancel/edit → the snapshot is swapped back in).
+// ── takeBack: the list with an action taken back ─────────────────────────────
+// v19.3.0 (#21, Patryk). An Undo put every party back as the whole row it had been, so
+// it also took back whatever another device had done to that party since. Run on the real
+// code: 4 guests and an allergy note went back to 2 and no note, a cancelled booking was
+// confirmed again and a deleted one returned.
+//   So it puts back what the action changed and nothing else, and only while that is
+// still as the action left it. One thing changed again since, and nothing at all is put
+// back: a party with its old table and its new hour, or one half of a swap, is a floor
+// nobody chose. A party that has been cancelled or deleted since does not come back, and
+// one that has sat down or left since keeps its table and its hour, since that is where
+// it sat (the Optimiser moves no such party either).
+//   A booking the action itself DELETED always comes back, because refusing that would
+// lose it: whoever was moved along with it goes back where they can, and is otherwise
+// left as they are.
 //
-// v18.14.0 (H5): three more kinds, "move" (a timeline drop), "assign" (the table
-// picker's Save) and "reshuffle". The same restore covers them, and every party
-// the action moved is in the snapshots, so the floor goes back as it stood. A
-// reshuffle has no primaryId: nobody was acted on, so no history entry is
+// `TOGETHER` is the columns that say one thing between them. Somebody who locks a party
+// at its new table, or gives it another hour on its new day, has changed what Undo would
+// put back, though neither wrote the column the action did. Every other stored field is a
+// thing by itself, a new one included, but for what a row is found by and what every
+// write adds to (`history` is put together below).
+const TOGETHER=[
+  ["date","time","scheduledTime"],
+  ["tables","_manual","_locked","_conflict"],
+  ["duration","originalDuration","customDur"],
+  ["status","noShow","stayedMin"],
+  ["guestTags","guestTagsAt"],
+  ["recurringId","recurringDate"],
+];
+const WHERE_IT_SITS=TOGETHER.slice(0,2);
+const NOT_PUT_BACK=["id","history","updatedAt"];
+export const UNDO_THINGS=TOGETHER.concat(BOOKING_FIELDS.map(function(row){return row.key;})
+  .filter(function(k){return NOT_PUT_BACK.indexOf(k)<0&&!TOGETHER.some(function(t){return t.indexOf(k)>=0;});})
+  .map(function(k){return [k];}));
+
+function alike(keys,a,b){return keys.every(function(k){return undoValue(a[k])===undoValue(b[k]);});}
+function offTheDay(after,now){return !now||(now.status==="cancelled"&&after.status!=="cancelled");}
+function satSince(after,now){return now.status!==after.status&&(now.status==="seated"||now.status==="completed");}
+
+// One party: the row it goes back to (`now` itself when nothing is left to put back), or
+// null when it cannot. `live` gives a seated party the length it has by now, which grows
+// by itself every minute and is nobody's change.
+function rowBack(s,now,live,note){
+  if(!s.after) return now||(note?Object.assign({},s.before,{history:(s.before.history||[]).concat([note])}):s.before);
+  if(offTheDay(s.after,now)) return null;
+  // As a read gives them: a row whose echo is still on its way lacks the stored one's defaults.
+  const was=sanitize(s.before),left=sanitize(s.after),is=sanitize(now);
+  const wasLive=live(was),leftLive=live(left),isLive=live(is),back={};
+  for(const keys of UNDO_THINGS){
+    if(alike(keys,was,left)||alike(keys,wasLive,isLive)) continue;
+    if(!alike(keys,leftLive,isLive)||(WHERE_IT_SITS.indexOf(keys)>=0&&satSince(left,is))) return null;
+    keys.forEach(function(k){back[k]=was[k];});
+  }
+  if(!Object.keys(back).length) return now;
+  // The action's own lines go with it and everybody else's stay. "no show" left behind
+  // would be counted the day the booking is cancelled for another reason (`isNoShow`).
+  const lines=linesBeside(now.history,linesBeside(s.after.history,s.before.history));
+  return Object.assign({},now,back,{history:note?lines.concat([note]):lines});
+}
+
+// → {list, stuck}: `stuck` is null, or the party in the way as {after, now}, and then
+//   `list` is the one that came in, untouched.
+export function takeBack(list,snapshots,live,noteFor){
+  const byId={},rows={};
+  let stuck=null;
+  (list||[]).forEach(function(b){if(b&&b.id!=null) byId[b.id]=b;});
+  snapshots.forEach(function(s){
+    const now=byId[s.id]||null,row=rowBack(s,now,live,noteFor?noteFor(s.id):null);
+    if(row) rows[s.id]=row;
+    else stuck=stuck||{after:s.after,now:now};
+  });
+  if(stuck&&snapshots.every(function(s){return s.after;})) return {list:list,stuck:stuck};
+  const returned=snapshots.filter(function(s){return rows[s.id]&&!byId[s.id];}).map(function(s){return rows[s.id];});
+  return {list:(list||[]).map(function(b){return (b&&rows[b.id])||b;}).concat(returned),stuck:null};
+}
+
+// ── What a refused Undo says ─────────────────────────────────────────────────
+// Settings' words (Patryk), when somebody else has changed the party, or it has gone: a
+// cancel or a delete made HERE offers its own Undo, in this one's place. Otherwise it can
+// have been this device, whose next tap may offer no Undo (a party moved and then seated),
+// or an Optimiser pass, which signs nothing; the second sentence is true of both.
+export const UNDO_CHANGED="Changed again since then, can't undo";
+function stuckWords(stuck,user){
+  const me=normalizeEmail(user);
+  const other=writersSince(stuck.after,stuck.now).by.some(function(by){const x=normalizeEmail(by);return x.indexOf("@")>0&&x!==me;});
+  return other||offTheDay(stuck.after,stuck.now)?UNDO_CONFLICT:UNDO_CHANGED;
+}
+// …and the strip, of one that waited for the connection and met newer data.
+function lateWords(stuck){
+  const b=stuck.now||stuck.after;
+  const who=[b.name,b.time].filter(Boolean).join(", ")||"a booking";
+  return "The Undo was not saved: "+who+" was "+(!stuck.now?"deleted":offTheDay(stuck.after,stuck.now)?"cancelled":"changed")+" on another device.";
+}
+
+// ── planUndo ─────────────────────────────────────────────────────────────────
+// v17.4.0 — GENERAL undo: one pending set ({snapshots, primaryId, kind:
+// "cancel"|"delete"|"edit"}) and one restore, `takeBack` above. v18.14.0 (H5): three
+// more kinds, "move" (a timeline drop), "assign" (the table picker's Save) and
+// "reshuffle". Every party the action moved is in the snapshots, so the floor goes back
+// as it stood. A reshuffle has no primaryId: nobody was acted on, so no history entry is
 // written, the same symmetry as the others below.
 //
 // SCOPE (deliberate, v17.4.0): undo restores THE SNAPSHOTTED BOOKINGS ONLY, and
-// VERBATIM — deliberately NOT through bookingsAfterAction. Its optimiser branch
+// deliberately NOT through bookingsAfterAction. Its optimiser branch
 // is taken whenever optimizerActiveFor() is true (which it ALWAYS is for a
 // future date, regardless of the toggle), and a reshuffle here would
 // immediately re-apply the very moves undo just reversed. syncLiveDurations
@@ -162,31 +256,41 @@ export function retimeSentence(lead,names){
 // created since the action now collides, the v15.6.1 reconciliation effect
 // resolves it — the same path that handles offline merges.
 //
-// ctx: {info, getUser, nowMins, stamp?}  (`getUser` is asked only when there
+// `clock` (v19.3.0): that reading as it is by then, for an Undo sent again later. A stay has
+// grown meanwhile, and read as changed by somebody else.
+// ctx: {info, getUser, today, nowMins, clock?, stamp?}  (`getUser` is asked only when there
 //      is something to undo, as it was)
-// → null                     nothing to undo
-// → {date, transform}        `date` is the acted-on booking's, which App
-//                            navigates to once the write is dispatched.
-const UNDO_NOTES={delete:"deletion undone",edit:"edit undone",move:"move undone",assign:"table change undone"};
+// → null            nothing to undo
+// → {transform}     the list with the action taken back, or the list itself when it
+//                   cannot be; the next two answer for its latest run
+//    refusal()      what the pill says then, "" when it was taken back
+//    party()        the booking acted on as it now stands, whose day App goes to
+//    report         `saveBookings`': an Undo that waited is asked again, of newer data
+const UNDO_NOTES={delete:BROUGHT_BACK,edit:"edit undone",move:"move undone",assign:"table change undone"};
 export function planUndo(ctx){
-  const info=ctx.info,nowMins=ctx.nowMins;
+  const info=ctx.info;
   const histEntry=ctx.stamp||defaultHistEntry;
   if(!info||!info.snapshots||!info.snapshots.length) return null;
   const user=ctx.getUser();
   const note=UNDO_NOTES[info.kind]||"cancellation undone";
-  const primary=info.snapshots.find(function(s2){return s2.id===info.primaryId;})||info.snapshots[0];
-  return {date:primary.date,transform:function(b){
+  const first=info.snapshots.find(function(s){return s.id===info.primaryId;})||info.snapshots[0];
+  let pressed=false;   // the first run is the press, on the app's own reading
+  const run=memoByPrev(function(prev){
+    const at=pressed&&ctx.clock?ctx.clock():ctx,today=at.today,nowMins=at.nowMins;
+    const live=function(b){return syncLiveDurations([b],today,nowMins)[0];};
     // Only the booking the user acted on gets a history entry — the others
     // were moved by the optimizer, not by a user action, and the original
     // reshuffle didn't write history for them either (symmetry).
-    const snaps=info.snapshots.map(function(s2){
-      return s2.id===info.primaryId
-        ?Object.assign({},s2,{history:(s2.history||[]).concat([histEntry(note,user)])})
-        :s2;
-    });
-    const today=todayStr();
-    return syncLiveDurations(applyUndo(b,snaps),today,nowMins);
-  }};
+    const r=takeBack(prev,info.snapshots,live,function(id){return id===info.primaryId?histEntry(note,user):null;});
+    return r.stuck?r:{stuck:null,list:syncLiveDurations(r.list,today,nowMins)};
+  });
+  let last=null;
+  return {
+    transform:function(prev){last=run(prev);return last.list;},
+    refusal:function(){return last&&last.stuck?stuckWords(last.stuck,user):"";},
+    party:function(){return (last&&last.list.find(function(b){return b.id===first.id;}))||first.before;},
+    report:{subject:info.primaryId,replayRefusal:function(prev){pressed=true;const stuck=run(prev).stuck;return stuck?lateWords(stuck):null;}},
+  };
 }
 
 // ── planCustomerDelete ───────────────────────────────────────────

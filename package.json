@@ -9,10 +9,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && vite build -c vite.wa-connect.config.js",
-    "lint": "eslint . --max-warnings 60",
+    "lint": "eslint . --max-warnings 58",
     "preview": "vite preview",
     "test": "vitest run",
     "test:rules": "PATH=\"/opt/homebrew/opt/openjdk/bin:$PATH\" firebase emulators:exec --only database --project demo-mgt-bookings \"vitest run --config vitest.rules.config.js\"",
+    "test:e2e": "PATH=\"/opt/homebrew/opt/openjdk/bin:$PATH\" firebase emulators:exec --only database,auth --project demo-mgt-bookings \"playwright test\"",
     "rules:deploy": "firebase deploy --only database --project",
     "check:style": "node scripts/check-style-invariants.mjs",
     "gate": "node scripts/gate.mjs",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@firebase/rules-unit-testing": "^5.0.2",
+    "@playwright/test": "1.60.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
@@ -43,6 +45,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
+    "happy-dom": "^21.0.4",
     "vite": "^8.4.4",
     "vitest": "^5.0.3"
   }

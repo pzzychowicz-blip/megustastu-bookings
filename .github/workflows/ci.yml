@@ -1,18 +1,20 @@
 name: CI
 
-# Runs on every PR and on pushes to main, as TWO parallel jobs.
+# Runs on every PR and on pushes to main, as THREE parallel jobs.
 #
 #   verify — a clean production build, a green test suite (tests/*.test.js) and
 #            a 0-error lint (the ~68-error backlog was cleared 2026-07-24: real
 #            fixes for unused vars / empty catches / conditional hooks, plus the
 #            react-hooks v6 React-Compiler advisories downgraded to warnings in
 #            eslint.config.js — they flag the app's documented live-binding /
-#            ref-mirror architecture). Up to 60 warnings pass and one more fails
+#            ref-mirror architecture). Up to 58 warnings pass and one more fails
 #            (--max-warnings in package.json's lint script).
 #   rules  — the Firebase Security Rules suite against a local RTDB emulator.
 #            Added 2026-09-02; until then it ran on a developer machine only, so
 #            a rules regression was caught only if someone remembered to run it.
 #            See the comment above the job for why it is separate and unfiltered.
+#   e2e    — whole flows in a real Chromium, on the Database and Auth emulators
+#            (v19.3.0): sign-in, a booking, a drag, offline and back, midnight.
 
 on:
   pull_request:
@@ -33,7 +35,7 @@ jobs:
         run: npm run build
       - name: Test
         run: npm test
-      # 0 errors, and since 2026-10-07 no more than 60 warnings (v19.2.0; 63 before): the cap is in the
+      # 0 errors, and since 2026-10-07 no more than 58 warnings (v19.3.0; 63 at first): the cap is in the
       # `lint` script (package.json), so a local run and this job fail together.
       - name: Lint (hard gate since the 2026-07-24 cleanup; warnings capped)
         run: npm run lint
@@ -113,3 +115,52 @@ jobs:
       # `vitest: command not found`.
       - name: Firebase Security Rules (local emulator)
         run: npm run test:rules
+
+  # Whole flows in a real browser (tests/e2e/**, tests/CLAUDE.md). A job of its own for
+  # `rules`' reasons: the same Java, CLI and jar, and a browser on top, none of which
+  # `verify` has a use for. Unfiltered for the same reasons too.
+  #
+  # Not a required check until the ruleset on GitHub says so, which can only be done once
+  # it has run there: add `e2e` beside `verify` and `rules`.
+  e2e:
+    # Named, where the other jobs take the latest (26.04 since 2026): Playwright 1.60 knows
+    # Ubuntu up to 24.04, and picks the browser's build and its libraries by that. Move it
+    # with Playwright's version.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # `rules` has the other copy, and tests/ci-jobs.test.js holds the two together.
+      FIREBASE_TOOLS_VERSION: "15.28.2"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci
+      - name: Install the emulator CLI
+        run: npm i -g firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}
+      - name: Cache the emulator jar
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ env.FIREBASE_TOOLS_VERSION }}
+      # The browser build is Playwright's own, chosen by its version in package-lock.json.
+      # `--with-deps` adds the system libraries it needs; the headless shell is all it runs.
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Browser flows (local emulators)
+        run: npm run test:e2e
+      # A failed flow's picture and trace: `npx playwright show-trace <trace.zip>`.
+      - name: Keep what a failed flow looked like
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-flows
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore

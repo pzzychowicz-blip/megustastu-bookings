@@ -70,8 +70,8 @@ import {
   bookingsAfterAction, optimizerActiveFor, histEntry as defaultHistEntry,
   getKitchenLoad, plannedDuration,
 } from "./booking-logic.js";
-import { releaseSwapped, timeRefusal } from "./booking-save.js";
-import { moveSentence, movedNames, retimeLabel } from "./delete-undo.js";
+import { releaseSwapped, givesTables, timeRefusal } from "./booking-save.js";
+import { moveSentence, movedNames, sameTables, retimeLabel } from "./delete-undo.js";
 
 // ── dropSite: what stands at the target ──────────────────────────────────────
 // v18.14.0 (H5): the first half of `planDrop`, moved up here unchanged, so the
@@ -350,11 +350,16 @@ export function planDrop(ctx){
     // An already-locked booking therefore keeps its lock on its NEW tables;
     // an ordinary confirmed booking comes out unlocked, which is the ask.
     const otherLocked=!!other._locked,otherManual=!!other._manual;
-    return {transform:function(prev){return prev.map(function(b){
-      if(b.id===id) return Object.assign({},b,{tables:newSrc,_manual:true,_locked:true,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+other.name+" ("+(cur.join("+")||"none")+" → "+newSrc.join("+")+")",user)])});
-      if(b.id===other.id) return Object.assign({},b,{tables:newOther,_manual:otherManual,_locked:otherLocked,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+src.name+" ("+(other.tables||[]).join("+")+" → "+newOther.join("+")+")",user)])});
+    const line="swapped tables with "+other.name+" ("+(cur.join("+")||"none")+" → "+newSrc.join("+")+")";
+    // v19.3.0: a replay finds the other party as it is by then. Once it has sat down or left
+    // (`givesTables`), or another device has given it other tables, it stays there.
+    const gives=function(b){return b.id===other.id&&givesTables(b)&&sameTables(b,other);};
+    const alone="moved to "+newSrc.join("+");
+    return {transform:function(prev){const swaps=prev.some(gives);return prev.map(function(b){
+      if(b.id===id) return Object.assign({},b,{tables:newSrc,_manual:true,_locked:true,_conflict:false,history:(b.history||[]).concat([histEntry(swaps?line:alone+" (drag)",user)])});
+      if(gives(b)) return Object.assign({},b,{tables:newOther,_manual:otherManual,_locked:otherLocked,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+src.name+" ("+(other.tables||[]).join("+")+" → "+newOther.join("+")+")",user)])});
       return b;
-    });},done:src.name+" and "+other.name+" — tables swapped."};
+    });},done:src.name+" and "+other.name+" — tables swapped.",other:other.id,alone:src.name+" "+alone+"."};
   }
   // 4. Displacement — the manualAssign Swap-busy recipe, with a trial gate.
   //    Round 4: walk the optimizer-ranked candidates in order and commit the

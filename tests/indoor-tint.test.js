@@ -8,10 +8,11 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const read = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
 const code = (f) => stripComments(read(f)).join("\n");
-const Timeline = code("components/TimelineView.jsx");
+const Timeline = timelineCode();
 const css = read("index.css");
 
 describe("the rows", () => {

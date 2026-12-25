@@ -17,7 +17,7 @@ import { describe, it, expect } from "vitest";
 import {
   contentKey, bookingChanged, stampForWrite, buildPatch,
   patchSignature, isDuplicatePatch, isStaleGap, retryDecision, replayOutcome,
-  changedIds, describeWrite, writeGate,
+  changedIds, describeWrite, writeGate, withWarning,
   DEDUPE_WINDOW_MS, STALE_GAP_MS, MAX_RETRIES,
 } from "../src/lib/write-path.js";
 
@@ -492,6 +492,15 @@ describe("replayOutcome — retry, park, or drop with a sentence", () => {
   });
   it("ignores a report that carries only onLanded", () => {
     expect(replayOutcome({ tries: 0, report: { onLanded() {} } }, []).action).toBe("retry");
+  });
+});
+
+describe("withWarning — the strip's red line is one string", () => {
+  it("adds to what already shows, each sentence once, and never puts it over", () => {
+    expect(withWarning(null, ["Gone."])).toBe("Gone.");
+    expect(withWarning("Redo the block.", ["Gone.", "Gone.", "Stayed 5."])).toBe("Redo the block. Gone. Stayed 5.");
+    expect(withWarning("Redo the block. Gone.", ["Gone."])).toBe("Redo the block. Gone.");
+    expect(withWarning("Redo the block.", [])).toBe("Redo the block.");
   });
 });
 

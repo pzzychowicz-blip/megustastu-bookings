@@ -115,8 +115,7 @@ describe("what the census could not reach", () => {
   });
   it("folds what sits between lines, with its space inside the fold", () => {
     const form = src("BookingFormModal.jsx");
-    expect(form).toContain("<Reveal show={dateLocked}>{dateLocked?<div id={DATE_LOCK_ID}");
-    expect(form).toContain("color:S.muted,paddingTop:4}}>Change the status to change the date");
+    expect(form).toContain('<Reveal show={!!dateNote}>{dateNote?<div id={DATE_NOTE_ID} style={{fontSize: T.small,color:dateLocked?S.muted:"var(--warn-text)",paddingTop:4}}>{dateNote}</div>:null}</Reveal>');
     expect(src("VoucherPicker.jsx")).toContain("<Reveal show={!!(suggestions && suggestions.length)}>");
     const layout = src("LayoutSettings.jsx");
     expect(layout).toContain("<Reveal show={open} inert={!open}>");

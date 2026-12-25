@@ -9,17 +9,20 @@
 import { useEffect, useRef, useState } from "react";
 import { mkBtn } from "./atoms";
 import { markArmed, armSettled } from "../lib/arm-guard";
+import { useLargeText } from "../lib/large-text";
 import { BTN, T, H } from "../lib/constants";
 
 const ARM_MS = 3000;
 const PARKED_ARMED_W = 137;
+const PARKED_ARMED_W_LARGE = 153; // at Larger text (152.5, v19.3.0)
 
 export function ParkedDiscard({ onDiscard }) {
   const [armed, setArmed] = useState(false);
   const timer = useRef(null);
+  const large = useLargeText();
   useEffect(function () { return function () { clearTimeout(timer.current); }; }, []);
   return (
-    <div style={{ minWidth: PARKED_ARMED_W, display: "flex", justifyContent: "flex-end" }}>
+    <div style={{ minWidth: large ? PARKED_ARMED_W_LARGE : PARKED_ARMED_W, display: "flex", justifyContent: "flex-end" }}>
       <button
         className="mgt-hover-scale"
         title={armed ? "Drop this change for good: it is never saved" : "Drop the change that could not be saved (asks again first)"}

@@ -123,6 +123,11 @@ describe("a confirm's action", () => {
   it("names real modals", () => {
     CONFIRM_MODALS.forEach((id) => expect(MODAL_Z, id).toContain(id));
   });
+  // v19.3.0 (#2): "Save mine" opens under the finger that pressed Save. Asking
+  // `armSettled()` is no use to a window the clock was never started for.
+  it("counts the window that asks whose change to keep", () => {
+    expect(CONFIRM_MODALS).toContain("bothchanged");
+  });
   it("starts the clock when a confirm reaches the top", () => {
     expect(appCode()).toMatch(/useEffect\(function\(\)\{if\(CONFIRM_MODALS\.includes\(topModalId\)\)markArmed\(\);\},\[topModalId\]\)/);
   });
@@ -137,6 +142,8 @@ describe("a confirm's action", () => {
       "if(armSettled())doDeleteReminder(confirmReminderDel);",
       "if(!armSettled())return;wa.doArchive(confirmArchive);",
       "if(armSettled())wa.doDeleteConversation(confirmDeleteConv);",
+      // v19.3.0 (#2): "Save mine" stands where the form's own Save was.
+      "if(!armSettled()||!bothChanged) return;",
     ].forEach((call) => expect(app, call).toContain(call));
     const inbox = sources.find(([path]) => path.endsWith("InboxPanel.jsx"))[1];
     expect(inbox).toMatch(/markArmed\(\); setConfirmBulkDelete\(true\)/);

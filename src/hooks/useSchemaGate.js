@@ -53,7 +53,7 @@ export function useSchemaGate() {
         writeWithRev("schema", { v: SCHEMA }, revRef, function () {
           // Refused: another device announced first, or the rules are not
           // deployed yet. Either way this build writes as before.
-        });
+        }, undefined, undefined, { loose: false });
       }
     }, dbError("schema"));
     return function () { off(); offRev(); };

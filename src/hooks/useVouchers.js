@@ -39,7 +39,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ref, onValue, update } from "firebase/database";
 import { db } from "../firebase";
-import { dbError, describeWriteError } from "../lib/dbError";
+import { dbError, describeWriteError, NOT_LOADED_TEXT, removesEveryText } from "../lib/dbError";
 import { buildPatch, patchSignature, isDuplicatePatch } from "../lib/write-path";
 import { writesBlocked } from "../lib/schema";
 // v18.0.0 session 8: the activity log. `activitySink` imports nothing;
@@ -50,9 +50,12 @@ import { voucherWriteEntries } from "../lib/activity";
 import { emitActivity } from "../lib/activitySink";
 // v19.0.0 phase 10: a manager's approval is spent by the first write it lets through.
 import { spendApproval } from "../lib/approval";
+// v19.3.0 (#1): a voucher's change is on the device until the server has it.
+import { rowsBetween } from "../lib/outbox";
+import { keepUnsent, forgetUnsent, releaseUnsent, trackLoose } from "../lib/outbox-store";
 import {
   normalizeCode, codeSet, validateIssue, applyRedemption,
-  sanitizeVoucher, sanitizeVouchers, voucherIndex, removeRedemption,
+  sanitizeVoucher, sanitizeVouchers, voucherIndex, removeRedemption, formatCode,
 } from "../lib/vouchers";
 
 // write-path.js keys everything off `id`; a voucher's identity is its code.
@@ -78,13 +81,16 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
   // setState updater lands its echo mid-update and StrictMode re-applies the
   // queued updater on the echo state. That is CLAUDE.md's own gotcha row and
   // v17.16.10 (CT-2A-09) removed the last exception to it.
-  const saveVouchers = useCallback(function (next, isSilent) {
+  //
+  // `kept` (v19.3.0): what a page that has gone left on the device, being sent now
+  // (`useOutbox`). One the server refuses is still not tried again: money is said.
+  const saveVouchers = useCallback(function (next, isSilent, kept) {
     // v18.6.0: the schema gate (lib/schema.js): not from a build the database
     // is ahead of. `sanitizeVoucher` is a whitelist like the booking's.
-    if (writesBlocked("vouchers")) return false;
+    if (writesBlocked("vouchers")) { releaseUnsent(kept); return false; }
     if (!vouchersLoaded.current) {
       console.warn("[SAFE] Refused to write vouchers — initial read has not completed yet.");
-      if (!isSilent) setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      if (!isSilent) setWriteWarning(NOT_LOADED_TEXT);
       return false;
     }
     const prev = vouchersRef.current;
@@ -95,7 +101,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     // would null every child — and a nulled child frees its number.
     if (computed.length === 0 && firstLoadCount.current !== null && firstLoadCount.current > 0) {
       console.warn("[SAFE] Refused to write an empty vouchers node.");
-      if (!isSilent) setWriteWarning("Refused to write: that would have removed every voucher. Reload the page and try again.");
+      if (!isSilent) setWriteWarning(removesEveryText("voucher"));
       return false;
     }
 
@@ -105,7 +111,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     const built = buildPatch(prev.map(withId), computed.map(withId), lastStampRef.current, Date.now());
     lastStampRef.current = built.lastStamp;
     const ids = Object.keys(built.patch);
-    if (!ids.length) return true; // nothing actually changed — no write to make
+    if (!ids.length) { forgetUnsent(kept, true); return true; } // nothing actually changed — no write to make
 
     const patch = {};
     ids.forEach(function (id) {
@@ -127,7 +133,9 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     const nowMs = Date.now();
     if (isDuplicatePatch(sig, lastPatchSigRef.current, nowMs)) return true;
     lastPatchSigRef.current = { sig: sig, at: nowMs };
-    if (!isSilent) spendApproval();
+    if (!isSilent && !kept) spendApproval();
+    const rows = rowsBetween(prev.map(withId), computed.map(withId)).filter(function (r) { return r.mine; });
+    const held = isSilent ? null : keepUnsent({ node: "vouchers", rows: rows, label: "Voucher " + rows.map(function (r) { return formatCode(r.id); }).join(", ") }, kept);
 
     // v18.0.0 session 8: the activity log, on the SUCCESS path only — a refused
     // write must log nothing, or the log becomes a record of what people tried
@@ -138,11 +146,15 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     // `prev` and `computed` are the pair the diff needs and both are still in
     // scope: the mirror was reassigned above, so `prev` is the value captured
     // before it, never `vouchersRef.current` read again here.
-    update(ref(db, "vouchers"), patch).then(function () {
+    const sent = update(ref(db, "vouchers"), patch);
+    if (!isSilent && !held) trackLoose(sent);
+    sent.then(function () {
+      forgetUnsent(held, true);
       // v18.2.0 phase 81: with the currency, so a redemption reads "20 €".
       emitActivity(voucherWriteEntries(prev, computed, { auto: isSilent === true, currency: currency }));
     }).catch(function (err) {
       console.warn(describeWriteError("vouchers", err));
+      forgetUnsent(held, false);
       if (!isSilent) setWriteWarning("Couldn't save the voucher — this device's data was out of date. It has been refreshed; please redo the change.");
     });
     return true;
@@ -279,6 +291,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     vouchers,
     vouchersByCode,
     vouchersLoaded: vouchersLoaded,
+    saveVouchers,
     issueVoucher,
     redeemVoucher,
     unredeemVoucher,

@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import * as C from "../src/lib/constants.js";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 // A date whose weekday runs the default 13–22 (GRID_CLOSE 23). The live
 // bindings are module state, so every test starts from a fresh setActiveDayHours.
@@ -70,7 +71,7 @@ describe("the call sites", () => {
   const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
   const read = (rel) => stripComments(readFileSync(join(SRC, rel), "utf8")).join("\n");
   const App = appCode();
-  const Timeline = read("components/TimelineView.jsx");
+  const Timeline = timelineCode();
   const Plan = read("components/PlanView.jsx");
 
   it("App extends AFTER useOperatingHours resets the bindings, in render", () => {
@@ -106,10 +107,10 @@ describe("the call sites", () => {
 
 describe("the hour label under the now-pill steps aside (v18.2.0)", () => {
   const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
-  const Timeline = stripComments(readFileSync(join(SRC, "components/TimelineView.jsx"), "utf8")).join("\n");
+  const Timeline = timelineCode();
 
   it("hides a label whose centre is within one pill of now, measured in px", () => {
-    expect(Timeline).toMatch(/const covered = nowShown && Math\.abs\(m \+ 30 - nowMins\) \* pxPerMin < NOW_PILL_CLEAR;/);
+    expect(Timeline).toMatch(/const covered = nowShown && Math\.abs\(\(m - OPEN \* 60\) \* pxPerMin \+ spot\.off - pill\.x\) < NOW_PILL_CLEAR;/);
     expect(Timeline).toMatch(/const NOW_PILL_CLEAR = sz\.nowClear;/);
     expect(Timeline).toMatch(/const TL_NORMAL = \{[\s\S]*?nowClear: 38\s*\};/);
   });

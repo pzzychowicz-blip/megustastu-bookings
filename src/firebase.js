@@ -3,6 +3,7 @@
 //   npm run dev    (import.meta.env.DEV === true)  → the shared DEV project
 //   npm run build  (import.meta.env.DEV === false) → the SELECTED TENANT's project
 //   a Vercel PREVIEW build (v19.0.0)               → the shared DEV project
+//   the browser tests' own dev server (v19.3.0)    → an emulator on this machine
 //
 // This split exists so local development and Claude Code sessions
 // never write to the production database. The Spark plan has no
@@ -35,7 +36,7 @@
 import { initializeApp } from "firebase/app";
 import { getDatabase, forceWebSockets } from "firebase/database";
 import {
-  initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
+  initializeAuth, connectAuthEmulator, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
 } from "firebase/auth";
 import * as mgt from "./tenants/mgt";
 
@@ -121,11 +122,20 @@ const __fbTarget = import.meta.env.VITE_FB_TARGET;
 // allows its address (SECURITY.md §4).
 const __previewBuild = import.meta.env.VITE_DEPLOY_ENV === "preview";
 const isDev = __fbTarget === "dev" || __previewBuild ? true : import.meta.env.DEV;
+// v19.3.0: a third choice, for the browser tests alone (`npm run test:e2e`): Firebase's
+// emulators on this machine, which start empty and end with the run. It exists in the dev
+// server only. `import.meta.env.DEV` is written out as `false` in a build, so there this is
+// `null` and what it holds is dropped; `tests/firebase-split.test.js` looks for it in the
+// built files. The `demo-` name is Firebase's own guard: no real project can have it.
+const emulator = import.meta.env.DEV && __fbTarget === "emulator" ? {
+  auth: "http://127.0.0.1:9099",
+  config: { apiKey: "demo", projectId: "demo-mgt-bookings", databaseURL: "http://127.0.0.1:9000?ns=demo-mgt-bookings-default-rtdb" },
+} : null;
 // v18.6.0: which database this build is on, for the one caller that must
 // behave differently there (the schema gate is advisory on DEV, hooks/
 // useSchemaGate.js). Read-only: it reports the split, it cannot change it.
 export const isDevDb = isDev;
-const firebaseConfig = isDev ? devConfig : tenant.firebaseConfig;
+const firebaseConfig = emulator ? emulator.config : isDev ? devConfig : tenant.firebaseConfig;
 
 // Visible boot signal — appears in the browser console next to the
 // app version banner. Green DEV badge = safe to experiment. Red PROD
@@ -142,7 +152,7 @@ const firebaseConfig = isDev ? devConfig : tenant.firebaseConfig;
 // whole job is answering "which database am I on" must not assert a scoping the
 // database does not have; the pre-v17.5.1 green connection dot is the same
 // mistake in the same place.
-const tenantNote = isDev
+const tenantNote = emulator ? " · on this machine, for the browser tests" : isDev
   ? " · shared sandbox — tenant " + tenantSlug + " supplies the profile only"
   : " · tenant " + tenantSlug;
 console.log(
@@ -204,3 +214,4 @@ export const db = getDatabase(app);
 export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
 });
+if (import.meta.env.DEV && emulator) connectAuthEmulator(auth, emulator.auth, { disableWarnings: true });

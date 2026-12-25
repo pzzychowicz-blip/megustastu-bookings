@@ -26,15 +26,18 @@
 // Somebody an admin removes on THIS device goes when the server has taken the
 // removal, not when it is tapped (`held`, v19.0.0 /code-review).
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { subscribePin, pinState, setPinVault, lockNow } from "../lib/pin-store";
 import { rosterPlan, mainSignInGoes, heldLeavers, hearHeld } from "../lib/pin-roster";
 import { shortName } from "../lib/lock-screen";
 import { logSession } from "../lib/session-log";
+import { hasUnsent } from "../lib/outbox-store";
+import { lostText } from "../lib/outbox";
 
 // `on`: this is a PIN device. `ready`: the roles have been read at least once.
 // `roles`: their rows. `uid`: who the main app holds (BookingApp's).
-export function usePinRoster({ on, ready, roles, uid }) {
+// `say`: the strip, for a leaver whose unsent changes went with them (v19.3.0).
+export function usePinRoster({ on, ready, roles, uid, say }) {
   const state = useSyncExternalStore(subscribePin, pinState, pinState);
   const vault = state.vault;
   const [held, setHeld] = useState(heldLeavers);
@@ -42,6 +45,8 @@ export function usePinRoster({ on, ready, roles, uid }) {
   // The uids being taken off right now, so a read of the roles that lands while
   // one is in flight does not start a second.
   const going = useRef(new Set());
+  const sayRef = useRef(say);
+  useLayoutEffect(function () { sayRef.current = say; });
   useEffect(function () {
     if (!on || !ready) return;
     const plan = rosterPlan(vault, roles, Date.now(), held);
@@ -68,7 +73,9 @@ export function usePinRoster({ on, ready, roles, uid }) {
         await V.signOutMain();
       }
       for (const u of todo) {
+        const lost = !signOut && hasUnsent(u);
         const r = await V.removePerson(u);
+        if (lost && r && r.ok) sayRef.current(lostText(names[u]));
         if (!signOut && r && r.ok) noteLeaver(u);
       }
     }).catch(function (err) {

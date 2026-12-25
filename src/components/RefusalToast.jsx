@@ -19,8 +19,8 @@
 //  • `position: fixed` at the root, z-index above the popups (300 / 301 — the
 //    highest layer the app draws). Fixed, not absolute, because z-index only
 //    competes inside a stacking context and the main view's wrapper is one.
-//  • `pointerEvents: none`: it is drawn over a dialog's controls for 3.5s and
-//    must never take the tap meant for them.
+//  • `pointerEvents: none`: it is drawn over a dialog's controls for some
+//    seconds (`readingMs`) and must never take the tap meant for them.
 //  • NO `backdrop-filter` — the pill is the opaque `ToastPill`, so this layer
 //    adds nothing to the four-blur budget.
 //

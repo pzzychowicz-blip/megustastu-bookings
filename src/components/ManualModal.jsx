@@ -40,8 +40,11 @@ import { SwapIcon } from "./Icons";
 import { TableGrid } from "./TableGrid";
 import { sameDraft } from "../lib/drafts";
 import { keyHint } from "../lib/shortcuts";
+import { useWideCard } from "../hooks/useWideCard";
+import { WIDE_CARD_W } from "../lib/compact-shell";
 
 export function ManualModal({ booking, bookings, onSave, onClose, onDirty, titleText, blocks = [] }) {
+  const wide = useWideCard();
   // v18.2.0: seeded with the tables the layout HAS. A booking reaching this
   // picker from the strip's "Not on the grid" row can hold a table id that no
   // longer exists, and seeding it verbatim pre-selected a phantom the grid below
@@ -250,14 +253,44 @@ export function ManualModal({ booking, bookings, onSave, onClose, onDirty, title
     </div>
   );
 
+  // v19.3.0 (#5, Patryk): on a short screen the window is wide and shows every table at
+  // once, so Swap busy stands beside Selected and not over the tables.
+  const swapRow = (
+    <div style={{
+      marginBottom: wide ? 0 : 14, display: "flex", alignItems: "center", justifyContent: "space-between",
+      padding: "10px 14px", borderRadius: R.card,
+      background: swapBg, border: swapBrd,
+      boxShadow: "var(--shadow-flat)",
+      transition: "background-color " + M.tap + ", border-color " + M.tap
+    }}>
+      <div>
+        <div style={{ fontSize: T.body, fontWeight: FW.bold, color: swapTitleClr }}>Swap busy</div>
+        <div style={{ fontSize: T.small, color: swapSubClr, marginTop: 2 }}>
+          Reassign confirmed bookings to other tables (not seated)
+        </div>
+      </div>
+      <Toggle
+        label="Swap busy"
+        description={"Let a table that is taken be chosen, moving its party elsewhere" + keyHint("manualSwap")}
+        on={swapBusy}
+        onClick={() => {
+          const next = !swapBusy;
+          if (next) setSelected([]);
+          setSwapBusy(next);
+        }}
+      />
+    </div>
+  );
+
   // v19.1.0 (Patryk): pinned with the title, so what is picked and whether it
   // seats the party stay in view while the tables scroll. Its own AutoHeight: on a
   // phone Clear wraps under the summary and the row grows.
   const headerEl = (
     <AutoHeight>
       <ModalTitle background="var(--accent)">{titleText || "Manual table assignment"}</ModalTitle>
+      <div style={{ marginTop: 12, ...(wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 } : null) }}>
       <div style={{
-        marginTop: 12, padding: "12px 14px", borderRadius: R.card,
+        padding: "12px 14px", borderRadius: R.card,
         background: "var(--bg-card)",
         border: "1px solid " + (conflict ? "var(--danger-border)" : ok ? "var(--suggest-border)" : "var(--border-soft)"),
         // v18.18.0 (Patryk): Clear keeps the right where a long selection wraps
@@ -293,46 +326,25 @@ export function ManualModal({ booking, bookings, onSave, onClose, onDirty, title
           ) : null}
         </RowSlot>
       </div>
+      {wide ? swapRow : null}
+      </div>
     </AutoHeight>
   );
 
   return (
-    <Overlay onClose={onClose} footer={footerEl} header={headerEl}>
+    <Overlay onClose={onClose} footer={footerEl} header={headerEl} maxWidth={wide ? WIDE_CARD_W : undefined}>
       {/* v15.8.0: body eases its height (AutoHeight) so the Selected/Capacity box,
           Clear button and swap-warning grow/shrink smoothly instead of jumping. */}
       <AutoHeight>
       <div style={{ fontSize: T.body, color: S.text, marginBottom: 6, textAlign: "center" }}>
         {booking.name + " · " + guestsLabel(booking.size) + " · " + booking.time + "–" + toTime(e)}
       </div>
-      <div style={{
-        marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between",
-        padding: "10px 14px", borderRadius: R.card,
-        background: swapBg, border: swapBrd,
-        boxShadow: "var(--shadow-flat)",
-        transition: "background-color " + M.tap + ", border-color " + M.tap
-      }}>
-        <div>
-          <div style={{ fontSize: T.body, fontWeight: FW.bold, color: swapTitleClr }}>Swap busy</div>
-          <div style={{ fontSize: T.small, color: swapSubClr, marginTop: 2 }}>
-            Reassign confirmed bookings to other tables (not seated)
-          </div>
-        </div>
-        <Toggle
-          label="Swap busy"
-          description={"Let a table that is taken be chosen, moving its party elsewhere" + keyHint("manualSwap")}
-          on={swapBusy}
-          onClick={() => {
-            const next = !swapBusy;
-            if (next) setSelected([]);
-            setSwapBusy(next);
-          }}
-        />
-      </div>
+      {wide ? null : swapRow}
       {/* v17.15.2 (follow-up): the ninth banned triple — a titled list, so an
           AlertPanel. `SwapIcon` because the panel IS the swap it is warning
           about, the same icon the strip's reshuffle section wears. */}
       <Reveal show={isSwapping}>{isSwapping ? (
-        <AlertPanel role="warn" icon={SwapIcon} title="Will reassign:" style={{ marginTop: 8 }}>
+        <AlertPanel role="warn" icon={SwapIcon} title="Will reassign:" style={{ marginTop: 8, marginBottom: 8 }}>
           {affectedBookings.map((ab, i) => (
             <AlertRow key={ab.id} first={i === 0}>
               {ab.name + " — losing table " + ab.tables.join(", ")}
@@ -346,6 +358,7 @@ export function ManualModal({ booking, bookings, onSave, onClose, onDirty, title
         busy={busy}
         seatedBusy={seatedBusy}
         swapBusy={swapBusy}
+        wide={wide}
       />
       </AutoHeight>
     </Overlay>

@@ -45,6 +45,9 @@
      read this token (deliberate exception: the Kbd keycap atom stays
      monospace by design). */
   --font-app: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  /* v19.3.0 (#10): the type scale, `T` in src/lib/constants.js, which says what each
+     step is for. Variables so that Larger text can raise them inside `.mgt-larger`. */
+  --fs-micro: 10px; --fs-small: 11px; --fs-body: 12px; --fs-lead: 14px; --fs-title: 17px; --fs-display: 22px;
   /* App background. v17.9.0: ONE flat tint, was a 6-stop gradient.
      The six stops spanned 3.86 points of L* — measured, not estimated —
      which is at the edge of visibility across a whole viewport, so the
@@ -262,7 +265,7 @@
      `solid` was 26 hand-written copies of one value across 12 files, the
      single most-duplicated literal in the app; `strong` is the party-size
      ring and the waitlist ghost's dashed edge, and its 0.55 is a RECORDED
-     MEASUREMENT (see SIZE_RING in TimelineView.jsx — at --blk-rule's 0.3
+     MEASUREMENT (see SizeRing in atoms.jsx — at --blk-rule's 0.3
      the ring does not render at all on the amber fills). Retuning either
      is a change to every block in the app; tests/contrast.test.js reads
      `strong` back out of here and floors it per status. */
@@ -984,6 +987,12 @@
     --tl-card-border: var(--text-muted);
     --field-edge: var(--text-muted);
   }
+}
+/* v19.3.0 (#10): Larger text (Settings → App, `data-text` on <html>, useShellPrefs) on a
+   surface that asks for it. The small steps grow and the two large ones stay, because
+   it is the small text somebody struggles with. The same numbers: T_PX_LARGE. */
+:root[data-text="large"] .mgt-larger {
+  --fs-micro: 12px; --fs-small: 13px; --fs-body: 14px; --fs-lead: 16px;
 }
 html, body { margin: 0; }
 /* v18.14.0 (L3): a downward pull at the top of a Chrome tab reloads the page, which

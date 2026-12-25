@@ -145,8 +145,8 @@ export default class ErrorBoundary extends Component {
             lineHeight: 1.5 /* @canvas */,
             color: "var(--text-secondary)",
           }}>
-            The screen stopped drawing. Bookings already saved are on the server
-            and this has not changed them.
+            The screen stopped drawing. What was already saved is safe, and this
+            has not changed it.
           </p>
 
           <p style={{

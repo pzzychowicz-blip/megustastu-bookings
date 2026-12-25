@@ -255,7 +255,7 @@ export function ConnectionStatus({ connected, hasConnected, userEmail, userName,
               <button
                 type="button"
                 className="mgt-hover-scale"
-                onClick={onLogout}
+                onClick={function () { setOpen(false); onLogout(); }}
                 title="Sign this device out of the app"
                 style={mkBtn({ fontSize: T.body, minHeight: 32, padding: "6px 12px", background: BTN.quiet })}
               >

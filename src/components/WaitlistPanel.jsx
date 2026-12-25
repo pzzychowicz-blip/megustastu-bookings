@@ -68,6 +68,7 @@ import { guestsLabel } from "../lib/booking-logic";
 import { tagLabels } from "../lib/tags";
 import { markArmed, armSettled } from "../lib/arm-guard";
 import { keyHint } from "../lib/shortcuts";
+import { useLargeText } from "../lib/large-text";
 import { useRevealRows } from "../hooks/useRevealRows";
 import { useLeavingOrder } from "../hooks/useLeavingOrder";
 import { Overlay, ModalTitle, mkBtn, mkDangerBtn, AutoHeight, Reveal } from "./atoms";
@@ -84,6 +85,7 @@ import { TrashIcon, IndoorIcon, OutdoorIcon } from "./Icons";
 // the row would share its line. Re-measure if the labels, T.body or mkBtn's
 // padding change.
 const ACTIONS_W = 227;
+const ACTIONS_W_LARGE = 247; // at Larger text: 64.7 + 6 + 176.1 (v19.3.0)
 
 // v18.2.0 phase 68: a party's zone, in the List card's flag look (its FLAG).
 const ZONE_FLAG = { display: "inline-flex", alignItems: "center", gap: SP.tight, fontSize: T.small, fontWeight: FW.semi, whiteSpace: "nowrap", color: "var(--text-secondary)" };
@@ -95,6 +97,7 @@ function addedLabel(ts){
 
 export function WaitlistPanel({ entries, availability, date, onBook, onRemove, onClose, catchingUp = false, tagList }){
   const [confirmId,setConfirmId]=useState(null);
+  const actionsW=useLargeText()?ACTIONS_W_LARGE:ACTIONS_W;
   // v18.3.2 (O3): the rows drawn — the live ones, and any still folding away —
   // in the order they hold on screen (the header).
   const ids=entries.map(function(w){return w.id;});
@@ -120,7 +123,7 @@ export function WaitlistPanel({ entries, availability, date, onBook, onRemove, o
           style={{fontSize: T.body,fontWeight: FW.bold,color:S.muted,minWidth:20,textAlign:"center"}}>{"#"+(i+1)}</span><div style={{flex:"1 1 160px",minWidth:0}}><div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><span style={{fontSize: T.lead,fontWeight: FW.bold,color:S.text}}>{who}</span><span style={{fontSize: T.body,fontWeight: FW.bold,color:S.text}}>{guestsLabel(w.size)}</span>{/* v18.2.0 phase 68 (L-1): the
             zone the party asked for, in the List card's flag look (mark +
             word, secondary ink) — the match now honours it, and the row says
-            so. Absent means no preference. */}{w.preference==="indoor"||w.preference==="outdoor"?<span style={ZONE_FLAG}>{w.preference==="indoor"?<IndoorIcon size={IC.control} />:<OutdoorIcon size={IC.control} />}{w.preference==="indoor"?"Indoor":"Outdoor"}</span>:null}{/* v18.11.0: the party's occasions ("Birthday"), in the same flag look, as the List card names them. */}{tagLabels(tagList,"occasion",w.tags).map(function(l){return <span key={l} style={ZONE_FLAG}>{l}</span>;})}{fitChip}</div><div style={{fontSize: T.body,color:S.muted,marginTop:2}}>{(w.phone?formatPhone(w.phone)+"  ·  ":"")+"added "+addedLabel(w.createdAt)+(w.prefTime?"  ·  wants "+w.prefTime:"")}</div>{w.notes?<div style={{fontSize: T.body,color:S.muted,marginTop:2,fontStyle:"italic"}}>{w.notes}</div>:null}</div><div style={{display:"flex",gap:6,flexShrink:0,marginLeft:"auto",justifyContent:"flex-end",minWidth:ACTIONS_W}}><button
+            so. Absent means no preference. */}{w.preference==="indoor"||w.preference==="outdoor"?<span style={ZONE_FLAG}>{w.preference==="indoor"?<IndoorIcon size={IC.control} />:<OutdoorIcon size={IC.control} />}{w.preference==="indoor"?"Indoor":"Outdoor"}</span>:null}{/* v18.11.0: the party's occasions ("Birthday"), in the same flag look, as the List card names them. */}{tagLabels(tagList,"occasion",w.tags).map(function(l){return <span key={l} style={ZONE_FLAG}>{l}</span>;})}{fitChip}</div><div style={{fontSize: T.body,color:S.muted,marginTop:2}}>{(w.phone?formatPhone(w.phone)+"  ·  ":"")+"added "+addedLabel(w.createdAt)+(w.prefTime?"  ·  wants "+w.prefTime:"")}</div>{w.notes?<div style={{fontSize: T.body,color:S.muted,marginTop:2,fontStyle:"italic"}}>{w.notes}</div>:null}</div><div style={{display:"flex",gap:6,flexShrink:0,marginLeft:"auto",justifyContent:"flex-end",minWidth:actionsW}}><button
             className="mgt-hover-scale"
             aria-label={"Book ("+party+")"}
             style={mkBtn({fontSize: T.body,background:"var(--app-success-solid)",minHeight:36})}

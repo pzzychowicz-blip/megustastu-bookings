@@ -292,7 +292,7 @@ describe("how the dialog is put together", () => {
   it("App puts it above every modal and below the popups, and its answer goes through the ref", () => {
     expect(APP).toMatch(/const approvalModal=<div style=\{\{position:"relative",zIndex:270\}\}><ModalPresence show=\{!!approveAsk\}>/);
     expect(APP).toContain("onApproved={function(by){actionsRef.current.approved(by);}}");
-    expect(APP).toContain("{discardModal}{approvalModal}");
+    expect(APP).toContain("{discardModal}{logoutModal}{approvalModal}");
   });
   it("only the split menu ranks over it", () => {
     expect(MODAL_Z.slice(-2)).toEqual(["approve", "splitmenu"]);

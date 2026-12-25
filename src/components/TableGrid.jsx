@@ -19,6 +19,7 @@
 
 import { S, TBL, TABLE_GROUPS, R, T, FW } from "../lib/constants";
 import { isIn } from "../lib/booking-logic";
+import { useLargeText } from "../lib/large-text";
 
 // TABLE_GROUPS lives in ../lib/constants because it's also consumed by the
 // inline "Preferred tables" picker in App.jsx (new-booking form). Two
@@ -28,11 +29,22 @@ import { isIn } from "../lib/booking-logic";
 // two, so the tablet shows six tables and not three before it scrolls. COL_MIN is three
 // buttons and their gaps (208): narrower, a group of three would break in two. A phone's
 // card holds one column, as before. The last of an odd number takes the whole width.
+// v19.3.0 (#5, Patryk): `wide` is the short screen's wide window (`useWideCard`), whose four
+// columns show all 13 tables at once: the rows stand closer, and no group takes a whole row.
 const COL_MIN = 208;
+// v19.3.0 (#10): at Larger text a button is 72 wide and not 64, or "selected" runs into the
+// ends of its pill, so three of them take 232. The wide window's columns are then as wide as
+// what stands in them, which keeps four and leaves the longest note on one line, and what
+// the taller words take comes out of the space round them. Four need the tablet's 900px: in
+// less, a phone on its side, they are 216 at least and so three, or every group of three
+// tables breaks in two.
+const LARGE = { btn: 72, col: 232, wideCols: "repeat(auto-fit, minmax(clamp(180px, 1080px - 100%, 216px), auto))" };
 
-export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
+export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy, wide = false }) {
   const seatedBusySet = seatedBusy || new Set();
   const swapBusyFlag = !!swapBusy;
+  const large = useLargeText();
+  const snug = wide && large;
 
   // A table is "blocked" (red, not selectable) when it's in `busy` AND either
   // we're not in swap mode OR the slot occupying it is seated. In swap mode,
@@ -44,14 +56,14 @@ export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(" + COL_MIN + "px, 1fr))", gap: 16, marginBottom: 16 }}>
+    <div style={{ display: "grid", gridTemplateColumns: snug ? LARGE.wideCols : "repeat(auto-fit, minmax(" + (large ? LARGE.col : COL_MIN) + "px, 1fr))", gap: snug ? 8 : wide ? "8px 16px" : 16, marginBottom: 16 }}>
       {TABLE_GROUPS.map((grp, i) => (
-        <div key={grp.name} style={{ gridColumn: i % 2 === 0 && i === TABLE_GROUPS.length - 1 ? "1 / -1" : undefined }}>
-          <div style={{ fontSize: T.body, fontWeight: FW.bold, color: grp.color, marginBottom: 2, textAlign: "center" }}>
+        <div key={grp.name} style={{ gridColumn: !wide && i % 2 === 0 && i === TABLE_GROUPS.length - 1 ? "1 / -1" : undefined }}>
+          <div style={{ fontSize: T.body, fontWeight: FW.bold, color: grp.color, marginBottom: snug ? 0 : 2, textAlign: "center" }}>
             {grp.name}
           </div>
           {grp.note ? (
-            <div style={{ fontSize: T.body, color: S.text, marginBottom: 6, fontStyle: "italic", textAlign: "center" }}>
+            <div style={{ fontSize: T.body, color: S.text, marginBottom: snug ? 4 : 6, fontStyle: "italic", textAlign: "center" }}>
               {grp.note}
             </div>
           ) : null}
@@ -99,7 +111,7 @@ export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
                   // hover lift is withheld here.
                   className={blocked && !isSel ? "mgt-nopress" : "mgt-hover-scale"}
                   style={{
-                    width: 64, height: 52,   /* @canvas */ padding: 0, borderRadius: R.pill,
+                    width: large ? LARGE.btn : 64, height: 52,   /* @canvas */ padding: 0, borderRadius: R.pill,
                     border: brd, background: bg, color: clr,
                     fontWeight: FW.semi, fontSize: T.lead,
                     cursor: blocked && !isSel ? "not-allowed" : "pointer",
@@ -110,7 +122,10 @@ export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
                   }}
                 >
                   <span>{t.id}</span>
-                  <span style={{ fontSize: T.micro, fontWeight: FW.medium, color: subClr }}>{label}</span>
+                  {/* v19.3.0 (#5): 12px, from 10, the smallest text in the window and the
+                      word that says whether the table can be had. "selected" is 11: at 12 it
+                      runs to the edge of the pill. */}
+                  <span style={{ fontSize: isSel ? T.small : T.body, fontWeight: FW.medium, color: subClr }}>{label}</span>
                 </button>
               );
             })}

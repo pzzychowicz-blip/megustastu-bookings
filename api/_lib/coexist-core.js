@@ -17,8 +17,9 @@
 // history import is stored exactly as Meta's would be.
 //
 // Every handler is IDEMPOTENT — keyed by wamid or by phone key — because the
-// webhook's retry rule (500 when everything failed, so Meta redelivers) assumes
-// a redelivery rewrites the same records rather than adding new ones.
+// webhook's retry rule (500 when anything but a receipt failed, so Meta redelivers
+// it all) assumes a redelivery rewrites the same records rather than adding new
+// ones. So a handler that fails counts it in `results.errors`, and that is all.
 
 import { env } from "./env.js";
 import {
@@ -449,29 +450,24 @@ export async function attachHistoryMedia(value, m, now = Date.now(), sim = false
 // thread is imported on its own; the chunk's progress is recorded after its
 // threads. Counted as `results.history` (messages stored or given media).
 //
-// **A chunk with a thread that failed answers `{ retry: true }`**, which
-// api/wa-inbound.js turns into a 500 so Meta sends the chunk again. History
-// is sent ONCE, so a thread dropped is a thread lost; every write here is
-// keyed, so the resend skips what landed and writes only what did not.
-//
-// So does a `waLink.history` record that fails (the progress, a declined
-// share), and it no longer ends the change (/code-review): thrown, it skipped
-// every chunk after it, and with the threads before it counted the delivery
-// was a 200, so Meta never sent those chunks again.
+// **A thread that fails is counted and the rest still read**: the error makes the
+// delivery a 500, so Meta sends the chunk again. History is sent ONCE, so a
+// thread dropped is a thread lost; every write here is keyed, so the resend
+// skips what landed and writes only what did not. So does a `waLink.history`
+// record that fails (the progress, a declined share): thrown, it would skip
+// every chunk after it (/code-review).
 //
 // v18.12.0: `ctx.sim` — the simulator's history event; passed to each write.
 export async function handleHistory(value, results, now = Date.now(), ctx = {}) {
   const sim = ctx.sim === true;
   const items = Array.isArray(value.history) ? value.history : [];
   const follow = Array.isArray(value.messages) ? value.messages : [];
-  if (!items.length && !follow.length && !historyDeclined(value)) { results.ignored++; return undefined; }
-  let retry = false;
+  if (!items.length && !follow.length && !historyDeclined(value)) { results.ignored++; return; }
   async function record(what, fn) {
     try {
       await transactWaLink("history", fn);
       return true;
     } catch (e) {
-      retry = true;
       results.errors++;
       console.error("[wa-inbound] history " + what + " not recorded:", e.message);
       return false;
@@ -485,17 +481,14 @@ export async function handleHistory(value, results, now = Date.now(), ctx = {}) 
       if (await record("declined", declined)) results.events++;
       continue;
     }
-    let failed = false;
     for (const thread of Array.isArray(item.threads) ? item.threads : []) {
       try {
         results.history += await importThread(thread, now, sim);
       } catch (e) {
-        failed = true;
         results.errors++;
         console.error("[wa-inbound] history thread failed:", e.message);
       }
     }
-    if (failed) retry = true;
     // Progress is recorded even after a failed thread: what it says is how far
     // Meta has got, and the resend brings the thread, not a new figure.
     if (item.metadata) await record("progress", function (cur) { return historyProgress(cur, item.metadata, now); });
@@ -507,12 +500,10 @@ export async function handleHistory(value, results, now = Date.now(), ctx = {}) 
       else if (r === "skipped") results.skipped++;
       else results.ignored++;
     } catch (e) {
-      retry = true;
       results.errors++;
       console.error("[wa-inbound] history media failed:", e.message);
     }
   }
-  return retry ? { retry: true } : undefined;
 }
 
 // ── The connection: account_update ───────────────────────────────────────────
@@ -538,8 +529,7 @@ export async function handleAccountUpdate(value, results, now = Date.now(), ctx 
 
 // The handler for each coexistence field, as api/wa-inbound.js dispatches:
 // `(value, results, now, { wabaId })`, the last being the delivery's
-// `entry.id`. A handler may answer `{ retry: true }`: the delivery is then
-// answered 500.
+// `entry.id`. What it answers is not read: a failure is an `errors++`.
 export const COEXIST_HANDLERS = {
   smb_app_state_sync: handleStateSync,
   smb_message_echoes: handleEchoes,

@@ -17,7 +17,7 @@
  */
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
 
 // ── Phase A extraction (v15-refactor) ────────────────────────────────────────
@@ -82,8 +82,22 @@ import { undismissedClashes, clashByBooking, clashSpansByTable } from "./lib/cla
 import { draftFromBooking } from "./lib/booking-fields";
 // v18.3.4: the booking form's two saves as pure plans, the memo every save
 // transform shares.
-import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE } from "./lib/booking-save";
+import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, movedRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE, ERASED_REFUSAL } from "./lib/booking-save";
 import { normalizePhone, guestTagMap, customerTagTap, GUEST_TAGS_UPDATED } from "./lib/customers";
+// v19.3.0 (#2): two devices, one booking. The open edit form follows what another device
+// changed and Save asks where both changed one thing; the rules are lib/draft-merge.js.
+import { startFollow, settleForSave, setBeside, answerClash } from "./lib/draft-merge";
+import { BOOKING_MERGE } from "./lib/booking-merge";
+import { changedLine, clashAsk, sameAsk, keptSentence } from "./lib/merge-copy";
+import { useFollowRow } from "./hooks/useFollowRow";
+import { useDayTurn } from "./hooks/useDayTurn";
+import { withWarning } from "./lib/write-path";
+// v19.3.0 (#1): what this device still has to send, and what is said about it.
+import { toldSentences, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
+import { unsentState } from "./lib/outbox-store";
+import { logOutLosing, startsAfresh, logOut } from "./lib/leave";
+import { NOT_LOADED_FORM } from "./lib/dbError";
+import { BothChangedModal } from "./components/BothChangedModal";
 import { joinPhone } from "./lib/phone-countries";
 import { sameDraft } from "./lib/drafts";
 import { draftPrefill } from "./lib/draft-check";
@@ -105,9 +119,11 @@ import { useSettingsPanel } from "./hooks/useSettingsPanel";
 import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
 // v17.3.4: the two notification-layout render units (state stays in BookingApp).
 import { StatusToasts } from "./components/StatusToasts";
+import { LargerText } from "./components/LargerText";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
+import { restart, readingMs, coversUndo, refusalOver } from "./lib/message-time";
 import { pageW } from "./lib/page-size";
 import { sheetUp } from "./lib/sheet-room";
 import { planDrop, dropPreview, dropCheck, planRetime, retimePreview, retimeCheck } from "./lib/drop-plan";
@@ -292,6 +308,8 @@ import { BookingFormModal } from "./components/BookingFormModal";
 // pattern. No barrel index — explicit imports keep dependencies visible.
 import { useWinW } from "./hooks/useWinW";
 import { useWinH } from "./hooks/useWinH";
+import { useUndoPill } from "./hooks/useUndoPill";
+import { useOutbox } from "./hooks/useOutbox";
 import { isCompact } from "./lib/compact-shell";
 // v18.2.0: whether the Summary shares the date controls' flex line — see
 // DATE_CTRL_DROP and the hook's own header.
@@ -342,6 +360,7 @@ import { useUserPrefs } from "./hooks/useUserPrefs";
 // `readThemePref` is what SignedOutTheme mounts with.
 import { useFullCard } from "./hooks/useFullCard"; // v19.1.0
 import { useShellPrefs, readTlSettings, readThemePref } from "./hooks/useShellPrefs";
+import { LargeText } from "./lib/large-text"; // v19.3.0 (#10)
 import { useLayout } from "./hooks/useLayout";
 import { useSettingsUndo } from "./hooks/useSettingsUndo";
 
@@ -434,7 +453,7 @@ import { PlanView } from "./components/PlanView"; // v17.0.0: the floor-plan vie
 import { DaySheet } from "./components/DaySheet";
 import { useWindowAtTop } from "./hooks/useWindowAtTop";
 import { useReshuffleSuggest } from "./hooks/useReshuffleSuggest";
-import { todayStr, stepDate, formatDay } from "./lib/day";
+import { todayStr, nowMinutes, stepDate, formatDay } from "./lib/day";
 // v18.15.0: the header's "whose clock is this" note.
 import { zoneNote, offsetLabel } from "./lib/time-zones";
 import { onPrintEnd, printOrReport, PRINT_IGNORED_TEXT } from "./lib/print-end";
@@ -489,7 +508,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.2.1"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.3.0"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -626,7 +645,7 @@ console.log(
 );
 
 // ── Version history ─────────────────────────────────────────────────────────
-// Full detail for each entry below lives in REFACTOR_LOG.md at repo root.
+// Full detail for each entry below lives in REFACTOR_LOG_ARCHIVE.md at repo root.
 // Pre-D1 entries are one-line summaries; D1 onward are detailed in-place
 // because they describe live architectural decisions still relevant to the
 // current file's structure.
@@ -668,7 +687,7 @@ console.log(
 // and the banner derivation + JSX (reminderBanners). Handlers
 // markReminderDone and snoozeReminderFire stay internal to the hook —
 // only the banner JSX calls them, and the JSX moves with them. Hook
-// signature: `useReminders({nowMins, setWriteWarning})`. `nowMins` was
+// signature: `useReminders({nowMins, today, setWriteWarning})`. `nowMins` was
 // still owned by BookingApp until D3 (v14.1.10); the hook signature is
 // unchanged. `setWriteWarning` comes from usePersistence so reminder
 // save-refusals surface through the same banner as booking save-refusals.
@@ -754,7 +773,7 @@ console.log(
 // build:"v14.1.9-deployment" field dropped from __APP_SIGNATURE__ (version
 // is already the source of truth). v14.1 through v14.1.7 entries above
 // compressed to one-line summaries (full detail preserved in
-// REFACTOR_LOG.md). Net −80 lines.
+// REFACTOR_LOG_ARCHIVE.md). Net −80 lines.
 
 
 // ── Booking App ───────────────────────────────────────────────────────────────
@@ -951,6 +970,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // visibility timer — so clearing it at +3000ms rewrote the text of a toast
   // that was still on screen for its exit. See `flash`.
   const [reshuffledMsg, setReshuffledMsg] = useState("");
+  const reshuffledTimer = useRef(null);
   // The undo pill's note, handed from `flash` to `armUndo` and consumed once.
   // It cannot be read live from `reshuffled` for the same reason the toast's
   // words cannot: the pill outlives that flag by `undoSecs` (10s default).
@@ -958,6 +978,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v15.6.1: transient banner shown when the post-sync reconciliation resolves
   // a same-table overlap that arrived via an offline multi-device merge.
   const [syncFix, setSyncFix] = useState(false);
+  const syncFixTimer = useRef(null);
   // v17.0.0 correction: drag&drop feedback toast — {text, good} or null.
   const [dragMsg, setDragMsg] = useState(null);
   const dragMsgTimer = useRef(null);
@@ -993,12 +1014,18 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // unsaved-changes baseline), so the guard cannot be left armed by a path
   // that forgot it — see src/lib/submitGuard.js, sequencing rule 3.
   const saveGuardRef = useRef(READY);
-  function openForm(next){saveGuardRef.current=READY;setFormBaseline(next);setForm(next);}
+  // v19.3.0 (#2): the stored row as the edit form last showed it, and what another device
+  // has changed on it since (`startFollow`, lib/draft-merge.js). null for a new booking.
+  const [formFollow, setFormFollow] = useState(null);
+  function openForm(next,row){saveGuardRef.current=READY;setFormBaseline(next);setForm(next);setFormFollow(startFollow(row));}
   // Which surface the discard confirm is asking about: "form" | "walkin" |
   // "manual" | "reminder" | "block" | "settings" | null. One shared modal, six
   // callers as of v17.8.0.
   const confirmDiscard = modalOpen.discard || null;
   const setConfirmDiscard = setModalFns.discard;
+  // v19.3.0 (#1, Patryk): Log out with changes not sent yet. Payload: {n}, how many.
+  const confirmLogout = modalOpen.logout || null;
+  const setConfirmLogout = setModalFns.logout;
   // v19.0.0 phase 10: "Approval needed" (ApprovalModal), a refusal a manager on
   // this PIN device can approve. Payload: `refused`'s `how` with the ask.
   const approveAsk = modalOpen.approve || null;
@@ -1029,6 +1056,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const swapAffected = liveSwap(swapPicked, swapPickedFor, form);
   const confirmKitchen = modalOpen.kitchen || null;
   const setConfirmKitchen = setModalFns.kitchen;
+  // v19.3.0 (#2): "Changed on another device too", asked by a save. Payload: `clashAsk`'s.
+  const bothChanged = modalOpen.bothchanged || null;
+  const setBothChanged = setModalFns.bothchanged;
+  // …and answered: the effect below the stale-error one goes on with the save.
+  const resumeSaveRef=useRef(false);
   // v18.0.0: the redeem prompt, raised BY a completion exactly as the kitchen
   // confirm is raised by a save. Payload: {id, status, from:"status"|"form"}.
   const voucherAsk = modalOpen.voucher || null;
@@ -1175,6 +1207,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // lateMins all take it now). A plain string, so passing it into a React.memo'd
   // view compares by value and cannot churn the memo.
   const { nowMins, today } = useNowMins();
+  // v19.3.0 (#3): when the day turns, a view that was on it goes along.
+  useDayTurn({viewDate,today,nowMins,busy:modalStack.length>0,goToDate});
   // ── Optimizer thermostat hook ───────────────────────────────────────────────
   // Auto-off at 15:00 for today's shift; auto-on at new-day-start (before 15:00).
   // Daily-reset refs (autoFlippedRef / autoOnRef) keyed by today's ISO date so
@@ -1213,7 +1247,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     parkedWrites, retryParked, discardParked,
     loadBannerShown, reconnectShown, resyncing, bookingsReady,
     loadStalled, readError, hasConnected, reconnectNow, reconnectState, retryLoad, loadRetry,
-    firstLoadCount, readDatabaseRoot,
+    firstLoadCount, blocksLoaded, readDatabaseRoot,
   } = usePersistence({ autoOptimizer, today, nowMins });
 
   // v18.14.0 (correction 34, Patryk): the one lazy surface whose frame is drawn before
@@ -1249,7 +1283,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // module-owned surface asks, and it is checked BEFORE `can`: a module that
     // is off is hidden from everybody including an admin.
     modules, hasModule, setModuleEnabled,
-    adminSettings, restoreAdmin, roles,
+    adminSettings, restoreAdmin, adminLoaded, roles,
     // v19.0.0 phase 6: whether the roles have been read, for usePinRoster below.
     rolesReady,
     setRole, setCapability, removeUser, inviteUser, withdrawInvite, applyInvite,
@@ -1349,6 +1383,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // opens the form with the occasions a message named); a `const` read above its
   // declaration is the TDZ blank screen (src/CLAUDE.md).
   const { tagList, saveTagList, tagError, clearTagError } = useTagSettings();
+  // v19.3.0 (#2, Patryk): while the edit form is open, a field nobody touched here follows
+  // the other device at once, and the line over the buttons says so (`formChanged`). Not
+  // the row of a booking deleted or erased meanwhile: Save refuses those by name, and an
+  // erased guest's values are not what the form should be showing next (`formGone`).
+  const mergeCtx={prefix:generalSettings.phonePrefix,currency:generalSettings.currency,tagList:tagList,me:getUser(),roles:roles};
+  const formRow=showForm&&editId&&formFollow?bookings.find(function(b){return b.id===editId;})||null:null;
+  const formErased=!!formRow&&formRow.anonymized&&!formFollow.seen.anonymized;
+  const formGone=formErased?ERASED_REFUSAL:showForm&&editId&&formFollow&&bookingsReady&&!formRow?DELETED_NOW:"";
+  useFollowRow({spec:BOOKING_MERGE,follow:formFollow,setFollow:setFormFollow,row:formErased?null:formRow,draft:form,setDraft:setForm,baseline:formBaseline,setBaseline:setFormBaseline,ctx:mergeCtx});
+  const formChanged=formRow&&!formGone?changedLine(BOOKING_MERGE,formFollow,form,mergeCtx):null;
   const wa = useWhatsApp({
     enabled: whatsappOn,
     // v18.16.0: whose reply drafts a moved booking's new time is written into.
@@ -1438,15 +1482,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     openNewReminder, openEditReminder,
     deleteReminder, toggleReminderActive,
     reminderBanners, reminderCount,
-  } = useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel });
+    reminderChanged, reminderGone, reminderAsk,
+  } = useReminders({ nowMins, today, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged });
   // ── v16.0.0: Waitlist state ─────────────────────────────────────────────────
-  const { waitlist, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry: holdWaitlistEntry, releaseEntry: releaseWaitlistEntry } = useWaitlist({ setWriteWarning });
+  const { waitlist, waitlistLoaded, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry: holdWaitlistEntry, releaseEntry: releaseWaitlistEntry } = useWaitlist({ setWriteWarning });
   // ── v18.0.0: Gift vouchers ──────────────────────────────────────────────────
   // The email is read during render, the way ConnectionStatus reads it — it is
   // stamped onto `issuedBy`/`by` at write time, and `BookingApp` is keyed on
   // uid, so an account switch remounts the subtree rather than needing this to
   // be reactive.
-  const { vouchers, vouchersByCode, issueVoucher, redeemVoucher, unredeemVoucher, voidVoucher } = useVouchers({
+  const { vouchers, vouchersByCode, vouchersLoaded, saveVouchers, issueVoucher, redeemVoucher, unredeemVoucher, voidVoucher } = useVouchers({
     setWriteWarning,
     userEmail: (auth.currentUser && auth.currentUser.email) || "",
     // v18.2.0 phase 81: the activity log's redemptions carry it ("20 €").
@@ -1480,7 +1525,25 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // the reason `hoursSig`, `layoutSig` and `turnBuffer` are all scalars too.
   const vouchersOn = hasModule("vouchers");
   // ── v16.3.0: Recurring / standing bookings ──────────────────────────────────
-  const { recurring, saveRecurring, addRule, updateRule, removeRule, removeRules, setRulesActive, addSkipDate, setEnabled: setRecurringEnabled, setHorizon: setRecurringHorizon } = useRecurring({ setWriteWarning });
+  const { recurring, recurringLoaded, saveRecurring, addRule, updateRule, removeRule, removeRules, setRulesActive, addSkipDate, setEnabled: setRecurringEnabled, setHorizon: setRecurringHorizon } = useRecurring({ setWriteWarning });
+  // ── v19.3.0 (#1): what this device still has to send ───────────────────────
+  // Below every saver it is handed. What App itself does with an entry goes through
+  // `actionsRef`, so a booking sent minutes after this render is followed by the app as
+  // it is then.
+  const outbox=useOutbox({uid:uid,connected:isOnline&&hasConnected,act:{
+    ready:function(){return firstLoadCount.current!==null&&blocksLoaded.current&&vouchersLoaded.current&&waitlistLoaded.current&&recurringLoaded.current&&adminLoaded.current&&(!whatsappOn||wa.conversationsLoaded.current);},
+    saveBookings,saveVouchers,saveWaitlist,saveBlocks,
+    skipDay:function(s){addSkipDate(s.ruleId,s.date,true);},
+    hold:function(a){if(a.waitlist) holdWaitlistEntry(a.waitlist);},
+    drop:function(a){if(a.waitlist) releaseWaitlistEntry(a.waitlist);},
+    follow:function(a,moved){actionsRef.current.followBooking(a,moved);},
+    say:function(told){
+      const said=toldSentences(told,actionsRef.current.mergeCtx);
+      if(said.length) setWriteWarning(function(was){return withWarning(was,said);});
+    },
+  }});
+  // …and waiting for the net, not for a person.
+  const unsentN=outbox.unsent.n-outbox.unsent.stuck;
   // ── v18.0.0 session 8: the activity log ────────────────────────────────────
   // Installing the sink is the whole of the write side here — every writer in
   // the app already emits into it, and until this runs `emitActivity` is a
@@ -1504,6 +1567,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // scan budget cut its pass short, instead of blinking the banner row.
   const waitAvailRef = useRef({});
   const [waitAddedShown, setWaitAddedShown] = useState(false);
+  const waitAddedTimer = useRef(null);
   // ── v17.14.0: the four ✕-dismissal Sets, one mechanism ──────────────────────
   // `late` · `overlap` · `wait` · `clash` — see src/hooks/useDismissals.js for
   // the two lifecycles (three are emptied on a day change; `clash` prunes
@@ -1512,8 +1576,12 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // memo dep when an overlap row is dismissed.
   const { sets: dismissed, dismiss: dismissRow, prune: pruneDismissed, reset: resetDismissed } = useDismissals();
   const waitNotifyDismissed = dismissed.wait; // v16.3.0: session-only ✕-dismissed waitlist-free rows
-  const [undoInfo, setUndoInfo] = useState(null);   // v17.4.0: {snapshot, kind:"cancel"|"delete"|"edit", noShow} — general undo (was cancel/no-show-only, v16.3.0)
-  const undoTimerRef = useRef(null);                // 10s auto-clear timer for the undo toast
+  // v17.4.0: the general undo (cancel and no-show only until then). What `undoInfo`
+  // holds is `armUndo`'s to say; how long it is offered is the hook's.
+  const refusalUp = refusalOver(permMsg);
+  const { undoInfo, showUndo, noteUndo, dropUndo } = useUndoPill(coversUndo({
+    refusal: refusalUp, reconnected: reconnectShown||outbox.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,
+  }));
   const pendingWaitlistRef = useRef(null); // entry id being converted via Book
   // Derived: bookings with seated-today durations synced to live time.
   // Used by form/walk-in availability checks so they match what bookingsAfterAction
@@ -1536,7 +1604,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // `setSplitMenuFor` for `confirmSplit`, above `activeView` for `split`: a hook's
   // arguments are read at the call, and its outputs are not hoisted.
   // v19.1.0: the full-screen card. Above useShellPrefs, which pins the shell for it.
-  const {full,setFullCard,notesOpen,setNotesOpen,shellRef}=useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length});
+  const {full,setFullCard,notesOpen,setNotesOpen,shellRef}=useFullCard({busy:modalStack.length>0,warning:writeWarning,parked:parkedWrites.length+outbox.olderLabels.length});
   const [barSlot,setBarSlot]=useState(null);
   const {
     themePref,isDark,onToggleDark,onToggleAutoTheme,
@@ -1798,6 +1866,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     return map;
   },[freeingList]);
 
+  // v19.3.0: a refusal is over once the next press is answered. It can stand for ten
+  // seconds now, over the slot where that answer comes: a party had been moved, and the
+  // screen went on saying "Can't re-seat the parties there…" for four seconds.
+  // Above the first of its callers: below them the compiler's lint took `refused` for a
+  // function called during render.
+  function clearRefusal(){
+    clearTimeout(dragMsgTimer.current);setDragMsg(null);
+    clearTimeout(permMsgTimer.current);setPermMsg(function(m){return m&&m.show?Object.assign({},m,{show:false}):m;});
+  }
   // v18.0.0 session 8 (C8): `kind` is what the ACTION did, for the toast to
   // read. `"saved"` means this action suppressed the optimiser, so it must not
   // claim a reshuffle; every other caller passes nothing and is unchanged.
@@ -1820,18 +1897,22 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.3.1: `note`, a sentence appended to the toast (a party seated outside
   // the zone it asked for, `offZoneNote`).
   function flash(kind,note){
+    clearRefusal();
     const k=kind||true;
     const active=optimizerActiveFor(viewDate,autoOptimizer);
-    setReshuffledMsg(savedToast(k,active)+(note?" "+note:""));
+    // v19.3.0 (#1, Patryk): with no connection nothing is saved yet but here.
+    const here=!isOnline&&k!=="unmoved"?(unsentState(uid).n?SAVED_HERE:NOT_KEPT):"";
+    setReshuffledMsg((here||savedToast(k,active))+(note?" "+note:""));
     // Offered to the next `armUndo`, which runs synchronously after every
     // `flash` that arms one. Cleared with the flag so a flash that arms NO undo
     // cannot leave the note lying about for a later pill to pick up — the same
     // 3s bound the old live derivation had, now without the truncation.
-    flashNoteRef.current=(k===true&&active)?"tables re-optimised":"";
+    flashNoteRef.current=here?"not sent yet":(k===true&&active)?"tables re-optimised":"";
     setReshuffled(k);
-    setTimeout(function(){setReshuffled(false);flashNoteRef.current="";},3000);
+    restart(reshuffledTimer,function(){setReshuffled(false);flashNoteRef.current="";},3000);
   }
-  function flashSyncFix(){setSyncFix(true);setTimeout(function(){setSyncFix(false);},4000);}
+  function flashSyncFix(){setSyncFix(true);restart(syncFixTimer,function(){setSyncFix(false);},4000);}
+  function flashWaitAdded(){clearRefusal();setWaitAddedShown(true);restart(waitAddedTimer,function(){setWaitAddedShown(false);},3000);}
 
   // v15.6.1 — Post-sync conflict reconciliation.
   // v17.14.0: the DECISION moved to `src/lib/reconcile.js` — which dates are
@@ -1977,6 +2058,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     if(refused("waitlistManage",{again:function(){const no=actionsRef.current.addDraftToWaitlist(conv);if(no) flashRefusal(no);},gone:function(){return wa.draftGone(conv);}}))return null;
     const w=waitlistEntry(draftPrefill(conv,bookings,wa.contacts,tagList),{checkPhone:true,pinned:generalSettings.pinnedCountries,prefix:generalSettings.phonePrefix});
     if(w.refusal)return w.refusal;
+    if(!waitlistLoaded.current)return NOT_LOADED_FORM;
     addToWaitlist(w.entry);
     return null;
   }
@@ -2003,11 +2085,12 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // so the match offers only that zone and the row says it.
     const w=waitlistEntry(formRef.current,{checkPhone:true,pinned:generalSettings.pinnedCountries,prefix:generalSettings.phonePrefix,date:viewDate});
     if(w.refusal){setErrorField("phone");setError(w.refusal);return;}
+    // v19.3.0 (#1, Patryk): refused before the first read, the form stays with what was typed.
+    if(!waitlistLoaded.current){setErrorField(null);setError(NOT_LOADED_FORM);return;}
     addToWaitlist(w.entry);
     saveGuardRef.current=DISPATCHED;
     setShowForm(false);
-    setWaitAddedShown(true);
-    setTimeout(function(){setWaitAddedShown(false);},3000);
+    flashWaitAdded();
   }
   // Same from the walk-in form (today, current draft time).
   function addWalkinToWaitlist(){
@@ -2015,11 +2098,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v18.11.0: `waitlistEntry`, with no phone check (the form has no phone
     // field) and no zone, which this door never passed.
     // v18.14.0 (/code-review): `onceWalkin`, the same second tap as the form's.
+    if(!waitlistLoaded.current){setWalkinError(NOT_LOADED_FORM);return;}
     onceWalkin(function(){
       addToWaitlist(waitlistEntry(Object.assign({},walkinForm,{date:todayStr(),preference:undefined}),{prefix:generalSettings.phonePrefix}).entry);
       setShowWalkin(false);
-      setWaitAddedShown(true);
-      setTimeout(function(){setWaitAddedShown(false);},3000);
+      flashWaitAdded();
     });
   }
 
@@ -2218,6 +2301,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     const plan=planCustomerDelete(recurring.rules,bookings,o);
     if(plan.pause.length&&!setRulesActive(plan.pause,false)) return;
     saveBookings(plan.transform,false,{
+      // v19.3.0 (#1): not kept on the device. What it erases after the landing dies with
+      // the page, and half an erasure is worse than one that has to be asked for again.
+      keep:false,
       // Everything below erases with no undo, so none of it runs until the
       // customer's bookings ARE anonymised on the server. Every function here
       // reads refs, so a replay minutes later acts on the lists as they are then.
@@ -2300,7 +2386,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v18.3.4: the draft is the field table's (`draftFromBooking`), so a field the
   // form edits cannot be left out of what it opens with — the silent wipe
   // ROADMAP #13 named, where Save writes the gap.
-  function openEdit(b,changes,how){if(refused("bookingEdit",Object.assign({again:laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id),how)))return false;pendingWaitlistRef.current=null;openForm(changes?Object.assign(draftFromBooking(b),changes):draftFromBooking(b));setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
+  // v19.3.0 (#2): and it is the booking as it is STORED now, whatever version of it the
+  // caller was drawing, because that row is what the form's changes are told apart by.
+  function openEdit(b,changes,how){if(refused("bookingEdit",Object.assign({again:laterOn(b.id,function(A,now){A.openEdit(now,changes);})},askAbout(b.id),how)))return false;pendingWaitlistRef.current=null;const row=bookings.find(function(x){return x.id===b.id;})||b;openForm(changes?Object.assign(draftFromBooking(row),changes):draftFromBooking(row),row);setEditId(b.id);setError("");setSwapAffected(null);setShowHistory(false);setShowForm(true);return true;}
   // v18.5.1 (#17): WHAT the form opens with is `againDraft` (lib/booking-save.js),
   // which holds the reasoning: the planned time and length, the voucher that
   // follows a completed visit, the guest it joins. App keeps the door.
@@ -2327,7 +2415,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // See ./hooks/useWalkin.js.
   const {
     walkinForm, setWalkinForm,
-    walkinError, walkinDirty,
+    walkinError, setWalkinError, walkinDirty,
     getNextWalkinNum,
     openWalkin: openWalkinRaw, saveWalkin: saveWalkinRaw, doSaveWalkin: doSaveWalkinRaw, onceWalkin,
   } = useWalkin({
@@ -2335,6 +2423,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     setViewDate, getUser,
     confirmKitchen, setConfirmKitchen,
     showWalkin, setShowWalkin,   // v17.14.0: an entry in App's modal stack
+    ready: bookingsReady,        // v19.3.0 (#1): nothing can be saved before it
     defaultWalkinSize: generalSettings.defaultWalkinSize,
   });
   // v18.0.0 phase 3: ONE gated wrapper, because `openWalkin` is reached from
@@ -2381,6 +2470,15 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     else if(which==="settings") closeSettings();
   }
 
+  // v19.3.0 (#1, Patryk): Log out takes what is still on this device with it, because it
+  // names guests, so it asks first when something is.
+  function askLogout(){
+    const u=unsentState(uid);
+    if(u.n+u.loose){setConfirmLogout({n:u.n+u.loose});return;}
+    logOut();
+  }
+  function doLogout(){setConfirmLogout(null);logOutLosing(uid);}
+
   // Tab/window close + reload. Registered ONLY while something is dirty, so the
   // browser never nags on a clean page. Custom text is not possible — every
   // modern browser shows its own generic wording and ignores the string.
@@ -2414,7 +2512,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v19.0.0 phase 6: a PIN device's people kept in step with People. Somebody
   // People listed and lists no more (an admin removed them) is taken off the
   // device, locked or not, so they cannot unlock it (lib/pin-roster.js).
-  usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid});
+  usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid,say:setWriteWarning});
 
   // ── v17.3.5: doSave split (de-monolith #3) ────────────────────────────────────────
   // The 199-line doSave was split for maintainability (the tech-debt plan's
@@ -2479,13 +2577,19 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // its 10 seconds (measured on DEV, 2026-11-10; Patryk chose the pill). The
     // toast is what is left for a landing that finds the pill gone: a held save
     // arms none, and a slow one can outlast it.
+    // v19.3.0 (#2): both are read off the booking as the write that LANDED found it and
+    // left it (`plan.landed`). A save that was held or refused goes out again on newer
+    // data, where a time another device set may have stood, and the fields this save gave
+    // up to another device are named in the strip: the form is long closed.
     const id=editId;
-    const moved=movedSlot(bookings.find(function(b){return b.id===id;}),plan.fin.find(function(b){return b.id===id;}));
     let pill=null;
-    const ok=saveBookings(plan.next,false,Object.assign({subject:id,replayRefusal:plan.replayRefusal},moved?{onLanded:function(){
-      const said=draftMoved(id,moved);
+    const ok=saveBookings(plan.next,false,{subject:id,after:{moved:true},replayRefusal:plan.replayRefusal,onLanded:function(){
+      const end=plan.landed();
+      const kept=keptSentence(BOOKING_MERGE,[end.after.name,end.after.time].filter(Boolean).join(", "),end.kept,end.by,mergeCtx);
+      if(kept) setWriteWarning(function(was){return withWarning(was,[kept]);});
+      const said=draftMoved(id,movedSlot(end.before,end.after));
       if(said&&!noteUndo(pill,said.pill)) flashDragMsg(said.toast,said.good);
-    }}:null));
+    }});
     // WhatsApp sandbox: if this edit came from a modify request's "Apply
     // changes", auto-mark that request handled — but only on a real save.
     wa.completeModifyApply(editId, ok);
@@ -2516,8 +2620,28 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // the write is held or refused and its replay finds the booking deleted on
   // another device, the "Couldn't save" banner names it (`goneRefusal`).
   // Without it the replay wrote nothing and said nothing. Not for a delete,
-  // which that leaves done, or an undo, which puts a booking back.
-  function goneReport(id){return {subject:id,replayRefusal:goneRefusal(id,bookings)};}
+  // which that leaves done, or an undo, which brings its own (`planUndo`).
+  function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}
+  // What the landing of a booking sets off. `after` is what its save kept beside it: a new
+  // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
+  // then `row` is the booking {before, after} the write. Each step does nothing the second
+  // time, because the server can have taken a booking whose answer never arrived.
+  function followBooking(after,row){
+    if(after.rule&&!recurring.rules.some(function(r){return r.id===after.rule.id;})) addRule(after.rule);
+    if(after.waitlist){removeFromWaitlist(after.waitlist);releaseWaitlistEntry(after.waitlist);}
+    if(after.id){
+      // If this save came from accepting a draft, flip the source
+      // conversation to "accepted" + link the new booking id (no-op
+      // otherwise: the source is only set by handleAcceptDraft).
+      wa.completeDraftAccept(after.id,after.chat);
+      // …and if this NEW booking's phone matches a WhatsApp conversation
+      // that isn't linked yet (booking typed manually, not via Accept &
+      // open), link it so the conversation shows the LinkedBookingCard.
+      wa.linkBookingByPhone(after.id,after.phone);
+    }
+    const said=after.moved&&row?draftMoved(row.after.id,movedSlot(row.before,row.after)):null;
+    if(said) flashDragMsg(said.toast,said.good);
+  }
   function doSaveNew(f0){
     // v18.5.1: THE GUARANTEE that a new booking needs `bookingCreate`. It was
     // asked only by `openNewWith`, one of three doors to this form. Measured on
@@ -2553,21 +2677,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // ref is read and cleared at the dispatch); a dropped write leaves the
     // conversation as it was, its draft still to accept.
     const waSource=wa.takeDraftSource();
+    // v19.3.0 (#1): all of it as DATA, kept on the device beside the booking, so that a
+    // page opened after this one has gone does it when the booking lands there.
+    const after={id:plan.id,rule:plan.rule||null,waitlist:wlId||null,chat:waSource||null,phone:f.phone||""};
     const ok=saveBookings(plan.next,false,{
       // v18.4.9: the booking a parked write is named after (`describeWrite`).
       subject:plan.id,
-      onLanded:function(){
-        if(plan.rule) addRule(plan.rule);
-        if(wlId){removeFromWaitlist(wlId);releaseWaitlistEntry(wlId);}
-        // If this save came from accepting a draft, flip the source
-        // conversation to "accepted" + link the new booking id (no-op
-        // otherwise: the source is only set by handleAcceptDraft).
-        wa.completeDraftAccept(plan.id,waSource);
-        // …and if this NEW booking's phone matches a WhatsApp conversation
-        // that isn't linked yet (booking typed manually, not via Accept &
-        // open), link it so the conversation shows the LinkedBookingCard.
-        wa.linkBookingByPhone(plan.id,f.phone);
-      },
+      after:after,
+      onLanded:function(){followBooking(after);},
       onDiscarded:function(){if(wlId) releaseWaitlistEntry(wlId);}
     });
     if(plan.flash&&ok) flash(plan.flash.kind,plan.flash.note);
@@ -2583,6 +2700,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // lands on a live Save button — see src/lib/submitGuard.js. Checked before
     // validation: a refused save must not depend on the draft being valid.
     if(!mayDispatch(saveGuardRef.current)) return;
+    // v19.3.0 (#1, Patryk): before the bookings have loaded nothing can be saved, and the
+    // form used to close on it. It stays open, with what was typed.
+    if(!bookingsReady){setErrorField(null);setError(NOT_LOADED_FORM);return;}
     phoneDoorRef.current="save";
     // v18.6.0 (#17): the draft this save works on is `draftForSave`
     // (lib/booking-save.js): the pending/confirm status override on a clone,
@@ -2591,7 +2711,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // effect would then clear any error this same save sets.
     const origB=editId?bookings.find(function(x){return x.id===editId;}):null;
     const forSave=draftForSave(formRef.current,statusOverrideRef.current,origB,generalSettings.pinnedCountries,generalSettings.phonePrefix);
-    const f=forSave.draft;
+    // v19.3.0 (#2): notes both devices only added to go out as one text, in `f` too.
+    const f=settleForSave(BOOKING_MERGE,formFollow,forSave.draft,mergeCtx).draft;
     // v17.12.0: cleared here, set only by a field's own refusal below, so the
     // form-level errors further down leave it null without having to say so.
     setErrorField(null);
@@ -2614,6 +2735,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // the form's availability line asks too, so the two cannot disagree.
       const pickedNo=pickedRefusal(saveLive,f,editId,tableBlocks,swapAffected,nowMins,today);
       if(pickedNo){setError(pickedNo);return;}
+      // v19.3.0 (#2, Patryk): a field this person and another device both changed. Asked
+      // before the money and the seat, which are asked of the status and the tables this
+      // answer may change. A booking that has gone is refused below, not asked about.
+      const ask=bothAsk();
+      if(ask){setBothChanged(ask);return;}
       // v18.0.0: the second hook point. AFTER validation and immediately before
       // the dispatch, so a form that is about to be refused for a missing name
       // never asks a money question first. Both entries to `doSave` pass
@@ -2694,12 +2820,44 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // which refuses it in its own order. The kitchen question used to come
     // first, answered for a save that could not go through.
     if(pickedRefusal(withClearedSeats(liveBookings),f,editId,tableBlocks,swapAffected,nowMins,today)){setConfirmKitchen(null);return doSave();}
+    // v19.3.0 (#2): so does one with a question of its own (`clashAsk`): its answer can
+    // change the time and the size the kitchen is asked about, and comes back here.
+    if(bothAsk()){setConfirmKitchen(null);return doSave();}
     // v18.6.0 (#17): whether to ask is `kitchenAsk` (lib/booking-save.js).
     const kitchenOrig=editId?bookings.find(function(b){return b.id===editId;}):null;
     if(kitchenAsk(f,kitchenOrig,bookings,editId)&&!confirmKitchen&&!planRefused()){
       setConfirmKitchen("form");return;
     }
     setConfirmKitchen(null);doSave();
+  }
+  // v19.3.0 (#2): what Save has to ask first, of the draft it would work on, or null.
+  // Nothing about a booking that has gone, which is refused by name instead.
+  function bothAsk(){
+    if(!editId||formGone) return null;
+    const f=draftForSave(formRef.current,statusOverrideRef.current,formRow,generalSettings.pinnedCountries,generalSettings.phonePrefix).draft;
+    return clashAsk(BOOKING_MERGE,statusOverrideRef.current?setBeside(formFollow,"status"):formFollow,f,mergeCtx);
+  }
+  // "Keep theirs" or "Save mine". The answer goes into the form and the save goes on from
+  // the effect further down, never from here (`resumeSaveRef`): it is a change of fields
+  // like a tapped country code's (`pickPhoneCode`). Asked again first: what was changed
+  // once more while the window stood is a question nobody has read yet.
+  // The reminder editor raises the same window. Its save takes the answer with it, through
+  // the tracked saver, so Settings' Undo has the step.
+  function answerBoth(side){
+    if(!armSettled()||!bothChanged) return;
+    const ofReminder=bothChanged.of==="reminder";
+    const now=ofReminder?reminderAsk():bothAsk();
+    if(now&&!sameAsk(now,bothChanged)){markArmed();setBothChanged(now);return;}
+    const keys=bothChanged.keys;
+    if(ofReminder){setBothChanged(null);settingsUndo.save.reminderSave({keys:keys,side:side});return;}
+    const next=answerClash(BOOKING_MERGE,formFollow,formRef.current,formBaseline,keys,side);
+    // "Save & confirm" set the status beside the form. The answer puts it there, or drops it.
+    const pressed=statusOverrideRef.current;
+    if(pressed&&keys.indexOf("status")>=0){statusOverrideRef.current=null;if(side==="mine") next.draft=Object.assign({},next.draft,{status:pressed});}
+    if(side==="theirs"&&keys.indexOf("tables")>=0) setSwapAffected(null);
+    setBothChanged(null);
+    setForm(next.draft);setFormBaseline(next.baseline);setFormFollow(next.follow);
+    resumeSaveRef.current=true;
   }
 
   // v18.18.0 commit 15: the ONE door to the Reshuffle confirm. Reshuffle moves
@@ -2736,7 +2894,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function reassignBooking(id){if(refused("bookingAssign",Object.assign({again:later("reassignBooking",id)},askAbout(id))))return;
     const plan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});
     if(plan.refuse){flashRefusal(plan.refuse);return;}
-    const ok=saveBookings(plan.transform,false,goneReport(id));
+    const ok=saveBookings(plan.transform,false,goneReport(id,plan.transform));
     if(ok) flash();
   }
   // ── Timeline drag & drop ───────────────────────────────────────────────────
@@ -2764,10 +2922,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v19.0.0: over a phone's sheet it is at the bottom of the screen instead (`low`).
   function flashRefusal(text){flashPerm({text:text});}
   function flashPerm(msg){
+    clearRefusal();
     const el=toastAnchorRef.current;
     setPermMsg(Object.assign({show:true,low:sheetUp()},msg,toastBox(el?el.getBoundingClientRect():null,pageW(window))));
-    clearTimeout(permMsgTimer.current);
-    permMsgTimer.current=setTimeout(function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},3500);
+    restart(permMsgTimer,function(){setPermMsg(function(m){return m?Object.assign({},m,{show:false}):m;});},readingMs(msg.text));
   }
   // v19.0.0 phase 10: on a PIN device a refusal can become a question, when
   // somebody else on it holds the right: the approval dialog opens, they type
@@ -2827,7 +2985,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     flashPerm({text:approvalText(by.name,ask.lacks),good:true});
     ask.again();
   }
-  function flashDragMsg(text,good){setDragMsg({text:text,good:!!good});clearTimeout(dragMsgTimer.current);dragMsgTimer.current=setTimeout(function(){setDragMsg(null);},3500);}
+  function flashDragMsg(text,good){clearRefusal();setDragMsg({text:text,good:!!good});restart(dragMsgTimer,function(){setDragMsg(null);},readingMs(text));}
   // v18.14.0 (H5): a drop, the picker's Save and Reshuffle can each move several
   // parties, and none of them could be taken back. Arming the Undo is the one
   // thing they share, so it lives here.
@@ -2857,15 +3015,19 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     return {replayRefusal:function(prev){return (gone&&gone(prev))||plan.replayRefusal(prev);}};
   }
   function saveMove(transform,id,kind,sentence,quiet,plan){
+    clearRefusal();   // at the press: one raised before the write lands answers a later one
     const move=withUndoDelta(transform,undoDelta);
-    return saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id),{onLanded:function(){
+    const ok=saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id,transform),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:function(){
       const delta=move.delta();
       if(!delta.length){if(quiet)quiet();return;}
-      const byId=function(b){return b.id===id;};
-      const said=plan&&plan.retime?draftMoved(id,movedSlot(delta.find(byId),move.post().find(byId))):null;
-      if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,move.post(),id)+(said?" · "+said.pill:""));
+      const own=delta.find(function(s){return s.id===id;})||{};
+      const said=plan&&plan.retime?draftMoved(id,movedSlot(own.before,own.after)):null;
+      if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,id)+(said?" · "+said.pill:""));
       else if(said) flashDragMsg(said.toast,said.good);
     }},planReplay(id,plan)));
+    // v19.3.0 (#1): the pill waits for the landing, so with no connection a move said nothing.
+    if(ok&&!isOnline&&move.delta().length) flash("saved");
+    return ok;
   }
   // v18.4.5 (#17): WHAT a drop does is `planDrop` (lib/drop-plan.js), which
   // returns its conclusion. App keeps the gate and the two side effects.
@@ -2968,8 +3130,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // pill would have lasted offers nothing.
     const move=via?withUndoDelta(plan.transform,undoDelta):null;
     const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){
-      if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta(),move.post(),[id]),move.delta());
-    }}):saveBookings(plan.transform);setConfirmDel(null);
+      if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta().map(function(s){return s.before;}),move.post(),[id]),move.delta());
+    }}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);
     // v17.10.0: Delete is now reachable from INSIDE the edit form, so the form
     // has to go with the booking — otherwise you are left editing a record that
     // no longer exists. Deliberately the raw setter, not requestCloseForm: the
@@ -3086,6 +3248,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     setConfirmReshuffle:setConfirmReshuffle,openReshuffle:openReshuffle,
     setConfirmCancel:setConfirmCancel,
     confirmKitchen:confirmKitchen,setConfirmKitchen:setConfirmKitchen,
+    setBothChanged:setBothChanged,
     setVoucherAsk:setVoucherAsk,
     setVoucherBack:setVoucherBack,
     setSeatNote:setSeatNote,
@@ -3132,7 +3295,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // confirm needs its own Esc (dismiss) / Enter (discard) branches.
     // v17.5.0 correction: Esc closes the split-setup popup (it has no Cancel).
     setSplitMenuFor:setSplitMenuFor,
-    setConfirmDiscard:setConfirmDiscard,
+    setConfirmDiscard:setConfirmDiscard,setConfirmLogout:setConfirmLogout,
     setApproveAsk:setApproveAsk, // v19.0.0 phase 10: Escape is the approval dialog's Cancel
     requestCloseForm:requestCloseForm,requestCloseWalkin:requestCloseWalkin,requestCloseManual:requestCloseManual,
     // v17.8.0: the three surfaces added to the guard — same reason as above.
@@ -3399,18 +3562,12 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // reads it, so this is additive.
     return ok;
   }
-  // v17.4.0 — GENERAL undo: the v16.3.0 cancel/no-show snapshot+toast pattern
-  // now also covers DELETE and form EDIT. armUndo parks one pending snapshot
-  // ({snapshot, kind:"cancel"|"delete"|"edit", noShow}) — single slot, a newer
-  // action replaces it — and the shared undoLastAction restores it: the
-  // exists?map:concat shape naturally covers all three kinds (delete → the
-  // booking is gone from prev → concat re-adds it; cancel/edit → map swaps the
-  // snapshot back in), then bookingsAfterAction re-places tables (if a table
-  // was taken meanwhile, the optimizer/reconciliation resolves or flags it —
-  // accepted, same as v16.3.0). Gated on the save `ok`.
+  // v17.4.0 — GENERAL undo. `armUndo` puts up one pill, a newer action's in place of
+  // an older one's, holding what the action changed ({snapshots, primaryId, kind});
+  // `undoLastAction` takes it back. Gated on the save `ok`.
   //
   // SCOPE: undo restores the bookings the action changed (`undoDelta`), and only
-  // those, verbatim. That includes any party its bookingsAfterAction pass moved,
+  // those. That includes any party its bookingsAfterAction pass moved,
   // so the floor goes back as it stood; `planUndo` has the reasoning. The undo
   // pill's `undoNote` says "tables re-optimised" when a reshuffle happened.
   // v17.4.0 /code-review: compare like with like. bookingsAfterAction runs
@@ -3425,7 +3582,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   }
   function armUndo(snapshots,primaryId,kind,noShow,label){
     if(!snapshots||!snapshots.length) return;
-    if(undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    if(!label) clearRefusal();   // armed at its press; a move's (`saveMove`) at its landing
     // v18.0.0 session 9: the note belongs to THIS pill, so it is taken once and
     // cleared. Measured before the fix, on a future-date delete: the pill read
     // "Booking deleted · tables re-optimised · Undo" for ~4s and then
@@ -3438,36 +3595,28 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     flashNoteRef.current="";
     // v18.14.0 (H5): `label` is a whole sentence (`saveMove`), which leaves a note
     // nothing to add.
-    setUndoInfo({snapshots:snapshots,primaryId:primaryId,kind:kind,noShow:!!noShow,note:label?"":note,label:label||""});
-    undoTimerRef.current=setTimeout(function(){setUndoInfo(null);undoTimerRef.current=null;},(generalSettings.undoSecs||10)*1000);
-    return undoTimerRef.current;
+    return showUndo({snapshots:snapshots,primaryId:primaryId,kind:kind,noShow:!!noShow,note:label?"":note,label:label||""},(generalSettings.undoSecs||10)*1000);
   }
-  // v18.16.0: a clause added to a pill that is already up, for something learned
-  // after it was armed (the form's edit arms at the dispatch and hears at the
-  // landing that its guest's reply was drafted). `pill` is what `armUndo`
-  // returned, its timer, which is this pill's for exactly as long as it is the
-  // one on screen: another arm replaces it, and the Undo and the timeout clear
-  // it. → whether it was said, so the caller can say it some other way.
-  function noteUndo(pill,clause){
-    if(!pill||undoTimerRef.current!==pill) return false;
-    setUndoInfo(function(u){return u?Object.assign({},u,u.label?{label:u.label+" · "+clause}:{note:u.note?u.note+" · "+clause:clause}):u;});
-    return true;
-  }
-  // v18.5.1 (#17): WHAT is restored is `planUndo` (lib/delete-undo.js), verbatim
+  // v18.5.1 (#17): WHAT is restored is `planUndo` (lib/delete-undo.js),
   // and never through bookingsAfterAction (src/CLAUDE.md's one exception).
+  // v19.3.0 (#21): it can refuse, because something it would put back has been changed
+  // since. It is asked of the day on screen before anything is written, and answers again
+  // for the list the write found, which can be a frame newer.
   function undoLastAction(){
-    const plan=planUndo({info:undoInfo,getUser:getUser,nowMins:nowMins});
+    const plan=planUndo({info:undoInfo,getUser:getUser,today:today,nowMins:nowMins,clock:function(){const at=new Date();return {today:todayStr(at),nowMins:nowMinutes(at)};}});
     if(!plan) return;
-    const ok=saveBookings(plan.transform);
+    plan.transform(bookings);
+    const ok=!plan.refusal()&&saveBookings(plan.transform,false,plan.report);
+    const no=plan.refusal();
+    if(no){dropUndo();flashDragMsg(no);return;}
     if(ok){
-      if(undoTimerRef.current){clearTimeout(undoTimerRef.current);undoTimerRef.current=null;}
-      setUndoInfo(null);
-      setViewDate(plan.date);
+      dropUndo();
+      setViewDate(plan.party().date);
       // v18.16.0: the reply a move drafted in its guest's WhatsApp chat goes
       // with the move, unless somebody has since made it their own. The hook is
       // told what the booking was put back to, because this Undo may be of a
       // note or a table drop made after the move, which leaves the draft alone.
-      wa.undoMovedReply(undoInfo.primaryId,undoInfo.snapshots.find(function(s){return s.id===undoInfo.primaryId;}));
+      wa.undoMovedReply(undoInfo.primaryId,plan.party());
     }
   }
   // v18.4.7 (#17): WHAT the picker's Save writes is `planAssign`
@@ -3864,8 +4013,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // second section would have to wear a second mark, and "a write that could
       // not be saved" is not a different category from "couldn't save".
       parkedWrites:parkedWrites,
-      onRetryParked:retryParked,
-      onDiscardParked:discardParked,
+      // v19.3.0 (#1): what is waiting to be sent, and what an older version of the app kept.
+      // Both answers go for the two kinds of held change at once, being one card.
+      waiting:!isOnline||(unsentN&&(outbox.slow||!hasConnected))?waitingText(unsentN,isOnline?0:outbox.unsent.loose):"",
+      waitingCount:unsentN,
+      waitingOthers:othersText(outbox.unsent.others.map(function(o){return {n:o.n,name:personName(o.by,roles)};})),
+      older:outbox.olderLabels.length?olderText(outbox.olderLabels):"",
+      onRetryParked:function(){retryParked();outbox.sendOlder();},
+      onDiscardParked:function(){discardParked();outbox.dropOlder();},
       ineffShow:ineffShow,
       onDismissIneff:function(){setDismissedIneff(viewDate);},
       // v18.18.0 commit 15: through the ref, not `openReshuffle` itself. Bare or
@@ -4075,11 +4230,16 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // whose own closure is declared below it (`doSave` reaches `armUndo`).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only the code's own change resumes; the door is read from its ref, and both doors read the form from formRef
   useEffect(function(){const door=resumeDoorRef.current;if(!door)return;resumeDoorRef.current=null;if(door==="waitlist") addFormToWaitlist();else doSave();},[form.phone]);
+  // v19.3.0 (#2): and `answerBoth`'s, here for the same two reasons. Through `save`, which
+  // asks about the kitchen with the answer in the form.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only an answer resumes, and every answer makes a new formFollow
+  useEffect(function(){if(!resumeSaveRef.current)return;resumeSaveRef.current=false;save(statusOverrideRef.current);},[formFollow]);
   const viewActionsRef=useRef({});
   viewActionsRef.current={full,setFullCard,onSetRowSize,onSetPlanWide,openNew,newAtCell,openEdit,bookAgain,updateStatus,doCancelBooking,unlockBooking,dropOnTable,previewDrop,checkDrop,retimeBooking,previewRetime,checkRetime,openWalkin,toggleShowFinished,changeListTags,setManualTarget,setBlockTarget,setConfirmDel,requestDelete,openReshuffle,setSummaryOpen,setShowWeek,setSelectedListId,waitlist,bookFromWaitlist,setTimelineZoomManual,openPrint,openSpecialDay,viewDate,
     // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
     // the rows `laterOn` reads, and the dialog's answer.
     bookings,openNewWith,doSave,saveWalkin,doSaveWalkin,forceReshuffle,delBooking,reassignBooking,assignFromPicker,addBlock,removeBlock,addDraftToWaitlist,addFormToWaitlist,addWalkinToWaitlist,removeWaiting,clearAndSeat,openSettle,settleAsked,carryAsked,settleBackAsked,settingsSave:settingsUndo.save,
+    followBooking,mergeCtx,   // v19.3.0 (#1): useOutbox's
     waAccept:wa.handleAcceptDraft,waOpenLinked:wa.handleOpenLinkedBooking,waApplyModify:wa.handleApplyModify,approved};
   useLayoutEffect(function(){actionsRef.current=viewActionsRef.current;});
   const [VA]=useState(function(){
@@ -4273,7 +4433,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // surface. It is built from `clashPairs` and not the dismiss-filtered list:
   // dismissing a strip row quiets the row, it does not make the double-booking
   // stop being true.
-  const listEl=<ListView
+  const listEl=<LargerText><ListView
     missingTables={missingTables}
     tagList={tagList}
     guestTags={guestTags}
@@ -4306,10 +4466,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     emptyWalkin={emptyWalkin}
     isEmpty={isEmptyDay}
     dayClosed={dayClosed}
-    currency={generalSettings.currency} />;
+    currency={generalSettings.currency} /></LargerText>;
   // The strip in full screen waits behind the bar's bell. FullBar adds up what it holds:
   // a `reduce` over the sections HERE makes the React Compiler give up on this component.
   const stripShown=notifSections.length>0&&(!full||notesOpen);
+  // v19.3.0 (#9, Patryk): a booking not on the grid is told by the Timeline's own Unplaced
+  // rows, so on a short screen a strip with only that to say starts as its one line.
+  const timelineUp=split?split.a==="timeline"||split.b==="timeline":view==="timeline";
+  const stripTold=compact&&!full&&timelineUp&&notifSections.length===1&&notifSections[0].id==="unplaced";
   // The last one has gone: the next waits behind the bell again, like any other.
   if(notesOpen&&!notifSections.length) setNotesOpen(false);
   const viewEl={timeline:timelineEl,list:listEl,plan:planView};
@@ -4488,6 +4652,24 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         title={"Go back to the changes, still unsaved"+keyHint("close")}
         onClick={function(){setConfirmDiscard(null);}}>Keep editing</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Unsaved changes</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>{(DISCARD_BODY[confirmDiscard]||"Your changes haven't been saved yet.")+" Discarding can't be undone."}</div></Overlay>:null}</ModalPresence></div>;
 
+  // v19.3.0 (#1, Patryk): Stay is the safe answer and stands where the discard's does.
+  const logoutModal=<ModalPresence show={!!confirmLogout}>{confirmLogout?<Overlay /* @static-height one sentence, fixed for the life of one open */ onClose={function(){setConfirmLogout(null);}} footer={<div style={{display:"flex",justifyContent:"flex-end",gap:8}}><button
+        onClick={function(){if(armSettled())doLogout();}}
+        title="Sign out, and lose the changes that were not sent"
+        className="mgt-hover-scale"
+        style={mkDangerConfirm()}>Log out</button><button
+        className="mgt-hover-scale"
+        style={mkSolidBtn(S.accent)}
+        title={"Stay signed in until they have been sent"+keyHint("close")}
+        onClick={function(){setConfirmLogout(null);}}>Stay</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Not sent yet</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>{logoutText(confirmLogout.n)}</div></Overlay>:null}</ModalPresence>;
+
+  // v19.3.0 (#2): over the form that raised it.
+  const bothModal=<div style={{position:"relative",zIndex:260}}><ModalPresence show={!!bothChanged}>{bothChanged?<BothChangedModal
+    ask={bothChanged}
+    onBack={function(){setBothChanged(null);}}
+    onTheirs={function(){answerBoth("theirs");}}
+    onMine={function(){answerBoth("mine");}} />:null}</ModalPresence></div>;
+
   const manualModal=<ModalPresence show={!!manualBooking}>{manualBooking?<ManualModal
     booking={manualBooking}
     bookings={manualTarget==="__new__"?bookings.filter(function(b){return b.date===form.date;}):bookings}
@@ -4539,7 +4721,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     online={pinOnline}
     onApproved={function(by){actionsRef.current.approved(by);}}
     onClose={function(){setApproveAsk(null);}} /></Suspense>:null}</ModalPresence></div>;
-  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={reconnectNow} reconnecting={reconnectState} onLogout={function(){signOut(auth);}} onLock={pinOn?lockApp:null} />;
+  const connStatus=<ConnectionStatus connected={isOnline} hasConnected={hasConnected} userEmail={auth.currentUser&&auth.currentUser.email} userName={whoName} devices={presenceDevices} myKey={presenceKey} offset={presenceOffset} onReconnect={reconnectNow} reconnecting={reconnectState} onLogout={askLogout} onLock={pinOn?lockApp:null} />;
 
   // v17.1.0: Suspense INSIDE the ModalPresence (fallback null) so the open/close
   // animation contract is untouched — on first open the lazy chunk pops in a
@@ -4552,7 +4734,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     onClose={function(){setShowWeek(false);}} /></Suspense>:null}</ModalPresence>;
 
   return (
-    <div
+    <LargeText.Provider value={largeText}><div
       ref={shellRef}
       style={Object.assign({background:"var(--bg-app)",
         // v18.3.0 (N7): a phone's side paddings clear the notch in landscape;
@@ -4759,7 +4941,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               gone — both buttons moved up into the header row above, each to the
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
-              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} data-summary-body="" inert={anyModal} style={full?{display:"none"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{full?<FullBar
+              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} className="mgt-larger" data-summary-body="" inert={anyModal} style={full?{display:"none"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{full?<FullBar
               date={viewDate} onDate={goToDate} isToday={isViewToday} onToday={function(){goToDate(todayStr());}} slotRef={setBarSlot} isMobile={isMobile} inert={anyModal}
               sections={notifSections} notesOpen={notesOpen} onNotes={function(){setNotesOpen(!notesOpen);}}
               unread={whatsappOn?wa.unreadCount:0} onInbox={function(){setShowInbox(true);}}
@@ -4804,16 +4986,17 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                   thing `inert` is meant to describe. This is the same finding
                   as notifAnnounce living outside <main>, one level down. */}<div inert={anyModal}><Reveal speed="move" show={stripShown}>{/* null, not an empty strip: Reveal caches its last truthy
                   children, so the pane fades out fully drawn instead of blanking a
-                  frame and then collapsing an empty box. */}{stripShown?<NotificationStrip sections={notifSections} collapseMax={full?Infinity:generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                  frame and then collapsing an empty box. */}{stripShown?<LargerText><NotificationStrip sections={notifSections} collapseMax={full?Infinity:generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} told={stripTold} place={viewDate+(timelineUp?" timeline":"")} /></LargerText>:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><LargerText><StatusToasts
                 anchorRef={toastAnchorRef}
                 /* v19.0.0: 6 and the pill's own 6 clear .mgt-edge's 12px, the
                    installed app's strip over the top of a scrolled page. */
                 stickAt={split?0:SP.snug}
+                refusal={refusalUp}
                 bookingsReady={bookingsReady}
                 loadStalled={loadStalled}
                 reloading={loadRetry==="asking"}
                 resyncing={resyncing}
-                reconnectShown={reconnectShown}
+                reconnect={reconnectShown||outbox.sent?reconnectText(outbox.unsent.late,outbox.sent):""}
                 syncFix={syncFix}
                 waitAddedShown={waitAddedShown}
                 undoInfo={undoInfo}
@@ -4826,7 +5009,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                 reshuffled={reshuffled}
                 reshuffledMsg={reshuffledMsg}
                 loadShown={loadBannerShown}
-                loadMsg={"Connected to the server — "+countLabel(firstLoadCount.current||0,"booking","bookings")+" loaded."} /><div
+                loadMsg={"Connected to the server — "+countLabel(firstLoadCount.current||0,"booking","bookings")+" loaded."} /></LargerText><div
                 /* v17.12.0 (review fix): the view — the actual "page behind the
                    dialog" — is what goes inert, not <main>. See the note on the
                    strip wrapper above for why the toast layer above this div
@@ -4861,7 +5044,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         well as from the tab order, so a live region inside an inert region goes
         SILENT — and the things this announces (a failed write, the connection
         dropping, a double-booking appearing) are exactly the ones a modal must
-        not suppress. Always mounted; see notifAnnounce. */}<RefusalToast msg={permMsg} approved={!!approval&&modalStack.length>0} /><div className="mgt-sr-only" role="status" aria-live="polite">{notifAnnounce}</div>{/* v17.14.0: the DAY announcer, a second region rather than a share of the
+        not suppress. Always mounted; see notifAnnounce. */}<LargerText><RefusalToast msg={permMsg} approved={!!approval&&modalStack.length>0} /></LargerText><div className="mgt-sr-only" role="status" aria-live="polite">{notifAnnounce}</div>{/* v17.14.0: the DAY announcer, a second region rather than a share of the
         one above. They answer different questions and can change in the same
         commit — a date change that also brings a clash into view would have one
         overwrite the other inside a single region, and whichever won would be
@@ -4902,11 +5085,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               onOpenManualAssign={function(target){setManualTarget(target);}}
               onOpenHistory={function(){setShowHistory(true);}}
               onOpenCustomer={function(query,key){openCustomerCard(query,key);}}
+              changed={formChanged}
+              gone={formGone}
               covered={showSettings}
               onRequestCancel={function(id){setConfirmCancel(id);}}
               onRequestDelete={function(id){requestDelete(id);}}
               onAddToWaitlist={addFormToWaitlist}
-              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{discardModal}{approvalModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
+              standingEnabled={standingOn()} />:null}</ModalPresence>{delModal}{manualModal}{walkinModal}{bothModal}{discardModal}{logoutModal}{approvalModal}{schemaBlocked?<div style={{position:"relative",zIndex:350}}><UpdateRequired onRefresh={function(){window.location.reload();}} /></div>:null}{weekModal}{printModal}{prefPickerModal}{waitlistModal}{daySheet}{timelineSheet}<ModalPresence show={showSearch}>{showSearch?<Suspense fallback={null}><SearchPanel bookings={bookings} todayStr={todayStr()} isMobile={isMobile} guestTags={guestTags} tagList={tagList} onPick={function(b){setShowSearch(false);setView("list");if(!filterByTags([b],guestTags,tagList,listTagFilter).length) setListTagFilter(NO_LIST_TAGS);if(b.date===viewDate){setSelectedListId(b.id);const fin=b.status==="completed"||b.status==="cancelled";setShowFinished(fin);bumpListFocus();}else{pendingSelectRef.current=b.id;goToDate(b.date);}}} onClose={function(){setShowSearch(false);}} onBookAgain={function(b){setShowSearch(false);bookAgain(b);}} /></Suspense>:null}</ModalPresence><ModalPresence show={!!blockTarget}>{blockTarget?<BlockModal
           tableId={blockTarget}
           date={viewDate}
           blocks={tableBlocks}
@@ -4974,7 +5159,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         // legend row or by pressing `?` anywhere no modal is open.
         // v14 preview 7: now tabbed (General / Reminders / Shortcuts). Tab state
         // resets to 'general' on close so reopens feel fresh.
-        showSettings?<Overlay /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} header={<><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><div ref={setSettingsTabsSlot} style={{marginTop:12}} /></>} footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
+        showSettings?<Overlay plainText /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} header={<><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><div ref={setSettingsTabsSlot} style={{marginTop:12}} /></>} footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
               dialog while it fits and Close keeps the right column; the pill never
               covers it.
               v18.20.0 (Patryk): on a phone the row is always the height of a
@@ -5116,9 +5301,12 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               style={mkDangerConfirm()}><TrashIcon size={IC.control} />Delete</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Delete reminder?</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>This reminder will be permanently removed.</div></Overlay>:null}</ModalPresence><ModalPresence show={!!reminderEditor}>{// v14 p7: Reminder editor modal — sits on top of Settings (z=250 vs 200).
         reminderEditor?<ReminderEditor
           draft={reminderEditor.draft}
-          setDraft={function(d){setReminderEditor(function(prev){return prev?Object.assign({},prev,{draft:d}):null;});}}
+          setDraft={function(d){setReminderEditor(function(prev){return prev?Object.assign({},prev,{draft:d,refused:""}):null;});}}
           onSave={settingsUndo.save.reminderSave}
           onCancel={requestCloseReminderEditor}
+          changed={reminderChanged}
+          gone={reminderGone}
+          refused={reminderEditor.refused}
           isNew={reminderEditor.id==="new"} />:null}</ModalPresence><ModalPresence show={!!specialDay}>{/* v18.10.0: the special-day editor. Opened from Settings too, so it
           stacks above it the way the reminder editor does (z=250 vs 200). */
         specialDay?<div style={{position:"relative",zIndex:250}}><Suspense fallback={null}><SpecialDayModal
@@ -5238,7 +5426,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
           bookings={bookings}
           roles={roles}
           onOpenBooking={function(id){const b=bookings.find(function(x){return x.id===id;});if(!b) return;setActivityOpen(null);closeSettings();openEdit(b);}}
-          onClose={function(){setActivityOpen(null);}} /></Suspense></div>:null}</ModalPresence>{historyPopup}</div></div>
+          onClose={function(){setActivityOpen(null);}} /></Suspense></div>:null}</ModalPresence>{historyPopup}</div></div></LargeText.Provider>
   );
 }
 
@@ -5269,7 +5457,10 @@ export default function App(){
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
   useEffect(function(){
-    const unsub=onAuthStateChanged(auth,function(u){setUser(u);setChecking(false);});
+    const unsub=onAuthStateChanged(auth,function(u){
+      if(startsAfresh(u)){setChecking(true);return;}
+      setUser(u);setChecking(false);
+    });
     return unsub;
   },[]);
   // v19.0.0 phase 4: PIN login. On a PIN device the app is covered until a

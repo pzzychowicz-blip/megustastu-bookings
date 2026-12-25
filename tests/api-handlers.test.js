@@ -1724,32 +1724,57 @@ describe("wa-inbound — delivery and read receipts", () => {
 
 describe("wa-inbound — when to ask Meta to deliver again", () => {
   beforeEach(() => vi.stubEnv("META_APP_SECRET", SECRET));
+  const OTHER = "+34600999888";
+  // `run`, with every path `refuses` picks out of reach.
+  async function without(refuses, run) {
+    const realRef = fake.db.ref;
+    fake.db.ref = (path) => { if (refuses(path || "")) throw new Error("database unreachable"); return realRef(path); };
+    try { return await run(); } finally { fake.db.ref = realRef; }
+  }
+  const two = () => deliver({ messages: [
+    inMsg({ id: "wamid.OK", type: "text", text: { body: "hola" } }),
+    inMsg({ id: "wamid.BAD", from: "34600999888", type: "text", text: { body: "somos 4" } }),
+  ] });
+  const said = (key) => msgsAt(key).map((m) => (m.direction === "in" ? m.text : "auto-reply"));
 
-  it("answers 500 only when everything in the payload failed", async () => {
-    const realRef = fake.db.ref;
-    fake.db.ref = () => { throw new Error("database unreachable"); };
-    try {
-      const res = await deliver({ messages: [inMsg({ type: "text", text: { body: "hola" } })] });
-      expect(res.statusCode).toBe(500);
-      expect(res.body).toMatchObject({ messages: 0, errors: 1 });
-    } finally {
-      fake.db.ref = realRef;
-    }
+  it("nothing could be stored: 500", async () => {
+    const res = await without(() => true, () => deliver({ messages: [inMsg({ type: "text", text: { body: "hola" } })] }));
+    expect([res.statusCode, res.body]).toMatchObject([500, { messages: 0, errors: 1 }]);
   });
-  it("answers 200 when one message failed and another was stored, so the stored one is not redelivered", async () => {
-    const realRef = fake.db.ref;
-    const OTHER = "+34600999888";
-    fake.db.ref = (path) => { if (path.includes(OTHER)) throw new Error("refused"); return realRef(path); };
-    try {
-      const res = await deliver({ messages: [
-        inMsg({ id: "wamid.OK", type: "text", text: { body: "hola" } }),
-        inMsg({ id: "wamid.BAD", from: "34600999888", type: "text", text: { body: "hola" } }),
-      ] });
-      expect(res.statusCode).toBe(200);
-      expect(res.body).toMatchObject({ messages: 1, errors: 1 });
-    } finally {
-      fake.db.ref = realRef;
-    }
+  // v19.3.0 (#4): it was a 200, and the second message was never sent again.
+  it("one message failed beside one that was stored: 500, and the resend stores that one alone", async () => {
+    const first = await without((p) => p.includes(OTHER), two);
+    expect([first.statusCode, first.body]).toMatchObject([500, { messages: 1, errors: 1 }]);
+    expect([said(KEY), said(OTHER)]).toEqual([["hola", "auto-reply"], []]);
+    expect(scheduled, "the one that landed is read now: the resend will skip it").toHaveLength(1);
+    // Still out of reach: asked for again, though all that lands this time is a skip.
+    const second = await without((p) => p.includes(OTHER), two);
+    expect([second.statusCode, second.body]).toMatchObject([500, { messages: 0, skipped: 1, errors: 1 }]);
+    const third = await two();
+    expect([third.statusCode, third.body]).toMatchObject([200, { messages: 1, skipped: 1, errors: 0 }]);
+    expect([said(KEY), said(OTHER)]).toEqual([["hola", "auto-reply"], ["somos 4", "auto-reply"]]);
+    expect(scheduled, "and each of them once").toHaveLength(2);
+  });
+  it("so does whatever else failed beside a message: the phone's contacts, which Meta sends once", async () => {
+    fake.state.failWrite = (op, path) => path === "waContacts";
+    const res = await deliver(null, { raw: JSON.stringify({ entry: [{ id: "WABA", changes: [
+      { field: "messages", value: { messages: [inMsg({ type: "text", text: { body: "hola" } })] } },
+      { field: "smb_app_state_sync", value: { state_sync: [contactItem("34600999888", "add", "Ana", "Ana")] } },
+    ] }] }) });
+    expect([res.statusCode, res.body]).toMatchObject([500, { messages: 1, contacts: 0, errors: 1 }]);
+  });
+  it("a receipt that failed is a lost tick, so it asks for nothing beside a message that landed", async () => {
+    fake.state.tree = { messages: { [OTHER]: { o1: { id: "o1", direction: "out", text: "hi", ts: 1, status: "sent", providerMsgId: "wamid.OUT" } } } };
+    const receipt = { id: "wamid.OUT", status: "delivered", recipient_id: "34600999888", timestamp: nowSecs() };
+    const both = await without((p) => p.includes(OTHER), () => deliver({ messages: [inMsg({ type: "text", text: { body: "hola" } })], statuses: [receipt] }));
+    expect([both.statusCode, both.body]).toMatchObject([200, { messages: 1, statuses: 0, errors: 1 }]);
+    const alone = await without((p) => p.includes(OTHER), () => deliver({ statuses: [receipt] }));
+    expect([alone.statusCode, alone.body], "with nothing else landed, the database is out of reach").toMatchObject([500, { errors: 1 }]);
+  });
+  it("what cannot be read stops nothing after it", async () => {
+    const real = { changes: [{ field: "messages", value: { messages: [inMsg({ type: "text", text: { body: "hola" } })] } }] };
+    const res = await deliver(null, { raw: JSON.stringify({ entry: [null, "x", { changes: [null, 7] }, real] }) });
+    expect([res.statusCode, res.body]).toMatchObject([200, { messages: 1, errors: 0 }]);
   });
 });
 
@@ -2000,10 +2025,15 @@ describe("wa-inbound — phone replies (v18.9.0)", () => {
     expect(fake.read("messages/" + KEY + "/wamid_E1")).toMatchObject({ text: WA_REVOKED_OUT, source: "phone" });
     expect(msgsAt(KEY)).toHaveLength(1);
   });
-  it("one failing echo is counted and the next is still stored", async () => {
+  // v19.3.0 (#4): a reply typed on the phone is a message too, and was as lost as one.
+  it("one failing echo: the next is still stored, and the resend brings the one that failed", async () => {
     fake.state.failWrite = (op, path) => path.endsWith("wamid_E1");
     const res = await deliverEchoes([echo(), echo({ id: "wamid.E2" })]);
-    expect([res.statusCode, res.body]).toMatchObject([200, { echoes: 1, errors: 1 }]);
+    expect([res.statusCode, res.body]).toMatchObject([500, { echoes: 1, errors: 1 }]);
+    fake.state.failWrite = null;
+    const again = await deliverEchoes([echo(), echo({ id: "wamid.E2" })]);
+    expect([again.statusCode, again.body]).toMatchObject([200, { echoes: 1, skipped: 1, errors: 0 }]);
+    expect(msgsAt(KEY)).toHaveLength(2);
   });
 });
 
@@ -2156,6 +2186,18 @@ describe("wa-inbound — the chats the phone already held (v18.9.0)", () => {
     expect(res.body).toMatchObject({ history: 1, messages: 0 });
     expect(msgsAt(KEY)).toHaveLength(1);
     expect(msgsAt(KEY)[0]).toMatchObject({ text: "la mesa", media: { kind: "image", mediaId: "777" }, imported: true });
+  });
+  it("a photo that could not be stored is sent again with the delivery, and lands once", async () => {
+    await deliverHistory([chunk([{ id: "34600111222", messages: ["wamid.P1", "wamid.P4"].map((id) => histMsg(id, "34600111222", 600, { type: "media_placeholder", text: undefined })) }])]);
+    const photos = () => deliverChange("history", Object.assign(forNumber("111"), { messages: ["wamid.P1", "wamid.P4"].map((id, i) => (
+      { from: "34600111222", id, timestamp: secsAgo(600), type: "image", image: { id: "77" + i, mime_type: "image/jpeg" } })) }));
+    fake.state.failWrite = (op, path) => path.endsWith("wamid_P1");
+    const first = await photos();
+    expect([first.statusCode, first.body]).toMatchObject([500, { history: 1, errors: 1 }]);
+    fake.state.failWrite = null;
+    const again = await photos();
+    expect([again.statusCode, again.body]).toMatchObject([200, { history: 1, skipped: 1, errors: 0 }]);
+    expect(msgsAt(KEY).map((m) => m.media.mediaId).sort()).toEqual(["770", "771"]);
   });
   it("media that comes before its thread is stored whole, and the thread leaves it; the restaurant's own goes to its customer", async () => {
     await deliverChange("history", Object.assign(forNumber("111"), { messages: [

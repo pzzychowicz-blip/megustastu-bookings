@@ -40,6 +40,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -55,7 +56,7 @@ const read = (rel) => stripComments(readFileSync(join(SRC, rel), "utf8")).join("
 const App = appCode();
 const Atoms = read("components/atoms.jsx");
 const List = read("components/ListView.jsx");
-const Timeline = read("components/TimelineView.jsx");
+const Timeline = timelineCode();
 const Zoom = read("components/TimelineZoomControls.jsx");
 const Glyphs = read("components/FloorGlyphs.jsx");
 const Plan = read("components/PlanView.jsx");
@@ -1401,7 +1402,9 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
   // only the legend is the exact half-measure v17.15.7 exists to avoid.
   const PAINTS_STATUS = {
     "components/PlanView.jsx":         { marks: 2, what: "the table glyph (v17.15.7) and the legend chip" },
-    "components/TimelineView.jsx":     { marks: 2, what: "the block's flag rail and the legend chip" },
+    "components/TimelineView.jsx":     { marks: 0, what: "none of its own: the turnaround tail beside a block, which has the mark" },
+    "components/TimelineKey.jsx":      { marks: 1, what: "the legend chip" },
+    "components/TimelineBlock.jsx":    { marks: 0, what: "none of its own: its line, BlockLabel, leads with the mark (below)" },
     "components/ListView.jsx":         { marks: 1, what: "the card's status buttons" },
     "components/BookingFormModal.jsx": { marks: 1, what: "the edit form's Status row" },
     "components/QuickStatusPopup.jsx": { marks: 1, what: "the four status buttons" },
@@ -1438,6 +1441,13 @@ describe("a status painted as a FILL is never colour alone (WCAG 1.4.1)", () => 
         ". A fill IS the status on these surfaces, and colour alone is WCAG " +
         "1.4.1. Added a surface? Say so above. Removed one? Say that too.").toBe(want.marks);
     }
+  });
+
+  it("the Timeline block's mark is on its line, on every block", () => {
+    expect(count(read("components/BlockLabel.jsx"), /<StatusIcon\b/g)).toBe(1);
+    expect(count(read("components/TimelineBlock.jsx"), /<BlockLabel\b/g)).toBe(1);
+    has(read("components/BlockLabel.jsx"), "first of the marks, unconditional", /const marks = \(\s*<>[\s{}]*<BlockFlag title=\{STATUS_LABEL\[live\.status\] \|\| live\.status\}>\s*<StatusIcon /,
+      "a block narrow or wide, whatever its flags, says its status with more than its colour");
   });
 
   it("the plan's mark is drawn only where the FILL says a status", () => {
@@ -1544,7 +1554,7 @@ describe("a refused control says why it is refused — v18.0.0 session 9 (A4)", 
   // input silently is CLAUDE.md's "present and useless in ways nothing shows
   // you"; that is why the copy is pinned here and not merely present.
   it("the locked Date field carries a visible hint", () => {
-    expect(/Change the status to change the date/.test(BookingForm)).toBe(true);
+    expect(BookingForm).toContain('const dateNote=dateLocked?"Change the status to change the date":isPastDay(form.date,today,nowMins)?"This date is in the past":"";');
   });
 
   it("the hint is wired to the input, and does not overwrite the error id", () => {
@@ -1552,9 +1562,7 @@ describe("a refused control says why it is refused — v18.0.0 session 9 (A4)", 
     // PERMANENT hint has to be wired at the call site — and merged, because a
     // locked date can also be the field a save error names. A plain assignment
     // would drop the error's id and leave a field described by the wrong thing.
-    expect(/DATE_LOCK_ID/.test(BookingForm)).toBe(true);
-    expect(/\[attrs&&attrs\["aria-describedby"\],DATE_LOCK_ID\]\.filter\(Boolean\)\.join\(" "\)/.test(BookingForm),
-      "merged, not replaced").toBe(true);
+    expect(BookingForm, "merged, not replaced").toContain('dateNote?{"aria-describedby":[attrs&&attrs["aria-describedby"],DATE_NOTE_ID].filter(Boolean).join(" ")}:null');
   });
 
   it("it is a description, never a label", () => {

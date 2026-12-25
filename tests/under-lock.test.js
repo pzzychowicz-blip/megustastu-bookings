@@ -11,6 +11,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { UnderLock } from "../src/components/UnderLock.jsx";
 import { UnderLockContext } from "../src/components/atoms.jsx";
+import { timelineCode } from "./timeline-source.js";
 
 const raw = (rel) => readFileSync(new URL("../" + rel, import.meta.url), "utf8");
 const code = (rel) => stripComments(raw(rel)).join("\n");
@@ -71,7 +72,7 @@ describe("everything under the lock is closed, not only covered", () => {
     // v19.1.0: Settings' tab bar, into its own window's header, inside too.
     expect(code("src/components/Settings.jsx")).toMatch(/createPortal\(tabBar, tabsSlot\)/);
     // v19.1.0: the Timeline's controls, into the full-screen bar, App's own and inside.
-    expect(code("src/components/TimelineView.jsx")).toMatch(/barSlot \? createPortal\(<>\{zoomBtns\}\{rowBtns\}<\/>, barSlot\) : null/);
+    expect(timelineCode()).toMatch(/barSlot \? createPortal\(<>\{zoomBtns\}\{rowBtns\}<\/>, barSlot\) : null/);
     // PopupShell, the only portal in atoms, asks.
     const atoms = code("src/components/atoms.jsx");
     expect(atoms.match(/\bcreatePortal\(/g)).toHaveLength(1);

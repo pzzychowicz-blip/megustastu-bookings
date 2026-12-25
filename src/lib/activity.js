@@ -44,7 +44,7 @@ import { dayRangeMs, todayStr, clockTime } from "./day";
 import { identityKey } from "./customers.js";
 // v18.2.0 phase 77: the retention labels are screen text (the Admin select, the
 // log's footnote), so their count and word are joined like every other.
-import { countLabel } from "./booking-logic.js";
+import { countLabel, linesBeside, BROUGHT_BACK } from "./booking-logic.js";
 // v18.2.0 phase 81: a voucher entry's amount is money, in the app's one shape.
 import { money } from "./vouchers.js";
 
@@ -228,7 +228,7 @@ export function bookingWriteEntries(prev, computed, ctx) {
   Object.keys(after).forEach(function (id) {
     const now = after[id];
     const was = before[id];
-    const grew = appendedHistory(was, now);
+    const grew = newHistory(was, now);
     grew.forEach(function (h) {
       entries.push(clean({
         kind: "booking",
@@ -253,14 +253,20 @@ export function bookingWriteEntries(prev, computed, ctx) {
   return entries;
 }
 
-function appendedHistory(was, now) {
-  const oldLen = was && Array.isArray(was.history) ? was.history.length : 0;
+// The lines this write gave a booking's history: the ones it did not have.
+//
+// v19.3.0: asked line by line. It was "is the list longer", and an Undo takes its
+// action's line out and puts its own in, so the list is as long as it was: an undone
+// edit or cancel left nothing here, and an undone move read as the app's own. A SHORTER
+// history (an anonymisation, or another device's with less of it) still gives nothing.
+//
+// A booking an Undo brings back is new to the list and has its old lines with it. They
+// were logged when they were written, so only what follows from its return counts.
+function newHistory(was, now) {
   const list = now && Array.isArray(now.history) ? now.history : [];
-  // A SHORTER history is not an append — it is an undo, an anonymisation, or a
-  // booking arriving from another device with less of it. Treating it as an
-  // append would emit the whole list.
-  if (list.length <= oldLen) return [];
-  return list.slice(oldLen).filter(function (h) { return h && h.action; });
+  if (was && was.history === list) return [];
+  const from = was ? 0 : Math.max(0, list.map(function (h) { return h && h.action; }).lastIndexOf(BROUGHT_BACK));
+  return linesBeside(list.slice(from), was && was.history).filter(function (h) { return h && h.action; });
 }
 
 function subjectOf(b) {

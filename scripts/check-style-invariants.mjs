@@ -126,7 +126,7 @@
 // this repo already documents two of them — a full-width row cannot lift inside
 // an `overflow:hidden` card (Collapsible's header comment), and a control
 // nested in something that already lifts as a group would double-scale
-// (TimelineView's assign handle).
+// (TimelineBlock's assign handle).
 //
 // ── Rule 11: <ModalTitle> must name its background ──────────────────────────
 // v18.0.0 phase 3. The atom takes `background` with NO DEFAULT, deliberately —

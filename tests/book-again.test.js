@@ -183,10 +183,10 @@ describe("a completed List card shows Book again in its next step's slot", () =>
     expect(List).toContain(") : acts.again && onBookAgain ? (");
     expect(comp("QuickStatusPopup.jsx")).toContain("onBookAgain && !omitBookAgain && bookAgainOffered(booking) ?");
   });
-  it("NEXT_COL wide like the status buttons, through stopped() so the card does not also open", () => {
+  it("as wide as the status buttons, through stopped() so the card does not also open", () => {
     const at = List.indexOf(") : acts.again && onBookAgain ? (");
     const btn = List.slice(at, List.indexOf("</button>", at));
-    expect(btn).toContain("minWidth: NEXT_COL");
+    expect(btn).toContain("minWidth: cols.next");
     expect(btn).toContain("onClick={stopped(() => onBookAgain(b))}");
   });
 });
@@ -201,7 +201,7 @@ describe("Find a booking offers Book again on a seated or completed result", () 
   });
   it("every row reserves the column while any result offers it, so the columns stay in line", () => {
     expect(Find).toContain("const againCol = onBookAgain && results.some(bookAgainOffered);");
-    expect(Find).toContain(') : againCol && !isMobile ? <span aria-hidden="true" style={{ width: AGAIN_COL, flexShrink: 0 }} /> : null;');
+    expect(Find).toContain(') : againCol && !stacked ? <span aria-hidden="true" style={{ width: againW, flexShrink: 0 }} /> : null;');
   });
   it("App closes the panel first, then opens the form", () => {
     expect(appCode()).toContain("onBookAgain={function(b){setShowSearch(false);bookAgain(b);}}");

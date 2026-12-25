@@ -50,7 +50,8 @@ import { countLabel } from "../lib/booking-logic";
 import { hourLabel } from "../lib/time-grid";
 import { pinRefusal, makeVerifier, pinSupported, pauseLeft } from "../lib/pin";
 import { PIN_LOCK_DEFAULTS, PIN_LOCK_NAMES, IDLE_MINS_MIN, IDLE_MINS_MAX, END_OF_DAY_MIN, END_OF_DAY_MAX } from "../lib/session-lock";
-import { keepErrorText } from "../lib/pin-self";
+import { keepErrorText, lostWith } from "../lib/pin-self";
+import { hasUnsent } from "../lib/outbox-store";
 import { shortName } from "../lib/lock-screen";
 import { pinDevicesOf } from "../lib/presence-state";
 import { personName } from "../lib/roles";
@@ -587,6 +588,7 @@ function DevicePanel({ myUid, onDirty }) {
           {askOff
             ? <div style={{ marginTop: SP.base }}>
                 <InlineAlert tone={ALERT_TONES.warn.tone} tint={ALERT_TONES.warn.tint}>
+                  {lostWith(people.filter(function (p) { return p.uid !== myUid && hasUnsent(p.uid); }).map(shortName))}
                   Turning PIN login off removes the sign-ins of {countLabel(people.length, "person", "people")} from
                   this device. Their accounts are not changed, and nothing in the database is.
                   To use PIN login here again, each person is added again.
@@ -778,7 +780,7 @@ function PersonRow({ p, isMe, now, editing, onEdit, onSaved, onCancel, onDirty, 
           (People's rule). */}
       <Reveal show={armed}>
         <div id={armed ? warnId : undefined} style={{ paddingTop: SP.base, fontSize: T.body, fontWeight: FW.bold, color: "var(--danger-text)" }}>
-          Takes {isMe ? "your" : label + "'s"} sign-in off this device, so {isMe ? "you" : "they"} can
+          {lostWith(armed && !isMe && hasUnsent(p.uid) ? [label] : [])}Takes {isMe ? "your" : label + "'s"} sign-in off this device, so {isMe ? "you" : "they"} can
           no longer unlock it with a PIN. {isMe ? "Your" : "Their"} account is not changed. Tap again to confirm.
         </div>
       </Reveal>

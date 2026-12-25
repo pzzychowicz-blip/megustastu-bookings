@@ -27,6 +27,7 @@ import {
 // it — which is the entire property being tested, and which the first version
 // of this file failed to do, by not importing it at all.
 import { identityKey } from "../src/lib/customers.js";
+import { planUndo } from "../src/lib/delete-undo.js";
 // v18.8.0 phase 7: the WhatsApp window is a key on `settings/admin` beside the
 // log's, read through the same normaliser.
 import { sanitizeAdminSettings } from "../src/hooks/useRoles.js";
@@ -264,6 +265,44 @@ describe("bookingWriteEntries", () => {
     const prev = [bk({ history: [hist("created"), hist("status → seated")] })];
     const next = [bk({ history: [hist("created")] })];
     expect(bookingWriteEntries(prev, next)).toEqual([]);
+  });
+
+  // v19.3.0: an Undo takes its action's line out of the history and puts its own in, so
+  // "is the list longer" missed it. Run on the real Undo, over a booking with a past.
+  describe("an Undo is in the log as the person's", () => {
+    const line = (action, min) => ({ at: "2026-09-01T18:" + min + ":00.000Z", by: "ana@x", action });
+    const past = [line("created", "01"), line("edited: size 2→4", "05")];
+    const before = [bk({ history: past }), bk({ id: "b2", name: "Rosa", tables: ["6"], history: [line("created", "02")] })];
+    const undone = (after, kind) => planUndo({
+      info: { kind, primaryId: "b1", snapshots: before.map((b) => ({ id: b.id, before: b, after: after.find((x) => x.id === b.id) || null }))
+        .filter((s) => s.before !== s.after) },
+      getUser: () => "ana@x", today: "2026-09-01", nowMins: 18 * 60, stamp: (action, by) => ({ at: "2026-09-01T18:30:00.000Z", by, action }),
+    }).transform(after);
+    const acted = (change, action) => [bk(Object.assign({}, change, { history: past.concat([line(action, "20")]) })), before[1]];
+
+    it.each([
+      ["edit", { size: 6 }, "edited: size 4→6", "edit undone"],
+      ["cancel", { status: "cancelled" }, "cancelled", "cancellation undone"],
+      ["move", { tables: ["7"] }, "moved to 7 (drag)", "move undone"],
+      ["assign", { tables: ["7"] }, "tables manually assigned: 7", "table change undone"],
+    ])("an undone %s: one line, in the Undo's words", (kind, change, action, note) => {
+      const after = acted(change, action);
+      const back = undone(after, kind);
+      expect(back[0].history).toHaveLength(after[0].history.length);
+      expect(bookingWriteEntries(after, back)).toEqual([{ kind: "booking", text: note, bookings: { b1: true } }]);
+    });
+    it("somebody the move had shifted goes back as the app's, as it was shifted", () => {
+      const after = [acted({ tables: ["6"] }, "moved to 6 (drag)")[0], Object.assign({}, before[1], { tables: ["4"] })];
+      expect(bookingWriteEntries(after, undone(after, "move")).map((e) => [e.text, !!e.auto])).toEqual([["move undone", false], ["1 booking re-placed", true]]);
+    });
+    it("a booking brought back says so, and its old lines are not logged again", () => {
+      const back = undone([before[1]], "delete");
+      expect(back.find((b) => b.id === "b1").history.map((h) => h.action)).toEqual(["created", "edited: size 2→4", "deletion undone"]);
+      expect(bookingWriteEntries([before[1]], back)).toEqual([{ kind: "booking", text: "deletion undone", bookings: { b1: true } }]);
+    });
+    it("a new booking still logs every line it comes with", () => {
+      expect(bookingWriteEntries([], [before[0]]).map((e) => e.text)).toEqual(["created", "edited: size 2→4"]);
+    });
   });
 
   it("marks every entry Automatic when the write itself was", () => {

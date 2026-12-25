@@ -12,7 +12,7 @@
 //   splitEnabled, and their onToggle*                       the five PREF_SPEC booleans
 //   swEnabled, onToggleSw                                   the offline shell's switch
 //   tlSettings, onSetTlSetting                              Timeline zoom and follow
-//   largeText, onToggleLargeText                            Larger text on the Timeline
+//   largeText, onToggleLargeText                            Larger text
 //   indoorTint, onToggleIndoorTint                          Tint indoor tables on the Timeline
 //   cellBook, onToggleCellBook                              Tap an empty cell to book, on the Timeline
 //   vibrateOnDrag, onToggleVibrate                          Vibrate on drag (lib/haptics.js)
@@ -35,7 +35,7 @@
 // The offline shell's effect below is the registration. Its `bookingsReady` gate is
 // load-bearing: read the `mgt-service-worker` skill before changing it.
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { VIEW_ORDER, SPLIT_DIVIDER_PX } from "../lib/constants";
 import { readSwEnabled, setSwEnabled, applyServiceWorker } from "../lib/serviceWorker";
 import { readVibrate, setVibrate } from "../lib/haptics";
@@ -230,7 +230,7 @@ function readTlNum(b){
   }catch{/* ignore */}
   return b.def;
 }
-// v18.14.0 (H2): per-device "Larger text" on the Timeline. The same reasoning as
+// v18.14.0 (H2): per-device "Larger text", the whole app's since v19.3.0 (#10). The same reasoning as
 // zoom: it answers this screen at this distance, so a phone must not inherit the
 // tablet's. Default off, so only "1" is ever stored.
 const LARGE_TEXT_KEY="mgt-tl-largetext";
@@ -397,6 +397,11 @@ export function useShellPrefs({
     return v;
   }
   const [largeText,setLargeText]=useState(readLargeText);
+  // v19.3.0 (#10): for the surfaces drawn in CSS variables (`.mgt-larger`, index.css), before
+  // the paint that shows it. What measures text asks `useLargeText` (lib/large-text.js).
+  useLayoutEffect(function(){
+    if(largeText) document.documentElement.dataset.text="large"; else delete document.documentElement.dataset.text;
+  },[largeText]);
   function onToggleLargeText(){
     const next=!largeText;
     try{

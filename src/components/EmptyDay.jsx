@@ -34,6 +34,7 @@
 // would be a second answer to a question that has one.
 
 import { mkBtn } from "./atoms";
+import { LargerText } from "./LargerText";
 import { keyHint } from "../lib/shortcuts";
 import { S, T, FW } from "../lib/constants";
 
@@ -50,8 +51,9 @@ import { S, T, FW } from "../lib/constants";
  */
 export function EmptyDay({ closed = false, onNew, onWalkin }) {
   if (closed) return null;
+  // One card for three views, so it asks for Larger text itself: only the List is wrapped.
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, padding: "32px 16px" }}>
+    <LargerText><div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, padding: "32px 16px" }}>
       <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: S.text }}>Nothing booked for this day yet.</div>
       <div style={{ fontSize: T.body, color: S.muted, textAlign: "center", maxWidth: 340 }}>
         Take a reservation, or seat someone who has just walked in.
@@ -68,6 +70,6 @@ export function EmptyDay({ closed = false, onNew, onWalkin }) {
           ) : null}
         </div>
       ) : null}
-    </div>
+    </div></LargerText>
   );
 }

@@ -23,7 +23,7 @@ const fb = vi.hoisted(() => {
   return { state, mainOptions, mainAuth, user };
 });
 
-vi.mock("../src/firebase", () => ({ auth: fb.mainAuth }));
+vi.mock("../src/firebase", () => ({ auth: fb.mainAuth, db: { app: { name: "[DEFAULT]" } } }));
 vi.mock("firebase/app", () => ({
   initializeApp: (options, name) => {
     const app = { name, options, deleted: false };
@@ -106,6 +106,7 @@ import {
   withTriesReset, checkAs, unlockChecked, setNewPin, keepSignedIn, mainIs, removePerson, signOutMain, signInError,
   logAs, tookOverFrom, LOG_WAIT_MS, approveAs, updateAs,
 } from "../src/lib/pin-vault.js";
+import { hasUnsent, keepUnsent, resetUnsent } from "../src/lib/outbox-store.js";
 import { setActivitySink } from "../src/lib/activitySink.js";
 import { makeVerifier, checkPin, PIN_ROUNDS } from "../src/lib/pin.js";
 import { setTimeZone } from "../src/lib/day.js";
@@ -740,6 +741,26 @@ describe("PIN management (phase 6)", () => {
     expect(fb.state.calls).toContainEqual(["deleteApp", "mgt-pin-uidB"]);
     expect(fb.mainAuth.currentUser.uid).toBe("uidA");
   });
+  // Taken off the list in Settings, or with everybody, they stay signed in: the change they
+  // had been told was safe with the app closed was off the device, and nobody was told.
+  it("what somebody who leaves has not sent goes with them, but not that of whoever stays signed in", async () => {
+    vi.stubGlobal("window", { localStorage: globalThis.localStorage, addEventListener() {} });
+    try {
+      resetUnsent();
+      await twoPeople();
+      const took = (uid) => { fb.mainAuth.currentUser = fb.user(uid, uid + "@x.es"); keepUnsent({ node: "waitlist", rows: [] }); };
+      const left = () => ["uidA", "uidB"].filter(hasUnsent);
+      took("uidB"); took("uidA");
+      expect(left()).toEqual(["uidA", "uidB"]);
+      await removePerson("uidB");
+      expect(left()).toEqual(["uidA"]);
+      expect([await turnPinOff(), left()]).toEqual([[], ["uidA"]]);
+      // Remove me on the lock screen signs the main app out first, and says so.
+      await signOutMain();
+      await removePerson("uidA");
+      expect(left()).toEqual([]);
+    } finally { vi.unstubAllGlobals(); resetUnsent(); }
+  });
   it("a copy that cannot be forgotten keeps the person on the list", async () => {
     await twoPeople();
     fb.state.signOutError = new Error("idb");
@@ -749,7 +770,8 @@ describe("PIN management (phase 6)", () => {
   it("signs the MAIN app out when asked, and only then", async () => {
     fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
     await signOutMain();
-    expect(fb.state.calls).toEqual([["signOut", "[DEFAULT]"]]);
+    // Its row on the devices list goes with the connection, so that is dropped first.
+    expect(fb.state.calls.map((c) => c[0] + " " + c[1])).toEqual(["goOffline [DEFAULT]", "signOut [DEFAULT]", "goOnline [DEFAULT]"]);
     expect(fb.mainAuth.currentUser).toBeNull();
   });
   it("words each way Add someone's sign-in fails, in the login screen's words", () => {

@@ -112,21 +112,29 @@ describe("X6 — Stats: a balanced grid of tiles, and tables as badges", () => {
 // 275 and the status at 127 on line two in every row.
 describe("X7 — Find a booking's results are columns", () => {
   const P = read("components/SearchPanel.jsx");
-  it("a 720px card on a tablet, one line per result", () => {
-    expect(P).toMatch(/const FIND_CARD_W = 720;/);
-    expect(P).toMatch(/<Overlay onClose=\{onClose\} footer=\{footerEl\} footerYields maxWidth=\{FIND_CARD_W\}\s/);
-    expect(P).toMatch(/flexWrap: isMobile \? "wrap" : "nowrap"/);
+  // v19.3.0 (Patryk): 720 until then. Book again took its room out of the names, and from
+  // January, with a year in the dates, nearly every name was cut.
+  it("the wide windows' card on a tablet, one line per result, and no name is cut", () => {
+    expect(P).toMatch(/<Overlay onClose=\{onClose\} footer=\{footerEl\} footerYields maxWidth=\{WIDE_CARD_W\}\s/);
+    expect(P).toContain('<span style={{ ...NAME_FONT, color: S.text, overflowWrap: "anywhere" }}>{b.name || "(no name)"}</span>');
+    expect(P).not.toMatch(/textOverflow/);
+    // …nor on the Plan's table card.
+    expect(read("components/PlanView.jsx")).toContain('flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{b.name}</span>');
+    expect(P).toMatch(/flexWrap: stacked \? "wrap" : "nowrap"/);
+    // v19.3.0 (#10): at Larger text the cells need the wide card, and a row wraps without it.
+    expect(P).toContain("const stacked = isMobile || (large && winW < ONE_LINE_MIN);");
+    expect(P, "its own number: Walk-in's went down, and these cells did not get narrower").toContain("const ONE_LINE_MIN = 840;");
     expect(appCode()).toMatch(/<SearchPanel bookings=\{bookings\} todayStr=\{todayStr\(\)\} isMobile=\{isMobile\}/);
   });
   it("each cell is a column sized to the widest in the results, in its own font", () => {
     expect(P).toMatch(/const nameCol = nameW \? Math\.min\(NAME_CAP, Math\.max\(nameW, tagW\)\) : NAME_CAP;/);
-    expect(P).toMatch(/const paxCol = widest\(results\.map\(function \(b\) \{ return guestsLabel\(b\.size\); \}\), CELL_FONT\);/);
+    expect(P).toMatch(/const paxCol = widest\(results\.map\(function \(b\) \{ return guestsLabel\(b\.size\); \}\), CELL_FONT, large\);/);
     // /code-review: "auto" when unmeasurable — `phoneCol` also decides whether
     // the column is drawn, so undefined there hid every phone number.
-    expect(P).toMatch(/const phoneCol = phones\.length \? \(widest\(phones, CELL_FONT\) \|\| "auto"\) : 0;/);
+    expect(P).toMatch(/const phoneCol = phones\.length \? \(widest\(phones, CELL_FONT, large\) \|\| "auto"\) : 0;/);
     expect(P).toMatch(/\.\.\.CELL_FONT, color: S\.muted, width: paxCol, flexShrink: 0/);
     expect(P).toMatch(/\.\.\.CELL_FONT, color: S\.muted, width: phoneCol, flexShrink: 0, whiteSpace: "nowrap" \}\}>\{b\.phone \? formatPhone\(b\.phone\) : ""\}/);
-    expect(P).toMatch(/<span style=\{\{ width: SBADGE_W, flexShrink: 0, display: "flex" \}\}><SBadge status=\{b\.status\} \/><\/span>/);
-    expect(P, "the widths must come from the one canvas measure").toMatch(/textWidth\(l, font\.fontWeight, font\.fontSize \+ "px", family\)/);
+    expect(P).toMatch(/<span style=\{\{ width: large \? SBADGE_W_LARGE : SBADGE_W, flexShrink: 0, display: "flex" \}\}><SBadge status=\{b\.status\} \/><\/span>/);
+    expect(P, "the widths must come from the one canvas measure").toMatch(/textWidth\(l, font\.fontWeight, stepPx\(font\.fontSize, large\) \+ "px", family\)/);
   });
 });

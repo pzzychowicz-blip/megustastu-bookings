@@ -15,6 +15,8 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { createPortal } from "react-dom";
 import { BTN, BLOCK_BG, BLOCK_INK, TBL, S, R, M, T, FW, H, IC, SP, RIM_SOLID, EXIT_MS, exitHold } from "../lib/constants";
 import { PanelFrame } from "./PanelFrame";
+import { LargerText } from "./LargerText";
+import { useLargeText } from "../lib/large-text";
 import { isIn, guestsLabel } from "../lib/booking-logic";
 import { weekdayShort } from "../lib/day";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
@@ -497,10 +499,15 @@ function onKeyDown(e) {
 const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 
 // A field as a window brings it into view: with its label (the `Fld` wrapper round it), at
-// the top of the part that scrolls, so a list that opens under it has the rest of it.
+// the top of the part that scrolls, so a list that opens under it has the rest of it. On a
+// phone's sheet that part starts BEHIND the strip over the top edge (`sheetEdge`) once the
+// title has folded, so the label goes under the strip, not under the edge: at 8px its
+// letters lost their tops (Patryk's iPhone, in Chrome, whose keyboard shortens the page).
 function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }
 function fieldToTop(sc, el) {
-  const d = fieldBox(el).getBoundingClientRect().top - sc.getBoundingClientRect().top - SP.base;
+  const strip = sc.parentElement.querySelector(".mgt-sheet-edge");
+  const top = Math.max(sc.getBoundingClientRect().top + SP.base, strip ? strip.getBoundingClientRect().bottom + SP.tight : 0);
+  const d = fieldBox(el).getBoundingClientRect().top - top;
   if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
 }
 
@@ -580,7 +587,9 @@ function spotOf(press) {
 // show, e.g. "Checking the tables…". The page dims at once and the card waits, laid out but
 // not drawn, so it opens at the size it keeps; null (or a prop never passed) draws it. It is
 // for a FOOTED window's OPENING: once drawn, a window never goes back to waiting.
-export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null }) {
+// v19.3.0 (#10, Patryk): every window is drawn at Larger text's sizes while it is on. `plainText`
+// is one that keeps its own (Settings); the panel, the inbox, does too.
+export function Overlay({ onClose, children, header, headerKeep, footer, panel, maxWidth, footerYields, covered = false, waiting = null, plainText = false }) {
   const blurIf = function (px) { return covered ? "none" : "blur(" + px + "px)"; };
   const mob = typeof window !== "undefined" && pageW(window) < 600;
   const scrollRef = useRef(null);
@@ -737,7 +746,7 @@ export function Overlay({ onClose, children, header, headerKeep, footer, panel, 
   // One provider around every branch, so a child can reset the scroll port that
   // actually mounted without knowing which of the four it is.
   const wrap = (el) => (
-    <OverlayScrollContext.Provider value={scrollApi.current}>{el}</OverlayScrollContext.Provider>
+    <OverlayScrollContext.Provider value={scrollApi.current}>{plainText ? el : <LargerText>{el}</LargerText>}</OverlayScrollContext.Provider>
   );
 
   // ── panel mode ─────────────────────────────────────────────────────────────
@@ -2405,7 +2414,7 @@ export function PopupShell({ onScrimClick, cardRef, cardStyle, children }) {
   return createPortal(
     <div
       onClick={onScrimClick}
-      className={leaving ? "mgt-scrim-out" : "mgt-scrim-in"}
+      className={(leaving ? "mgt-scrim-out" : "mgt-scrim-in") + " mgt-larger"}
       data-popup={leaving ? undefined : ""}
       aria-hidden={leaving ? true : undefined}
       inert={underLock}
@@ -2478,12 +2487,18 @@ const SIZE_RING = {
   fontSize: T.micro, fontWeight: FW.semi, lineHeight: 1,
   fontVariantNumeric: "tabular-nums", position: "relative"
 };
+// v19.3.0 (#10): the ring grows with its digits, to the size it has on a block at Larger text
+// (`ringStyle`, lib/timeline-look.js), which says it again there for the block's own sum.
+export const RING_W = 18, RING_W_LARGE = 22;
+const RING_LARGE = { width: RING_W_LARGE, height: RING_W_LARGE };
 export function SizeRing({ n, rim, style }) {
+  const large = useLargeText();
   return (
     <span
       title={guestsLabel(n)}
       style={{
         ...SIZE_RING,
+        ...(large ? RING_LARGE : null),
         ...(rim ? { border: "1px solid " + rim } : null),
         ...(style || {})
       }}
@@ -2545,6 +2560,7 @@ export function SizeRing({ n, rim, style }) {
 // measures, for Find a booking's status column (phase 76). Re-measure if the
 // badge's font, padding or icon changes.
 export const SBADGE_W = 98;
+export const SBADGE_W_LARGE = 108; // at Larger text (107.3, v19.3.0)
 
 // ── textWidth — a string's width in a font, measured on a canvas ─────────────
 // A canvas measures without layout, so a column can be sized in the render that

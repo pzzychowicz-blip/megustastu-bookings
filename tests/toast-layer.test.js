@@ -58,8 +58,9 @@ describe("the toast layer", () => {
 });
 
 describe("where it stops", () => {
+  // `LargerText` is `display: contents`: the layer's box is still the wrapper's first.
   it("is first in the wrapper, which does not clip it", () => {
-    expect(flat(APP)).toContain('<div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts');
+    expect(flat(APP)).toContain('<div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><LargerText><StatusToasts');
   });
 
   it("clears the installed app's strip over a scrolled page", () => {

@@ -12,7 +12,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { goneRefusal, applyEdit } from "../src/lib/booking-save.js";
+import { goneRefusal, movedRefusal, applyEdit } from "../src/lib/booking-save.js";
 import { replayOutcome, tellDiscarded } from "../src/lib/write-path.js";
 import { EMPTY_FORM } from "../src/lib/constants.js";
 import { appCode } from "./app-source.js";
@@ -34,17 +34,20 @@ const DRAIN = body("drainPending", "function resync(");
 describe("a queued bookings write keeps its report", () => {
   it("every item built for the queue carries it", () => {
     const items = SAVE.match(/\{fn:next,[^}]*\}/g) || [];
-    expect(items.length, "the stale gate, the legacy-shape hold and the rejection").toBe(3);
-    items.forEach((it) => expect(it).toContain("report:report"));
+    // v19.3.0 (#1): the legacy-shape hold and the rejection are one, `queueAgain`.
+    expect(items.length, "the stale gate, and queueAgain").toBe(2);
+    expect((SAVE.match(/queueAgain\((?:held|label),/g) || []).length, "its declaration, and the two").toBe(3);
+    items.forEach((it) => { expect(it).toContain("report:report"); expect(it).toContain("kept:kept"); });
   });
   it("a replay hands it back to saveBookings, in the report's position", () => {
-    expect(SAVE).toMatch(/^function saveBookings\(next,isSilent,report,tryN,carriedLabel\)/);
-    expect(DRAIN).toContain("saveBookings(item.fn,false,item.report,d.tries,item.label)");
+    expect(SAVE).toMatch(/^function saveBookings\(next,isSilent,report,tryN,carriedLabel,kept\)/);
+    expect(DRAIN).toContain("saveBookings(item.fn,false,item.report,d.tries,item.label,item.kept)");
   });
   it("the drain asks replayOutcome on the mirror, and shows what it refuses", () => {
     expect(DRAIN).toContain("replayOutcome(item,bookingsRef.current)");
-    // Added to a warning already on screen, never over it: the slot is one string.
-    expect(DRAIN).toMatch(/if\(refusals\.length\)\{[\s\S]*setWriteWarning\(function\(was\)\{[\s\S]*return fresh\.length\?\(was\?was\+" ":""\)\+fresh\.join\(" "\):was;/);
+    // Added to a warning already on screen, never over it: the slot is one string
+    // (`withWarning`, tests/write-path.test.js; v19.3.0, shared with App's late save).
+    expect(DRAIN).toContain("if(refusals.length) setWriteWarning(function(was){return withWarning(was,refusals);});");
   });
 });
 
@@ -122,20 +125,20 @@ describe("tellDiscarded — once per report, and never after it landed", () => {
 describe("the hook tells it wherever a write is dropped", () => {
   const DISCARD = body("discardParked", "function clearStale(");
   it("Discard on the parked banner tells every item it drops", () => {
-    expect(DISCARD).toContain("items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);});");
+    expect(DISCARD).toContain("items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);forgetUnsent(it.kept,false);it.free();});");
     expect(HOOK).toMatch(/^const DISCARDED=new WeakSet\(\);$/m);
   });
   it("a replay its caller refuses", () => {
-    expect(DRAIN).toContain('else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);}');
+    expect(DRAIN).toContain('else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);forgetUnsent(item.kept,false);item.free();}');
   });
   it("a write held or rejected with no place in the queue: each of the three doors queues it or says so", () => {
-    expect(SAVE).toContain("function dropped(){tellDiscarded(report,LANDED,DISCARDED);}");
+    expect(SAVE).toContain("function dropped(){tellDiscarded(report,LANDED,DISCARDED);forgetUnsent(kept,false);}");
     // Each door, with its own `else` on the line after its push. The stale
     // gate's push sits in a block (the optimistic show follows it), so its
     // `else` follows the block's last statement; the other two are one-liners.
     // v19.0.0 phase 10: queued spends a manager's approval, on the first attempt.
-    expect(SAVE).toMatch(/pendingRetriesRef\.current\.push\(item\);[\s\S]*?setBookings\(computedHeld\);\s*if\(!tryN\) spendApproval\(\);\s*\}\s*else dropped\(\);\s*markStale\(\);\s*return false;/);
-    const oneLiners = SAVE.match(/if\(typeof next==="function"&&!isSilent\) pendingRetriesRef\.current\.push\(\{fn:next,[^}]*\}\);\s*else dropped\(\);\s*markStale\(\);/g) || [];
+    expect(SAVE).toMatch(/enqueue\(\{fn:next,[^}]*\},safe\);[\s\S]*?setBookings\(computedHeld\);\s*if\(!tryN&&!again\) spendApproval\(\);\s*\}\s*else dropped\(\);\s*markStale\(\);\s*return false;/);
+    const oneLiners = SAVE.match(/if\(typeof next==="function"&&!isSilent\) ?queueAgain\((?:held,keep\(prev,computed,held\)|label,safe)\);\s*else dropped\(\);\s*markStale\(\);/g) || [];
     expect(oneLiners.length, "the legacy-shape hold and the rejection").toBe(2);
     expect((SAVE.match(/else dropped\(\);/g) || []).length).toBe(3);
   });
@@ -159,7 +162,7 @@ describe("a rejected write disarms the duplicate-patch window", () => {
   it("in the catch, and only if the signature is still this patch's", () => {
     const caught = SAVE.slice(SAVE.indexOf("}).catch("));
     const clear = caught.indexOf('if(lastPatchSigRef.current.sig===sig) lastPatchSigRef.current={sig:"",at:0};');
-    const queue = caught.indexOf("pendingRetriesRef.current.push(");
+    const queue = caught.indexOf("queueAgain(label,safe)");
     expect(clear).toBeGreaterThan(-1);
     expect(queue, "cleared before the write is queued for its replay").toBeGreaterThan(clear);
   });
@@ -211,14 +214,14 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // v18.16.0: the report gains an `onLanded` when the edit moved the guest's
     // time (a WhatsApp guest's reply is drafted there); `id` is `editId`, read
     // once above the call.
-    ["the form's edit", "saveBookings(plan.next,false,Object.assign({subject:id,replayRefusal:plan.replayRefusal},moved?{onLanded:"],
+    ["the form's edit", "saveBookings(plan.next,false,{subject:id,after:{moved:true},replayRefusal:plan.replayRefusal,onLanded:"],
     // v18.5.1 (#17): reassign hands over `planReassign`'s transform too, told
     // apart by the error it cleared on the next line; since v18.17.0 (K) its
     // refusal is the toast, the line went, and it is told apart by the flash.
-    ["reassign", /saveBookings\(plan\.transform,false,goneReport\(id\)\);\s+if\(ok\) flash\(\);\s+\}/],
+    ["reassign", /saveBookings\(plan\.transform,false,goneReport\(id,plan\.transform\)\);\s+if\(ok\) flash\(\);\s+\}/],
     // v18.14.0 (H5): a drop, the picker's Save and Reshuffle write through
     // `saveMove`, which carries the report for the two with a subject.
-    ["a move", "saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id),{onLanded:"],
+    ["a move", "saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id,transform),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:"],
     ["the timeline drop", /function dropOnTable\(id,targetId\)\{[\s\S]{0,400}?saveMove\(plan\.transform,id,"move",plan\.done,/],
     // v18.16.0: the same block dragged to another time, through the same door.
     ["the timeline re-time", /function retimeBooking\(id,time\)\{[\s\S]{0,400}?saveMove\(plan\.transform,id,"move",plan\.done,/],
@@ -231,14 +234,24 @@ describe("every single-booking write in App hands saveBookings the report", () =
   ];
   WITH.forEach(([what, code]) => it(what, () => (
     typeof code === "string" ? expect(APP).toContain(code) : expect(APP).toMatch(code))));
+  it("a move is not made of a party that has sat down where it was since", () => {
+    const row = (o) => ({ id: "a", name: "Olga", date: "2027-01-15", time: "19:00", scheduledTime: "19:00", tables: ["3"], status: "confirmed", ...o });
+    const ask = movedRefusal("a", [row()], (list) => list.map((x) => ({ ...x, tables: ["5"] })));
+    expect(ask([row({ status: "seated" })])).toBe("The move of Olga, 19:00 was not saved: it has been seated since.");
+    expect(ask([])).toMatch(/deleted on another device/);
+    expect([ask([row({ size: 3 })]), ask([row({ status: "seated", tables: ["5"] })])], "and one that is where the move puts it already").toEqual([null, null]);
+    expect(ask([row({ status: "seated", tables: ["9"] })])).toBe("The move of Olga, 19:00 was not saved: it has been seated since.");
+    expect(ask([row({ tables: ["9"], _locked: true })])).toBe("The move of Olga, 19:00 was not saved: it was moved on another device.");
+    expect(ask([row({ tables: ["9"] })]), "a table the Optimiser chose there is nobody's").toBe(null);
+  });
   it("goneReport is goneRefusal on the list the action was taken on", () => {
-    expect(APP).toContain("function goneReport(id){return {subject:id,replayRefusal:goneRefusal(id,bookings)};}");
+    expect(APP).toContain("function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}");
   });
   it("and the rest are decided: 17 calls, 6 of them with the report", () => {
     // Without: reconciliation and recurring generation (silent, never
     // queued), delete customer (many bookings), delete
     // (a booking already gone is the delete done), complete-and-seat's first
-    // write (several parties), undo (it puts bookings back), add / remove
+    // write (several parties), undo (`planUndo` brings its own), add / remove
     // block (the day, not a booking). The new booking carries `onLanded`.
     // v18.5.0: a customer's tag tapped in Settings → Customers. It names a
     // customer, not a booking: which booking holds the statement is decided
@@ -249,7 +262,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // before: a booking already gone is the delete done.
     expect(calls.length).toBe(17);
     expect(APP).toContain("const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){");
-    expect(APP).toContain("}}):saveBookings(plan.transform);setConfirmDel(null);");
+    expect(APP).toContain("}}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);");
     expect((APP.match(/goneReport\(/g) || []).length - 1, "uses, less the declaration").toBe(5);
   });
 });

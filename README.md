@@ -70,6 +70,7 @@ npm install
 npm run dev          # local dev server against the dev Firebase project
 npm test             # unit tests (Vitest)
 npm run test:rules   # security-rules tests on a local Firebase emulator (needs Java + firebase-tools)
+npm run test:e2e     # whole flows in Chromium, on local Firebase emulators (needs the same two)
 npm run lint         # ESLint
 npm run check:style  # design-token and style invariants
 npm run build        # production build

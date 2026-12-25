@@ -17,7 +17,9 @@
 //
 // ── Contract ─────────────────────────────────────────────────────────────────
 // App builds `sections`, ordered by severity (see ORDER at the call site):
-//   { id, tone, title, count, node }
+//   { id, tone, title, count, node, lines }
+// `lines` (v19.3.0): how many lines it is, where that is not its count. Three changes waiting
+// to be sent are one sentence, and folded the strip away as three rows would.
 // `node` is the section's already-rendered body — the banner components still
 // own their own rows, actions and per-row Reveal lifecycle, unchanged. This
 // component owns only the pane, the collapse, and the separators.
@@ -88,11 +90,30 @@ function SectionMark({ icon: Icon, tone, size, fallbackDot }) {
 // documented for.
 const SWAP = { duration: M.dur.move, easing: M.easeOut };
 
-export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, swapKey }) {
+export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, swapKey, told = false, place }) {
   const liveTotal = sections.reduce(function (n, s) { return n + (s.count || 1); }, 0);
+  const lines = sections.reduce(function (n, s) { return n + (s.lines || s.count || 1); }, 0);
   // Initial-only, like BannerRows' own collapse was: a strip the user opened
   // must not slam shut because a seventh late booking arrived.
-  const [open, setOpen] = useState(function () { return liveTotal <= collapseMax; });
+  const [open, setOpen] = useState(function () { return !told && lines <= collapseMax; });
+
+  // v19.3.0 (#9, Patryk): `told` says everything in here is already on the screen under it
+  // (App: a short screen's Timeline, whose Unplaced rows show the bookings that are not on
+  // the grid, each with its Assign). Then it starts as its one line. `place` is the day and
+  // the view, and arriving at another is a start too, but not for a strip somebody opened.
+  // News that is told nowhere else opens it, by the same rule as always. What resolves
+  // never folds it: somebody may be reading.
+  const [byHand, setByHand] = useState(false);
+  const [folded, setFolded] = useState(told);   // folded by itself, for `told`
+  const [seen, setSeen] = useState(place);
+  if (seen !== place) {
+    setSeen(place);
+    if (told && !byHand) { setFolded(true); setOpen(false); }
+  }
+  if (folded && !told) {
+    setFolded(false);
+    if (!byHand && lines <= collapseMax) setOpen(true);
+  }
 
   // ── Sections ease in and out, on the same lifecycle their ROWS already use ──
   // Without this a resolved notification vanished mid-frame and everything below
@@ -300,7 +321,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
     }}>
       <button /* @no-lift full-width lid row — a 1.08 lift clips inside the pane, per the Collapsible header */
         ref={lidRef}
-        onClick={function () { setOpen(!open); }}
+        onClick={function () { setByHand(true); setOpen(!open); }}
         aria-expanded={open}
         aria-label={open ? "Collapse notifications" : "Expand notifications"}
         title="Show or hide every notification for this day"
@@ -351,7 +372,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
             collapsed as well as open: collapsed, the per-category tally on the
             right already names them, and repeating the top one in the title
             drew its icon twice in the same row. */}
-        <span style={{ fontSize: T.body, fontWeight: FW.bold, color: top.tone, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", transition: "color " + M.move }}>
+        <span style={{ fontSize: T.body, fontWeight: FW.bold, color: top.tone, flex: multi ? "1 0 auto" : 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", transition: "color " + M.move }}>
           {multi ? "Notifications" : top.title}
         </span>
         {/* With several sections live, the right side is a per-category tally —
@@ -365,9 +386,11 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
             but that made the lid's contents change under the finger that tapped
             it, and the tally is the one part of the row that is still useful
             while open: the sections scroll, the lid does not, so it stays a
-            fixed summary of a body you may be halfway down. */}
+            fixed summary of a body you may be halfway down.
+            v19.3.0 (#10): where the word and the marks do not fit one line (320px, four
+            kinds, Larger text) the marks take a second, and the word is never cut. */}
         {multi ? (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+          <span style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: "2px 10px", minWidth: 0 }}>
             {ordered.map(function (s) {
               return (
                 <span key={s.id} title={s.title}

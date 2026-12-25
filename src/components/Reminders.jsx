@@ -7,8 +7,8 @@
 // `ReminderListItem` renders one card: text, times-and-recurrence summary,
 // active toggle, Edit / Delete buttons. Fades to 55% opacity when inactive.
 //
-// The recurrence summary's weekday names are `WEEKDAY_SHORT` from lib/day.js —
-// /code-review, v18.0.0 session 7: this file held a byte-identical copy.
+// The recurrence summary is `recurrenceText` (lib/reminders.js) since v19.3.0, when
+// the editor began to say it too.
 // Note: ReminderEditor uses a different `DAY_LABELS` array (longer-form,
 // Mon-first ordering) — they're kept separate by design, since one drives a
 // summary string and the other drives a clickable day picker.
@@ -16,14 +16,13 @@
 // Phase B3 (v15-refactor): extracted from App.jsx and converted RC() → JSX.
 // Behaviour, output markup, and all inline styles are byte-identical to the
 // original. `var DAY_SHORT_LABELS` (previously a top-level App.jsx constant)
-// was co-located here as a module-level `const` (lib/day.js's WEEKDAY_SHORT
-// since v18.0.0 session 7's /code-review).
+// was co-located here as a module-level `const`, and is lib/day.js's WEEKDAY_SHORT now.
 
 import { BTN, R, T, FW, IC } from "../lib/constants";
 import { Toggle, Reveal, mkBtn, mkDangerBtn, OutlineChip, PAUSED_FADE } from "./atoms";
 import { FoldRows } from "./FoldRows";
 import { TrashIcon } from "./Icons";
-import { WEEKDAY_SHORT, formatDay } from "../lib/day";
+import { recurrenceText } from "../lib/reminders";
 import { countLabel } from "../lib/booking-logic";
 import { keyHint } from "../lib/shortcuts";
 
@@ -33,14 +32,7 @@ import { keyHint } from "../lib/shortcuts";
 // the number and quietly un-exported the card.
 export function ReminderListItem({ reminder, onEdit, onDelete, onToggle }) {
   const r = reminder;
-  const rec = r.recurrence || {};
-  let recText = "";
-  if (rec.type === "once") {
-    recText = "Once on " + formatDay(rec.date);
-  } else if (rec.type === "weekly") {
-    const ds = (rec.days || []).slice().sort((a, b) => a - b).map((i) => WEEKDAY_SHORT[i]);
-    recText = "Weekly: " + ds.join(", ");
-  }
+  const recText = recurrenceText(r.recurrence);
   const timesText = (r.times || []).join(", ");
   // v17.15.4 wrote this expression inline on the `Toggle` below; v17.15.6 hoists
   // it, because the row has THREE controls rendered once per reminder and they

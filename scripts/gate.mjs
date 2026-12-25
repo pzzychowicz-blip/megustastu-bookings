@@ -113,18 +113,24 @@ const breach = style.lines.findIndex((line) => /violations/.test(line));
 report("style", style.ok, style.ok ? "0 violations" : style.lines[breach] ?? "no verdict in the output",
   style.ok ? [] : breach < 0 ? style.lines.slice(-15) : cut(style.lines.slice(breach + 1), 30));
 
-// ── The fifth gate ────────────────────────────────────────────────────────
-// The rules suite is a separate CI job, so nothing above can catch a rules
-// regression. It needs Java and firebase-tools, so it is named, not run.
-const RULES = ["database.rules.json", "tests/rules", "firebase.json", "vitest.rules.config.js"];
-try {
-  const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  const base = git("merge-base", "origin/main", "HEAD");
-  const touched = [git("diff", "--name-only", base, "--", ...RULES), git("ls-files", "--others", "--exclude-standard", "--", ...RULES)]
-    .filter(Boolean).join(" ").replace(/\n/g, " ");
-  if (touched) console.log("next  rules    run npm run test:rules too, this branch changes " + touched);
-} catch {
-  console.log("next  rules    could not compare with origin/main: if the database rules changed, run npm run test:rules too");
+// ── The two suites on the emulators ───────────────────────────────────────
+// Each is a CI job of its own, so nothing above can catch what they would. They need
+// Java and firebase-tools (and the second a browser), so they are named, not run.
+const EMULATED = [
+  ["rules", "test:rules", ["database.rules.json", "tests/rules", "tests/memory-cases.js", "firebase.json", "vitest.rules.config.js"]],
+  ["e2e", "test:e2e", ["src", "index.html", "vite.config.js", "database.rules.json", "firebase.json", "tests/e2e", "tests/memory-cases.js", "playwright.config.js"]],
+];
+for (const [name, script, paths] of EMULATED) {
+  try {
+    const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const base = git("merge-base", "origin/main", "HEAD");
+    const touched = [git("diff", "--name-only", base, "--", ...paths), git("ls-files", "--others", "--exclude-standard", "--", ...paths)]
+      .filter(Boolean).join("\n").split("\n").filter(Boolean);
+    const shown = touched.slice(0, 4).join(" ") + (touched.length > 4 ? " and " + (touched.length - 4) + " more" : "");
+    if (touched.length) console.log("next  " + name.padEnd(9) + "run npm run " + script + " too, this branch changes " + shown);
+  } catch {
+    console.log("next  " + name.padEnd(9) + "could not compare with origin/main: if what it covers changed, run npm run " + script + " too");
+  }
 }
 
 finish();

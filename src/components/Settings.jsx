@@ -556,6 +556,17 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
           </div>
           <Toggle label="Dark mode" description={"Switch between the dark and the light look" + keyHint("darkMode")} on={isDark} onClick={onToggleDark} disabled={autoTheme} />
         </div>
+        {/* v18.14.0 (H2): per device. v19.3.0 (#10): out of the Timeline's group, since it
+            is the app's text now, and beside the theme, how the screen looks. */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-soft)" }}>
+          <div style={{ textAlign: "left" }}>
+            <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Larger text</div>
+            <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
+              This device only. Bigger text on the Timeline, in the List and in the windows, with taller Timeline rows. Settings keeps its size.
+            </div>
+          </div>
+          <Toggle label="Larger text" description="Show bigger text on the Timeline, in the List and in the windows" on={largeText} onClick={onToggleLargeText} />
+        </div>
         {/* v18.18.0 (Patryk): Fit width (Fit to screen until v19.1.0), ON by default on every device, a
             width already set included (useShellPrefs keeps it for when the switch
             goes off). The App width stepper below it folds away while it is on. */}
@@ -724,21 +735,11 @@ export function AppTabContent({ isDark, onToggleDark, autoTheme = false, onToggl
           <div style={{ textAlign: "left", marginBottom: 10 }}>
             <div style={{ fontSize: T.lead, fontWeight: FW.semi, color: "var(--text-primary)" }}>Timeline</div>
             <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
-              This device only. Text size, row tint, booking from a cell, vibration, drag hold, zoom and Follow behaviour of the timeline.
+              This device only. Row tint, booking from a cell, vibration, drag hold, zoom and Follow behaviour of the timeline.
             </div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {/* v18.14.0 (H2): per device, like the zoom beside it (useShellPrefs). */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-              <div style={{ textAlign: "left" }}>
-                <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-secondary)" }}>Larger text</div>
-                <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-faint)", marginTop: 2 }}>
-                  Bigger names, times and table numbers, with taller rows.
-                </div>
-              </div>
-              <Toggle label="Larger text" description="Show the timeline with bigger text and taller rows" on={largeText} onClick={onToggleLargeText} />
-            </div>
-            {/* v18.14.0 (correction 2): per device, like Larger text above it. */}
+            {/* v18.14.0 (correction 2): per device, like the zoom beside it (useShellPrefs). */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
               <div style={{ textAlign: "left" }}>
                 <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-secondary)" }}>Tint indoor tables</div>

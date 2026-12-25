@@ -35,10 +35,10 @@
 //  hasConnected    — v17.5.1: has a handshake EVER completed? Separates
 //                    "connected but no data" from "never reached the database"
 //  resyncing       — the v15.2.0 freshness-gate banner flag
-//  reconnectShown  — "✓ Reconnected" flag
+//  reconnect       — "Connected again. 2 changes sent.", or ""
 //  syncFix         — v15.6.1 "Resolved a table conflict after syncing."
 //  waitAddedShown  — v16.0.0 "Added to the waitlist."
-//  undoInfo        — {snapshot, kind:"cancel"|"delete"|"edit", noShow} | null
+//  undoInfo        — {snapshots, primaryId, kind:"cancel"|"delete"|"edit", noShow} | null
 //                    (v17.4.0 general undo); drives the Undo pill + its label.
 //                    v18.14.0 (H5): the kinds "move"|"assign"|"reshuffle" bring
 //                    `label`, the action's own sentence, in place of the toast a
@@ -51,8 +51,11 @@
 //                    the only cue that the optimizer moved OTHER bookings.
 //                    App passes it when a reshuffle actually happened.
 //  dragMsg         — v17.0.0 {text, good} | null (timeline drag&drop feedback)
-//  (permMsg left in v18.4.5: a refusal has its own layer, RefusalToast, above
-//   every modal — in here it was drawn under the dialog it was raised from.)
+//  refusal         — v19.3.0: a refusal stands over this slot (`refusalOver`). It has
+//                    its own layer, RefusalToast, above every modal, since v18.4.5:
+//                    in here it was drawn under the dialog it was raised from. But
+//                    that layer lets taps through, so with the Undo pill left under
+//                    it, a tap on the message took the last move back, unseen
 //  reshuffled      — the post-save flag
 //  reshuffledMsg   — "Tables re-optimised." / "Booking saved." / "No tables needed moving." (computed in
 //                    App — it reads optimizerActiveFor(viewDate, autoOptimizer))
@@ -98,7 +101,7 @@ function toast(tone, body, opts) {
   return <ToastPill tone={tone} busy={busy} style={styleOverrides}>{body}</ToastPill>;
 }
 
-export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reconnectShown,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
+export function StatusToasts({refusal,bookingsReady,loadStalled,reloading,resyncing,reconnect,syncFix,waitAddedShown,undoInfo,onUndo,undoNote,dragMsg,reshuffled,reshuffledMsg,loadShown,loadMsg,approval,anchorRef,stickAt}){
   // v17.8.0: the "Couldn't load bookings" node USED to live here. It moved to
   // NotificationStrip (see appBannerSections) in the strip audit: it is the one
   // message this layer carried that neither passes on its own nor can be acted
@@ -112,6 +115,8 @@ export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reco
   // top one changes, the old floats out as the new floats in; they overlap in
   // the same grid cell (gridArea 1/1) so the swap is a crossfade in place.
   const statusToasts=[
+    // First and with nothing to draw: the message is in its own layer, over this one.
+    {key:"refusal",on:refusal,node:null},
     // Connection-shaped toasts borrow the header dot's OWN tokens, so
     // "connecting" and "connected" are literally the same amber and green the
     // user already reads in the connection dot.
@@ -123,8 +128,10 @@ export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reco
       node:toast("var(--status-connecting)","Reloading bookings…",{busy:true})},
     {key:"resync",on:resyncing,
       node:toast("var(--status-connecting)","Syncing the latest data — this device may have been asleep. Your changes are saved and will finish syncing in a moment.",{busy:true,maxWidth:340})},
-    {key:"reconnect",on:reconnectShown,
-      node:toast("var(--status-online)","Reconnected — changes synced.")},
+    // v19.3.0 (#1, Patryk): it said "changes synced" before any had been. Now what is
+    // going, then what has gone.
+    {key:"reconnect",on:!!reconnect,
+      node:toast("var(--status-online)",reconnect)},
     {key:"syncfix",on:syncFix,
       node:toast("var(--app-saved-text)","Resolved a table conflict after syncing.")},
     {key:"waitadded",on:waitAddedShown,
@@ -133,7 +140,8 @@ export function StatusToasts({bookingsReady,loadStalled,reloading,resyncing,reco
     // left from the press before it. Every drop arms one, so moving two parties in
     // a row is the ordinary case, and the second one's refusal went unsaid under the
     // first one's pill: measured, the block glided home with the slot unchanged.
-    // The pill comes back when these end, and its timer has not stopped.
+    // The pill comes back when these end, and its seconds wait for them (v19.3.0,
+    // useUndoPill): one more message ranked above it is one more in `coversUndo`.
     {key:"dragmsg",on:!!dragMsg,
       node:toast(dragMsg&&dragMsg.good?"var(--success-text)":"var(--warn-text)",dragMsg?dragMsg.text:"")},
     {key:"unmoved",on:reshuffled==="unmoved",

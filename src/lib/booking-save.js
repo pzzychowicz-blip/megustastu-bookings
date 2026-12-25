@@ -31,7 +31,7 @@
 import {
   getDur, genId, toMins, nowTime, histEntry, diffBooking, isLocked, isActive, enteredPhone,
   bookingsAfterAction, seatedElapsed, seatedShiftFor, unseatRestore,
-  tablesPinned, tablesKept, keepsHandTables, tablesFreeFor, replacePinnedClashes,
+  tablesPinned, tablesKept, keepsHandTables, tablesFreeFor, replacePinnedClashes, syncLiveDurations,
   seatRefusal, seatedFitRefusal, pinnedClashParties, pinnedClashRefusal, handKeptRefusal,
   offZone, offZoneNote, seatNoteFor,
   canAssign, occupancyEnd, getBlockSlots, padEnd, plannedDuration,
@@ -42,6 +42,8 @@ import { cleanTagIds } from "./tags.js";
 import { isNoShow, NO_SHOW_CLEARED, isReadableTime } from "./booking-fields.js";
 import { normalizeCode, attachRefusal } from "./vouchers.js";
 import { EMPTY_FORM, hoursFor, KITCHEN_TABLE_LIMIT } from "./constants.js";
+import { mergeOnto, writersSince } from "./draft-merge.js";
+import { BOOKING_MERGE } from "./booking-merge.js";
 import { todayStr, nowMinutes, WEEKDAY_LONG } from "./day.js";
 
 // ── memoByPrev ───────────────────────────────────────────────────────────────
@@ -68,9 +70,19 @@ export function memoByPrev(fn){
 // `planAssign` in lib/manual-assign.js since v18.4.7).
 // v18.4.7: a timeline drop's displacement too (`planDrop`, lib/drop-plan.js),
 // which names each occupant with the whole set the dragged booking takes.
+//
+// v19.3.0: **a party that has sat down since, or has gone, gives up nothing**
+// (`givesTables`). A swap pressed with no connection is decided again on the newest
+// data, and on the restaurant's tablet the party another device had seated meanwhile
+// lost the table it was sitting at, with nowhere drawn in its place. It stays; the two
+// then share a table, which the strip says. A finished one's tables are its record.
+// Nor does one that holds none of those tables any more: another device has given it others
+// since, and maybe locked it there. (Reshuffle's unlock names no tables, and unlocks.)
+export function givesTables(b){return isActive(b)&&b.status!=="seated";}
 export function releaseSwapped(b,affected){
   const match=affected.find(function(ab){return ab.id===b.id;});
-  if(!match) return b;
+  if(!match||!givesTables(b)) return b;
+  if(match.tables.length&&!(b.tables||[]).some(function(t){return match.tables.includes(t);})) return b;
   const remaining=(b.tables||[]).filter(function(t){return !match.tables.includes(t);});
   return Object.assign({},b,{tables:remaining,_locked:false,_manual:false});
 }
@@ -226,6 +238,30 @@ export function goneRefusal(id,list){
   return function(prev){return (prev||[]).some(function(x){return x.id===id;})?null:message;};
 }
 
+// …and of a MOVE (another table, another hour), v19.3.0. A party that has sat down or left since
+// is where it is, and what somebody has decided on another device since stays (Patryk's rule for
+// a change sent late): another hour, or a table placed by hand, but not one the Optimiser chose
+// there, which is nobody's (booking-merge.js). The table and the hour are two things, so theirs
+// may have changed the one and this the other. `move` is the write's own transform, asked where it
+// would put the party NOW: a new hour leaves her at her table, whichever that is, and an Assign
+// on the table she had names it all the same. One that is there already is no quarrel.
+const when=function(b){return b.date+" "+b.scheduledTime;};
+const where=function(b){return (b.tables||[]).slice().sort().join("|");};
+export function movedRefusal(id,list,move){
+  const its=function(x){return x.id===id;},gone=goneRefusal(id,list),was=(list||[]).find(its);
+  return function(prev){
+    const no=gone(prev);
+    if(no||!was||!givesTables(was)) return no;
+    const b=prev.find(its),sat=!givesTables(b);
+    const theirs=[when,where].filter(function(at){return sat||(at(b)!==at(was)&&(at===when||b._manual||b._locked));});
+    if(!theirs.length) return null;
+    const to=move(prev).find(its);
+    if(!to||!theirs.some(function(at){return at(to)!==at(b);})) return null;
+    const who=[b.name,b.time].filter(Boolean).join(", ")||"a booking";
+    return "The move of "+who+" was not saved: "+(sat?"it has been "+b.status+" since.":"it was moved on another device.");
+  };
+}
+
 // v19.0.3 /code-review: the guest's data was removed while this form was open.
 // "+ N earlier" opens Settings → Customers OVER the form, where Delete customer
 // anonymises every booking of theirs, this one included, and the form under it
@@ -257,57 +293,22 @@ export function editReplayRefusal(id,list,draft,cleanPhone){
 
 function refuse(message,field){return {refusal:field?{message:message,field:field}:{message:message}};}
 
-// ── applyEdit: the edit form's Save, as a plan ───────────────────────────────
-// `input`:
-//   list           the bookings the save reasons over. App passes
-//                  `withClearedSeats(bookings)`: a party "Complete them & seat"
-//                  has just cleared is completed in it, though this render has
-//                  not seen the write yet (see `withClearedSeats` in App)
-//   live           the same with live durations, which the seat shift reads, so
-//                  an overstaying party's table counts as taken
-//   id             the booking being edited
-//   draft          the form as `doSave` validated it (the status override and
-//                  the typed country code already applied)
-//   blocks         the table blocks
-//   swap           the parties a swap takes tables from (`swapAffected`), or null
-//   autoOptimizer  the optimiser switch
-//   today, nowMins App's clock, which the seat shift reads
-//   phonePrefix    Settings' prefix, which counts as no number (`enteredPhone`)
-//   getUser        the history entries' author, asked as each entry is made
-//   tagList        the tag list (`settings/tags`), for the label of an occasion
-//                  tag in the history line (v18.5.0); without it the line says
-//                  "occasion tags updated"
-//
-// Returns `{ refusal: { message, field } }` in the order Save has always asked
-// (`field` only for the date), or `{ next, fin, changed, flash, seatNote }`:
-//   next      the write: a replayable `prev → next` transform (v15.7.0),
-//             memoised by `prev` identity
-//   fin       `next(list)`, which the refusals read and undo compares with
-//   changed   whether a field changed. The undo gate: `diffBooking` returns the
-//             sentinel "saved (no field changes)" when nothing moved, and
-//             `saveBookings` still reports an empty patch as dispatched, so `ok`
-//             alone would offer an Undo for a save that changed nothing
-//   flash     `{ kind, note }` for the save toast, or null for none
-//   seatNote  the seat note's snapshot (`seatNoteFor`), or null
-//   replayRefusal  `goneRefusal` for this booking, for the write's report
-//
-// The completion's truncation and `stayedMin` read the wall clock at Save, and
-// the seat shift reads `nowMins`, as they always have.
-export function applyEdit(input){
-  const f=input.draft,editId=input.id,bookings=input.list,liveBookings=input.live;
-  const tableBlocks=input.blocks,swapAffected=input.swap,autoOptimizer=input.autoOptimizer;
-  const nowMins=input.nowMins,today=input.today,getUser=input.getUser;
-  const cleanPhone=enteredPhone(f.phone,input.phonePrefix);
+// ── editOn: what an edit does to ONE version of its booking ──────────────────
+// v19.3.0 (#2): `applyEdit`'s decisions as a function of the stored row, lifted out of
+// it with their comments. They were made once, from the booking as Save found it, and
+// written onto whatever it had become by the time a held or refused save was sent
+// again, which undid everything another device had changed meanwhile. Each attempt
+// asks them again now, of the row it writes.
+//   orig, f                 that row, and the form's draft merged with it (`mergeOnto`)
+//   bookings, liveBookings  the list the row stands in, and the same with live durations
+//   c                       what does not move from one attempt to the next: the blocks,
+//                           the Optimiser's switch, the clock at the press, and
+//                           `line(action)`, a history entry signed by who pressed Save
+//                           and when, so a save sent again does not say it was made
+//                           later, or by whoever is signed in by then
+function editOn(orig,f,bookings,liveBookings,c){
+  const cleanPhone=enteredPhone(f.phone,c.phonePrefix);
   const mt=Array.isArray(f.manualTables)&&f.manualTables.length>0?f.manualTables:[];
-  const orig=bookings.find(function(b){return b.id===editId;});
-  // v18.3.5: the booking was deleted on another device while this form was
-  // open. The save used to go on: it wrote nothing for the booking (there is
-  // no row to map over), re-placed the rest of its day, showed the saved
-  // toast and closed the form. Refused first, before any other refusal, since
-  // none of them is about a booking that exists; the form stays open, so what
-  // was typed can still be read and booked again.
-  if(!orig) return refuse(DELETED_REFUSAL);
-  if(orig.anonymized&&bringsBack(orig,f,cleanPhone)) return refuse(ERASED_REFUSAL);
   const w=editWindow(orig,f);
   const size=w.size,planChanged=w.planChanged,needsR=w.needsR,unseat=w.unseat,recheck=w.recheck;
   // v14: detect confirmed→seated transition here. Only auto-shift time if
@@ -319,7 +320,7 @@ export function applyEdit(input){
     // Use live-synced bookings so overstaying seated guests' tables are
     // correctly treated as occupied when the overlap guard runs. The
     // length handed in is the one being SAVED — see seatedShiftFor.
-    seatedShift=seatedShiftFor(orig,nowMins,liveBookings,today,planChanged?w.formPlan:0);
+    seatedShift=seatedShiftFor(orig,c.nowMins,liveBookings,c.today,planChanged?w.formPlan:0);
   }
   let saveDur=w.duration,saveCustDur=w.customDur,saveTime=w.time;
   // v16.2.0: truncate to the actual span ONLY when the booking was SEATED
@@ -330,7 +331,7 @@ export function applyEdit(input){
   // BOOKING's — so completing a booking dated anything but today clamped to
   // the 15-minute floor. seatedElapsed projects and caps at that day's
   // close, so this agrees with what auto-complete would have written.
-  if(f.status==="completed"&&orig&&orig.status==="seated"&&!f.customDur){const now=new Date();const actualDur=Math.max(15,seatedElapsed({date:f.date,time:f.time},todayStr(now),nowMinutes(now)));saveDur=actualDur;saveCustDur=actualDur;}
+  if(f.status==="completed"&&orig&&orig.status==="seated"&&!f.customDur){const actualDur=Math.max(15,seatedElapsed({date:f.date,time:f.time},todayStr(c.pressed),nowMinutes(c.pressed)));saveDur=actualDur;saveCustDur=actualDur;}
   // v17.6.0: record how long they ACTUALLY stayed, so the List card can
   // show it after the visit (booking-logic's stayedMins). Computed for
   // EVERY seated→completed save, including the `f.customDur` case the
@@ -339,10 +340,9 @@ export function applyEdit(input){
   // the existing value alone (never overwrite a real stay with a blank).
   let saveStayed=orig?(Number(orig.stayedMin)||0):0;
   if(f.status==="completed"&&orig&&orig.status==="seated"){
-    const nowD=new Date();
     // Same axis fix as the truncation above — the register's "completing
     // records stayedMin = 15".
-    saveStayed=Math.max(15,seatedElapsed({date:f.date,time:f.time},todayStr(nowD),nowMinutes(nowD)));
+    saveStayed=Math.max(15,seatedElapsed({date:f.date,time:f.time},todayStr(c.pressed),nowMinutes(c.pressed)));
   }
   // Apply seated shift (if any) to the values we'll write. Overrides plan
   // numbers above — the shift always wins over default-duration logic.
@@ -353,13 +353,12 @@ export function applyEdit(input){
   }
   // The un-seat's own entry, built here, where both halves of what was
   // actually written are known (`editWindow` restored them).
-  const unseatHist=unseat?histEntry("un-seated: time restored "+orig.time+" → "+saveTime+(planChanged?"":", length "+(orig.duration||0)+" → "+saveDur+" min"),getUser()):null;
+  const unseatHist=unseat?c.line("un-seated: time restored "+orig.time+" → "+saveTime+(planChanged?"":", length "+(orig.duration||0)+" → "+saveDur+" min")):null;
   // v18.3.5: a no-show walked back out of cancelled is no longer one. The
   // flag is cleared and the history gains `NO_SHOW_CLEARED`, which `isNoShow`
   // reads; the guest's no-show count used to keep a visit that took place.
-  // Decided once, from `orig`, like the rest of the edit's intent, and only
-  // by the save that LEAVES cancelled: an unrelated edit of a booking walked
-  // back before this version changes nothing it was not asked to.
+  // Only by the save that LEAVES cancelled: an unrelated edit of a booking
+  // walked back before this version changes nothing it was not asked to.
   const clearNoShow=orig.status==="cancelled"&&f.status!=="cancelled"&&isNoShow(orig);
   const saveNotes=clearNoShow?withoutNoShowLine(f.notes):f.notes;
   const clearM=!!f._clearManual;
@@ -437,22 +436,20 @@ export function applyEdit(input){
   // `keepsWindowTables` does not), but the pass now usually agrees with it.
   const winStart=toMins(saveTime);
   const keepsWindowTables=(recheck&&!needsR&&!mt.length&&!pinned)
-    ? tablesFreeFor(bookings,f.date,editId,(orig&&orig.tables)||[],winStart,winStart+saveDur,tableBlocks)
+    ? tablesFreeFor(bookings,f.date,c.editId,(orig&&orig.tables)||[],winStart,winStart+saveDur,c.tableBlocks)
     : false;
   const forceReassign=!mt.length&&!pinned&&(needsR||(recheck&&!keepsWindowTables));
   // v17.4.0: the diff string is computed ONCE — it feeds the history entry
   // AND the undo gate (`changed`).
   // v18.5.0: the two things the tag clauses need that only the save knows.
-  // `guestTagsChange` is asked of the list at Save, with the identity the row
-  // below is written with; a replay on fresh data keeps the line it was given,
-  // as it keeps every other clause.
-  const tagNow=Date.now();
-  const editDiff=orig?diffBooking(orig,f,size,input.phonePrefix,{
-    tagList:input.tagList,
-    guestTagsChange:guestTagsChange(bookings,editId,{phone:cleanPhone,guestId:f.guestId||orig.guestId||null,guestSeed:f.guestSeed},f.guestTagEdits),
+  // `guestTagsChange` is asked of this list, with the identity the row is
+  // written with.
+  const editDiff=orig?diffBooking(orig,f,size,c.phonePrefix,{
+    tagList:c.tagList,
+    guestTagsChange:guestTagsChange(bookings,c.editId,{phone:cleanPhone,guestId:f.guestId||orig.guestId||null,guestSeed:f.guestSeed},f.guestTagEdits),
   }):"";
   const editChanged=!!orig&&editDiff!=="saved (no field changes)";
-  const editHist=orig?histEntry("edited: "+editDiff,getUser()):histEntry("edited",getUser());
+  const editHist=c.line(orig?"edited: "+editDiff:"edited");
   const saveScheduledTime=w.scheduledTime;
   // v14 p1 (Issue 2 fix #2): when a seated-shift happens, originalDuration
   // must also move to the new duration so the ghost bar anchors at the true
@@ -460,15 +457,105 @@ export function applyEdit(input){
   const saveOrigDurFinal=seatedShift?seatedShift.newDuration:w.originalDuration;
   // v14: when seating, force no-reshuffle of other bookings (same rule as
   // updateStatus). The seated-shift must not trigger cascading table moves.
-  const optStateForSave=seatingNow?false:autoOptimizer;
+  const optStateForSave=seatingNow?false:c.autoOptimizer;
+  return {f:f,cleanPhone:cleanPhone,mt:mt,clearM:clearM,size:size,needsR:needsR,recheck:recheck,pinned:pinned,handKept:handKept,
+    seatingNow:seatingNow,seatedShift:seatedShift,unseatHist:unseatHist,clearNoShow:clearNoShow,editFinished:editFinished,
+    saveTime:saveTime,saveDur:saveDur,saveCustDur:saveCustDur,saveStayed:saveStayed,saveNotes:saveNotes,
+    saveScheduledTime:saveScheduledTime,saveOrigDurFinal:saveOrigDurFinal,unlockForOpt:unlockForOpt,forceReassign:forceReassign,
+    editHist:editHist,editChanged:editChanged,optStateForSave:optStateForSave};
+}
+
+// ── applyEdit: the edit form's Save, as a plan ───────────────────────────────
+// `input`:
+//   list           the bookings the save reasons over. App passes
+//                  `withClearedSeats(bookings)`: a party "Complete them & seat"
+//                  has just cleared is completed in it, though this render has
+//                  not seen the write yet (see `withClearedSeats` in App)
+//   live           the same with live durations, which the seat shift reads, so
+//                  an overstaying party's table counts as taken
+//   id             the booking being edited
+//   draft          the form as `doSave` validated it (the status override and
+//                  the typed country code already applied). What it changed is what
+//                  differs from the booking in `list` (v19.3.0): an open form follows
+//                  that row, whatever another device does to it (`useFollowRow`)
+//   blocks         the table blocks
+//   swap           the parties a swap takes tables from (`swapAffected`), or null
+//   autoOptimizer  the optimiser switch
+//   today, nowMins App's clock, which the seat shift reads
+//   phonePrefix    Settings' prefix, which counts as no number (`enteredPhone`)
+//   getUser        the history entries' author, asked once, at the press
+//   tagList        the tag list (`settings/tags`), for the label of an occasion
+//                  tag in the history line (v18.5.0); without it the line says
+//                  "occasion tags updated"
+//
+// Returns `{ refusal: { message, field } }` in the order Save has always asked
+// (`field` only for the date), or `{ next, fin, changed, flash, seatNote }`:
+//   next      the write: a replayable `prev → next` transform (v15.7.0),
+//             memoised by `prev` identity
+//   fin       `next(list)`, which the refusals read and undo compares with
+//   changed   whether a field changed. The undo gate: `diffBooking` returns the
+//             sentinel "saved (no field changes)" when nothing moved, and
+//             `saveBookings` still reports an empty patch as dispatched, so `ok`
+//             alone would offer an Undo for a save that changed nothing
+//   flash     `{ kind, note }` for the save toast, or null for none
+//   seatNote  the seat note's snapshot (`seatNoteFor`), or null
+//   replayRefusal  `goneRefusal` for this booking, for the write's report
+//   landed    v19.3.0: () => {before, after, kept, by}, the booking as the last attempt
+//             found it and left it, what that one gave up to another device's change,
+//             and whose change that was. For `onLanded`: a save sent again on newer
+//             data can end differently from the one Save showed
+//
+// The completion's truncation and `stayedMin` read the wall clock at Save, and
+// the seat shift reads `nowMins`, as they always have.
+export function applyEdit(input){
+  const editId=input.id,bookings=input.list;
+  const tableBlocks=input.blocks,swapAffected=input.swap,getUser=input.getUser;
+  const nowMins=input.nowMins,today=input.today;
+  const cleanPhone=enteredPhone(input.draft.phone,input.phonePrefix);
+  const orig=bookings.find(function(b){return b.id===editId;});
+  // v18.3.5: the booking was deleted on another device while this form was
+  // open. The save used to go on: it wrote nothing for the booking (there is
+  // no row to map over), re-placed the rest of its day, showed the saved
+  // toast and closed the form. Refused first, before any other refusal, since
+  // none of them is about a booking that exists; the form stays open, so what
+  // was typed can still be read and booked again.
+  if(!orig) return refuse(DELETED_REFUSAL);
+  if(orig.anonymized&&bringsBack(orig,input.draft,cleanPhone)) return refuse(ERASED_REFUSAL);
+  // Taken once, at the press: see `editOn`.
+  const pressed=new Date(),tagNow=Date.now(),author=getUser();
+  const c={editId:editId,tableBlocks:tableBlocks,autoOptimizer:input.autoOptimizer,nowMins:nowMins,today:today,
+    phonePrefix:input.phonePrefix,tagList:input.tagList,pressed:pressed,
+    line:function(action){return Object.assign(histEntry(action,author),{at:pressed.toISOString()});}};
+  // ── v19.3.0 (#2): one attempt at this write, on the row it finds ──────────
+  // What was changed here is written, what was not is left as the booking has it NOW, and
+  // where both changed one thing theirs stays (Patryk) and `landed` names it. The first
+  // attempt has nothing to merge: the form followed the booking, and App asked about a
+  // clash before it saved. It is the save that goes out again, held or refused, that
+  // meets newer data with its form long closed.
+  function attemptOn(prev,live){
+    const row=prev.find(function(b){return b.id===editId;})||orig;
+    // A party that has sat down or left meanwhile is where it is, so its day, its hour and
+    // its tables are theirs (`movedRefusal` says it of a drag). It lost the table it was
+    // sitting at to a pick made here, and whoever gave that up had none at all.
+    const sat=orig.status!=="seated"&&row.status!==orig.status&&!givesTables(row);
+    const m=mergeOnto(BOOKING_MERGE,orig,input.draft,row,{prefix:input.phonePrefix},sat?["date","time","tables"]:null);
+    const f=m.draft;
+    // A Swap was picked for a time, a size and a length (`liveSwap`). Where one of them
+    // is theirs now, or the tables are, nobody gives a table up for it.
+    const sameSlot=["date","time","size","customDur"].every(function(k){return f[k]===input.draft[k];});
+    const swap=sameSlot&&!m.kept.some(function(k){return k.key==="tables";})?swapAffected:null;
+    return {p:editOn(row,f,prev,live,c),row:row,swap:swap,kept:m.kept,by:writersSince(orig,row).by};
+  }
+  const first=attemptOn(bookings,input.live);
+  let landed=null;
   // v15.7.0: build the next state as a PURE transform of `prev` (the live
   // in-memory snapshot at write time) rather than a precomputed array. This
   // opts the edit save into the function-form path in saveBookings, so a
   // stale-gate hold now shows the change optimistically + auto-retries on
   // fresh data (parity with quick actions), instead of bouncing the form back
-  // with "tap Save again". The captured edit fields (computed once from `orig`)
-  // are applied to whichever version of the booking is in fresh `prev`, so a
-  // concurrent edit to OTHER bookings (which live in `prev`) is preserved.
+  // with "tap Save again". What was changed in the form is applied to whichever
+  // version of the booking is in fresh `prev`, so a concurrent edit to OTHER
+  // bookings is preserved, and (v19.3.0) one to this booking too (`attemptOn`).
   // v17.10.0: the guest-identity back-stamp is `stampGuestSeed` in
   // lib/customers.js, called here so the source booking and the edited one
   // ride ONE saveBookings call.
@@ -478,15 +565,20 @@ export function applyEdit(input){
   // table in this form with the Optimiser off, stayed flagged and was drawn on
   // its table AND in the Unplaced row (Rick, 2026-12-01).
   function buildNext(prev){
+    const at=prev===bookings?first:attemptOn(prev,syncLiveDurations(prev,today,nowMins));
+    const {f,cleanPhone,mt,clearM,size,needsR,recheck,pinned,seatedShift,unseatHist,clearNoShow,saveTime,saveDur,saveCustDur,
+      saveStayed,saveNotes,saveScheduledTime,saveOrigDurFinal,unlockForOpt,forceReassign,editHist,editChanged,optStateForSave}=at.p;
+    // Everything changed here lost to what was changed there: nothing is left to write.
+    if(at.kept.length&&!editChanged){landed={before:at.row,after:at.row,kept:at.kept,by:at.by};return prev;}
     const upd=stampGuestSeed(prev,f).map(function(b){
       if(b.id===editId){
         let h=(b.history||[]).concat([editHist]);
-        if(seatedShift) h=h.concat([histEntry("seated "+seatedShift.direction+": time adjusted "+seatedShift.oldTime+" → "+seatedShift.newTime,getUser())]);
+        if(seatedShift) h=h.concat([c.line("seated "+seatedShift.direction+": time adjusted "+seatedShift.oldTime+" → "+seatedShift.newTime)]);
         if(unseatHist) h=h.concat([unseatHist]);
-        if(clearNoShow) h=h.concat([histEntry(NO_SHOW_CLEARED,getUser())]);
+        if(clearNoShow) h=h.concat([c.line(NO_SHOW_CLEARED)]);
         return Object.assign({},b,clearNoShow?{noShow:false}:null,{name:f.name,phone:cleanPhone,date:f.date,time:saveTime,scheduledTime:saveScheduledTime,size:size,duration:saveDur,originalDuration:saveOrigDurFinal,preference:f.preference,notes:saveNotes,deposit:Math.max(0,Number(f.deposit)||0),voucherCode:normalizeCode(f.voucherCode),status:unlockForOpt?"confirmed":f.status,tables:mt.length?mt:(clearM?[]:((!needsR||pinned)?b.tables:[])),customDur:saveCustDur,stayedMin:saveStayed,guestId:f.guestId||b.guestId||null,_manual:mt.length>0?true:(clearM?false:b._manual),_locked:mt.length>0?true:(clearM?false:(unlockForOpt?false:b._locked)),_conflict:mt.length>0?false:b._conflict,preferredTables:Array.isArray(f.preferredTables)?f.preferredTables:[],tags:cleanTagIds(f.tags),history:h});
       }
-      if(swapAffected) return releaseSwapped(b,swapAffected);
+      if(at.swap) return releaseSwapped(b,at.swap);
       return b;
     });
     // v18.5.0: guest tags are the customer's, so they are settled against the
@@ -504,7 +596,7 @@ export function applyEdit(input){
     // `_manual` and quietly turned it into a manual arrangement the
     // optimiser would never touch again. A walk-in, which really was
     // locked before the seat, still comes back locked.
-    if(unlockForOpt){out=out.map(function(b){if(b.id===editId) return Object.assign({},b,{status:f.status,_locked:!!(orig&&orig._locked),_manual:!!(orig&&orig._manual)});return b;});}
+    if(unlockForOpt){out=out.map(function(b){if(b.id===editId) return Object.assign({},b,{status:f.status,_locked:!!at.row._locked,_manual:!!at.row._manual});return b;});}
     // v18.0.0 session 8: with the tables pinned, the optimiser-OFF path
     // keeps EVERY booking's tables — including anyone the new window now
     // overlaps. Re-place them here, before Save, rather than saving the
@@ -536,6 +628,7 @@ export function applyEdit(input){
     // optimiser ON `applyOpt` has already placed everyone around the
     // locked booking, so there is nothing left for it to find.
     if(pinned&&recheck) out=replacePinnedClashes(out,f.date,editId,tableBlocks,optStateForSave);
+    landed={before:at.row,after:out.find(function(b){return b.id===editId;})||at.row,kept:at.kept,by:at.by};
     return out;
   }
   // /code-review perf: buildNext runs a full optimiser pass (expensive on
@@ -546,6 +639,7 @@ export function applyEdit(input){
   // v15.7.0 capture-intent contract requires.
   const buildNextMemo=memoByPrev(buildNext);
   const fin=buildNextMemo(bookings);
+  const {f,mt,size,needsR,recheck,pinned,handKept,seatingNow,editFinished,editChanged}=first.p;
   // v18.0.0 session 8 (item 3) — the pinned save's own refusals, in the
   // order the party at the table makes necessary. Each leaves the form
   // open with its message, like every other refusal here. The
@@ -560,10 +654,15 @@ export function applyEdit(input){
     // that already exists hostage to it.
     if(seatingNow){const noTable=seatRefusal(seatB);if(noTable) return refuse(noTable);}
     if(orig&&f.date!==orig.date) return refuse("A seated booking can't be moved to another date — change the status first.","date");
-    const fitRefusal=seatedFitRefusal(size,seatB?seatB.tables:[]);
-    if(fitRefusal) return refuse(fitRefusal);
-    const lockedClash=pinnedClashParties(fin,f.date,editId).locked;
-    if(lockedClash.length) return refuse(pinnedClashRefusal(lockedClash[0]));
+    // v19.3.0: these two for a save that moves what they are about, as C2 above and
+    // the hand-kept refusal below. Asked of every save, a party that had stayed into the
+    // next one's time (the app itself writes its longer stay) could not be given a note.
+    if(seatingNow||recheck){
+      const fitRefusal=seatedFitRefusal(size,seatB?seatB.tables:[]);
+      if(fitRefusal) return refuse(fitRefusal);
+      const lockedClash=pinnedClashParties(fin,f.date,editId).locked;
+      if(lockedClash.length) return refuse(pinnedClashRefusal(lockedClash[0]));
+    }
   }
   // v18.3.2: hand-placed tables kept through a window change. Whoever the
   // pass could move is already moved (`applyOpt` places every unlocked
@@ -618,7 +717,9 @@ export function applyEdit(input){
     // it, so a tag tapped in the same save is on the note. Only when seating.
     seatNote:seatNoteFor(orig&&orig.status,f.status,edited,(f.status==="seated"&&edited&&!(orig&&orig.status==="seated"))?bookingTags(edited,guestTagMap(fin),input.tagList):null),
     // v18.4.6: what a REPLAY of this edit asks first (see `goneRefusal`).
-    replayRefusal:editReplayRefusal(editId,bookings,f,cleanPhone),
+    replayRefusal:editReplayRefusal(editId,bookings,input.draft,cleanPhone),
+    // v19.3.0 (#2): how the write that landed left the booking (`attemptOn`).
+    landed:function(){return landed;},
   };
 }
 
@@ -777,9 +878,10 @@ export function occurrenceBooking(rule,date){
 // This is the save's question asked of the day as it stands, with the draft's
 // window applied to the booking and its tables kept. No optimiser pass: the
 // save's pass moves neither a locked party nor a block, which are the only
-// things these refusals name, so they read the same before it as after it. A
-// hand-kept booking is asked only when the window moved (`recheck` in
-// `applyEdit`); a seated one always, as `applyEdit` asks it. Seating a booking
+// things these refusals name, so they read the same before it as after it.
+// Asked only of a draft that moves what the tables answer for (`recheck`), as
+// `applyEdit` asks: a clash that stands already is not this save's (v18.3.2 for
+// a hand-kept booking, v19.3.0 for a seated one). Seating a booking
 // (it was not seated) is left out: the seat-clash prompt asks about that table
 // before any save. So is a seated booking moved to another date: Save refuses
 // that first, on the Date field.
@@ -787,10 +889,7 @@ export function occurrenceBooking(rule,date){
 // v18.3.4: moved here from booking-logic.js, and the window is the save's own
 // (`editWindow`): the length, the un-seat's restored start and the revival were
 // a copy of `doSaveEdit`'s, the ninth copy of a booking's fields ROADMAP #13
-// counted. The moved test is `recheck` less its Clear term: a hand-kept draft
-// has changed nothing else `needsR` reads (`keepsHandTables`), and a Clear is
-// never kept, so the form, which asks only when `tablesKept`, never asks one.
-// The function answers as it did for every draft.
+// counted.
 //
 // ── v18.4.10: the tables a person PICKED in the form ───────────────────────
 // `pickedRefusal` is the save's check on `manualTables`, moved here so the form
@@ -824,7 +923,7 @@ export function keptRefusal(list,orig,draft,blocks){
   const seated=draft.status==="seated"&&orig.status==="seated"&&draft.date===orig.date;
   if(!hand&&!seated) return null;
   const w=editWindow(orig,draft);
-  if(hand&&!(draft.time!==orig.time||w.planChanged||w.revived||!!w.unseat)) return null;
+  if(!w.recheck) return null; // nothing the tables answer for has moved, so Save does not ask
   const day=(list||[]).map(function(b){
     return b.id===orig.id?Object.assign({},b,{time:w.time,duration:w.duration,status:draft.status,tables:orig.tables}):b;
   });

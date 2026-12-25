@@ -26,6 +26,7 @@ import { IC } from "../lib/constants";
 import { isLocked, countLabel, offZone, offZoneLabel } from "../lib/booking-logic";
 import { identityKey } from "../lib/customers";
 import { money } from "../lib/vouchers";
+import { chipRoom } from "../lib/timeline-look";
 import { StarIcon, LockIcon, NoShowIcon, DepositIcon, OverlapIcon, IndoorIcon, OutdoorIcon, AlertIcon, ClashIcon, NoteCornerIcon } from "./Icons";
 
 // v18.14.0 (correction 23): the slots a block keeps for them, so a flag eases in and
@@ -57,6 +58,35 @@ export function railFlagsOf(b, noShows, warn, currency) {
     warn && warn.overdue
       ? { k: "over", keep: 1, legend: "Overstaying", title: "Overstaying — " + warn.next + " needs this table at " + warn.nextTime, icon: <OverlapIcon size={IC.control} /> } : null
   ].filter(Boolean);
+}
+
+// v17.9.1: the rail's flags as DATA, so "how many fit" and "which ones
+// survive" are two questions with two separate answers.
+//
+// TWO ORDERS, ONE LIST. The ARRAY order is the RAIL order (left to right on the
+// block). `keep` is the DROP priority (lowest survives longest); see
+// block-layout.js. They are one literal on purpose: held apart, they drift.
+//
+// v18.2.0 phase 22 — built HERE, once, for both readers. TimelineBlock draws
+// these and `chipRoomFor` counts them, and the count was a second hand-kept
+// list of the same five conditions: a flag added to the rail and not to it
+// would let the day's start-time chips claim room a block does not have. The
+// same phase added a flag, which is when that would have happened.
+//
+// Also phase 22, Patryk: deposit and the NEW indoor/outdoor preference should
+// be visible on booking blocks. At 1× on a 1280px tablet a 90-minute block is
+// 126px and its fixed parts take 114, so no flag fits there at all; he chose
+// to make these two the LAST flags to drop — only the size ring and the
+// overstaying mark outlast them — over squeezing the name for them or moving
+// them off the rail. So the ladder is no longer "informational first, then the
+// exception states": deposit and the preference now outrank locked and repeat
+// no-show, which still outrank the preferred-tables star. Overstaying stays on
+// top — a party sitting in the next booking's table, the one mark a host acts on
+// before anything else.
+// v18.4.0: `railFlagsOf` lives in ./blockFlags.jsx, where the printed timeline
+// (TimelineSheet) reads the same list.
+export function chipRoomFor(b, noShows, warn, clash, sz) {
+  return chipRoom(railFlagsOf(b, noShows, warn, "").length, clash, sz);
 }
 
 // Does the block fold its corner? The note corner says there is something to read

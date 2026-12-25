@@ -101,6 +101,9 @@ let warned = false;
 
 export function configureSchemaGate(opts) { enforce = !(opts && opts.enforce === false); }
 export function setStoredSchema(n) { stored = n; }
+// v19.3.0: has `/schema` been read, and may this build write? Asked before what a closed
+// page left on this device is sent (`useOutbox`), and quietly: it asks every second.
+export function schemaAllows() { return stored !== null && !(enforce && schemaBehind(stored, SCHEMA)); }
 
 // Asked by every gated writer before it dispatches. `what` names the write for
 // the console line.

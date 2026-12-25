@@ -88,6 +88,8 @@ const ASSET_RE = new RegExp(
 // with no network. Inline, so there is no extra file that could itself 404.
 // v18.14.0 (correction 13): a document of its own, so no token reaches it. The
 // button is Light's --accent, and one value serves both pages (tests/contrast).
+// v19.3.0 (#12): it said bookings were on this device and would sync. Nothing was: only a
+// change not sent yet is (src/lib/outbox-store.js), and only the app itself can send it.
 const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Offline — MGT Bookings</title><style>
@@ -102,8 +104,8 @@ button{font:inherit;font-size:15px;font-weight:600;color:#fff;background:#0066d6
 border:0;border-radius:999px;padding:11px 22px;cursor:pointer}
 </style></head><body><main>
 <h1>No connection</h1>
-<p>MGT Bookings can't load right now. Bookings already on this device are safe,
-and any changes you made will sync once you're back online.</p>
+<p>MGT Bookings can't load right now. Any changes not sent yet are kept on this device,
+and will be sent when the app opens with a connection.</p>
 <button id="r">Try again</button>
 </main><script>document.getElementById("r").addEventListener("click",function(){location.reload()})</script></body></html>`;
 

@@ -56,6 +56,7 @@ import {
 } from "../lib/booking-logic";
 import { walkinBooking } from "../lib/booking-save";
 import { todayStr, nowMinutes } from "../lib/day";
+import { NOT_LOADED_FORM } from "../lib/dbError";
 
 // v17.14.0: `showWalkin` is now OWNED BY APP and passed in — it is one entry in
 // the app's single modal stack, the same "legitimately shared" arrangement
@@ -67,6 +68,7 @@ export function useWalkin({
   setViewDate, getUser,
   confirmKitchen, setConfirmKitchen,
   showWalkin, setShowWalkin,
+  ready = true,          // v19.3.0 (#1): have the bookings loaded?
   defaultWalkinSize = 2, // v17.2.0: settings/general starting party size
 }){
   const [walkinForm, setWalkinForm] = useState({size:defaultWalkinSize,notes:"",tables:[],time:""});
@@ -125,6 +127,9 @@ export function useWalkin({
     // inline too, so two taps 200 ms apart seat two parties on the same tables
     // while the modal is still fading out. src/lib/submitGuard.js.
     if(!mayDispatch(walkinGuardRef.current)) return;
+    // v19.3.0 (#1, Patryk): not loaded, so the form stays with what was typed. It used to
+    // close on a save that never went out.
+    if(!ready){setWalkinError(NOT_LOADED_FORM);return;}
     const wf=walkinForm;
     // v18.3.3: asked here as well as in saveWalkin, because the kitchen
     // confirm re-enters this function directly, possibly after closing time.
@@ -154,6 +159,9 @@ export function useWalkin({
     // doSaveWalkin is reached, raising a "Kitchen busy" dialog for a walk-in
     // already seated. Same shape as App's `save`; see src/lib/submitGuard.js.
     if(!mayDispatch(walkinGuardRef.current)) return;
+    // v19.3.0 (#1, Patryk): not loaded, so the form stays with what was typed. It used to
+    // close on a save that never went out.
+    if(!ready){setWalkinError(NOT_LOADED_FORM);return;}
     const wf=walkinForm;
     const t=wf.time||nowTime();const size=Number(wf.size)||2;const dur=wf.customDur||getDur(size);
     const wDate=todayStr();
@@ -183,7 +191,7 @@ export function useWalkin({
 
   return {
     walkinForm, setWalkinForm,
-    walkinError, walkinDirty,
+    walkinError, setWalkinError, walkinDirty,
     getNextWalkinNum,
     openWalkin, saveWalkin, doSaveWalkin, onceWalkin,
   };

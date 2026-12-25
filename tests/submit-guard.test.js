@@ -167,7 +167,7 @@ describe("the booking form is wired to the guard", () => {
   });
 
   it("openForm resets the guard — the single door, per rule 3", () => {
-    const line = app.split("\n").find((l) => l.includes("function openForm(next)"));
+    const line = app.split("\n").find((l) => l.includes("function openForm(next,row)"));
     expect(line).toBeTruthy();
     expect(line).toContain("saveGuardRef.current=READY");
   });
@@ -202,7 +202,7 @@ describe("the booking form is wired to the guard", () => {
     // v18.14.0: Add to waitlist closes the form on a line of its own.
     const arms = (app.match(/saveGuardRef\.current=DISPATCHED/g) || []).length;
     const closes = (app.match(/setShowForm\(false\);setViewDate\(f\.date\);/g) || []).length;
-    const toWaitlist = (app.match(/setShowForm\(false\);\s*setWaitAddedShown\(true\);/g) || []).length;
+    const toWaitlist = (app.match(/setShowForm\(false\);\s*flashWaitAdded\(\);/g) || []).length;
     expect(toWaitlist).toBe(1);
     expect(arms).toBe(closes + toWaitlist);
   });

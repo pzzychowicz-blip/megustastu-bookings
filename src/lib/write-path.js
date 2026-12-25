@@ -284,6 +284,11 @@ export function writeGate(facts) {
 // retryable or discardable by hand. The cap still bounds the AUTOMATIC
 // attempts, which is what it was always for.
 export const MAX_RETRIES = 3;
+// v19.3.0: …and what a refused write of a whole list (the waitlist, the blocks) waits
+// before each, once, twice and three times over. Several can be out at once, each with
+// the number after the one before, and the number is only right again when the last of
+// them has been refused.
+export const RETRY_MS = 300;
 
 // The retry decision for one queued item: replay it, or report failure. Returns
 // "retry" with the try count to carry, or "give-up". Split out because "capped at
@@ -328,4 +333,14 @@ export function tellDiscarded(report, landed, discarded) {
   discarded.add(report);
   try { report.onDiscarded(); } catch (e) { console.warn("[SAFE] a bookings write was dropped, and what followed it threw.", e); }
   return true;
+}
+
+// The strip's red line is ONE string, so what is said there is added to what already
+// shows, never put over it (/code-review, v18.4.6): a block edit's "please redo the
+// change" would have gone undismissed the moment a dropped booking spoke. v19.3.0: also
+// for what a late save gave up to another device, since an evening offline can send
+// several. Each sentence once.
+export function withWarning(was, said) {
+  const fresh = said.filter(function (m, i) { return said.indexOf(m) === i && (!was || was.indexOf(m) < 0); });
+  return fresh.length ? (was ? was + " " : "") + fresh.join(" ") : was;
 }

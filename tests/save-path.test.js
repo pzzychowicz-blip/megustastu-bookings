@@ -63,6 +63,11 @@ import * as drafts from "../src/lib/drafts.js";
 import * as statusChange from "../src/lib/status-change.js";
 import * as phoneCountries from "../src/lib/phone-countries.js";
 import * as waLib from "../src/lib/whatsapp.js";
+import * as draftMerge from "../src/lib/draft-merge.js";
+import * as bookingMerge from "../src/lib/booking-merge.js";
+import * as mergeCopy from "../src/lib/merge-copy.js";
+import * as writePath from "../src/lib/write-path.js";
+import * as dbErrorLib from "../src/lib/dbError.js";
 import { appCode } from "./app-source.js";
 
 // ── The lib modules the lifted code may bind, by basename ───────────────────
@@ -83,6 +88,15 @@ const LIB = {
   "status-change": statusChange,
   // v18.16.0: `movedSlot` / `movedReplyWords`, the edit's "did the guest's time move".
   "whatsapp": waLib,
+  // v19.3.0 (#2): what another device changed under the open form.
+  "draft-merge": draftMerge,
+  "booking-merge": bookingMerge,
+  "merge-copy": mergeCopy,
+  "write-path": writePath,
+  // v19.3.0 (#1): the sentence a form says before the bookings have loaded.
+  "dbError": dbErrorLib,
+  // Settled at once: the half second itself is tests/arm-guard.test.js.
+  "arm-guard": { armSettled: () => true, markArmed: () => {}, CONFIRM_MODALS: [] },
 };
 
 const read = (rel) => stripComments(readFileSync(new URL("../" + rel, import.meta.url), "utf8")).join("\n");
@@ -103,7 +117,11 @@ const APP_SAVE_NAMES = [
   // v18.16.0: the edit's landing drafts a moved WhatsApp guest's new time.
   "draftMoved",
   "doSaveEdit", "doSaveNew", "doSave", "openEdit",
+  // v19.3.0 (#1): what a new booking's landing sets off, from the data kept beside it.
+  "followBooking",
   "planRefused", "save",
+  // v19.3.0 (#2): what Save has to ask first, where both devices changed one field.
+  "bothAsk", "answerBoth",
 ];
 const APP_SAVE = APP_SAVE_NAMES.map((n) => liftFunction(APP, n));
 const APP_GENERATOR = [liftEffect(APP, "dueOccurrences(recurring.rules", "generate")];
@@ -281,6 +299,21 @@ function appEnv(opts) {
     redeemAskedRef: { current: false },
     seatAskedRef: { current: false },
     clearedSeatsRef: { current: null },
+    // v19.3.0 (#2): the stored row as the form last showed it (`opts.follow`: with a
+    // clash on it), as `openEdit` leaves it, and what the rules need of the settings.
+    formFollow: opts.follow || draftMerge.startFollow(bookings.find((b) => b.id === opts.editId) || null),
+    formRow: bookings.find((b) => b.id === opts.editId) || null,
+    formGone: opts.gone || "",
+    mergeCtx: { prefix: "+34", currency: "€", tagList: null, me: "staff@mgt.test", roles: [] },
+    bothChanged: opts.bothChanged || null,
+    setBothChanged: rec("setBothChanged"),
+    formBaseline: opts.baseline || opts.form || null,
+    setForm: rec("setForm"), setFormBaseline: rec("setFormBaseline"), setFormFollow: rec("setFormFollow"),
+    resumeSaveRef: { current: false },
+    // The reminder editor raises the same window; its save is the one Settings' Undo tracks.
+    reminderAsk: () => opts.reminderAsk || null,
+    settingsUndo: { save: { reminderSave: rec("reminderSave") } },
+    setWriteWarning: (v) => { h.calls.push(["setWriteWarning", typeof v === "function" ? v(opts.warned || null) : v]); },
     pendingWaitlistRef: h.pendingWaitlistRef,
     getUser: () => "staff@mgt.test",
     setError: rec("setError"),
@@ -318,7 +351,11 @@ function appEnv(opts) {
     // refuse nothing, so it is built and thrown away.
     askAbout: () => ({}), later: () => () => {}, laterOn: () => () => {},
     standingOn: () => true,
-    openForm: rec("openForm"),
+    // v19.3.0 (#1): the bookings have loaded, and no rule is there yet (`followBooking`).
+    bookingsReady: opts.ready !== false, recurring: { rules: [] },
+    // v19.3.0 (#2): an edit hands over the stored row too, which is what the form is
+    // followed from. The snapshots name it; its own test holds which one it is.
+    openForm: (draft, row) => { h.openedOn = row; h.calls.push(["openForm", draft].concat(row ? ["row " + row.id] : [])); },
     setEditId: rec("setEditId"),
     setSwapAffected: rec("setSwapAffected"),
     setShowHistory: rec("setShowHistory"),
@@ -366,6 +403,7 @@ function walkinEnv(opts) {
   h.env = {
     bookings,
     walkinForm: opts.form || null,
+    ready: opts.ready !== false,   // v19.3.0 (#1): have the bookings loaded?
     walkinGuardRef: h.guardRef,
     setWalkinError: rec("setWalkinError"),
     saveBookings: saver(h, bookings, true),
@@ -608,7 +646,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -637,7 +675,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -664,7 +702,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "setShowForm(false)",
           "setViewDate("2026-10-14")",
@@ -774,11 +812,13 @@ describe("Save — an edit on a day the optimiser owns", () => {
     const out = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { date: NEXT }), movedReply: "drafted", dispatchOk: false });
     expect(out.calls.join("\n")).not.toMatch(/draftMovedReply|flashDragMsg|noteUndo/);
   });
-  it("an edit that leaves the date and the time alone carries no landing at all", () => {
+  // v19.3.0 (#2): every edit hears its landing now, because a save sent again on newer
+  // data may have given a field up to another device. One that did neither says nothing.
+  it("an edit that leaves the date and the time alone lands with nothing to say", () => {
     const b1 = bk("b1", { tables: ["1"] });
     const out = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 3 }), movedReply: "drafted" });
-    expect(out.calls).toContain('saveBookings("<fn>", {"report":["replayRefusal"]})');
-    expect(out.calls.join("\n")).not.toMatch(/draftMovedReply|flashDragMsg/);
+    expect(out.calls).toContain('saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})');
+    expect(out.calls.join("\n")).not.toMatch(/draftMovedReply|flashDragMsg|setWriteWarning/);
   });
   it("a preference change", () => {
     const b1 = bk("b1", { tables: ["1"] });
@@ -786,7 +826,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -815,7 +855,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -844,7 +884,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("f01", true)",
           "flash(null, "")",
           "armUndo(["f01","f02","f03","f04","f05","f06","f07","f08","f09"], "f01", "edit", false)",
@@ -897,7 +937,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "Seated outdoor: indoor was full.")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -928,7 +968,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -955,7 +995,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -983,7 +1023,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1010,7 +1050,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1038,7 +1078,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "setShowForm(false)",
           "setViewDate("2026-10-14")",
@@ -1109,7 +1149,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1169,7 +1209,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1200,7 +1240,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1228,7 +1268,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1255,7 +1295,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1351,7 +1391,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1381,7 +1421,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1411,7 +1451,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1439,7 +1479,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1471,7 +1511,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1504,7 +1544,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1536,7 +1576,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1581,7 +1621,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1651,7 +1691,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1682,7 +1722,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1710,7 +1750,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1741,7 +1781,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1802,7 +1842,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1931,7 +1971,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1960,7 +2000,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1990,7 +2030,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -2021,7 +2061,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash(null, "")",
           "armUndo(["b1","b2"], "b1", "edit", false)",
@@ -2519,7 +2559,7 @@ describe("Save — tags", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -2548,7 +2588,7 @@ describe("Save — tags", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -2599,7 +2639,7 @@ describe("Save — tags", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1","b2"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -2626,12 +2666,166 @@ describe("Save — tags", () => {
   });
 });
 
+// v19.3.0 (#2): two devices, one booking. The rules are tests/draft-merge.test.js and
+// tests/booking-merge.test.js; this is App's half: when Save stops, what it hands the
+// window, and what a late landing says.
+describe("Save — another device changed the same booking", () => {
+  const stored = () => bk("b1", { tables: ["1"], name: "Nadia", history: [{ at: "2026-10-07T17:00:00.000Z", by: "ana@mgt.test", action: "edited: size 2→5" }], size: 5 });
+  // The form as it stands once Ana's 5 has arrived under a 4 typed here.
+  const clashOn = (row, extra) => Object.assign(draftMerge.startFollow(row), {
+    clash: { size: { was: bookingMerge.BOOKING_MERGE.view(Object.assign({}, row, { size: 2 })), by: ["ana@mgt.test"], at: "2026-10-07T17:00:00.000Z" } },
+  }, extra);
+  it("stops, and hands the window both values: nothing is written and the form stays", () => {
+    const b1 = stored();
+    const out = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 4 }), follow: clashOn(b1) });
+    expect(out.writes).toBeUndefined();
+    expect(out.guard).toBe("ready");
+    expect(out.calls).toEqual([
+      "setErrorField(null)",
+      'setBothChanged({"keys":["size"],"rows":[{"key":"size","label":"Guests","mine":"4","theirs":"5"}],"sentence":"You and ana both changed the number of guests of this booking. Which is right?","theirs":"Theirs · ana, 18:00"})',
+    ]);
+  });
+  it("comes after the field's own refusals, and before the kitchen, the voucher and the seat", () => {
+    const b1 = stored();
+    const nameless = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 4, name: "" }), follow: clashOn(b1) });
+    expect(nameless.calls).toContain('setError("Customer name is required.")');
+    expect(nameless.calls.join()).not.toContain("setBothChanged");
+    // Each of the three, first without the clash: it is asked. Then with it: it waits.
+    const busy = ["2", "3", "4", "5"].map((t) => bk("k" + t, { tables: [t], time: "20:00" }));
+    const seatedThere = bk("s1", { date: TODAY, time: "19:00", tables: ["1"], status: "seated" });
+    const today = Object.assign({}, b1, { date: TODAY });
+    [
+      [/setConfirmKitchen\("form"\)/, { bookings: [b1].concat(busy), form: draftOf(b1, { size: 6 }) }, b1],
+      [/setVoucherAsk/, { bookings: [b1], form: draftOf(b1, { size: 6, status: "completed" }), env: { voucherToAsk: () => true } }, b1],
+      [/setSeatClash/, { bookings: [today, seatedThere], form: draftOf(today, { size: 6, status: "seated" }) }, today],
+    ].forEach(([asks, opts, row]) => {
+      const alone = runPress(Object.assign({ editId: "b1" }, opts)).calls.join("\n");
+      expect(alone).toMatch(asks);
+      const both = runPress(Object.assign({ editId: "b1", follow: clashOn(row) }, opts)).calls.join("\n");
+      expect(both).not.toMatch(asks);
+      expect(both).toContain("setBothChanged(");
+    });
+  });
+  it("answered, or both the same by now, there is nothing to ask and the save goes through", () => {
+    const b1 = stored();
+    const settled = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 4 }) });
+    expect(settled.writes[0].rows.b1.size).toBe("5 → 4");
+    const same = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 5, notes: "x" }), follow: clashOn(b1) });
+    expect(same.guard).toBe("dispatched");
+  });
+  // The window's two buttons (`answerBoth`). The save itself goes on from an effect, once
+  // the answer is in the form, so what is held here is what the answer leaves behind.
+  function answer(side, o = {}) {
+    const b1 = stored();
+    const opts = Object.assign({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 4 }), follow: clashOn(b1) }, o);
+    const h = appEnv(opts);
+    h.env.statusOverrideRef.current = "confirmed";
+    const code = compile(APP, APP_SAVE, h.env);
+    if (!o.bothChanged) h.env.bothChanged = code.bothAsk();
+    compile(APP, APP_SAVE, h.env).answerBoth(side);
+    const got = (name) => (h.calls.find((c) => c[0] === name) || [])[1];
+    return { h, got, resume: h.env.resumeSaveRef.current, override: h.env.statusOverrideRef.current };
+  }
+  it("Keep theirs puts their value in the form, Save mine leaves it, and the save goes on", () => {
+    const theirs = answer("theirs"), mine = answer("mine");
+    expect([theirs.got("setForm").size, mine.got("setForm").size]).toEqual([5, 4]);
+    expect(theirs.got("setFormBaseline").size).toBe(5);
+    [theirs, mine].forEach((a) => {
+      expect(a.h.calls[0]).toEqual(["setBothChanged", null]);
+      expect(a.got("setFormFollow").clash).toEqual({});
+      expect([a.resume, a.override]).toEqual([true, "confirmed"]);
+      expect(a.h.writes).toEqual([]);
+    });
+  });
+  it("Keep theirs for the status and the tables also drops what was held beside the form", () => {
+    const b1 = Object.assign(stored(), { status: "cancelled", tables: ["9"], _locked: true });
+    const was = bookingMerge.BOOKING_MERGE.view(bk("b1", { tables: ["1"], size: 5 }));
+    const follow = Object.assign(draftMerge.startFollow(b1), { clash: { status: { was, by: [], at: null }, tables: { was, by: [], at: null } } });
+    const a = answer("theirs", { bookings: [b1], form: draftOf(b1, { status: "seated", manualTables: ["4"] }), follow });
+    expect(a.got("setForm")).toMatchObject({ status: "cancelled", manualTables: [], _clearManual: false });
+    expect([a.override, a.h.calls.some((c) => c[0] === "setSwapAffected" && c[1] === null)]).toEqual([null, true]);
+  });
+  // "Save & confirm" sets a status no field of the form holds. The kitchen question can
+  // stand between that press and the save, and the form follows a cancellation meanwhile.
+  it("a booking cancelled while Save & confirm waited is asked about, not revived", () => {
+    const was = bk("b1", { tables: ["1"], status: "pending" });
+    const b1 = Object.assign({}, was, { status: "cancelled", history: [{ at: "2026-10-07T17:00:00.000Z", by: "ana@mgt.test", action: "status → cancelled" }] });
+    const form = draftOf(b1);
+    const { follow } = draftMerge.followRow(bookingMerge.BOOKING_MERGE, draftMerge.startFollow(was), draftOf(was), draftOf(was), b1, {});
+    expect(follow.clash).toEqual({});
+    const base = { bookings: [b1], editId: "b1", form, follow };
+    const asked = runSave({ ...base, statusOverride: "confirmed" });
+    expect(asked.writes).toBeUndefined();
+    expect(asked.calls[1]).toMatch(/^setBothChanged\(\{"keys":\["status"\],"rows":\[\{"key":"status","label":"Status","mine":"Confirmed","theirs":"Cancelled"\}\]/);
+    // Either answer goes into the form, and nothing is left beside it to ask about again.
+    const theirs = answer("theirs", base), mine = answer("mine", base);
+    expect([theirs.got("setForm").status, theirs.override]).toEqual(["cancelled", null]);
+    expect([mine.got("setForm").status, mine.override]).toEqual(["confirmed", null]);
+    // Confirmed there too: there is nothing to choose between.
+    const same = Object.assign({}, b1, { status: "confirmed" });
+    const both = draftMerge.followRow(bookingMerge.BOOKING_MERGE, draftMerge.startFollow(was), draftOf(was), draftOf(was), same, {});
+    expect(runSave({ bookings: [same], editId: "b1", form: draftOf(same), follow: both.follow, statusOverride: "confirmed" }).guard).toBe("dispatched");
+  });
+  it("an answer to a question that has changed since it was read is not taken", () => {
+    const old = { keys: ["size"], rows: [{ key: "size", label: "Guests", mine: "4", theirs: "3" }] };
+    const a = answer("theirs", { bothChanged: old });
+    expect(a.h.calls.map((c) => c[0])).toEqual(["setBothChanged"]);
+    expect([a.h.calls[0][1].rows[0].theirs, a.resume]).toEqual(["5", false]);
+  });
+  it("the reminder editor's window hands its answer to the tracked save, and the form is left alone", () => {
+    const ask = { of: "reminder", keys: ["times"], rows: [{ key: "times", label: "Times", mine: "20:00", theirs: "23:30" }] };
+    const a = answer("mine", { bothChanged: ask, reminderAsk: ask });
+    expect(a.h.calls).toEqual([["setBothChanged", null], ["reminderSave", { keys: ["times"], side: "mine" }]]);
+    expect(a.resume).toBe(false);
+    // Changed there once more while it stood: the new question, and no save.
+    const newer = { ...ask, rows: [{ ...ask.rows[0], theirs: "23:45" }] };
+    expect(answer("mine", { bothChanged: ask, reminderAsk: newer }).h.calls).toEqual([["setBothChanged", newer]]);
+  });
+  it("a booking that has gone is refused by name, never asked about", () => {
+    const b1 = stored();
+    const out = runSave({ bookings: [], editId: "b1", form: draftOf(b1, { size: 4 }), follow: clashOn(b1), gone: "gone" });
+    expect(out.calls).toEqual(["setErrorField(null)", "setError(" + JSON.stringify(bookingSave.DELETED_REFUSAL) + ")"]);
+  });
+  it("notes both devices only added to are saved as one text, with nothing asked", () => {
+    const b1 = bk("b1", { tables: ["1"], notes: "Allergic to nuts" });
+    const follow = Object.assign(draftMerge.startFollow(b1), { clash: { notes: { was: bookingMerge.BOOKING_MERGE.view(Object.assign({}, b1, { notes: "" })), by: [], at: null } } });
+    const out = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { notes: "Birthday" }), follow });
+    expect(out.writes[0].rows.b1.notes).toBe('"Allergic to nuts" → "Allergic to nuts\\nBirthday"');
+  });
+  it("a save that lands on newer data names what it left as the other device set it", () => {
+    const b1 = bk("b1", { tables: ["1"], name: "Nadia" });
+    const fresh = [Object.assign({}, b1, { size: 5, history: [{ at: "2026-10-07T17:00:00.000Z", by: "ana@mgt.test", action: "edited: size 2→5" }] })];
+    // Held at the press, then sent on `fresh`; `warned` is what the strip says by then.
+    function late(warned) {
+      const h = appEnv({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 4, notes: "High chair" }), dispatchOk: false, warned });
+      let held = null;
+      h.env.saveBookings = (next, silent, report) => { held = { next, report }; return false; };
+      compile(APP, APP_SAVE, h.env).doSave();
+      const row = held.next(fresh)[0];
+      expect([row.size, row.notes]).toEqual([5, "High chair"]);
+      h.calls.splice(0);
+      held.report.onLanded();
+      return h.calls;
+    }
+    const line = "Nadia, 20:00: guests stayed 5, because ana changed it too. Your 4 was not saved.";
+    expect(late()).toEqual([["setWriteWarning", line]]);
+    expect(late("Ben, 21:00: time stayed 21:30.")).toEqual([["setWriteWarning", "Ben, 21:00: time stayed 21:30. " + line]]);
+  });
+});
+
 describe("openEdit — the draft the form opens with", () => {
+  it("opens on the booking as it is stored now, whatever version of it was tapped", () => {
+    const now = bk("b1", { size: 5 }), drawn = bk("b1", { size: 2 });
+    const h = appEnv({ bookings: [now] });
+    compile(APP, APP_SAVE, h.env).openEdit(drawn);
+    expect(h.openedOn).toBe(now);
+    expect(h.calls.find((c) => c[0] === "openForm")[1].size).toBe(5);
+  });
   it("a default-length booking", () => {
     expect(runOpenEdit(bk("b1", { tables: ["4"], deposit: 20, voucherCode: "ABCD2345", preferredTables: ["4"], guestId: "gx", phone: "+34 600 000 001", notes: "n" }))).toMatchInlineSnapshot(`
       {
         "calls": [
-          "openForm({"name":"Guest b1","phone":"+34 600 000 001","date":"2026-10-14","time":"20:00","size":2,"preference":"auto","notes":"n","status":"confirmed","customDur":null,"deposit":"20","voucherCode":"ABCD2345","manualTables":[],"preferredTables":["4"],"returnOf":null,"guestId":"gx","guestSeed":null,"tags":[],"guestTagEdits":[]})",
+          "openForm({"name":"Guest b1","phone":"+34 600 000 001","date":"2026-10-14","time":"20:00","size":2,"preference":"auto","notes":"n","status":"confirmed","customDur":null,"deposit":"20","voucherCode":"ABCD2345","manualTables":[],"preferredTables":["4"],"returnOf":null,"guestId":"gx","guestSeed":null,"tags":[],"guestTagEdits":[]}, "row b1")",
           "setEditId("b1")",
           "setError("")",
           "setSwapAffected(null)",
@@ -2646,7 +2840,7 @@ describe("openEdit — the draft the form opens with", () => {
     expect(runOpenEdit(bk("b1", { time: "19:30", scheduledTime: "19:00", duration: 60, originalDuration: 60, customDur: 60, status: "seated", tables: ["4"] }))).toMatchInlineSnapshot(`
       {
         "calls": [
-          "openForm({"name":"Guest b1","phone":"","date":"2026-10-14","time":"19:30","size":2,"preference":"auto","notes":"","status":"seated","customDur":60,"deposit":"","voucherCode":"","manualTables":[],"preferredTables":[],"returnOf":null,"guestId":null,"guestSeed":null,"tags":[],"guestTagEdits":[]})",
+          "openForm({"name":"Guest b1","phone":"","date":"2026-10-14","time":"19:30","size":2,"preference":"auto","notes":"","status":"seated","customDur":60,"deposit":"","voucherCode":"","manualTables":[],"preferredTables":[],"returnOf":null,"guestId":null,"guestSeed":null,"tags":[],"guestTagEdits":[]}, "row b1")",
           "setEditId("b1")",
           "setError("")",
           "setSwapAffected(null)",
@@ -2661,7 +2855,7 @@ describe("openEdit — the draft the form opens with", () => {
     expect(runOpenEdit(bk("b1", { size: 6, duration: 120, phone: null, notes: undefined, deposit: 0, voucherCode: undefined, preferredTables: "x", guestId: undefined }))).toMatchInlineSnapshot(`
       {
         "calls": [
-          "openForm({"name":"Guest b1","phone":"","date":"2026-10-14","time":"20:00","size":6,"preference":"auto","notes":"","status":"confirmed","customDur":null,"deposit":"","voucherCode":"","manualTables":[],"preferredTables":[],"returnOf":null,"guestId":null,"guestSeed":null,"tags":[],"guestTagEdits":[]})",
+          "openForm({"name":"Guest b1","phone":"","date":"2026-10-14","time":"20:00","size":6,"preference":"auto","notes":"","status":"confirmed","customDur":null,"deposit":"","voucherCode":"","manualTables":[],"preferredTables":[],"returnOf":null,"guestId":null,"guestSeed":null,"tags":[],"guestTagEdits":[]}, "row b1")",
           "setEditId("b1")",
           "setError("")",
           "setSwapAffected(null)",
@@ -2768,13 +2962,13 @@ describe("Add to waitlist is one party for one open of the form", () => {
     const guard = { current: submitGuard.READY };
     const fns = compile(APP, [liftFunction(APP, "addFormToWaitlist")], {
       saveGuardRef: guard, phoneDoorRef: { current: null },
+      waitlistLoaded: { current: !(opts && opts.early) },
       formRef: { current: Object.assign({ name: "Ana", size: 2, date: TODAY, time: "19:30", notes: "", phone: "+34 612345678" }, opts && opts.form) },
       generalSettings: { pinnedCountries: ["ES"], phonePrefix: "+34" }, viewDate: TODAY,
       refused: () => false, later: () => () => {}, addToWaitlist: (e) => added.push(e.name),
       setShowForm: (v) => calls.push("setShowForm(" + v + ")"),
-      setWaitAddedShown: (v) => { if (v) calls.push("toast"); },
+      flashWaitAdded: () => calls.push("toast"),
       setErrorField: (v) => calls.push("setErrorField(" + v + ")"), setError: () => calls.push("setError"),
-      setTimeout: () => {},
     });
     return { fns, added, calls, guard };
   }
@@ -2793,17 +2987,23 @@ describe("Add to waitlist is one party for one open of the form", () => {
     expect(r.calls).toEqual(["setErrorField(phone)", "setError"]);
     expect(r.guard.current).toBe(submitGuard.READY);
   });
+  // v19.3.0 (#1, Patryk): before the waitlist has loaded the party would go nowhere.
+  it("before the first read the form stays, with what was typed, and says so", () => {
+    const r = formTaps({ early: true });
+    r.fns.addFormToWaitlist();
+    expect([r.added, r.calls, r.guard.current]).toEqual([[], ["setErrorField(null)", "setError"], submitGuard.READY]);
+  });
   function walkinTaps(guard) {
     const added = [], calls = [];
     const ref = { current: guard };
     const { onceWalkin } = compile(WALKIN, [liftFunction(WALKIN, "onceWalkin")], { walkinGuardRef: ref });
     const { addWalkinToWaitlist } = compile(APP, [liftFunction(APP, "addWalkinToWaitlist")], {
       onceWalkin, walkinForm: { size: 2, notes: "", tables: [], time: "19:30" },
+      waitlistLoaded: { current: true }, setWalkinError: () => calls.push("setWalkinError"),
       generalSettings: { phonePrefix: "+34" }, refused: () => false, later: () => () => {},
       addToWaitlist: (e) => added.push(e.size),
       setShowWalkin: (v) => calls.push("setShowWalkin(" + v + ")"),
-      setWaitAddedShown: (v) => { if (v) calls.push("toast"); },
-      setTimeout: () => {},
+      flashWaitAdded: () => calls.push("toast"),
     });
     return { addWalkinToWaitlist, added, calls, ref };
   }
@@ -2819,6 +3019,25 @@ describe("Add to waitlist is one party for one open of the form", () => {
     const r = walkinTaps(submitGuard.DISPATCHED);
     r.addWalkinToWaitlist();
     expect(r.added).toEqual([]);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// v19.3.0 (#1, Patryk). An app opened with no connection has no bookings yet, and Save
+// closed the form on a booking nobody would ever hear of.
+describe("Save before the bookings have loaded", () => {
+  it("keeps the booking form open, a new booking or an edit, and writes nothing", () => {
+    const b = bk("a");
+    for (const o of [{ form: draftOf(b, { name: "Too early" }) }, { bookings: [b], editId: "a", form: draftOf(b, { size: 4 }) }]) {
+      const out = runSave({ ...o, ready: false });
+      expect(out.calls).toEqual(["setErrorField(null)", "setError(" + JSON.stringify(dbErrorLib.NOT_LOADED_FORM) + ")"]);
+      expect([out.writes, out.guard]).toEqual([undefined, submitGuard.READY]);
+    }
+  });
+  it("and the walk-in's", () => {
+    const h = walkinEnv({ ready: false, form: { size: 2, notes: "", tables: ["3"], time: "19:30" } });
+    compile(WALKIN, WALKIN_SAVE, h.env).doSaveWalkin();
+    expect([h.calls, h.guardRef.current]).toEqual([[["setWalkinError", dbErrorLib.NOT_LOADED_FORM]], submitGuard.READY]);
   });
 });
 

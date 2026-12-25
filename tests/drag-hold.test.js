@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { DRAG_HOLDS, DEFAULT_DRAG_HOLD, readDragHold, setDragHold, dragHoldMs } from "../src/lib/drag-hold.js";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const code = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
 
@@ -59,7 +60,7 @@ describe("the setting", () => {
 });
 
 describe("where it is wired", () => {
-  const View = code("components/TimelineView.jsx");
+  const View = timelineCode();
   it("the block's drag arm reads the hold as it sets the timer, and no 800 is left", () => {
     expect(View).toMatch(/kickEdge\(\);\s+\}, dragHoldMs\(\)\);/);
     expect(View).not.toMatch(/\},\s*800\)/);

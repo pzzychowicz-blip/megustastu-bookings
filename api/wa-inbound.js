@@ -24,12 +24,11 @@
 //   isn't frozen; on the local harness the long-lived process just runs it.
 //   A Meta RETRY now never reaches the LLM — dedupe happens in phase A.
 //
-// Always answer 200 once phase-A processing succeeded — Meta retries non-200s
-// for up to 7 days, and retries are idempotent here (wamid-keyed message ids).
-// Because only the fast writes gate the response, the 500-on-total-failure
-// retry path now reflects exactly what matters: DB reachability. An LLM
-// failure no longer triggers retries (it never should have — parse failure =
-// message saved without draft, by design).
+// Answer 200 only once everything in the delivery is stored: a 200 is "never send
+// this again", and Meta retries anything else for up to 7 days, which is idempotent
+// here (wamid-keyed message ids). Only the fast writes gate the response, so an LLM
+// failure triggers no retry (parse failure = message saved without draft, by design).
+// The rule itself is at the end of the handler.
 //
 // bodyParser is disabled so the HMAC sees the exact raw bytes (a re-serialized
 // JSON body would not verify).
@@ -123,6 +122,7 @@ export { inboundContent };
 // customer's messages (phase A here, the parse queued for phase B) and the
 // delivery/read receipts. The loop body of the handler until v18.9.0, moved
 // out unchanged when the handler began dispatching on the field.
+// → how many of its errors were receipts, which the answer weighs differently.
 async function handleMessagesChange(value, results, parseJobs) {
   // contacts[] carries the WhatsApp profile name keyed by wa_id.
   const profileByWaId = {};
@@ -195,6 +195,7 @@ async function handleMessagesChange(value, results, parseJobs) {
   }
 
   // ── Delivery / read statuses ──────────────────────────────────────
+  let receiptErrors = 0;
   for (const s of Array.isArray(value.statuses) ? value.statuses : []) {
     try {
       const phoneKey = normalizePhone("+" + String(s.recipient_id || "").replace(/^\+/, ""));
@@ -208,9 +209,11 @@ async function handleMessagesChange(value, results, parseJobs) {
       }
     } catch (e) {
       results.errors++;
+      receiptErrors++;
       console.error("[wa-inbound] status processing failed:", e.message);
     }
   }
+  return receiptErrors;
 }
 
 function readRawBody(req) {
@@ -269,16 +272,14 @@ export default async function handler(req, res) {
   const results = freshResults();
   const parseJobs = []; // phase-B work: one LLM parse per stored text message
   const isOurs = makeNumberGuard();
-  // v18.9.0: a coexistence handler that must be sent again (a history chunk
-  // with a thread that failed) says so; the delivery is then answered 500.
-  let retry = false;
+  let receiptErrors = 0;
   // v18.9.0 follow-up: what was handed to a coexistence handler, for the
   // delivery's line and record (`reportDelivery`). `messages` is not tallied.
   const measure = newMeasure();
   try {
     const entries = Array.isArray(payload.entry) ? payload.entry : [];
     for (const entry of entries) {
-      const changes = Array.isArray(entry.changes) ? entry.changes : [];
+      const changes = entry && Array.isArray(entry.changes) ? entry.changes : [];
       for (const change of changes) {
         const value = change && change.value;
         if (!value || typeof value !== "object") continue;
@@ -303,7 +304,7 @@ export default async function handler(req, res) {
           console.warn("[wa-inbound] ignored a " + field + " change for another number (" + value.metadata.phone_number_id + ")");
           continue;
         }
-        if (field === "messages") { await handleMessagesChange(value, results, parseJobs); continue; }
+        if (field === "messages") { receiptErrors += await handleMessagesChange(value, results, parseJobs); continue; }
         const coexist = Object.prototype.hasOwnProperty.call(COEXIST_HANDLERS, field) ? COEXIST_HANDLERS[field] : null;
         if (!coexist) { results.ignored++; continue; } // a field this webhook does not handle
         noteChange(measure, field, value);
@@ -312,8 +313,7 @@ export default async function handler(req, res) {
         // shows. Not awaited here: the import goes on beside it.
         if (field === "history" && !measure.begun) measure.begun = recordBegun();
         try {
-          const out = await coexist(value, results, undefined, { wabaId: entry && entry.id ? String(entry.id) : "" });
-          if (out && out.retry) retry = true;
+          await coexist(value, results, undefined, { wabaId: entry.id ? String(entry.id) : "" });
         } catch (e) {
           results.errors++;
           console.error("[wa-inbound] " + field + " processing failed:", e.message);
@@ -321,6 +321,9 @@ export default async function handler(req, res) {
       }
     }
   } catch (e) {
+    // Nothing above should throw out here. What came after it was not read, so it is
+    // asked for again like anything else that did not land.
+    results.errors++;
     console.error("[wa-inbound] payload processing error:", e);
   }
   // ── Phase B: LLM parse + draft patch, after the response ───────────────────
@@ -345,16 +348,17 @@ export default async function handler(req, res) {
       }
     })());
   }
-  // Retry semantics: 200 tells Meta "delivered, don't retry". If EVERYTHING in
-  // the payload failed (e.g. the database was unreachable), answer 500 so Meta
-  // redelivers later — the wamid-keyed idempotency makes the retry safe.
-  // v18.9.0: "everything" is every counter but `errors`, so a payload of
-  // contacts or history that all failed is retried as a payload of messages is.
+  // Retry semantics: 200 tells Meta "delivered, don't retry".
+  //   v19.3.0 (#4): so whatever did not land is asked for again, whatever landed beside
+  // it. It was asked for only when NOTHING had landed: with two messages in one delivery
+  // and the second refused, the answer was 200 and a customer's message was gone for good.
+  // Every record is keyed (by wamid or phone key), so the resend finds what is stored and
+  // skips it, its parse and its auto-reply too, and writes only the rest. So phase B stays
+  // ABOVE this: a message stored in a delivery answered 500 is parsed now or never.
+  //   A receipt alone is not worth a resend: what is lost is a tick, and the next one
+  // moves it on. Unless nothing else landed either, which is a database out of reach.
   const done = Object.keys(results).reduce((n, k) => (k === "errors" ? n : n + results[k]), 0);
-  // v18.9.0: or when a handler asked to be sent again (`retry`). Phase B is
-  // scheduled first, so a text stored in the same delivery is still parsed:
-  // the resend finds it stored and skips it, parse and all.
-  const failed = (results.errors > 0 && done === 0) || retry;
+  const failed = results.errors > receiptErrors || (results.errors > 0 && done === 0);
   // v18.9.0 follow-up: the line and the record, before the answer they report.
   // Only a coexistence delivery has them; it never throws. BEFORE the answer
   // on purpose (/code-review): the end's record and the start's then tell a

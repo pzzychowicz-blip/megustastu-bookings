@@ -258,6 +258,11 @@ export default defineConfig(function ({ command }) {
   return {
   plugins: [react(), stripSimulator(isSandbox), tenantManifest(), tenantPrivacy(), waConnectPage()],
 
+  // v19.3.0: the browser tests' dev server (playwright.config.js) runs beside `npm run dev`
+  // in one folder. Vite 8.4 lets one server run on a cache, so theirs is another: sharing
+  // it (`--bypass-lock`) is two servers rewriting one set of prepared packages.
+  cacheDir: process.env.VITE_FB_TARGET === "emulator" ? "node_modules/.vite-e2e" : "node_modules/.vite",
+
   // v18.6.0: which Vercel environment built this ("production", "preview", or
   // "" anywhere else). Two readers: src/firebase.js, which sends a PREVIEW to
   // the DEV database (v19.0.0; it was on the restaurant's until then), and the
@@ -276,11 +281,15 @@ export default defineConfig(function ({ command }) {
   // the emulator via `firebase emulators:exec` and shuts it down afterwards.
   // See vitest.rules.config.js and database.rules.README.md.
   //
+  // `tests/e2e/**` (v19.3.0) is the browser's, for the same reason: `npm run test:e2e`,
+  // with playwright.config.js. `.claude/worktrees/**` is other checkouts of this repo, each
+  // with the whole suite in it: the main folder holds them all.
+  //
   // The import above moved from 'vite' to 'vitest/config' (a superset) so that
   // `configDefaults` is available — spelling the default excludes out by hand
   // would silently drop node_modules/dist the day vitest changes them.
   test: {
-    exclude: [...configDefaults.exclude, "tests/rules/**"],
+    exclude: [...configDefaults.exclude, "tests/rules/**", "tests/e2e/**", ".claude/worktrees/**"],
   },
 
   build: {

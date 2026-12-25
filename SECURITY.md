@@ -161,6 +161,7 @@ An EU business (Fuerteventura, Spain). What the app keeps about people, and wher
 | `vouchers` | free-text `notes`, and `issuedBy` (the issuing account's email) | never deleted, only voided (the code is the key) |
 | `activity` | every entry's author (`uid`, `email`). Guest names are never stored, except a DELETED booking's `subject` and `guestKey`. A `crash` entry holds an error's text with numbers, addresses and quoted values masked, code positions, the view and a device label, and no guest data (`src/lib/crash-report.js`) | pruned after `settings/admin.activityRetentionDays` (default 365, at most 3650) |
 | `conversations`, `messages` (WhatsApp, when the module is on) | the guest's phone number (the key) and message text, up to 4,000 characters per message; a photo's, voice note's or document's Meta id and name (the file itself is never stored, Meta keeps it 7 days received, 30 sent; a device that shows one does not keep it either since v19.0.0, where the browser's cache held it for a day) | **12 months, daily prune** (v18.8.0): `api/wa-prune.js`, a Vercel Cron at 04:00 UTC behind `CRON_SECRET`, deletes each message older than `settings/admin.waRetentionDays` (default 365, at least 30, at most 3650) and a conversation whose last message is. The privacy notice states 12 months. Without `CRON_SECRET` the prune refuses to run (503) |
+| A device's unsent changes (v19.3.0; localStorage, `mgt-unsent:*`) | the bookings, waitlist parties, table blocks and vouchers a change touched, before and after it: names, phones, notes | until the server has the change, usually under a second; with no connection, until it returns or somebody discards it. Log out asks and then clears that person's |
 | Download backup | the database on a device: the whole of it since v18.1.1, partial before that | as long as the file is kept. Treat it as the database |
 
 **Where data leaves Firebase** (the database itself is Google Firebase, in
@@ -195,8 +196,8 @@ The public `/privacy` page Meta requires draws on this section.
 
 ## 4. This repository is public
 
-The code, `REFACTOR_LOG.md`'s incident notes and the rules reasoning in
-`database.rules.README.md` can all be read by anyone. `LICENSE` calls the code
+The code, the incident notes in `REFACTOR_LOG.md` and its archive, and the rules
+reasoning in `database.rules.README.md` can all be read by anyone. `LICENSE` calls the code
 proprietary and published for reference only (since v18.4.10; it said "confidential"
 before), which is a statement about rights and does not make the contents private.
 Keep that in mind when writing either.
@@ -268,8 +269,8 @@ Keep that in mind when writing either.
   `EMAIL_NOT_FOUND` is allowed, "Requests from referer … are blocked" is refused): all
   six pass, `127.0.0.1:5173` and an outside origin are refused.
 
-  Not listed, on purpose: `127.0.0.1` (only the rules emulator uses it, with no
-  key), and the sandbox project's per-deployment URLs (a sign-in from one of those is
+  Not listed, on purpose: `127.0.0.1` (only the emulators of the rules suite and the
+  browser tests use it, with no key), and the sandbox project's per-deployment URLs (a sign-in from one of those is
   refused, which is the intent). Google's page documents the port rule and the two
   entries per host; it does not mention `localhost` as a website entry at all, which
   is one more reason DEV goes first.

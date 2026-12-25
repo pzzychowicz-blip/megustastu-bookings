@@ -246,7 +246,7 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     // once: the sheet's footer is the phone's only way out (no scrim there)
     expect(Overlay.match(/footerYields \?/g)).toHaveLength(1);
     const Search = stripComments(read("src", "components", "SearchPanel.jsx")).join("\n");
-    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}\n");
+    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={WIDE_CARD_W}\n");
   });
 
   // v19.1.0 (Patryk): the pinned title folds while typing on a short screen, and
@@ -266,7 +266,11 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     expect(Overlay).toMatch(/if \(!tight \|\| kb\.bottom \|\| !field\) return undefined;/);
     expect(Overlay).toContain("if (sc && sc.contains(field)) fieldToTop(sc, field);");
     expect(Atoms).toContain('function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }');
-    expect(Atoms).toMatch(/fieldBox\(el\)\.getBoundingClientRect\(\)\.top - sc\.getBoundingClientRect\(\)\.top - SP\.base/);
+    // v19.3.0: under what a phone's sheet draws over its top edge, which the part that scrolls
+    // starts behind once the title has folded. 9px down, the label lost the top of its letters.
+    expect(Atoms).toContain('const strip = sc.parentElement.querySelector(".mgt-sheet-edge");');
+    expect(Atoms).toContain("const top = Math.max(sc.getBoundingClientRect().top + SP.base, strip ? strip.getBoundingClientRect().bottom + SP.tight : 0);");
+    expect(Atoms).toContain("const d = fieldBox(el).getBoundingClientRect().top - top;");
     expect(Atoms).toMatch(/behavior: reduceMotionOn\(\) \? "auto" : "smooth"/);
     expect(Atoms).toMatch(/\{\.\.\.\{ \[FLD_ATTR\]: "" \}\}\s*role=\{single \? undefined : "group"\}/);
   });

@@ -253,6 +253,10 @@ function buildGenericTableGroups(tables,groups,runCapByKey,capOf,zoneOf){
 // comboCap / comboCapBest matching (ids.slice().sort().join("|")) so override
 // lookups and combo identity agree across the module boundary.
 export function comboKey(ids){return ids.slice().sort().join("|");}
+// The first character of a table's id the layout cannot be stored with, or "". The separator
+// above, and what Firebase takes in no key: ids are the keys of `comboCaps` and of the floor
+// plan. The save threw, with the new name already on this device's screen (v19.3.0).
+export function barredInTableId(id){const m=/[|.#$/[\]]/.exec(id);return m?m[0]:"";}
 
 // Every contiguous sub-run of length ≥2 within an ordered group, by length then
 // start position. The auto-combo generator — shared by buildLayout and the Layout
@@ -491,7 +495,7 @@ export function setHourExceptions(index){
 // everybody at the tables for a party that had outstayed the close, and completed them.
 var HOURS_READ=false;
 export function hoursRead(){return HOURS_READ;}
-export function markHoursRead(){HOURS_READ=true;}
+export function markHoursRead(read){HOURS_READ=read!==false;}   // `false` is for the tests
 // Replace the whole schedule (the hook sanitizes before calling).
 export function setWeekHours(week){
   if(week&&typeof week==="object") WEEK_HOURS=week;
@@ -684,7 +688,15 @@ export var R={pill:"var(--r-pill)",auth:"var(--r-auth)",sheet:"var(--r-sheet)",c
 // in ways a mechanical sweep of 497 sites cannot be verified against. 9→10 and
 // 20→22 round up because those four sites have room and the steps are the
 // scale's own ends.
-export var T={micro:10,small:11,body:12,lead:14,title:17,display:22};
+//
+// v19.3.0 (#10): a step is a CSS variable (`--fs-*`, index.css), so a surface Larger text
+// reaches (`.mgt-larger`) is drawn at larger ones with no render and no second set of styles.
+// The numbers are for what cannot read a variable, a canvas that measures text
+// (`stepPx`, lib/large-text.js) and the Timeline, which has a size set of its own
+// (lib/timeline-look.js). `tests/large-text.test.js` holds them to the stylesheet.
+export var T={micro:"var(--fs-micro)",small:"var(--fs-small)",body:"var(--fs-body)",lead:"var(--fs-lead)",title:"var(--fs-title)",display:"var(--fs-display)"};
+export var T_PX={micro:10,small:11,body:12,lead:14,title:17,display:22};
+export var T_PX_LARGE={micro:12,small:13,body:14,lead:16,title:17,display:22};
 
 // ── IC — the icon-size scale (v17.9.1) ───────────────────────────────────────
 // The last unscaled axis. R (radius), T/FW (type), M (motion) and SP/H (spacing,

@@ -7,7 +7,7 @@
 // everything from table 6 down.
 //
 // Pure except `scrollParentY` / `scrollPort` / `scrollBounds`, which read the DOM. The loop
-// that drives them lives in TimelineView's TimelineBlock, because it has to
+// that drives them lives in hooks/useBlockDrag.js, because it has to
 // move the drag's own translateY by exactly what it scrolled.
 
 // How deep the band is, from each edge of the visible scrollport. The ROADMAP

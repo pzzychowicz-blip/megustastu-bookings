@@ -18,6 +18,7 @@ import { comboCapBest, fewestWithin, undoSnapshots, lastStartMins, toTime, toMin
 import { todayStr, addDays } from "../src/lib/day.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
+import { timelineCode } from "./timeline-source.js";
 
 const TODAY = todayStr();
 // A day that is not today: no party is live, and the optimiser is always on.
@@ -118,6 +119,38 @@ describe("planDrop: one party in the way", () => {
     const list = [bk("a", "19:00", 2, ["3"]), bk("b", "19:00", 2, ["4"], { _manual: true, _locked: true })];
     const out = drop(list, "a", "4").transform(list);
     expect(byId(out, "b")).toMatchObject({ tables: ["3"], _manual: true, _locked: true });
+  });
+
+  // v19.3.0, on the tablet: dropped with no connection, and by the time it was sent the
+  // other party had sat down on another device. It lost the table it was sitting at.
+  it.each(["seated", "completed", "cancelled"])("sent late, takes no table from a party %s since, by a swap or a displacement", (status) => {
+    for (const mine of [["3"], []]) {
+      const list = [bk("a", "19:00", 2, mine), bk("b", "19:00", 2, ["4"])];
+      const since = Object.assign({}, list[1], { status });
+      const out = drop(list, "a", "4").transform([list[0], since]);
+      expect(byId(out, "a").tables).toEqual(["4"]);
+      expect(byId(out, "b")).toMatchObject({ status, tables: ["4"], history: [] });
+    }
+  });
+
+  // …and none from one another device has put somewhere else, nor the lock it got there.
+  it("sent late, leaves a party that has been moved since where it is, by a swap or a displacement", () => {
+    for (const mine of [["3"], []]) {
+      const list = [bk("a", "19:00", 2, mine), bk("b", "19:00", 2, ["4"])];
+      const since = Object.assign({}, list[1], { tables: ["9"], _manual: true, _locked: true });
+      const plan = drop(list, "a", "4"), out = plan.transform([list[0], since]);
+      expect(byId(out, "a").tables).toEqual(["4"]);
+      expect(byId(out, "b")).toMatchObject({ tables: ["9"], _manual: true, _locked: true, history: [] });
+      expect(byId(out, "a").history[0].action).toBe("moved to 4 (drag)");
+    }
+  });
+
+  it("the pill says a swap only of a swap", () => {
+    const list = [bk("a", "19:00", 2, ["3"]), bk("b", "19:00", 2, ["4"])], plan = drop(list, "a", "4");
+    const said = (before) => { const after = plan.transform(before); return landedSentence(plan, plan.done, before.map((x) => ({ id: x.id, before: x, after: byId(after, x.id) })), "a"); };
+    expect(said(list)).toBe("A and B — tables swapped.");
+    expect(said([list[0], Object.assign({}, list[1], { tables: ["9"] })])).toBe("A moved to 4.");
+    expect(said([list[0], Object.assign({}, list[1], { status: "seated" })])).toBe("A moved to 4.");
   });
 
   it("refuses to move a seated party, by name", () => {
@@ -447,8 +480,8 @@ describe("BookingApp's saveMove", () => {
     expect(landed).toContain("const delta=move.delta();");
     // v18.16.0: a re-timed WhatsApp guest's reply is drafted here too, at the
     // landing, and the pill gains its clause. Nothing else about the arming moved.
-    expect(landed).toContain('armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,move.post(),id)+(said?" · "+said.pill:""));');
-    expect(landed).toContain("const said=plan&&plan.retime?draftMoved(id,movedSlot(delta.find(byId),move.post().find(byId))):null;");
+    expect(landed).toContain('armUndo(delta,id,kind,false,landedSentence(plan,sentence,delta,id)+(said?" · "+said.pill:""));');
+    expect(landed).toContain("const said=plan&&plan.retime?draftMoved(id,movedSlot(own.before,own.after)):null;");
     expect(landed, "a landing too late for the pill still says it").toContain("else if(said) flashDragMsg(said.toast,said.good);");
     expect(fn.slice(0, fn.indexOf("onLanded")), "nothing is drafted at the dispatch").not.toMatch(/draftMoved|draftMovedReply/);
     expect(fn.slice(0, fn.indexOf("onLanded")), "nothing is armed at the dispatch").not.toContain("armUndo(");
@@ -458,7 +491,7 @@ describe("BookingApp's saveMove", () => {
     expect(fn).toContain("if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(");
   });
   it("keeps the deleted-elsewhere report, and a reshuffle has no subject", () => {
-    expect(fn).toContain("Object.assign(id==null?{}:goneReport(id),{onLanded:");
+    expect(fn).toContain("Object.assign(id==null?{}:goneReport(id,transform),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:");
   });
   it("carries all three kinds of move", () => {
     expect(flat).toContain('saveMove(plan.transform,id,"move",plan.done,');
@@ -497,7 +530,7 @@ describe("BookingApp's saveMove", () => {
   // Measured: another device removed the booking under a held finger, and the pill and
   // the amber row outlived the release, until the next tap, because `endDrag` never ran.
   it("a block that leaves under a held drag takes the row's warning with it", () => {
-    const timeline = stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"), "utf8")).join("\n");
+    const timeline = timelineCode();
     const at = timeline.indexOf("cancelAnimationFrame(dragRafRef.current);\n    clearTimeout(dragHoldTimer.current);");
     expect(at).toBeGreaterThan(-1);
     const effect = timeline.slice(timeline.lastIndexOf("useEffect(() => () => {", at), timeline.indexOf("}, []);", at));
@@ -516,7 +549,7 @@ describe("BookingApp's saveMove", () => {
 });
 
 describe("TimelineView asks once per row", () => {
-  const View = stripComments(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "components", "TimelineView.jsx"), "utf8")).join("\n");
+  const View = timelineCode();
 
   // v18.16.0: a time drag adds the time it has reached, a third plain value, and
   // asks the re-time's question for it. Still nothing from a pointer frame.
@@ -752,11 +785,12 @@ describe("planRetime: a block dragged to another time", () => {
     const snaps = undoSnapshots(list, post);
     expect(snaps.map((b) => b.id)).toContain("a");
     expect(snaps.map((b) => b.id)).toContain("b");
-    const back = planUndo({ info: { snapshots: snaps, primaryId: "a", kind: "move" }, getUser: () => "u@x", nowMins: 600, stamp }).transform(post);
+    const back = planUndo({ info: { snapshots: snaps, primaryId: "a", kind: "move" }, getUser: () => "u@x", today: TODAY, nowMins: 600, stamp }).transform(post);
     expect(byId(back, "a")).toMatchObject({ time: "19:00", scheduledTime: "19:00", tables: ["3"] });
     expect(byId(back, "a").history).toEqual([{ action: "move undone", by: "u@x" }]);
-    expect(byId(back, "b")).toEqual(list[1]);
-    expect(byId(back, "c")).toEqual(byId(list, "c"));
+    // (rows written by hand here lack the flags a stored one has, and the pass writes them)
+    expect(byId(back, "b")).toMatchObject(list[1]);
+    expect(byId(back, "c")).toMatchObject(byId(list, "c"));
   });
 
   it("the pill is compact: the name, the two times, then who else moved", () => {
@@ -769,11 +803,11 @@ describe("planRetime: a block dragged to another time", () => {
     const list = [dur("a", "19:00", 2, ["3"]), dur("b", "20:30", 2, ["3"], { name: "Ana Ruiz" })];
     const plan = retime(list, "a", "20:00");
     const post = plan.transform(list);
-    const said = landedSentence(plan, plan.done, undoSnapshots(list, post), post, "a");
+    const said = landedSentence(plan, plan.done, undoSnapshots(list, post), "a");
     expect(said.startsWith("A · 19:00 → 20:00 · moved Ana Ruiz")).toBe(true);
     const free = retime(list, "a", "18:30");
     const freePost = free.transform(list);
-    expect(landedSentence(free, free.done, undoSnapshots(list, freePost), freePost, "a")).toBe("A · 19:00 → 18:30");
+    expect(landedSentence(free, free.done, undoSnapshots(list, freePost), "a")).toBe("A · 19:00 → 18:30");
   });
 
   // The contract, on generated days. The seed is fixed, so a failure reproduces.

@@ -335,6 +335,13 @@ export function bookEnd(b){return toMins(b.time)+((b&&b.duration)||90)+TURN_BUFF
 // with them. Each field's history (why a read normalises it the way it does) is
 // on its row there.
 export function histEntry(action,user){return {at:new Date().toISOString(),by:user||"staff",action:action};}
+// The lines of one history that another has not got. Here with what an Undo writes on a
+// booking it brings back, because the activity log asks both (v19.3.0) and importing
+// `delete-undo.js` there took 41 kB out of the startup file into a second one.
+export function linesBeside(list,other){
+  return (list||[]).filter(function(h){return !(other||[]).some(function(o){return o&&h&&o.at===h.at&&o.by===h.by&&o.action===h.action;});});
+}
+export const BROUGHT_BACK="deletion undone";
 // ── v18.0.0 session 8 (C8): what the save toast is allowed to claim ─────────
 // "Tables re-optimised." was chosen from `optimizerActiveFor(viewDate, …)` —
 // the state of the TOGGLE on the day you happen to be looking at — rather than
@@ -1980,17 +1987,18 @@ function computeAfterAction(synced,date,blocks,changedId,forceReassign,autoOptim
 // undo can clobber another device's concurrent edit (the lost-write class the
 // v15.2.0–v16.0.0 CAS arc exists to prevent).
 //
-// `undoSnapshots(prev,next)` returns the PRE-action version of exactly those
-// bookings that `next` changed or removed; `applyUndo` puts them back. Both are
-// pure so the contract is unit-tested.
+// `undoSnapshots(prev,next)` returns exactly those bookings that `next` changed or
+// removed, each as it was and as the action left it: {id, before, after}, `after`
+// null for one that was removed (v19.3.0, #21). What is put back of them, and when
+// it cannot be, is `takeBack`'s (lib/delete-undo.js).
 //
 // The compared field set is the table's (v18.3.4): `UNDO_FIELDS` is every row of
 // `BOOKING_FIELDS` (booking-fields.js) marked `undo`, and each row that is not
 // says why on its own line — `updatedAt` is per-write metadata (a server echo
 // must not read as a change), `history` grows on every write.
 // v17.10.2 (/code-review): the separators are ASCII control characters, not "|"
-// and "+". Those were reachable FROM THE DATA — a table id only has to avoid
-// "|" (`idOk` in LayoutSettings.jsx), so a venue naming a joined table "1+2"
+// and "+". Those were reachable FROM THE DATA — a table id may hold a "+"
+// (`idOk` in LayoutSettings.jsx), so a venue naming a joined table "1+2"
 // made `["1+2"]` and `["1","2"]` the same key, and `notes` is free text that can
 // contain either. A collision reads as "nothing changed": for undo that means a
 // snapshot is never taken, for `dayBookingsSig` below that a real reshuffle is
@@ -2034,25 +2042,26 @@ function escSep(v){
     return "\u001b"+String.fromCharCode(c.charCodeAt(0)+0x40);
   });
 }
+// One field's value, as the key compares it and as an Undo does (`takeBack`).
+export function undoValue(v){
+  // /code-review: the null/undefined collapse is `join`'s and had to be kept.
+  // `Array.prototype.join` renders a null or undefined element as the EMPTY
+  // STRING, while `escSep` reaches it through `String(v)` and renders the word
+  // "null" — so swapping the join for a map silently made `tables: [null]` and
+  // `tables: ["null"]` one key. That is a NEW collision, in the function this
+  // version exists to remove one from, and it was asymmetric with the very
+  // next line, which has always spelled the two out. RTDB returns a sparse
+  // array as `["1A", null, "2"]` and `sanitize` only checks `Array.isArray`,
+  // so the null side is reachable; a table named "null" is permitted by
+  // `idOk`. Rare together, and the point is that the escape had to be a pure
+  // ADDITION to the old key, not a re-spelling of it.
+  if(Array.isArray(v)) return v.slice().sort().map(function(x){
+    return (x===undefined||x===null)?"":escSep(x);
+  }).join(K_ARR);
+  return (v===undefined||v===null)?"":escSep(v);
+}
 function undoKey(b){
-  return UNDO_FIELDS.map(function(k){
-    var v=b[k];
-    // /code-review: the null/undefined collapse is `join`'s and had to be kept.
-    // `Array.prototype.join` renders a null or undefined element as the EMPTY
-    // STRING, while `escSep` reaches it through `String(v)` and renders the word
-    // "null" — so swapping the join for a map silently made `tables: [null]` and
-    // `tables: ["null"]` one key. That is a NEW collision, in the function this
-    // version exists to remove one from, and it was asymmetric with the very
-    // next line, which has always spelled the two out. RTDB returns a sparse
-    // array as `["1A", null, "2"]` and `sanitize` only checks `Array.isArray`,
-    // so the null side is reachable; a table named "null" is permitted by
-    // `idOk`. Rare together, and the point is that the escape had to be a pure
-    // ADDITION to the old key, not a re-spelling of it.
-    if(Array.isArray(v)) return v.slice().sort().map(function(x){
-      return (x===undefined||x===null)?"":escSep(x);
-    }).join(K_ARR);
-    return (v===undefined||v===null)?"":escSep(v);
-  }).join(K_FLD);
+  return UNDO_FIELDS.map(function(k){return undoValue(b[k]);}).join(K_FLD);
 }
 export function undoSnapshots(prev,next){
   var nextById={};
@@ -2060,25 +2069,10 @@ export function undoSnapshots(prev,next){
   var out=[];
   (prev||[]).forEach(function(b){
     if(!b||b.id==null) return;
-    var after=nextById[b.id];
+    var after=nextById[b.id]||null;
     // removed by the action, or its compared fields changed
-    if(!after||undoKey(after)!==undoKey(b)) out.push(b);
+    if(!after||undoKey(after)!==undoKey(b)) out.push({id:b.id,before:b,after:after});
   });
-  return out;
-}
-// Restore the snapshots into `current`: replace where the booking still exists,
-// re-add where the action deleted it. Bookings not in `snapshots` are returned
-// untouched (identity preserved, so the per-booking diff-write skips them).
-export function applyUndo(current,snapshots){
-  if(!snapshots||!snapshots.length) return current||[];
-  var byId={};
-  snapshots.forEach(function(s){ if(s&&s.id!=null) byId[s.id]=s; });
-  var seen={};
-  var out=(current||[]).map(function(b){
-    if(b&&b.id!=null&&byId[b.id]){ seen[b.id]=true; return byId[b.id]; }
-    return b;
-  });
-  snapshots.forEach(function(s){ if(s&&s.id!=null&&!seen[s.id]) out=out.concat([s]); });
   return out;
 }
 

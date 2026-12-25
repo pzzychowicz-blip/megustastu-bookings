@@ -6,6 +6,7 @@ import { rowFit, stepRow, clampRow, ROW_HAND, planFit, PLAN_MIN_SCALE, PLAN_INK_
 import { IC } from "../src/lib/constants.js";
 import { keyboardTook } from "../src/hooks/useFitRoom.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
+import { timelineCode } from "./timeline-source.js";
 
 const code = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
 const ask = (o) => rowFit({ rows: 13, base: 44, min: FIT_ROW_MIN.def, keyH: 66, ...o });
@@ -69,7 +70,7 @@ describe("a height set by hand", () => {
     expect(hook).toContain('if(name==="timeline") storeRowSize("normal",null);');
   });
   it("one press swaps Fit and the normal height, on the button and on the edge", () => {
-    const view = code("components/TimelineView.jsx");
+    const view = timelineCode();
     expect(view).toContain('const pressRow = () => onRowSize(canFit && !fitRows ? "fit" : "base");');
     expect(view.match(/onPress=\{pressRow\}/g)).toHaveLength(2);
     expect(code("components/RowEdge.jsx")).toContain("onDoubleClick={onPress}");

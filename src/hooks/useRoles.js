@@ -38,7 +38,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ref, onValue, update } from "firebase/database";
 import { db } from "../firebase";
-import { dbError, describeWriteError } from "../lib/dbError";
+import { dbError, describeWriteError, NOT_LOADED_TEXT } from "../lib/dbError";
 // v18.0.0 session 8: the activity log. `saveKeyed` serves both /roles and
 // /invites and takes the node as its first argument, so one hook point names
 // whichever it was. The self-registration stub at sign-in is NOT logged — a
@@ -58,6 +58,7 @@ import { retentionDaysOf, DEFAULT_RETENTION_DAYS } from "../lib/activity";
 import { sanitizePinLock } from "../lib/session-lock";
 import { readPinPolicy, writePinPolicy, pinState } from "../lib/pin-store";
 import { isListedLeaver, holdLeavers } from "../lib/pin-roster";
+import { trackLoose } from "../lib/outbox-store";
 import { sanitizeLockAll, withoutLockAll, hearLockAll, pressLockAll } from "../lib/lock-all";
 
 // The flag's node. `v` is the presence marker every settings node carries —
@@ -179,7 +180,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     if (writesBlocked(node)) return false;
     if (!loadedRef.current) {
       console.warn("[SAFE] Refused to write " + node + " — initial read has not completed yet.");
-      setWriteWarning("Refused to write: not connected to the server yet. If this persists, reload the page.");
+      setWriteWarning(NOT_LOADED_TEXT);
       return false;
     }
     const prev = mirrorRef.current;
@@ -220,7 +221,9 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
 
     // v18.0.0 session 8: `node` is "roles" or "invites", so one hook point names
     // whichever this call was for. Success path only — `.then` before `.catch`.
-    update(ref(db, node), patch).then(function () {
+    const sent = update(ref(db, node), patch);
+    trackLoose(sent);   // v19.3.0 (#1): lost with the page, so leaving asks first
+    sent.then(function () {
       const entry = settingsWriteEntry(node, prev, computed);
       if (entry) emitActivity([entry]);
     }).catch(function (err) {
@@ -574,7 +577,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     waRetentionDays: adminSettings.waRetentionDays, setWaRetention,
     pinLock: adminSettings.pinLock, setPinLock, lockAllPinDevices,
     modules, hasModule, setModuleEnabled,
-    adminSettings, restoreAdmin,
+    adminSettings, restoreAdmin, adminLoaded,
     roles, invites, rows, rolesReady: ready,
     setRole, setCapability, removeUser, inviteUser, withdrawInvite, applyInvite,
   };

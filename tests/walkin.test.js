@@ -11,6 +11,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { isWideCard, WIDE_CARD_W, WIDE_CARD_MIN } from "../src/lib/compact-shell.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { walkinRefusal, pastCloseMins } from "../src/lib/booking-logic.js";
 import { setWeekHours, DEFAULT_WEEK_HOURS } from "../src/lib/constants.js";
@@ -117,13 +118,59 @@ describe("the walk-in's answer is the booking form's line", () => {
   });
 });
 
+// v19.3.0 (#5): 0 whole tables of 13 at 998 x 507 in the walk-in, 5 in Assign.
+describe("on a short screen both pickers are wide and show every table", () => {
+  const src = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
+  it("is the tablet and a phone on its side, never a laptop or a phone held up", () => {
+    expect(isWideCard(998, true)).toBe(true);
+    expect(isWideCard(874, true)).toBe(true);
+    // Patryk's iPhone in Chrome, whose own bars leave the page 826 of the 956.
+    expect(isWideCard(826, true)).toBe(true);
+    expect(isWideCard(1280, false)).toBe(false);
+    expect(isWideCard(402, true)).toBe(false);
+  });
+  it("holds four of the grid's columns inside the card's padding, and three beside an island", () => {
+    const col = Number(src("components/TableGrid.jsx").match(/const COL_MIN = (\d+);/)[1]);
+    expect(WIDE_CARD_W - 2 * (24 + 1)).toBeGreaterThanOrEqual(4 * col + 3 * 16);
+    expect(WIDE_CARD_MIN - 62 - 12 - 2 * (24 + 1)).toBeGreaterThanOrEqual(3 * col + 2 * 16);
+  });
+  // Four columns of 180 on a phone on its side left each less than three buttons need.
+  it("at Larger text stands in four columns on the tablet and three on a phone, no group in two", () => {
+    const [, low, from, high] = src("components/TableGrid.jsx").match(/wideCols: "repeat\(auto-fit, minmax\(clamp\((\d+)px, (\d+)px - 100%, (\d+)px\), auto\)\)"/).map(Number);
+    const large = Number(src("components/TableGrid.jsx").match(/const LARGE = \{ btn: \d+, col: (\d+),/)[1]);
+    const cols = (room) => Math.floor((room + 8) / (Math.min(high, Math.max(low, from - room)) + 8));
+    const tablet = WIDE_CARD_W - 2 * (24 + 1);
+    expect(cols(tablet)).toBe(4);
+    expect(tablet - 3 * 8 - low, "three groups of three beside a column of single tables").toBeGreaterThanOrEqual(3 * large);
+    for (const page of [956, 874]) {
+      const room = page - 62 - 12 - 2 * (24 + 1);
+      expect(cols(room), page + " wide").toBe(3);
+      expect(room).toBeGreaterThanOrEqual(3 * large + 2 * 8);
+    }
+  });
+  it("says busy, cap and swap at 12px, and selected at what its pill holds", () => {
+    expect(src("components/TableGrid.jsx")).toContain("<span style={{ fontSize: isSel ? T.small : T.body, fontWeight: FW.medium, color: subClr }}>{label}</span>");
+  });
+  it("Assign and the walk-in alike", () => {
+    for (const f of ["ManualModal", "WalkinForm"]) {
+      const code = src("components/" + f + ".jsx");
+      expect(code, f).toContain("const wide = useWideCard();");
+      expect(code, f).toContain("maxWidth={wide ? WIDE_CARD_W : undefined}");
+      expect(code, f).toMatch(/<TableGrid[^>]*wide=\{wide\}/);
+    }
+  });
+});
+
 describe("a busy table in the grid both pickers share", () => {
   const GRID = stripComments(readFileSync(new URL("../src/components/TableGrid.jsx", import.meta.url), "utf8")).join("\n");
   // v19.1.0 (the review, A2): at 998 x 507 Assign showed tables 3, 4 and 5 before scrolling.
   it("stands its groups side by side where the card has room, three buttons to a line", () => {
-    expect(GRID).toContain('gridTemplateColumns: "repeat(auto-fit, minmax(" + COL_MIN + "px, 1fr))"');
-    const [, col] = GRID.match(/const COL_MIN = (\d+);/), [, w] = GRID.match(/width: (\d+), height: 52/);
+    expect(GRID).toContain('"repeat(auto-fit, minmax(" + (large ? LARGE.col : COL_MIN) + "px, 1fr))"');
+    const [, col] = GRID.match(/const COL_MIN = (\d+);/), [, w] = GRID.match(/width: large \? LARGE\.btn : (\d+), height: 52/);
     expect(+col, "three buttons and two gaps").toBe(3 * w + 2 * 8);
+    // v19.3.0 (#10): and at Larger text, whose buttons are wider for "selected".
+    const [, btn, large] = GRID.match(/const LARGE = \{ btn: (\d+), col: (\d+),/);
+    expect(+large, "three of them at Larger text").toBe(3 * btn + 2 * 8);
     const MANUAL = stripComments(readFileSync(new URL("../src/components/ManualModal.jsx", import.meta.url), "utf8")).join("\n");
     expect(MANUAL, "the line that took the room").not.toContain("Tap tables to select");
   });

@@ -123,6 +123,10 @@ export function packLanes(items) {
   return lanes;
 }
 
+// The space under the row, inside its height. The table rows start below the row, so whatever
+// asks which row a finger is over needs it, or every drop lands rows low.
+export const UNPLACED_GAP = 4;
+
 /**
  * v18.3.2 (O4): the Unplaced row's height for a number of lanes. The row EASES
  * to it (TimelineView), in both columns, so the table rows below travel with it.

@@ -20,7 +20,7 @@ import {
   verifyClean, findConflicts, findClashes, canAssign, getBusy, getBlockSlots, isReadableBlock,
   findBest, findFreeSlot, applyOpt, optimise, bookingsAfterAction,
   applySeatedShift, rankCombosContaining, comboExistsFor, fewestWithin,
-  isLocked, isActive, isIn, comboOk, undoSnapshots, applyUndo, syncLiveDurations,
+  isLocked, isActive, isIn, comboOk, undoSnapshots, syncLiveDurations,
   stayedMins, bookEnd, padEnd, dayBookingsSig, describeBooking, clashRowId, mergeSpans,
   sanitizeBlock, sanitizeBlocks,
   liveBarDur, seatedElapsed, seatedIsLive, occupancyEnd, pastCloseMins, seatingClosed,
@@ -38,7 +38,9 @@ import { setWeekHours, DEFAULT_WEEK_HOURS, setHourExceptions } from "../src/lib/
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { applyEdit, buildBooking, editWindow, keptRefusal, releaseSwapped, pickedRefusal, PICKED_REFUSAL } from "../src/lib/booking-save.js";
+import { takeBack } from "../src/lib/delete-undo.js";
 import { APP_FILES, appCode, appSource } from "./app-source.js";
+import { TIMELINE_FILES } from "./timeline-source.js";
 
 const D = "2099-06-15";      // fixed future date — optimizer always active
 // v17.16.2: same source as the app. Derived with toISOString() this drifted
@@ -478,7 +480,7 @@ describe("canAssign / getBusy / getBlockSlots", () => {
   // boundary unmounts the whole app. The predicate is exported and shared now,
   // and this is the guard that fails if a third consumer appears without it.
   it("EVERY consumer that computes with bl.from/bl.to filters on the predicate", () => {
-    const files = ["src/lib/booking-logic.js", "src/components/TimelineView.jsx",
+    const files = ["src/lib/booking-logic.js", ...TIMELINE_FILES.map((f) => "src/" + f),
       "src/components/PlanView.jsx", "src/components/DaySheet.jsx",
       "src/components/BlockModal.jsx", "src/components/ManualModal.jsx",
       "src/components/WalkinForm.jsx", ...APP_FILES.map((f) => "src/" + f)];
@@ -913,24 +915,25 @@ describe("rangeStats", () => {
 // These lock in the "restore what the action moved, and ONLY that" contract:
 // rewriting bookings an action never touched would widen the window in which
 // undo can clobber another device's concurrent edit.
-describe("undoSnapshots / applyUndo", () => {
+// What is put back of them is `takeBack`'s: tests/delete-undo.test.js.
+describe("undoSnapshots", () => {
   const a = mk({ id: "a", time: "13:00", tables: ["3"] });
   const b = mk({ id: "b", time: "13:00", tables: ["4"] });
   const c = mk({ id: "c", time: "20:00", tables: ["5"] });
 
-  it("captures the PRE version of every booking the action changed", () => {
+  it("captures every booking the action changed, as it was and as it was left", () => {
     const prev = [a, b, c];
     // the action edited a's size and the optimizer moved b to another table
     const next = [{ ...a, size: 6 }, { ...b, tables: ["6"] }, c];
     const snaps = undoSnapshots(prev, next);
     expect(snaps.map((x) => x.id).sort()).toEqual(["a", "b"]);
-    expect(snaps.find((x) => x.id === "a").size).toBe(a.size);
-    expect(snaps.find((x) => x.id === "b").tables).toEqual(["4"]);
+    const at = (id) => snaps.find((x) => x.id === id);
+    expect([at("a").before, at("a").after.size]).toEqual([a, 6]);
+    expect([at("b").before, at("b").after.tables]).toEqual([b, ["6"]]);
   });
 
   it("captures a booking the action REMOVED (delete path)", () => {
-    const snaps = undoSnapshots([a, b], [b]);
-    expect(snaps.map((x) => x.id)).toEqual(["a"]);
+    expect(undoSnapshots([a, b], [b])).toEqual([{ id: "a", before: a, after: null }]);
   });
 
   it("ignores untouched bookings, and history/updatedAt churn", () => {
@@ -1027,25 +1030,6 @@ describe("undoSnapshots / applyUndo", () => {
     expect(dayBookingsSig([plain], plain.date)).toBe(dayBookingsSig([{ ...plain }], plain.date));
   });
 
-  it("applyUndo replaces existing bookings and re-adds deleted ones", () => {
-    const current = [{ ...a, size: 6 }, { ...b, tables: ["6"] }, c];
-    const out = applyUndo(current, [a, b]);
-    expect(out.find((x) => x.id === "a").size).toBe(a.size);
-    expect(out.find((x) => x.id === "b").tables).toEqual(["4"]);
-    // untouched booking keeps its IDENTITY, so the diff-write skips it
-    expect(out.find((x) => x.id === "c")).toBe(c);
-  });
-
-  it("applyUndo re-adds a booking that is gone from current", () => {
-    const out = applyUndo([b], [a]);
-    expect(out.map((x) => x.id).sort()).toEqual(["a", "b"]);
-  });
-
-  it("applyUndo with no snapshots is a no-op", () => {
-    const cur = [a, b];
-    expect(applyUndo(cur, [])).toBe(cur);
-  });
-
   it("a seated OVERSTAYER is not swept in when both sides are live-synced", () => {
     // /code-review regression: bookingsAfterAction runs syncLiveDurations, which
     // rewrites duration/customDur for a seated overstayer on today. Comparing a
@@ -1064,14 +1048,6 @@ describe("undoSnapshots / applyUndo", () => {
     expect(undoSnapshots(prev, next).map((b) => b.id).sort()).toEqual(["ov", "tg"]);
     // SYNCED prev (what undoDelta does): only the real change survives
     expect(undoSnapshots(syncLiveDurations(prev, t, nowM), next).map((b) => b.id)).toEqual(["tg"]);
-  });
-
-  it("round-trips: undo of an action restores the exact prior state", () => {
-    const prev = [a, b, c];
-    const next = [{ ...a, size: 6 }, { ...b, tables: ["6"] }, c];
-    const restored = applyUndo(next, undoSnapshots(prev, next));
-    expect(restored.map((x) => ({ id: x.id, size: x.size, tables: x.tables })))
-      .toEqual(prev.map((x) => ({ id: x.id, size: x.size, tables: x.tables })));
   });
 });
 
@@ -1205,7 +1181,7 @@ describe("dayBookingsSig covers what the pass can change, not just tables", () =
 });
 
 describe("dayBookingsSig separators are not reachable from the data", () => {
-  // /code-review: `idOk` (LayoutSettings.jsx) rejects only "" and "|", so a
+  // /code-review: `idOk` (LayoutSettings.jsx) does not reject "+", so a
   // table id may contain "+" — and "+"/"|" were the array/field separators.
   // A venue naming a joined table "1+2" collapsed ["1+2"] and ["1","2"] onto
   // one key, which reads as "nothing changed" and discards a real reshuffle.
@@ -1951,7 +1927,7 @@ describe("voucherCode is in all three booking-field lists (v18.0.0)", () => {
     const snap = undoSnapshots([before], [after]);
     expect(snap.map((x) => x.id)).toEqual(["v1"]);
     // And the undo actually restores the previous link.
-    expect(applyUndo([after], snap).find((b) => b.id === "v1").voucherCode).toBe("");
+    expect(takeBack([after], snap, (b) => b).list.find((b) => b.id === "v1").voucherCode).toBe("");
   });
 
   it("UNDO_FIELDS notices a voucher being SWAPPED, not only added or cleared", () => {
@@ -2031,7 +2007,8 @@ describe("a booking field reaches STORAGE, not just a read (v18.0.0)", () => {
 
   it("openEdit — the form draft carries voucherCode (v18.3.4: the table's draft)", () => {
     const code = stripComments(APP).join("\n");
-    expect(code).toMatch(/function openEdit\(b,changes,how\)\{[^\n]*?draftFromBooking\(b\)\)/);
+    // v19.3.0 (#2): `row` is the booking as stored now, handed on beside its draft.
+    expect(code).toMatch(/function openEdit\(b,changes,how\)\{[^\n]*?draftFromBooking\(row\),row\)/);
     const d = draftFromBooking({ name: "Ana", size: 2, status: "confirmed", deposit: 20, voucherCode: "ABCD1234" });
     expect(d.deposit).toBe("20");
     expect(d.voucherCode).toBe("ABCD1234");
@@ -3072,19 +3049,45 @@ describe("keptRefusal — what Save will say about the tables it keeps (v18.3.3)
     expect(saved(day, { customDur: 150 })).toBe(keptRefusal(day, day[0], draftOf(day[0], { customDur: 150 }), []));
   });
 
-  it("a SEATED booking is asked about its locked clashes whatever moved", () => {
-    // customDur is what openEdit puts in the form for a 150-minute plan.
-    const s = mk({ id: "x", name: "Sat", time: "19:00", status: "seated", tables: ["4"], duration: 150, originalDuration: 150 });
+  // v19.3.0: it was asked whatever moved. The app writes a longer stay by itself, so a
+  // party that had stayed into the next one's time could not be given a note any more.
+  describe("a SEATED booking", () => {
+    // As the app stores it: booked for 90 minutes from 19:00, there for 150.
+    const s = mk({ id: "x", name: "Sat", time: "19:00", status: "seated", tables: ["4"], duration: 150, customDur: 150, originalDuration: 90 });
     const day = [s, mk({ id: "z", name: "Rita", time: "20:45", tables: ["4"], _locked: true, _manual: true })];
     const want = "Table 4 is also held by Rita at 20:45, who is locked to it. Assign different tables.";
-    expect(keptRefusal(day, s, draftOf(s, { customDur: 150 }), [])).toBe(want);
-    expect(saved(day, {})).toBe(want);
-    expect(keptRefusal([s], s, draftOf(s, { customDur: 150 }), [])).toBe(null);
-    expect(saved([s], {})).toBe(null);
-    // Save refuses a seated date change first, with its own field error.
-    expect(keptRefusal(day, s, draftOf(s, { customDur: 150, date: "2099-06-16" }), [])).toBe(null);
-    expect(saveEdit(day, "x", { date: "2099-06-16" }).refusal).toEqual(
-      { message: "A seated booking can't be moved to another date — change the status first.", field: "date" });
+    const both = (list, change) => [keptRefusal(list, list[0], Object.assign(draftFromBooking(list[0]), change), []), saved(list, change)];
+
+    it("is not asked about a clash that stands already by a save that leaves its window alone", () => {
+      for (const change of [{}, { notes: "cake at ten" }, { name: "Sat Roca", deposit: 20, tags: ["birthday"] }, { status: "completed" }]) {
+        expect(both(day, change), JSON.stringify(change)).toEqual([null, null]);
+      }
+      const plan = saveEdit(day, "x", { notes: "cake at ten" });
+      expect(plan.fin[0]).toMatchObject({ notes: "cake at ten", tables: ["4"], time: "19:00", duration: 150, status: "seated" });
+      expect(plan.fin[1], "and nobody else is moved for it").toMatchObject({ tables: ["4"], time: "20:45" });
+    });
+    it("is asked by one that moves it", () => {
+      for (const change of [{ customDur: 180 }, { time: "19:30" }, { size: 1 }]) {
+        expect(both(day, change), JSON.stringify(change)).toEqual([want, want]);
+        expect(both([s], change), "nobody in the way: " + JSON.stringify(change)).toEqual([null, null]);
+      }
+    });
+    it("nor about a table that no longer seats it, until its size is what changes", () => {
+      const tight = mk({ id: "x", time: "19:00", status: "seated", tables: ["4"], size: 3 });
+      expect(both([tight], { notes: "cake at ten" })).toEqual([null, null]);
+      expect(both([tight], { size: 5 })).toEqual([seatedFitRefusal(5, ["4"]), seatedFitRefusal(5, ["4"])]);
+    });
+    it("cannot be moved to another date: Save says so on the field, first", () => {
+      expect(keptRefusal(day, s, Object.assign(draftFromBooking(s), { date: "2099-06-16" }), [])).toBe(null);
+      expect(saveEdit(day, "x", { date: "2099-06-16" }).refusal).toEqual(
+        { message: "A seated booking can't be moved to another date — change the status first.", field: "date" });
+    });
+  });
+  it("SEATING a party asks both, whatever else the save changes", () => {
+    const b = (o) => mk(Object.assign({ id: "x", time: "19:00", tables: ["4"], _locked: true, _manual: true }, o));
+    expect(saved([b({ size: 3 })], { status: "seated" })).toBe(seatedFitRefusal(3, ["4"]));
+    expect(saved([b(), mk({ id: "z", name: "Rita", time: "19:30", tables: ["4"], status: "seated" })], { status: "seated" }))
+      .toBe("Table 4 is also held by Rita at 19:30, who is seated. Assign different tables.");
   });
 
   it("a SEATED party grown past its tables: Save's fit refusal, before its clashes (/code-review)", () => {

@@ -50,6 +50,7 @@ import { customerIndex } from "../lib/customers";
 // because `setDate(getDate() - 6)` returns the SAME date on the spring-forward
 // day (v17.16.2).
 import { todayStr, addDays, formatDay, formatDaysIn, localDay, showsYear, clockTime } from "../lib/day";
+import { useLargeText } from "../lib/large-text";
 import { DownloadIcon } from "./Icons";
 // v18.2.0 /code-review: the entry count joins its word like every other count.
 import { countLabel } from "../lib/booking-logic";
@@ -218,7 +219,9 @@ export function ActivityLogModal({
   // v18.2.0 (the design critique, C1): the date column fits the widest date it
   // holds — "Wed 24.09" is 53px here, "Wed 24.09.2025" 82 (tabular, measured on
   // DEV). The log keeps a year by default, so a range often crosses one.
-  const dateCol = showDate && shown.some(function (r) { return showsYear(localDay(r.at)); }) ? 84 : 54;
+  // 63.6 and 96.2 at Larger text (v19.3.0).
+  const [dayCol, yearCol] = useLargeText() ? [66, 100] : [54, 84];
+  const dateCol = showDate && shown.some(function (r) { return showsYear(localDay(r.at)); }) ? yearCol : dayCol;
 
   function toggleKind(k) {
     // The sentence answers one press, and is stale the moment the chip goes off.
@@ -434,8 +437,10 @@ export function ActivityLogModal({
             const named = !live && r.subject && r.subject.name ? r.subject.name : null;
             const goneName = named && customerNames[String(named).toLowerCase()] ? named : null;
             return (
+              // v19.3.0: the words take a line of their own where the columns leave them no room.
+              // On a phone they were a sliver beside the name, with "Automatic" over them.
               <div key={r.id} style={{
-                display: "flex", gap: SP.base, alignItems: "baseline",
+                display: "flex", flexWrap: "wrap", columnGap: SP.base, rowGap: SP.hair, alignItems: "baseline",
                 padding: "6px 8px", borderRadius: R.inset,
                 borderBottom: "1px solid var(--border-soft)",
               }}>
@@ -450,7 +455,7 @@ export function ActivityLogModal({
                 <span title={r.email} style={{ fontSize: T.micro, color: S.muted, minWidth: 76, overflow: "hidden", textOverflow: "ellipsis" }}>
                   {personOf(r.email, roles)}
                 </span>
-                <span style={{ flex: 1, minWidth: 0, fontSize: T.body, color: S.text }}>
+                <span style={{ flex: "1 1 160px", minWidth: 0, fontSize: T.body, color: S.text }}>
                   {live || goneName ? (
                     <button /* @no-lift a sentence-wide row: .mgt-ac-row tints it through --row-bg */
                       type="button"

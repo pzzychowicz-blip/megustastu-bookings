@@ -8,7 +8,8 @@ export default defineConfig([
   // The Claude Design sync's generated output (see .gitignore) — a compiled
   // bundle and staged third-party scripts, not source. Without this, `eslint .`
   // lints them whenever a sync has run locally and the lint gate goes red.
-  globalIgnores(['dist', 'ds-bundle', '.ds-sync', '.design-sync/.lib', '.design-sync/.cache']),
+  // `.claude/worktrees` (v19.3.0): the main folder holds every worktree, and linted them all.
+  globalIgnores(['dist', '.claude/worktrees', 'ds-bundle', '.ds-sync', '.design-sync/.lib', '.design-sync/.cache']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

@@ -97,12 +97,14 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
   0.93 MB thirty days earlier), downloads 549.63 MB (largest day about 80 MB),
   connections 4 at most. Against the free plan (1 GB, 10 GB a month, 100): 0.15%,
   5.5%, 4%. About 15 whole-database loads a day, so the plan's download limit is
-  reached at about 22 MB, roughly three years off at this rate. `REFACTOR_LOG.md`
-  v18.5.0 has the table and DEV's node-by-node sizes. Not read: the peak-load graph.
+  reached at about 22 MB, roughly three years off at this rate.
+  `REFACTOR_LOG_ARCHIVE.md`, v18.5.0, has the table and DEV's node-by-node sizes.
+  Not read: the peak-load graph.
 
 - **Firebase 13 and rules-unit-testing 6, together (#36).** After go-live (Patryk), with
-  a tablet check. firebase 13.1 pins the same `@grpc/grpc-js` `~1.9.0`, so it does not
-  clear that package's two advisories (`npm audit` counts them as five packages).
+  a tablet check. **Take 13.5 or later**: it is the first with a fixed `@grpc/grpc-js`
+  (`~1.14.7`; 13.4 still pins `~1.9.0`), which clears that package's two advisories,
+  the five high ones `npm audit` counts (2026-12-24).
 
 - **Make `InboxPanel.onKey` a table (#32).** Complexity 60 on 2026-12-22 (56 on 2026-10-30). The `lib/shortcuts.js`
   pattern, after go-live.

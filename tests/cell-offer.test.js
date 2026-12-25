@@ -15,6 +15,7 @@ import { CELL_MINS, DRAG_SLOP, cellAt, cellOffer, dragAxis, draggedStart, nextFr
 import { draftRefusal, timeRefusal } from "../src/lib/booking-save.js";
 import { toTime, lastStartMins } from "../src/lib/booking-logic.js";
 import { setWeekHours, setHourExceptions, setTurnBuffer, DEFAULT_WEEK_HOURS, hoursFor } from "../src/lib/constants.js";
+import { timelineCode } from "./timeline-source.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const code = (p) => stripComments(readFileSync(join(ROOT, p), "utf8")).join("\n");
@@ -221,7 +222,7 @@ describe("N on a focused block opens the cell's door, or the plain form", () => 
     expect(fn).toContain("if(at) newAtCell(at.tableId,at.time); else openNew();");
   });
   it("the block says which row it stands on, and an Unplaced block says none", () => {
-    const view = code("components/TimelineView.jsx");
+    const view = timelineCode();
     expect(view).toContain("data-tbl={leaving || homeTable == null ? undefined : homeTable}");
   });
 });

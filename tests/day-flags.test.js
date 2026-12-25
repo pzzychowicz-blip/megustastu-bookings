@@ -1,11 +1,10 @@
 // tests/day-flags.test.js — v19.0.0 (Patryk): the flags of a day's blocks, explained
 // under the Timeline's grid, only those a booking of the day carries.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import { dayFlagsOf, railFlagsOf, hasNoteCorner, RAIL_KEYS } from "../src/components/blockFlags.jsx";
 import { INDOOR, OUTDOOR } from "../src/lib/constants.js";
 import { identityKey } from "../src/lib/customers.js";
-import { stripComments } from "../scripts/strip-comments.mjs";
+import { timelineCode } from "./timeline-source.js";
 
 const at = (id, extra) => Object.assign({ id, name: id, phone: "+3460000000" + id.length, status: "confirmed", size: 2, tables: [OUTDOOR[0].id || OUTDOOR[0]], history: [] }, extra);
 const noTags = () => "";
@@ -75,13 +74,14 @@ describe("the note corner", () => {
 });
 
 describe("the Timeline's legend", () => {
-  const tv = stripComments(readFileSync(new URL("../src/components/TimelineView.jsx", import.meta.url), "utf8")).join("\n");
+  const tv = timelineCode();
   it("the block and the legend ask one predicate, of one tag line", () => {
     expect(tv).toContain("const hasNote = hasNoteCorner(b, tags);");
     expect(tv.split("tags={tagLine(bookingTags(b, guestTags, tagList))}").length - 1).toBe(2);
   });
   it("draws them after the pills, of every booking drawn that day, at the legend's size", () => {
-    expect(tv).toMatch(/\{legendEls\}\s*(\{\s*\}\s*)?<FoldRows key=\{date \+ \(bookingsReady \? "" : "\|loading"\)\} items=\{dayFlagsOf\(day, nsMap, warnings, clashes, \(b\) => tagLine\(bookingTags\(b, guestTags, tagList\)\)\)\} idOf=\{\(f\) => f\.id\} gap=\{8\}>/);
+    expect(tv).toMatch(/\{legendEls\}\s*(\{\s*\}\s*)?<FoldRows key=\{flagsKey\} items=\{flags\} idOf=\{\(f\) => f\.id\} gap=\{8\}>/);
+    expect(tv).toMatch(/<TimelineKey [^>]*flagsKey=\{date \+ \(bookingsReady \? "" : "\|loading"\)\}\s*flags=\{dayFlagsOf\(day, nsMap, warnings, clashes, \(b\) => tagLine\(bookingTags\(b, guestTags, tagList\)\)\)\} \/>/);
     expect(tv).toMatch(/fontSize: sz\.legend, color: S\.muted, paddingRight: 4 \}\}>\s*\{f\.icon\}\s*\{f\.legend\}/);
   });
 });
