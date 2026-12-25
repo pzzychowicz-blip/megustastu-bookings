@@ -235,6 +235,6 @@ describe("the places that carry it out", () => {
     expect(ask, "before the stub is written").toBeLessThan(ROLES.indexOf('update(ref(db, "roles"), { [uid]: stamped })'));
   });
   it("BookingApp runs it on a PIN device, locked or not", () => {
-    expect(appCode()).toContain("usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid});");
+    expect(appCode()).toContain("usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid,say:setWriteWarning});");
   });
 });

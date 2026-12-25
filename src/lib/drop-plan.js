@@ -350,8 +350,9 @@ export function planDrop(ctx){
     // An already-locked booking therefore keeps its lock on its NEW tables;
     // an ordinary confirmed booking comes out unlocked, which is the ask.
     const otherLocked=!!other._locked,otherManual=!!other._manual;
-    return {transform:function(prev){return prev.map(function(b){
-      if(b.id===id) return Object.assign({},b,{tables:newSrc,_manual:true,_locked:true,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+other.name+" ("+(cur.join("+")||"none")+" → "+newSrc.join("+")+")",user)])});
+    const line="swapped tables with "+other.name+" ("+(cur.join("+")||"none")+" → "+newSrc.join("+")+")";
+    return {transform:function(prev){const swaps=prev.some(function(b){return b.id===other.id&&givesTables(b);});return prev.map(function(b){
+      if(b.id===id) return Object.assign({},b,{tables:newSrc,_manual:true,_locked:true,_conflict:false,history:(b.history||[]).concat([histEntry(swaps?line:"moved to "+newSrc.join("+")+" (drag)",user)])});
       // v19.3.0: unless it has sat down since, on a replay (`givesTables`).
       if(b.id===other.id&&givesTables(b)) return Object.assign({},b,{tables:newOther,_manual:otherManual,_locked:otherLocked,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+src.name+" ("+(other.tables||[]).join("+")+" → "+newOther.join("+")+")",user)])});
       return b;

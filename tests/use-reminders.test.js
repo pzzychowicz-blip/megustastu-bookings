@@ -127,6 +127,7 @@ describe("writing a reminder", () => {
     expect([hook.now.editor.draft.text, hook.now.editor.refused, warn.mock.calls]).toEqual(["bread", NOT_LOADED_REMINDERS, []]);
     wifiOn(b.server);
     await pass(3000);
+    expect(hook.now.editor.refused, "gone once they are loaded").toBe("");
     await hook.run((h) => h.saveReminderFromEditor());
     await pass(100);
     expect([hook.now.editor, stored().map((r) => r.text)]).toEqual([null, ["bins", "bread"]]);

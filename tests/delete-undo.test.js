@@ -346,7 +346,7 @@ describe("an Undo, and what another device has done since", () => {
         undoInfo: { snapshots: undoSnapshots(list, post), primaryId: "a", kind: "move" }, getUser: () => ME, today: todayStr(), nowMins: NOW,
         bookings: onScreen ? onScreen(post) : post,
         saveBookings: (next, silent, report) => { next(found ? found(post) : env.bookings); did.push(["save", silent, Object.keys(report)]); return !held; },
-        dropUndo: () => did.push("pill down"), flashDragMsg: (t) => did.push(t), setViewDate: (d) => did.push(["day", d]),
+        dropUndo: () => did.push("pill down"), flashDragMsg: (t) => did.push(t), todayStr, nowMinutes: () => NOW, setViewDate: (d) => did.push(["day", d]),
         wa: { undoMovedReply: (id, b) => did.push(["reply", id, b.tables.join()]) },
       };
       compiler({ "delete-undo": undoLib })(APP_UNDO, [liftFunction(APP_UNDO, "undoLastAction")], env).undoLastAction();
@@ -626,9 +626,17 @@ describe("the wiring", () => {
       expect(plan.refusal()).toBe("");
     } finally { vi.useRealTimers(); setHourExceptions({}); }
   });
+  it("an Undo that waited gives a seated party the length it has by then", () => {
+    const was = sanitize(bk("a", "18:00", ["3"], { status: "seated", duration: 60, originalDuration: 60 }));
+    const left = { ...was, duration: 90, customDur: 90 }, grown = { ...left, duration: 140, customDur: 140 };
+    const plan = planUndo({ info: { snapshots: undoSnapshots([was], [left]), primaryId: "a", kind: "edit" }, getUser: () => "u@x",
+      today: TODAY, nowMins: 20 * 60, clock: () => ({ today: TODAY, nowMins: 20 * 60 + 20 }), stamp });
+    plan.transform([left]);
+    expect(plan.report.replayRefusal([grown])).toBe(null);
+  });
   it("undoLastAction asks planUndo and never re-places the day", () => {
     const body = slice("functionundoLastAction(", "functionmanualAssign(");
-    expect(body).toContain("constplan=planUndo({info:undoInfo,getUser:getUser,today:today,nowMins:nowMins});");
+    expect(body).toContain("constplan=planUndo({info:undoInfo,getUser:getUser,today:today,nowMins:nowMins,clock:function(){constat=newDate();return{today:todayStr(at),nowMins:nowMinutes(at)};}});");
     expect(body).not.toContain("bookingsAfterAction(");
   });
 });

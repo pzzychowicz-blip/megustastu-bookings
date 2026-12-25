@@ -65,8 +65,8 @@ describe("a booking another device changed meanwhile", () => {
   const theirs = (o) => ({ ...a, ...o, updatedAt: 300, history: a.history.concat([line("theirs", 40, "ben@mgt.test")]) });
 
   it("keeps both changes where they are about different things", () => {
-    const r = applyKept([theirs({ size: 5, status: "seated" })], entry([a], [change(a, { notes: "window", tables: ["7"] })], "a"));
-    expect(r.list[0]).toMatchObject({ size: 5, status: "seated", notes: "window", tables: ["7"], updatedAt: 300 });
+    const r = applyKept([theirs({ size: 5 })], entry([a], [change(a, { notes: "window", tables: ["7"] })], "a"));
+    expect(r.list[0]).toMatchObject({ size: 5, notes: "window", tables: ["7"], updatedAt: 300 });
     expect(r.list[0].history.map((h) => h.action)).toEqual(["created", "theirs", "changed"]);
     expect(r.told).toEqual([]);
   });
@@ -111,6 +111,25 @@ describe("a booking another device changed meanwhile", () => {
     const e = entry([a, b], [change(a, { size: 4, tables: ["3"] }), { ...b, tables: ["7"] }], "a");
     const r = applyKept([a, { ...b, ...there, updatedAt: 300 }], e);
     expect([r.list[0].tables, r.list[1].tables, r.list[1].status, r.told]).toEqual([["3"], ["3"], there.status || "confirmed", []]);
+  });
+  it.each(["seated", "completed", "cancelled"])("a party %s since is not moved by a late change, whose rest goes in, and that is said", (status) => {
+    const there = theirs({ status });
+    const r = applyKept([there], entry([a], [change(a, { tables: ["7"], _locked: true, notes: "window" })], "a"));
+    expect(r.list[0]).toMatchObject({ status, tables: a.tables, _locked: false, notes: "window" });
+    expect(say(r)).toEqual([expect.stringMatching(/^Ana, 20:00: tables stayed /)]);
+    const later = applyKept([there], entry([a], [change(a, { time: "21:00", scheduledTime: "21:00" })], "a"));
+    expect(later.list[0]).toMatchObject({ time: "20:00", scheduledTime: "20:00" });
+  });
+  it("Reshuffle and unlock, sent late, leaves a party that has sat down since where it sits", () => {
+    const e = entry([a], [change(a, { tables: ["7"] }, "unlocked by Reshuffle")]);
+    const there = { ...a, status: "seated", updatedAt: 300 };
+    expect(applyKept([there], e).list[0]).toEqual(there);
+    expect(applyKept([a], e).list[0].tables).toEqual(["7"]);
+  });
+  it("a swap whose other party stayed does not say in the history that it was all saved", () => {
+    const b = row("b", { name: "Ben", tables: ["3"] });
+    const e = entry([a, b], [change(a, { tables: ["3"] }, "swapped tables with Ben"), change(b, { tables: ["7"] })], "a");
+    expect(applyKept([a, { ...b, status: "seated", updatedAt: 300 }], e).list[0].history.at(-1).action).toBe("swapped tables with Ben" + PARTLY);
   });
   // The other party of a swap has a line of its own, and the same holds of it.
   it.each(["seated", "completed", "cancelled"])("the other party of a swap stays where it was once it is %s, and no line says it moved", (status) => {

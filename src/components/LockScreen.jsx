@@ -65,6 +65,7 @@ import { isPause, blockedLine } from "../lib/pin-status";
 import { backFrom, needsThemHere, emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
 import { mainSignInGoes } from "../lib/pin-roster";
 import { unsentState } from "../lib/outbox-store";
+import { afreshText } from "../lib/leave";
 import { lockReasonText } from "../lib/session-lock";
 import { setLockKeyHandler } from "../lib/lock-keys";
 import { markArmed, armSettled } from "../lib/arm-guard";
@@ -115,7 +116,7 @@ export default function LockScreen({ state, user, online, draft }) {
   const [msg, setMsg] = useState("");
   // The wrong try that started a pause: heard, not drawn (PinStatus.jsx).
   const [heard, setHeard] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(afreshText);
   const [shakeKey, setShakeKey] = useState(0);
   // The keys act on what is on screen NOW, so the view, the digits and "a
   // check is running" are refs that change the moment they do, as well as

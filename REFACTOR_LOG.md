@@ -3087,3 +3087,15 @@ Save has kept the window and its text since then, and the reason stood in the re
 buttons, in the booking form's words (`NOT_LOADED_REMINDERS`); Save can be pressed again, and the next change to the reminder takes it away.
 
 *Gate (commit 72):* main entry 620.50 kB / 192.03 kB gz, 6610 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 73 — the review of commits 63 to 72.** `/code-review medium`, read twice: eight points, all fixed here, each with its test but the leaver's.
+- **A late move does not take a party from where it has sat down since.** Commit 70 held the other party of a swap; the party moved itself was
+  still put on the new table, or the new hour. It is refused and the strip says so (`movedRefusal`), unless the seating was this device's own, a tap
+  after the move. From a closed app the rest of the change goes in and the seat stays (`applyKept`), "Reshuffle and unlock" included.
+- **The history does not call it a swap** where the other party stayed.
+- **An Undo that waited** compares lengths by the clock as it is then (`clock`, `planUndo`), so a stay that grew is not somebody's change.
+- **Somebody removed in People** takes what they had not sent off a PIN device with them, and the strip says whose is lost (`lostText`).
+- **A page that starts again in the middle of an unlock** says so on the lock screen (`afreshText`, commit 66's own).
+- The reminder window's "not loaded yet" goes when they have loaded; a table block's shortest bar ends on the grid too.
+
+*Gate (commit 73):* main entry 622.01 kB / 192.59 kB gz, 6618 tests, lint ✖ 58 (0 errors), check:style OK.

@@ -235,6 +235,22 @@ export function goneRefusal(id,list){
   return function(prev){return (prev||[]).some(function(x){return x.id===id;})?null:message;};
 }
 
+// …and of a MOVE (another table, another hour), which a party that has sat down or left since
+// does not take (v19.3.0): it is where it is. Asked of where it stood at the press: a row that
+// is already where the move put it is this device's own, seated a tap later.
+export function movedRefusal(id,list){
+  const gone=goneRefusal(id,list),was=(list||[]).find(function(x){return x.id===id;});
+  const place=function(b){return [b.date,b.scheduledTime,(b.tables||[]).slice().sort().join("|")].join(" ");};
+  return function(prev){
+    const no=gone(prev);
+    if(no||!was||!givesTables(was)) return no;
+    const b=prev.find(function(x){return x.id===id;});
+    if(givesTables(b)||place(b)!==place(was)) return null;
+    const who=[b.name,b.time].filter(Boolean).join(", ")||"a booking";
+    return "The move of "+who+" was not saved: it has been "+(b.status==="seated"?"seated":b.status)+" since.";
+  };
+}
+
 // v19.0.3 /code-review: the guest's data was removed while this form was open.
 // "+ N earlier" opens Settings → Customers OVER the form, where Delete customer
 // anonymises every booking of theirs, this one included, and the form under it

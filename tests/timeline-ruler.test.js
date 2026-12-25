@@ -176,12 +176,16 @@ describe("a table block's bar ends where the grid ends (v19.3.0)", () => {
     expect(at("14:00", "16:00")).toEqual({ from: 14 * 60, to: 16 * 60 });
     expect(at("", "", { allDay: true })).toEqual({ from: 13 * 60, to: 23 * 60 });
   });
+  it("the shortest bar drawn is taken from before the end", () => {
+    expect(barSpan({ from: "22:59", to: "23:59" }, 13 * 60, 23 * 60, 3)).toEqual({ from: 23 * 60 - 3, to: 23 * 60 });
+    expect(barSpan({ from: "13:00", to: "13:01" }, 13 * 60, 23 * 60, 3)).toEqual({ from: 13 * 60, to: 13 * 60 + 1 });
+  });
   it("and one wholly outside it draws none", () => {
     expect(at("09:00", "12:00")).toBe(null);
     expect(at("23:15", "23:45")).toBe(null);
     expect(at("junk", "23:45")).toBe(null);
   });
   it("the bar asks it", () => {
-    expect(timelineCode()).toContain("barSpan(bl, OPEN * 60, GRID_CLOSE * 60)");
+    expect(timelineCode()).toContain("barSpan(bl, OPEN * 60, GRID_CLOSE * 60, totalMins * 0.005)");
   });
 });

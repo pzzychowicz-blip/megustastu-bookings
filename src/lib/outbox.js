@@ -49,14 +49,14 @@ export function rowsBetween(prev, next) {
 // `things` are the columns that say one thing between them. Changed in different columns
 // of one thing, both changes stand; the same column in both, and the whole thing stays
 // theirs. → {row, clashes}, `clashes` the things that stayed.
-function mergeColumns(things, value, base, mine, now, live) {
+function mergeColumns(things, value, base, mine, now, live, stays) {
   const alike = function (k, a, b) { return value(a[k]) === value(b[k]); };
   const was = live(base), here = live(mine), there = live(now);
   const back = {}, clashes = [];
   things.forEach(function (keys) {
     const changed = keys.filter(function (k) { return !alike(k, base, mine) && !alike(k, here, there); });
     if (!changed.length) return;
-    if (changed.some(function (k) { return !alike(k, base, now) && !alike(k, was, there); })) { clashes.push(keys); return; }
+    if ((stays && stays(keys)) || changed.some(function (k) { return !alike(k, base, now) && !alike(k, was, there); })) { clashes.push(keys); return; }
     changed.forEach(function (k) { back[k] = mine[k]; });
   });
   return { back: back, clashes: clashes };
@@ -78,6 +78,8 @@ export const PARTLY = " (sent later, not all of it saved)";
 // So does the other party of a swap (`along`), which has a line, once it has sat down or
 // gone since: as in `releaseSwapped`, where the app was never closed.
 const CHOSEN_FOR = ["date", "time", "size", "status", "preference", "preferredTables"];
+// …and where and when it sits, which its own move does not change either by then.
+const SEAT = ["date", "tables"];
 const NOT_THE_SEAT = UNDO_THINGS.filter(function (keys) { return keys.indexOf("tables") < 0 && keys.indexOf("duration") < 0; });
 function chosenAnew(base, now) {
   return plannedDuration(base) !== plannedDuration(now) || CHOSEN_FOR.some(function (k) { return undoValue(base[k]) !== undoValue(now[k]); });
@@ -86,7 +88,7 @@ function chosenAnew(base, now) {
 function whoIs(b) { return (b && [b.name, b.time].filter(Boolean).join(", ")) || "a booking"; }
 
 // → {row, told?}: the row as it should be now (null: gone), and what has to be said.
-function bookingRow(r, stored, live, along) {
+function bookingRow(r, stored, live, along, unswapped) {
   if (!r.base) return { row: stored || r.mine };           // a new one, or it had arrived
   const base = sanitize(r.base, r.id);
   const mine = r.mine ? sanitize(r.mine, r.id) : null;
@@ -100,9 +102,10 @@ function bookingRow(r, stored, live, along) {
   }
   // The server had taken it and only its answer was lost.
   if (lines.length && !linesBeside(lines, now.history).length) return { row: stored };
-  const stays = along && givesTables(base) && !givesTables(now);
-  if (stays) lines = [];
-  const m = mergeColumns(!lines.length && chosenAnew(base, now) ? NOT_THE_SEAT : UNDO_THINGS, undoValue, base, mine, now, live);
+  const sat = givesTables(base) && !givesTables(now);
+  if (sat && along) lines = [];
+  const m = mergeColumns(!lines.length && chosenAnew(base, now) ? NOT_THE_SEAT : UNDO_THINGS, undoValue, base, mine, now, live,
+    function (keys) { return sat && SEAT.indexOf(keys[0]) >= 0; });
   const clashes = m.clashes.filter(function (keys) {
     const key = keys[0];
     const both = JOINED.indexOf(key) >= 0 ? joinOf(key)(base, mine, now) : null;
@@ -111,7 +114,7 @@ function bookingRow(r, stored, live, along) {
   });
   // Nothing of it is left to write, and nobody to tell.
   if (!Object.keys(m.back).length && !lines.length) return { row: stored };
-  const said = clashes.length ? lines.map(function (h) { return Object.assign({}, h, { action: h.action + PARTLY }); }) : lines;
+  const said = clashes.length || unswapped ? lines.map(function (h) { return Object.assign({}, h, { action: h.action + PARTLY }); }) : lines;
   const row = Object.assign({}, now, m.back, { history: now.history.concat(said) });
   // A party the Optimiser moved along with somebody's change is nobody's change, and it
   // has no line of its own: where that clashes, the other device's floor simply stands.
@@ -164,8 +167,13 @@ export function applyKept(list, entry, live) {
   const about = entry.subject != null && entry.rows.find(function (r) { return r.id === entry.subject; });
   if (about && about.base && about.mine && !by[about.id]) return { list: list, told: [{ what: "gone", row: about.base }] };
   let moved = false;
+  const other = function (r) { return r.id !== entry.subject; };
+  const unswapped = entry.node === "bookings" && entry.rows.some(function (r) {
+    const now = by[r.id];
+    return other(r) && r.base && r.mine && now && givesTables(r.base) && !givesTables(now) && linesBeside(r.mine.history, r.base.history).length > 0;
+  });
   entry.rows.forEach(function (r) {
-    const stored = by[r.id] || null, a = rule(r, stored, live || plain, entry.subject != null && r.id !== entry.subject);
+    const stored = by[r.id] || null, a = rule(r, stored, live || plain, other(r), unswapped);
     if (a.told) told.push(a.told);
     if (a.row !== stored) { moved = true; out[r.id] = a.row; }
   });
@@ -214,6 +222,10 @@ export function reconnectText(waiting, sent) {
 // Somebody else's, on a shared device: they go out under the name they were made in.
 export function othersText(others) {
   return others.map(function (o) { return changes(o.n) + " made by " + o.name + " on this device" + verb(o.n, "has", "have") + " not been sent. " + (o.n === 1 ? "It goes" : "They go") + " when " + o.name + " signs in here."; }).join(" ");
+}
+// Somebody removed in People, taken off a PIN device with what only they could send.
+export function lostText(name) {
+  return "Some changes made here by " + name + " had not been sent, and are lost: " + name + " was removed in People.";
 }
 export function logoutText(n) {
   return changes(n) + verb(n, "has", "have") + " not been sent yet. If you log out now, " + (n === 1 ? "it is" : "they are") + " lost.";

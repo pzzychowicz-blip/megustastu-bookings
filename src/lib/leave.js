@@ -47,8 +47,17 @@ export function startsAfresh(user) {
   last = uid; gap = owed = false;
   if (!spent && !held) return false;
   goOffline(db);
+  try { sessionStorage.setItem(AFRESH, String(Date.now())); } catch { /* it is only a sentence */ }
   window.location.reload();
   return true;
+}
+// Why a PIN device is at its lock screen again, for whoever had just unlocked it: "" but for
+// the minute after such a start.
+const AFRESH = "mgt-afresh";
+export function afreshText() {
+  let at = 0;
+  try { at = Number(sessionStorage.getItem(AFRESH)) || 0; } catch { /* storage switched off */ }
+  return at && Date.now() - at < 60000 ? "The app had to start again. Please unlock once more." : "";
 }
 // The SDK answers this one at once, from what it knows.
 function connected() {

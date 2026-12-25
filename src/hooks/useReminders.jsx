@@ -143,9 +143,10 @@ export function useReminders({ nowMins, today, setWriteWarning, reminderEditor, 
       remindersRef.current=arr;
       setReminders(arr);
       remindersLoaded.current=true;
+      setReminderEditor(function(e){return e&&e.refused?Object.assign({},e,{refused:""}):e;});
     },dbError("reminders"));
     return unsub;
-  },[]);
+  },[setReminderEditor]);
   useEffect(function(){
     const unsub=onValue(ref(db,"reminderFires"),function(snap){
       const val=snap.val();

@@ -227,10 +227,10 @@ function ClashBands({ spans, totalMins, twoLine, date, quiet }) {
 }
 
 function BlockBar({ bl, totalMins, sz }) {
-  const at = barSpan(bl, OPEN * 60, GRID_CLOSE * 60);
+  const at = barSpan(bl, OPEN * 60, GRID_CLOSE * 60, totalMins * 0.005);
   if (!at) return null;
   const left = pct(at.from);
-  const w = Math.max(((at.to - at.from) / totalMins) * 100, 0.5) + "%";
+  const w = ((at.to - at.from) / totalMins) * 100 + "%";
   return (
     <div style={{
       position: "absolute", top: 1, height: sz.rowH - 4 + "px",

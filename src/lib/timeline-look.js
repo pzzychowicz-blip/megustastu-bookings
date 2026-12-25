@@ -151,9 +151,10 @@ export const OUT_GAP = 8;
 // on the grid (`openM` to `endM`). It may be stored to any time ("until 23:59" on a day that
 // closes at 22:00), and a bar past the grid's end made the grid scroll further than its
 // ruler, so at the far right every hour label stood over another hour (v19.3.0).
-export function barSpan(bl, openM, endM) {
+// `least` is the shortest a bar may be drawn, taken from before its end.
+export function barSpan(bl, openM, endM, least = 0) {
   if (!isReadableBlock(bl)) return null;
   const from = bl.allDay ? openM : Math.max(toMins(bl.from), openM);
   const to = bl.allDay ? endM : Math.min(toMins(bl.to), endM);
-  return to > from ? { from, to } : null;
+  return to > from ? { from: Math.min(from, Math.max(openM, to - least)), to } : null;
 }

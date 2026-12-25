@@ -254,7 +254,9 @@ function lateWords(stuck){
 // created since the action now collides, the v15.6.1 reconciliation effect
 // resolves it — the same path that handles offline merges.
 //
-// ctx: {info, getUser, today, nowMins, stamp?}  (`getUser` is asked only when there
+// `clock` (v19.3.0): that reading as it is by then, for an Undo sent again later. A stay has
+// grown meanwhile, and read as changed by somebody else.
+// ctx: {info, getUser, today, nowMins, clock?, stamp?}  (`getUser` is asked only when there
 //      is something to undo, as it was)
 // → null            nothing to undo
 // → {transform}     the list with the action taken back, or the list itself when it
@@ -264,13 +266,15 @@ function lateWords(stuck){
 //    report         `saveBookings`': an Undo that waited is asked again, of newer data
 const UNDO_NOTES={delete:BROUGHT_BACK,edit:"edit undone",move:"move undone",assign:"table change undone"};
 export function planUndo(ctx){
-  const info=ctx.info,today=ctx.today,nowMins=ctx.nowMins;
+  const info=ctx.info;
   const histEntry=ctx.stamp||defaultHistEntry;
   if(!info||!info.snapshots||!info.snapshots.length) return null;
   const user=ctx.getUser();
   const note=UNDO_NOTES[info.kind]||"cancellation undone";
   const first=info.snapshots.find(function(s){return s.id===info.primaryId;})||info.snapshots[0];
+  let pressed=false;   // the first run is the press, on the app's own reading
   const run=memoByPrev(function(prev){
+    const at=pressed&&ctx.clock?ctx.clock():ctx,today=at.today,nowMins=at.nowMins;
     const live=function(b){return syncLiveDurations([b],today,nowMins)[0];};
     // Only the booking the user acted on gets a history entry — the others
     // were moved by the optimizer, not by a user action, and the original
@@ -283,7 +287,7 @@ export function planUndo(ctx){
     transform:function(prev){last=run(prev);return last.list;},
     refusal:function(){return last&&last.stuck?stuckWords(last.stuck,user):"";},
     party:function(){return (last&&last.list.find(function(b){return b.id===first.id;}))||first.before;},
-    report:{subject:info.primaryId,replayRefusal:function(prev){const stuck=run(prev).stuck;return stuck?lateWords(stuck):null;}},
+    report:{subject:info.primaryId,replayRefusal:function(prev){pressed=true;const stuck=run(prev).stuck;return stuck?lateWords(stuck):null;}},
   };
 }
 

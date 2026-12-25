@@ -82,7 +82,7 @@ import { undismissedClashes, clashByBooking, clashSpansByTable } from "./lib/cla
 import { draftFromBooking } from "./lib/booking-fields";
 // v18.3.4: the booking form's two saves as pure plans, the memo every save
 // transform shares.
-import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE, ERASED_REFUSAL } from "./lib/booking-save";
+import { applyEdit, buildBooking, memoByPrev, againDraft, goneRefusal, movedRefusal, DELETED_NOW, pickedRefusal, draftForSave, draftRefusal, formSeatClash, kitchenAsk, waitlistEntry, WAITING_GONE, ERASED_REFUSAL } from "./lib/booking-save";
 import { normalizePhone, guestTagMap, customerTagTap, GUEST_TAGS_UPDATED } from "./lib/customers";
 // v19.3.0 (#2): two devices, one booking. The open edit form follows what another device
 // changed and Save asks where both changed one thing; the rules are lib/draft-merge.js.
@@ -453,7 +453,7 @@ import { PlanView } from "./components/PlanView"; // v17.0.0: the floor-plan vie
 import { DaySheet } from "./components/DaySheet";
 import { useWindowAtTop } from "./hooks/useWindowAtTop";
 import { useReshuffleSuggest } from "./hooks/useReshuffleSuggest";
-import { todayStr, stepDate, formatDay } from "./lib/day";
+import { todayStr, nowMinutes, stepDate, formatDay } from "./lib/day";
 // v18.15.0: the header's "whose clock is this" note.
 import { zoneNote, offsetLabel } from "./lib/time-zones";
 import { onPrintEnd, printOrReport, PRINT_IGNORED_TEXT } from "./lib/print-end";
@@ -2512,7 +2512,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v19.0.0 phase 6: a PIN device's people kept in step with People. Somebody
   // People listed and lists no more (an admin removed them) is taken off the
   // device, locked or not, so they cannot unlock it (lib/pin-roster.js).
-  usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid});
+  usePinRoster({on:!!pinOn,ready:rolesReady,roles:roles,uid:uid,say:setWriteWarning});
 
   // ── v17.3.5: doSave split (de-monolith #3) ────────────────────────────────────────
   // The 199-line doSave was split for maintainability (the tech-debt plan's
@@ -2621,7 +2621,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // another device, the "Couldn't save" banner names it (`goneRefusal`).
   // Without it the replay wrote nothing and said nothing. Not for a delete,
   // which that leaves done, or an undo, which brings its own (`planUndo`).
-  function goneReport(id){return {subject:id,replayRefusal:goneRefusal(id,bookings)};}
+  function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings)};}
   // What the landing of a booking sets off. `after` is what its save kept beside it: a new
   // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
   // then `row` is the booking {before, after} the write. Each step does nothing the second
@@ -2894,7 +2894,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function reassignBooking(id){if(refused("bookingAssign",Object.assign({again:later("reassignBooking",id)},askAbout(id))))return;
     const plan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});
     if(plan.refuse){flashRefusal(plan.refuse);return;}
-    const ok=saveBookings(plan.transform,false,goneReport(id));
+    const ok=saveBookings(plan.transform,false,goneReport(id,true));
     if(ok) flash();
   }
   // ── Timeline drag & drop ───────────────────────────────────────────────────
@@ -3017,7 +3017,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function saveMove(transform,id,kind,sentence,quiet,plan){
     clearRefusal();   // at the press: one raised before the write lands answers a later one
     const move=withUndoDelta(transform,undoDelta);
-    const ok=saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:function(){
+    const ok=saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id,true),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:function(){
       const delta=move.delta();
       if(!delta.length){if(quiet)quiet();return;}
       const own=delta.find(function(s){return s.id===id;})||{};
@@ -3603,7 +3603,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // since. It is asked of the day on screen before anything is written, and answers again
   // for the list the write found, which can be a frame newer.
   function undoLastAction(){
-    const plan=planUndo({info:undoInfo,getUser:getUser,today:today,nowMins:nowMins});
+    const plan=planUndo({info:undoInfo,getUser:getUser,today:today,nowMins:nowMins,clock:function(){const at=new Date();return {today:todayStr(at),nowMins:nowMinutes(at)};}});
     if(!plan) return;
     plan.transform(bookings);
     const ok=!plan.refusal()&&saveBookings(plan.transform,false,plan.report);
