@@ -301,6 +301,11 @@ describe("a column of dates is as wide as its widest date", () => {
   it("the Activity log: 54px or 84", () => {
     expect(read("components/ActivityLogModal.jsx")).toMatch(/const dateCol = showDate && shown\.some\(function \(r\) \{ return showsYear\(localDay\(r\.at\)\); \}\) \? 84 : 54;/);
   });
+
+  // v19.3.0: at 375px the words had 36px beside the columns, with "Automatic" over them.
+  it("the Activity log: the words take a line of their own where the columns leave them none", () => {
+    expect(read("components/ActivityLogModal.jsx")).toMatch(/flexWrap: "wrap", columnGap: SP\.base, rowGap: SP\.hair, alignItems: "baseline",[\s\S]{0,1400}?<span style=\{\{ flex: "1 1 160px", minWidth: 0, fontSize: T\.body, color: S\.text \}\}>/);
+  });
 });
 
 // v18.2.0 phase 65 (Patryk): the printed Day sheet's file must carry its date.

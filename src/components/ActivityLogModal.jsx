@@ -434,8 +434,10 @@ export function ActivityLogModal({
             const named = !live && r.subject && r.subject.name ? r.subject.name : null;
             const goneName = named && customerNames[String(named).toLowerCase()] ? named : null;
             return (
+              // v19.3.0: the words take a line of their own where the columns leave them no room.
+              // On a phone they were a sliver beside the name, with "Automatic" over them.
               <div key={r.id} style={{
-                display: "flex", gap: SP.base, alignItems: "baseline",
+                display: "flex", flexWrap: "wrap", columnGap: SP.base, rowGap: SP.hair, alignItems: "baseline",
                 padding: "6px 8px", borderRadius: R.inset,
                 borderBottom: "1px solid var(--border-soft)",
               }}>
@@ -450,7 +452,7 @@ export function ActivityLogModal({
                 <span title={r.email} style={{ fontSize: T.micro, color: S.muted, minWidth: 76, overflow: "hidden", textOverflow: "ellipsis" }}>
                   {personOf(r.email, roles)}
                 </span>
-                <span style={{ flex: 1, minWidth: 0, fontSize: T.body, color: S.text }}>
+                <span style={{ flex: "1 1 160px", minWidth: 0, fontSize: T.body, color: S.text }}>
                   {live || goneName ? (
                     <button /* @no-lift a sentence-wide row: .mgt-ac-row tints it through --row-bg */
                       type="button"

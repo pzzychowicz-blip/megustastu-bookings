@@ -2780,3 +2780,9 @@ v18.20.0 is in `REFACTOR_LOG_ARCHIVE.md` now, closed; this file starts at v19.0.
   say the archive now (`src/App.jsx`'s version list, `src/CLAUDE.md`, ROADMAP, SECURITY). The root `CLAUDE.md` says how to search both.
 
 *Gate (commit 42):* main entry 616.98 kB / 190.61 kB gz, 6532 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 44 — the activity log reads on a phone.** Older than this version, found while every window was measured for #10. At 375px a
+row's date, time and name left the words 36px, so a sentence stood eight lines tall with "Automatic" drawn over its end; at 320 it ran
+off the screen. The words take a line of their own now where the columns leave them under 160px. On the tablet an entry looks as it did.
+
+*Gate (commit 44):* main entry 617.28 kB / 190.76 kB gz, 6535 tests, lint ✖ 58 (0 errors), check:style OK.
