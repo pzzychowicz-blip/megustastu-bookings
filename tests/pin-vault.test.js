@@ -23,7 +23,7 @@ const fb = vi.hoisted(() => {
   return { state, mainOptions, mainAuth, user };
 });
 
-vi.mock("../src/firebase", () => ({ auth: fb.mainAuth }));
+vi.mock("../src/firebase", () => ({ auth: fb.mainAuth, db: { app: { name: "[DEFAULT]" } } }));
 vi.mock("firebase/app", () => ({
   initializeApp: (options, name) => {
     const app = { name, options, deleted: false };
@@ -749,7 +749,8 @@ describe("PIN management (phase 6)", () => {
   it("signs the MAIN app out when asked, and only then", async () => {
     fb.mainAuth.currentUser = fb.user("uidA", "a@x.es");
     await signOutMain();
-    expect(fb.state.calls).toEqual([["signOut", "[DEFAULT]"]]);
+    // Its row on the devices list goes with the connection, so that is dropped first.
+    expect(fb.state.calls.map((c) => c[0] + " " + c[1])).toEqual(["goOffline [DEFAULT]", "signOut [DEFAULT]", "goOnline [DEFAULT]"]);
     expect(fb.mainAuth.currentUser).toBeNull();
   });
   it("words each way Add someone's sign-in fails, in the login screen's words", () => {

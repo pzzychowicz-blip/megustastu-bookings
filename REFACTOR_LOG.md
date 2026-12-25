@@ -2891,3 +2891,12 @@ other window's changes too. When the other had sent its own, this one took it of
 1 change sent." never came here, then or after any later cut, until the page was opened again.
 
 *Gate (commit 53):* main entry 618.53 kB / 191.24 kB gz, 6566 tests, browser flows 17, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 54 — a device that logs out is off the devices list at once.** Older than this version. The row that says a device is connected is
+taken away by that device, or by the server when the connection drops. Log out did neither: the row was removed after the sign-in had gone,
+the rules take nothing from nobody, and the connection stayed up for the login screen. So a tablet somebody had just signed out of stood as
+connected for 150 seconds more, which is what one reads before locking a tablet from another room.
+- **The connection is dropped before the sign-in goes** (`logOut`, `lib/leave.js`), and opened again behind the login screen. A person taken
+  off a PIN device goes the same way.
+
+*Gate (commit 54):* main entry 618.67 kB / 191.36 kB gz, 6566 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.

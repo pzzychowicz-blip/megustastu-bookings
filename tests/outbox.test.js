@@ -186,9 +186,9 @@ describe("App", () => {
   const APP = appCode(), FLAT = APP.replace(/\s+/g, "");
   function logout(n, loose) {
     const did = [];
-    const fns = compiler({ "outbox-store": { unsentState: () => ({ n, loose }) }, leave: { logOutLosing: (uid) => did.push("out, and lose " + uid + "'s") } })(
+    const fns = compiler({ "outbox-store": { unsentState: () => ({ n, loose }) }, leave: { logOut: () => did.push("signed out"), logOutLosing: (uid) => did.push("out, and lose " + uid + "'s") } })(
       APP, ["askLogout", "doLogout"].map((f) => liftFunction(APP, f)),
-      { uid: "u1", auth: "auth", signOut: () => did.push("signed out"), setConfirmLogout: (v) => did.push(v ? "ask about " + v.n : "close") });
+      { uid: "u1", setConfirmLogout: (v) => did.push(v ? "ask about " + v.n : "close") });
     return { fns, did };
   }
   it("Log out goes straight out with nothing waiting, and asks with something, kept or not", () => {

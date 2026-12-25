@@ -17,7 +17,7 @@
  */
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
 
 // ── Phase A extraction (v15-refactor) ────────────────────────────────────────
@@ -95,7 +95,7 @@ import { withWarning } from "./lib/write-path";
 // v19.3.0 (#1): what this device still has to send, and what is said about it.
 import { toldSentences, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
 import { unsentState } from "./lib/outbox-store";
-import { logOutLosing, startsAfresh } from "./lib/leave";
+import { logOutLosing, startsAfresh, logOut } from "./lib/leave";
 import { NOT_LOADED_FORM } from "./lib/dbError";
 import { BothChangedModal } from "./components/BothChangedModal";
 import { joinPhone } from "./lib/phone-countries";
@@ -2475,7 +2475,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function askLogout(){
     const u=unsentState(uid);
     if(u.n+u.loose){setConfirmLogout({n:u.n+u.loose});return;}
-    signOut(auth);
+    logOut();
   }
   function doLogout(){setConfirmLogout(null);logOutLosing(uid);}
 

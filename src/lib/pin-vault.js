@@ -68,6 +68,7 @@ import { shortName } from "./lock-screen";
 import { sessionLine, logSession } from "./session-log";
 import { emitActivity } from "./activitySink";
 import { forgetAllUnsent } from "./outbox-store";
+import { logOut } from "./leave";
 
 export * from "./pin-store";
 
@@ -566,7 +567,7 @@ export async function turnPinOff() {
 // could switch back to them, and with nobody left on the device PIN login is
 // off and the app would open on it.
 export async function signOutMain() {
-  await signOut(auth);
+  await logOut();
 }
 
 // ── 4. The sign-in log, as a person (v19.0.0 phase 9) ───────────────────────

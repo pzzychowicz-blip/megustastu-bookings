@@ -8,7 +8,7 @@
 // (measured in a browser). So nothing goes out from this page again, and the next sign-in
 // starts a fresh one. Not a reload at the log out itself: the page is offline then.
 import { signOut } from "firebase/auth";
-import { goOffline } from "firebase/database";
+import { goOffline, goOnline } from "firebase/database";
 import { auth, db } from "../firebase";
 import { forgetAllUnsent } from "./outbox-store";
 
@@ -18,7 +18,18 @@ export function logOutLosing(uid) {
   spent = true;
   goOffline(db);
   forgetAllUnsent(uid);
-  signOut(auth);
+  signOut(auth).catch(function () { spent = false; goOnline(db); });
+}
+
+// Every other way out. The connection is dropped BEFORE the sign-in goes, and opened again
+// for the next person: the server takes this device's row out of `presence` with the
+// connection (`onDisconnect`), and takes no write from nobody, so a row still there once the
+// sign-in had gone stood as connected for STALE_MS more, 150s. Dropped a moment after it,
+// the row stayed as well (measured on the emulator).
+export function logOut() {
+  goOffline(db);
+  const back = function () { goOnline(db); };
+  return signOut(auth).then(back, function (e) { back(); throw e; });
 }
 
 // True once: somebody has signed in on a page that must not go on.
