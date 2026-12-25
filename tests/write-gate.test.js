@@ -50,7 +50,7 @@ const HOOK = stripComments(
 // The write and the queue around it. `resync` is lifted too, so a held write can be
 // followed all the way to the server rather than stopping at a stub.
 const LIFTED_NAMES = [
-  "syncParked", "retryParked", "discardParked", "clearStale", "drainPending",
+  "enqueue", "syncParked", "retryParked", "discardParked", "clearStale", "drainPending",
   "resync", "markStale", "gapTrip", "saveBookings", "saveBlocks",
 ];
 const LIFTED = LIFTED_NAMES.map((n) => liftFunction(HOOK, n));
@@ -85,7 +85,7 @@ const LIB = (writeWithRev) => ({
     keepUnsent: (what, id) => { if (what.node !== "bookings") return null; kept.push("keep " + what.rows.map((r) => r.id).join(" ")); return id || "k1"; },
     forgetUnsent: (id, landed) => { if (id) kept.push(landed ? "sent" : "dropped"); },
     releaseUnsent: (id) => { if (id) kept.push("released"); },
-    parkUnsent: () => {}, touchesUnsent: () => false, trackLoose: () => {},
+    parkUnsent: () => {}, touchesUnsent: () => false, trackLoose: () => {}, holdLoose: () => () => {},
   },
   "revGuard": { writeWithRev },
 });

@@ -36,7 +36,7 @@ describe("a queued bookings write keeps its report", () => {
     const items = SAVE.match(/\{fn:next,[^}]*\}/g) || [];
     // v19.3.0 (#1): the legacy-shape hold and the rejection are one, `queueAgain`.
     expect(items.length, "the stale gate, and queueAgain").toBe(2);
-    expect((SAVE.match(/queueAgain\((?:held|label)\)/g) || []).length, "its declaration, and the two").toBe(3);
+    expect((SAVE.match(/queueAgain\((?:held|label),/g) || []).length, "its declaration, and the two").toBe(3);
     items.forEach((it) => { expect(it).toContain("report:report"); expect(it).toContain("kept:kept"); });
   });
   it("a replay hands it back to saveBookings, in the report's position", () => {
@@ -125,11 +125,11 @@ describe("tellDiscarded — once per report, and never after it landed", () => {
 describe("the hook tells it wherever a write is dropped", () => {
   const DISCARD = body("discardParked", "function clearStale(");
   it("Discard on the parked banner tells every item it drops", () => {
-    expect(DISCARD).toContain("items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);forgetUnsent(it.kept,false);});");
+    expect(DISCARD).toContain("items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);forgetUnsent(it.kept,false);it.free();});");
     expect(HOOK).toMatch(/^const DISCARDED=new WeakSet\(\);$/m);
   });
   it("a replay its caller refuses", () => {
-    expect(DRAIN).toContain('else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);forgetUnsent(item.kept,false);}');
+    expect(DRAIN).toContain('else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);forgetUnsent(item.kept,false);item.free();}');
   });
   it("a write held or rejected with no place in the queue: each of the three doors queues it or says so", () => {
     expect(SAVE).toContain("function dropped(){tellDiscarded(report,LANDED,DISCARDED);forgetUnsent(kept,false);}");
@@ -137,8 +137,8 @@ describe("the hook tells it wherever a write is dropped", () => {
     // gate's push sits in a block (the optimistic show follows it), so its
     // `else` follows the block's last statement; the other two are one-liners.
     // v19.0.0 phase 10: queued spends a manager's approval, on the first attempt.
-    expect(SAVE).toMatch(/pendingRetriesRef\.current\.push\(item\);[\s\S]*?setBookings\(computedHeld\);\s*if\(!tryN&&!again\) spendApproval\(\);\s*\}\s*else dropped\(\);\s*markStale\(\);\s*return false;/);
-    const oneLiners = SAVE.match(/if\(typeof next==="function"&&!isSilent\)(?: |\{keep\(prev,computed,held\);)queueAgain\(\w+\);\}?\s*else dropped\(\);\s*markStale\(\);/g) || [];
+    expect(SAVE).toMatch(/enqueue\(\{fn:next,[^}]*\},safe\);[\s\S]*?setBookings\(computedHeld\);\s*if\(!tryN&&!again\) spendApproval\(\);\s*\}\s*else dropped\(\);\s*markStale\(\);\s*return false;/);
+    const oneLiners = SAVE.match(/if\(typeof next==="function"&&!isSilent\) ?queueAgain\((?:held,keep\(prev,computed,held\)|label,safe)\);\s*else dropped\(\);\s*markStale\(\);/g) || [];
     expect(oneLiners.length, "the legacy-shape hold and the rejection").toBe(2);
     expect((SAVE.match(/else dropped\(\);/g) || []).length).toBe(3);
   });
@@ -162,7 +162,7 @@ describe("a rejected write disarms the duplicate-patch window", () => {
   it("in the catch, and only if the signature is still this patch's", () => {
     const caught = SAVE.slice(SAVE.indexOf("}).catch("));
     const clear = caught.indexOf('if(lastPatchSigRef.current.sig===sig) lastPatchSigRef.current={sig:"",at:0};');
-    const queue = caught.indexOf("queueAgain(label)");
+    const queue = caught.indexOf("queueAgain(label,safe)");
     expect(clear).toBeGreaterThan(-1);
     expect(queue, "cleared before the write is queued for its replay").toBeGreaterThan(clear);
   });

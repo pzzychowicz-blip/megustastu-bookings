@@ -51,7 +51,7 @@ import { restart } from "../lib/message-time";
 import { useAskAgain } from "./useAskAgain";
 // v19.3.0 (#1): what is not on the server yet is on the device (lib/outbox.js).
 import { rowsBetween, applyKept } from "../lib/outbox";
-import { keepUnsent, forgetUnsent, releaseUnsent, parkUnsent, touchesUnsent, trackLoose } from "../lib/outbox-store";
+import { keepUnsent, forgetUnsent, releaseUnsent, parkUnsent, touchesUnsent, trackLoose, holdLoose } from "../lib/outbox-store";
 
 // v17.10.1: how long `.info/connected` may stay false, with the page in the
 // FOREGROUND, before we reset the SDK's reconnect backoff ourselves.
@@ -264,9 +264,15 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     aliveRef.current=true;
     return function(){
       aliveRef.current=false;
-      pendingRetriesRef.current.concat(parkedRef.current).forEach(function(it){releaseUnsent(it.kept);});
+      pendingRetriesRef.current.concat(parkedRef.current).forEach(function(it){releaseUnsent(it.kept);it.free();});
     };
   },[]);
+  // In the queue. `safe`: it is on the device. One that is not goes with the page, so it
+  // counts for the browser's question and for Log out's until `free` (v19.3.0).
+  function enqueue(item,safe){
+    item.free=safe?function(){}:holdLoose();
+    pendingRetriesRef.current.push(item);
+  }
   // Bails out of the render when the labels are unchanged — the same
   // return-the-same-reference contract `bookingsAfterAction` and `useDismissals`
   // keep, and the reason `drainPending` can call this unconditionally.
@@ -306,7 +312,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     const items=parkedRef.current;
     parkedRef.current=[];
     syncParked();
-    items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);forgetUnsent(it.kept,false);});
+    items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);forgetUnsent(it.kept,false);it.free();});
   }
   function clearStale(){
     staleRef.current=false;
@@ -336,8 +342,8 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
       // name computed for the first attempt. That is also what closes the race
       // below — a retry is dispatched from a promise callback, where React
       // defers the render that would compute a fresh one.
-      if(d.action==="retry"){saveBookings(item.fn,false,item.report,d.tries,item.label,item.kept);}
-      else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);forgetUnsent(item.kept,false);}
+      if(d.action==="retry"){saveBookings(item.fn,false,item.report,d.tries,item.label,item.kept);item.free();}
+      else if(d.action==="refuse"){refusals.push(d.message);tellDiscarded(item.report,LANDED,DISCARDED);forgetUnsent(item.kept,false);item.free();}
       // v17.16.9: PARK, don't drop. See parkedRef above for what dropping cost.
       // No `setWriteWarning` here any more: the parked banner carries the message,
       // and a dismissible red banner beside an undismissable one saying the same
@@ -544,9 +550,8 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
         const prevHeld=bookingsRef.current;
         const computedHeld=next(prevHeld);
         const label=carriedLabel||describeWrite(prevHeld,computedHeld,report&&report.subject);
-        keep(prevHeld,computedHeld,label);
-        const item={fn:next,tries:tryN,label:label,report:report,kept:kept};
-        pendingRetriesRef.current.push(item);
+        const safe=keep(prevHeld,computedHeld,label);
+        enqueue({fn:next,tries:tryN,label:label,report:report,kept:kept},safe);
         // v15.6.0: optimistic show. Apply the user's change to LOCAL state NOW so it's
         // visible immediately — previously a held write stayed invisible until resync
         // finished (1–2s+), which read as "my tap did nothing / didn't save". We still
@@ -568,8 +573,8 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     function persist(prev,computed,gate){
       // Back in the queue, for the resync that `markStale` starts. A page that has gone
       // on to somebody else leaves it to the next one (`claimUnsent`).
-      function queueAgain(label){
-        if(aliveRef.current) pendingRetriesRef.current.push({fn:next,tries:tryN,label:label,report:report,kept:kept});
+      function queueAgain(label,safe){
+        if(aliveRef.current) enqueue({fn:next,tries:tryN,label:label,report:report,kept:kept},safe);
         else releaseUnsent(kept);
       }
       // v15.5.0: still on the legacy single-array shape (migration not yet echoed) —
@@ -579,7 +584,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
       if(gate.gate==="array-shape"){
         console.warn("[SAFE] bookings write held — legacy array shape, migration to per-booking nodes pending.");
         const held=carriedLabel||describeWrite(prev,computed,report&&report.subject);
-        if(typeof next==="function"&&!isSilent){keep(prev,computed,held);queueAgain(held);}
+        if(typeof next==="function"&&!isSilent)queueAgain(held,keep(prev,computed,held));
         else dropped();
         markStale();
         dispatched=false;return;
@@ -635,7 +640,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
         // parked banner, and the booking drawn from local state with nothing
         // on the server. Cleared only if it is still this patch's.
         if(lastPatchSigRef.current.sig===sig) lastPatchSigRef.current={sig:"",at:0};
-        if(typeof next==="function"&&!isSilent) queueAgain(label);
+        if(typeof next==="function"&&!isSilent) queueAgain(label,safe);
         else dropped();
         markStale();
       });

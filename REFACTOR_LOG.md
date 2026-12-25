@@ -2878,3 +2878,10 @@ Nine other places put theirs over it: a waitlist change that could not be saved,
 made again. The setter every saving hook is handed adds now, each sentence once, and Dismiss clears them all.
 
 *Gate (commit 51):* main entry 618.32 kB / 191.19 kB gz, 6564 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 52 — what cannot be kept is counted while it waits, too.** A change this device cannot put away (Delete customer, one a manager
+approved, any change on a device whose storage is full) makes the browser ask before the page goes, and Log out as well. It counted only
+while it was on its way. Held after a sleep until the data is fresh, refused and waiting to be made again, or in the "Couldn't save" card, it
+counted as nothing, and closing the app lost it without a word. It counts now from the tap until it is sent, given up or refused for good.
+
+*Gate (commit 52):* main entry 618.45 kB / 191.22 kB gz, 6565 tests, lint ✖ 58 (0 errors), check:style OK.

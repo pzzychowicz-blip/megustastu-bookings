@@ -270,6 +270,26 @@ describe("two windows", () => {
 });
 
 describe("a device that will not store anything", () => {
+  it("counts a change that is waiting its turn, until it is sent or given up", async () => {
+    const hook = await offline();
+    const loose = () => hook.now.O.unsent.loose;
+    vi.setSystemTime(Date.now() + 5 * 60 * 1000);   // asleep: a change waits for fresh data first
+    await hook.run((h) => h.P.saveBookings(change("a", { size: 6 }), false, { subject: "a", keep: false }));
+    expect([hook.now.P.bookings.find((x) => x.id === "a").size, loose()]).toEqual([6, 1]);
+    b.server.refuse = () => true;
+    await happens(() => wifiOn(b.server));
+    await pass(20000);
+    expect([hook.now.P.parkedWrites.length, loose()], "it waits for a person").toEqual([1, 1]);
+    await hook.run((h) => h.P.discardParked());
+    expect([hook.now.P.parkedWrites.length, loose()]).toEqual([0, 0]);
+
+    await hook.run((h) => h.P.saveBookings(change("a", { size: 8 }), false, { subject: "a", keep: false }));
+    await pass(20000);
+    b.server.refuse = null;
+    await hook.run((h) => h.P.retryParked());
+    await pass(5000);
+    expect([stored("bookings/a").size, hook.now.P.parkedWrites.length, loose()]).toEqual([8, 0, 0]);
+  });
   it("still saves, and asks before the page goes", async () => {
     const hook = await offline();
     vi.stubGlobal("localStorage", { length: 0, key: () => null, getItem: () => null, removeItem() {}, clear() {}, setItem() { throw new Error("QuotaExceededError"); } });

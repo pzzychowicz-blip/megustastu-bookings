@@ -181,9 +181,15 @@ export function forgetAllUnsent(uid) {
 // A setting, a reminder, a standing booking, a write a manager approved: on its way until
 // `sent` settles, and lost with the page before that.
 export function trackLoose(sent) {
-  loose++; changed();
-  const done = function () { loose--; changed(); };
+  const done = holdLoose();
   sent.then(done, done);
+}
+// …and one that is not on its way yet: held until the data is fresh, or refused and to be
+// made again. → what says it is not waiting any more, which counts once however often called.
+export function holdLoose() {
+  let held = true;
+  loose++; changed();
+  return function () { if (held) { held = false; loose--; changed(); } };
 }
 
 // ── What is waiting, for a person to read ────────────────────────────────────
