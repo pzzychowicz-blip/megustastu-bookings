@@ -88,7 +88,9 @@ export function describeWriteError(path,err){
 // what to do. They open as the refusals the SERVER makes do ("Couldn't save — …"). The
 // console keeps the technical line, for whoever is looking for one.
 // …and inside a form, which stays open with what was typed (Patryk): a reload would lose it.
-export const NOT_LOADED_FORM="Couldn't save — the app has not loaded the bookings yet. What you typed stays here: try again in a moment.";
+const notLoadedForm=function(what){return "Couldn't save — the app has not loaded the "+what+" yet. What you typed stays here: try again in a moment.";};
+export const NOT_LOADED_FORM=notLoadedForm("bookings");
+export const NOT_LOADED_REMINDERS=notLoadedForm("reminders");
 export const NOT_LOADED_TEXT="Couldn't save — the app is still loading. Try again in a moment. If it keeps happening, check the connection and reload the page.";
 // The guard against a save that would leave none of something at all: "booking", "voucher".
 export function removesEveryText(what){

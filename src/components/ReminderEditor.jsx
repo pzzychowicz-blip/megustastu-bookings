@@ -50,9 +50,11 @@ const DAY_LABELS = [
 
 // v19.3.0 (#2): `changed` is what another device has changed on this reminder since the
 // editor opened (ChangedLine); `gone` the sentence for one deleted there, which is Save's
-// refusal and so takes the place of any other.
-export function ReminderEditor({ draft, setDraft, onSave, onCancel, isNew, changed = null, gone = "" }) {
+// refusal and so takes the place of any other. `refused` is why the last press of Save did
+// not go out: nothing is wrong with the reminder, so Save stays there to be pressed again.
+export function ReminderEditor({ draft, setDraft, onSave, onCancel, isNew, changed = null, gone = "", refused = "" }) {
   const err = gone || validateReminderDraft(draft);
+  const said = err || refused;
   const rec = draft.recurrence || {};
   const today = todayStr();
   // The open/close animation, the scrim, the body-scroll lock, the dialog
@@ -126,8 +128,8 @@ export function ReminderEditor({ draft, setDraft, onSave, onCancel, isNew, chang
           message reports nothing. */}
       <ChangedLine line={gone ? null : changed} />
       <div role="alert">
-        <Reveal show={!!err}>
-          {err ? <InlineAlert style={{ marginBottom: 12 }}>{err}</InlineAlert> : null}
+        <Reveal show={!!said}>
+          {said ? <InlineAlert style={{ marginBottom: 12 }}>{said}</InlineAlert> : null}
         </Reveal>
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

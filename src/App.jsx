@@ -5301,11 +5301,12 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               style={mkDangerConfirm()}><TrashIcon size={IC.control} />Delete</button></div>}><h2 style={{fontSize: T.title,fontWeight: FW.bold,margin:0,marginBottom:8,color:S.text}}>Delete reminder?</h2><div style={{fontSize: T.lead,color:S.text,marginBottom:18}}>This reminder will be permanently removed.</div></Overlay>:null}</ModalPresence><ModalPresence show={!!reminderEditor}>{// v14 p7: Reminder editor modal — sits on top of Settings (z=250 vs 200).
         reminderEditor?<ReminderEditor
           draft={reminderEditor.draft}
-          setDraft={function(d){setReminderEditor(function(prev){return prev?Object.assign({},prev,{draft:d}):null;});}}
+          setDraft={function(d){setReminderEditor(function(prev){return prev?Object.assign({},prev,{draft:d,refused:""}):null;});}}
           onSave={settingsUndo.save.reminderSave}
           onCancel={requestCloseReminderEditor}
           changed={reminderChanged}
           gone={reminderGone}
+          refused={reminderEditor.refused}
           isNew={reminderEditor.id==="new"} />:null}</ModalPresence><ModalPresence show={!!specialDay}>{/* v18.10.0: the special-day editor. Opened from Settings too, so it
           stacks above it the way the reminder editor does (z=250 vs 200). */
         specialDay?<div style={{position:"relative",zIndex:250}}><Suspense fallback={null}><SpecialDayModal

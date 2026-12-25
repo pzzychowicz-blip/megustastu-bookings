@@ -33,7 +33,7 @@ import { BTN, R, T, FW, H } from "../lib/constants";
 import { mkBtn, SmallTag } from "../components/atoms";
 import { BannerRows } from "../components/BannerRows";
 import { genId } from "../lib/booking-logic";
-import { dbError, NOT_LOADED_TEXT } from "../lib/dbError";
+import { dbError, NOT_LOADED_TEXT, NOT_LOADED_REMINDERS } from "../lib/dbError";
 // v18.0.0 session 8: the activity log. `reminderFires` is deliberately NOT
 // wired — it is the app recording that it fired a reminder, not a person doing
 // something, and it writes on a timer.
@@ -243,6 +243,12 @@ export function useReminders({ nowMins, today, setWriteWarning, reminderEditor, 
       setReminderEditor({id:id,draft:d});setReminderBaseline(a.baseline);setReminderFollow(a.follow);
     }
     if(reminderGone||validateReminderDraft(d)) return null; // UI button is disabled; guard here too.
+    // v19.3.0 (#1, Patryk): a save before the first read keeps the editor open with what was
+    // typed, and says so in it: the red strip is behind the window.
+    if(!remindersLoaded.current){
+      setReminderEditor({id:id,draft:d,refused:NOT_LOADED_REMINDERS});
+      return null;
+    }
     const ask=answer?null:reminderAsk();
     if(ask){setBothChanged(ask);return null;}
     // Normalize: dedupe times, sort ascending, trim text.
@@ -265,9 +271,6 @@ export function useReminders({ nowMins, today, setWriteWarning, reminderEditor, 
       const told=keptSentence(REMINDER_MERGE,"Reminder",kept,[],NO_CTX);
       if(told) setWriteWarning(told);
     }
-    // v19.3.0 (#1, Patryk): a save refused before the first read keeps the editor open,
-    // with what was typed in it (`saveReminders` has said why).
-    if(saved===null) return null;
     setReminderEditor(null);
     return saved;
   }

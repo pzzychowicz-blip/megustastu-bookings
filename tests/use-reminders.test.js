@@ -10,9 +10,11 @@ import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
 import { bench, mountHook, pass } from "./hook-rig.js";
 import { useReminders } from "../src/hooks/useReminders.jsx";
-import { NOT_LOADED_TEXT } from "../src/lib/dbError.js";
+import { NOT_LOADED_TEXT, NOT_LOADED_REMINDERS } from "../src/lib/dbError.js";
 import { REMINDER_GONE, REMINDER_MERGE, reminderFireKey } from "../src/lib/reminders.js";
 import { appCode } from "./app-source.js";
+
+import { wifiOff, wifiOn } from "./memory-db.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -112,6 +114,25 @@ describe("writing a reminder", () => {
     expect(warn.mock.calls).toEqual([[NOT_LOADED_TEXT]]);
     await pass(100);
     expect([mine(), stored().length]).toEqual([[], 1]);
+  });
+
+  it("pressed too early in the editor is said in the editor, which keeps the text and takes the next press", async () => {
+    b.server.seed({ reminders: [daily("bins")], remindersRev: 3 });
+    warn.mockClear();
+    wifiOff(b.server);
+    const hook = await mount();
+    await hook.run((h) => h.openNewReminder());
+    await hook.run((h) => h.setEditor((e) => ({ ...e, draft: { ...e.draft, text: "bread", times: ["22:00"] } })));
+    expect(await hook.run((h) => h.saveReminderFromEditor())).toBeNull();
+    expect([hook.now.editor.draft.text, hook.now.editor.refused, warn.mock.calls]).toEqual(["bread", NOT_LOADED_REMINDERS, []]);
+    wifiOn(b.server);
+    await pass(3000);
+    await hook.run((h) => h.saveReminderFromEditor());
+    await pass(100);
+    expect([hook.now.editor, stored().map((r) => r.text)]).toEqual([null, ["bins", "bread"]]);
+    // The window draws it, with Save still there, and the next change takes it away.
+    expect(appCode()).toContain('{draft:d,refused:""}');
+    expect(appCode()).toContain("refused={reminderEditor.refused}");
   });
 });
 

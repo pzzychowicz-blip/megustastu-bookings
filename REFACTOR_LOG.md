@@ -3081,3 +3081,9 @@ labels and the time now then stood over other hours. The bar is cut to the grid 
 sheet already were.
 
 *Gate (commit 71):* main entry 620.34 kB / 191.98 kB gz, 6609 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 72 — the reminder window says why it did not save.** Found on the tablet, and this version's own (#1): opened with no connection,
+Save has kept the window and its text since then, and the reason stood in the red strip behind the window. It is in the window now, over the
+buttons, in the booking form's words (`NOT_LOADED_REMINDERS`); Save can be pressed again, and the next change to the reminder takes it away.
+
+*Gate (commit 72):* main entry 620.50 kB / 192.03 kB gz, 6610 tests, lint ✖ 58 (0 errors), check:style OK.
