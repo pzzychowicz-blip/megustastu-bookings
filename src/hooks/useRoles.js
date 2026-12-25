@@ -577,7 +577,7 @@ export function useRoles({ uid, userEmail, setWriteWarning }) {
     waRetentionDays: adminSettings.waRetentionDays, setWaRetention,
     pinLock: adminSettings.pinLock, setPinLock, lockAllPinDevices,
     modules, hasModule, setModuleEnabled,
-    adminSettings, restoreAdmin,
+    adminSettings, restoreAdmin, adminLoaded,
     roles, invites, rows, rolesReady: ready,
     setRole, setCapability, removeUser, inviteUser, withdrawInvite, applyInvite,
   };

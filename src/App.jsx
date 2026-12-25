@@ -1283,7 +1283,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // module-owned surface asks, and it is checked BEFORE `can`: a module that
     // is off is hidden from everybody including an admin.
     modules, hasModule, setModuleEnabled,
-    adminSettings, restoreAdmin, roles,
+    adminSettings, restoreAdmin, adminLoaded, roles,
     // v19.0.0 phase 6: whether the roles have been read, for usePinRoster below.
     rolesReady,
     setRole, setCapability, removeUser, inviteUser, withdrawInvite, applyInvite,
@@ -1531,7 +1531,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // `actionsRef`, so a booking sent minutes after this render is followed by the app as
   // it is then.
   const outbox=useOutbox({uid:uid,connected:isOnline&&hasConnected,act:{
-    ready:function(){return firstLoadCount.current!==null&&blocksLoaded.current&&vouchersLoaded.current&&waitlistLoaded.current&&recurringLoaded.current&&(!whatsappOn||wa.conversationsLoaded.current);},
+    ready:function(){return firstLoadCount.current!==null&&blocksLoaded.current&&vouchersLoaded.current&&waitlistLoaded.current&&recurringLoaded.current&&adminLoaded.current&&(!whatsappOn||wa.conversationsLoaded.current);},
     saveBookings,saveVouchers,saveWaitlist,saveBlocks,
     skipDay:function(s){addSkipDate(s.ruleId,s.date,true);},
     hold:function(a){if(a.waitlist) holdWaitlistEntry(a.waitlist);},

@@ -2902,7 +2902,13 @@ connected for 150 seconds more, which is what one reads before locking a tablet 
 *Gate (commit 54):* main entry 618.67 kB / 191.36 kB gz, 6566 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.
 
 **Commit 55 — "Working offline" starts open however many changes wait.** The strip opens by itself while it holds no more lines than the
-setting allows (6, or fewer), and it took a section's count for its lines. So with a seventh change waiting, one sentence about seven
-changes started folded, as did "Couldn't save". A section says how many lines it is where that is not its count.
+setting allows (2, unless it has been changed), and it took a section's count for its lines. So with a third change waiting, one sentence
+about three changes started folded, as did "Couldn't save". A section says how many lines it is where that is not its count.
 
 *Gate (commit 55):* main entry 618.75 kB / 191.38 kB gz, 6569 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 56 — what an earlier page left waits for the module switches too.** A page sends it once every list it touches has been read, and it
+asks for the chats only where the restaurant has WhatsApp. That is in `settings/admin`, and until it has been read the answer is no. Read
+last, a booking made from a chat's request would have been sent with its chat never marked as answered. It waits for that node now.
+
+*Gate (commit 56):* main entry 618.79 kB / 191.38 kB gz, 6570 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.

@@ -202,6 +202,11 @@ describe("App", () => {
     expect(did).toEqual(["close", "out, and lose u1's"]);
     expect(FLAT).toContain("onLogout={askLogout}");
   });
+  // Whether the restaurant has WhatsApp is in settings/admin, and until that is read the
+  // answer is no: a booking made from a chat was sent, and its chat never heard of it.
+  it("sends what an earlier page left once every list is read, and which modules there are", () => {
+    expect(FLAT).toContain("ready:function(){returnfirstLoadCount.current!==null&&blocksLoaded.current&&vouchersLoaded.current&&waitlistLoaded.current&&recurringLoaded.current&&adminLoaded.current&&(!whatsappOn||wa.conversationsLoaded.current);},");
+  });
   it("hands each save what a later page has to do after it", () => {
     expect(FLAT).toContain("saveBookings(plan.next,false,{subject:plan.id,after:after,onLanded:function(){followBooking(after);}");
     expect(FLAT).toContain("saveBookings(plan.next,false,{subject:id,after:{moved:true},");
