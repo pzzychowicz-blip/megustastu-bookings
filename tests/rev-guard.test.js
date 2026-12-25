@@ -133,7 +133,7 @@ describe("over an approver's connection (`via`)", () => {
     const revRef = { current: 7 };
     const env = {
       db: "db", console: { warn: (m) => log.push("warn " + m) },
-      outDb: null, out: {}, heard: {},
+      outDb: null, out: {}, heard: {}, drawn: {},
       trackLoose: () => {},   // v19.3.0 (#1): counted for the browser's warning on leaving
       writesBlocked: schema.writesBlocked, describeWriteError: dbErrorLib.describeWriteError,
       ref: (db, path) => path || "(root)",

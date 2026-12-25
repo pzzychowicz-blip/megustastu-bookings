@@ -2925,3 +2925,10 @@ lets one dev server run on a cache, and both used the folder's. Theirs is `node_
 message names, would have had two servers rewriting the same prepared packages. Tried with `npm run dev` open: refused before, 18 flows passed after.
 
 *Gate (commit 58):* main entry 618.96 kB / 191.46 kB gz, 6572 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 59 — a waiting change is not left on the screen alone.** Found while measuring commit 49 again: two devices make the very same change,
+the other's lands first, and one more is waiting here. Ours is refused and the waiting one with it, but the SDK had nothing to draw back, since
+what is stored is what it had sent. A stepper showed 12 with 11 stored. The waiting change was made on just what is stored, so it goes in now,
+with the next number. Any other refusal takes it down as before, and what is stored is on the screen again.
+
+*Gate (commit 59):* main entry 619.19 kB / 191.55 kB gz, 6573 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.

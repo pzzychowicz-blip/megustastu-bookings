@@ -38,15 +38,19 @@ import { writesBlocked } from "./schema";
 import { trackLoose } from "./outbox-store";
 
 const heard = {};              // path → the number `attachRev` last heard
+const drawn = {};              // path → how often the node itself has changed here, while listened to
 
 // Subscribe `revRef.current` to <path>Rev. Plain assignment (not max): a
 // server rejection's rollback echo must be able to LOWER an optimistically
 // advanced ref back to the true server value. Returns the unsubscribe fn.
 export function attachRev(path, revRef){
-  return onValue(ref(db, path + "Rev"), function(snap){
+  const offRev = onValue(ref(db, path + "Rev"), function(snap){
     const v = snap.val();
     revRef.current = heard[path] = typeof v === "number" ? v : 0;
   },dbError(path+"Rev"));
+  // After the number, which a writer that acts on the node's first read needs (useSchemaGate).
+  const offValue = onValue(ref(db, path), function(){ drawn[path] = (drawn[path] || 0) + 1; }, dbError(path));
+  return function(){ offRev(); offValue(); delete drawn[path]; };
 }
 
 // Atomic { node, nodeRev: base+1 } write. `value` may be an empty array/object —
@@ -117,6 +121,10 @@ export function attachRev(path, revRef){
 // When the one on its way is refused, the number the waiting one had taken goes back to
 // the last one heard. The listener does not do it where the other device's write had the
 // same number as ours: to the SDK nothing changed, and the next change was refused as well.
+//
+// And where the other device had made the very same change, nothing is drawn back either: the
+// screen kept the waiting value and the database never had it (12 on a stepper, 11 stored).
+// The waiting one was made on what is stored there, then, so it goes, with the next number.
 let outDb = null;
 let out = {};                  // path → {rev, sent, next}: the write on its way, and the one waiting
 function onItsWay(path) {
@@ -127,9 +135,19 @@ function afterTheLast(path, value, rev, revRef, send) {
   const before = onItsWay(path);
   if (before && before.next) { before.next.value = value; return before.next.sent; }
   const job = { value: value, rev: rev, next: null };
-  const go = function () { out[path] = job; return send(job.value); };
+  const go = function () {
+    out[path] = job;
+    const sent = send(job.value, job.rev);
+    job.drawn = drawn[path];     // the SDK has told the listeners of it by now
+    return sent;
+  };
+  const goAnyway = function (err) {
+    if (before.drawn === undefined || before.drawn !== drawn[path]) throw err;
+    job.rev = revRef.current = (heard[path] || 0) + 1;
+    return go();
+  };
   if (before) before.next = job;
-  job.sent = before ? before.sent.then(go) : go();
+  job.sent = before ? before.sent.then(go, goAnyway) : go();
   job.sent.then(function () { if (out[path] === job && !job.next) delete out[path]; },
     function () {
       if (out[path] === job) delete out[path];
@@ -150,9 +168,9 @@ export function writeWithRev(path, value, revRef, onReject, onDone, via, opts){
   const before = via ? null : onItsWay(path);
   const nextRev = before ? before.rev + 1 : (revRef.current || 0) + 1;
   revRef.current = nextRev; // optimistic — see header
-  const patch = function(v){ return { [path]: v, [path + "Rev"]: nextRev }; };
-  const sent = via ? via("", patch(value))
-    : afterTheLast(path, value, nextRev, revRef, function(v){ return update(ref(db), patch(v)); });
+  const patch = function(v, rev){ return { [path]: v, [path + "Rev"]: rev }; };
+  const sent = via ? via("", patch(value, nextRev))
+    : afterTheLast(path, value, nextRev, revRef, function(v, rev){ return update(ref(db), patch(v, rev)); });
   if(!opts||opts.loose!==false) trackLoose(sent);
   return sent.then(function(){
     if(!onDone) return;

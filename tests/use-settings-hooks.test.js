@@ -266,6 +266,17 @@ describe("changes quicker than the line", () => {
     expect([b.server.read("settings/optimizer/cutoff"), b.server.read("settings/optimizerRev")]).toEqual([21, 5]);
   });
 
+  it("another device made the very same change first: the one after it here still goes in", async () => {
+    const { hook, up } = await stepper(300);
+    b.server.device("u2").update("settings", { optimizer: { cutoff: 11, autoSwitch: true }, optimizerRev: 4 });
+    for (let i = 0; i < 3; i++) await up();
+    await pass(5000);
+    expect([hook.now.optimizerSettings.cutoff, b.server.read("settings/optimizer/cutoff"), b.server.read("settings/optimizerRev")]).toEqual([13, 13, 5]);
+    await up();
+    await pass(5000);
+    expect([b.server.read("settings/optimizer/cutoff"), sent().map((w) => w.split(" ")[0])]).toEqual([14, ["refused", "took", "took"]]);
+  });
+
   it("three parties added offline stay on the screen while they are sent", async () => {
     b.server.seed({ waitlist: [], waitlistRev: 3 });
     const hook = await mountHook(useWaitlist, { setWriteWarning: () => {} });
