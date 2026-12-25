@@ -154,9 +154,12 @@ describe("a busy table in the grid both pickers share", () => {
   const GRID = stripComments(readFileSync(new URL("../src/components/TableGrid.jsx", import.meta.url), "utf8")).join("\n");
   // v19.1.0 (the review, A2): at 998 x 507 Assign showed tables 3, 4 and 5 before scrolling.
   it("stands its groups side by side where the card has room, three buttons to a line", () => {
-    expect(GRID).toContain('gridTemplateColumns: "repeat(auto-fit, minmax(" + COL_MIN + "px, 1fr))"');
-    const [, col] = GRID.match(/const COL_MIN = (\d+);/), [, w] = GRID.match(/width: (\d+), height: 52/);
+    expect(GRID).toContain('"repeat(auto-fit, minmax(" + (large ? LARGE.col : COL_MIN) + "px, 1fr))"');
+    const [, col] = GRID.match(/const COL_MIN = (\d+);/), [, w] = GRID.match(/width: large \? LARGE\.btn : (\d+), height: 52/);
     expect(+col, "three buttons and two gaps").toBe(3 * w + 2 * 8);
+    // v19.3.0 (#10): and at Larger text, whose buttons are wider for "selected".
+    const [, btn, large] = GRID.match(/const LARGE = \{ btn: (\d+), col: (\d+),/);
+    expect(+large, "three of them at Larger text").toBe(3 * btn + 2 * 8);
     const MANUAL = stripComments(readFileSync(new URL("../src/components/ManualModal.jsx", import.meta.url), "utf8")).join("\n");
     expect(MANUAL, "the line that took the room").not.toContain("Tap tables to select");
   });

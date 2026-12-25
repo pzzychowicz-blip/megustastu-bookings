@@ -31,7 +31,7 @@ import { hourLabel as hh } from "../lib/time-grid";
 import { PrintIcon, DepositIcon } from "./Icons";
 import { money } from "../lib/vouchers";
 import { keyHint } from "../lib/shortcuts";
-import { stepPx } from "../lib/large-text";
+import { stepPx, useLargeText } from "../lib/large-text";
 function coversLabel(n){ return countLabel(n, "cover", "covers"); }
 function bookingsLabel(n){ return countLabel(n, "booking", "bookings"); }
 
@@ -117,10 +117,10 @@ const NO_NAME = "(no name)";
 // <body> once, as the List's `nameWidth` does: it never changes, and the panel
 // re-renders with every booking change.
 let noteFamily = null;
-function noteColumns(notes, currency) {
+function noteColumns(notes, currency, large) {
   if (typeof document === "undefined") return {};
   if (!noteFamily) noteFamily = getComputedStyle(document.body).fontFamily;
-  const w = function (s, f) { return textWidth(s, f.fontWeight, stepPx(f.fontSize) + "px", noteFamily); };
+  const w = function (s, f) { return textWidth(s, f.fontWeight, stepPx(f.fontSize, large) + "px", noteFamily); };
   let time = 0, name = 0, tables = 0, deposit = 0;
   notes.forEach(function (n) {
     time = Math.max(time, w(n.time, NOTE_TIME_FONT));
@@ -134,7 +134,7 @@ function noteColumns(notes, currency) {
 }
 function NotesList({ notes, onEdit, currency }) {
   const cur = currency || "€";
-  const cols = noteColumns(notes, cur);
+  const cols = noteColumns(notes, cur, useLargeText());
   const depCol = notes.some(function (n) { return n.deposit > 0; });
   return (
     <div style={{ marginBottom: SP.wide }}>

@@ -369,7 +369,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
             collapsed as well as open: collapsed, the per-category tally on the
             right already names them, and repeating the top one in the title
             drew its icon twice in the same row. */}
-        <span style={{ fontSize: T.body, fontWeight: FW.bold, color: top.tone, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", transition: "color " + M.move }}>
+        <span style={{ fontSize: T.body, fontWeight: FW.bold, color: top.tone, flex: multi ? "1 0 auto" : 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", transition: "color " + M.move }}>
           {multi ? "Notifications" : top.title}
         </span>
         {/* With several sections live, the right side is a per-category tally —
@@ -383,9 +383,11 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
             but that made the lid's contents change under the finger that tapped
             it, and the tally is the one part of the row that is still useful
             while open: the sections scroll, the lid does not, so it stays a
-            fixed summary of a body you may be halfway down. */}
+            fixed summary of a body you may be halfway down.
+            v19.3.0 (#10): where the word and the marks do not fit one line (320px, four
+            kinds, Larger text) the marks take a second, and the word is never cut. */}
         {multi ? (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+          <span style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: "2px 10px", minWidth: 0 }}>
             {ordered.map(function (s) {
               return (
                 <span key={s.id} title={s.title}

@@ -118,6 +118,7 @@ import { useSettingsPanel } from "./hooks/useSettingsPanel";
 import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
 // v17.3.4: the two notification-layout render units (state stays in BookingApp).
 import { StatusToasts } from "./components/StatusToasts";
+import { LargerText } from "./components/LargerText";
 import { RefusalToast } from "./components/RefusalToast";
 import { SettingsUndoToast } from "./components/SettingsUndoToast";
 import { toastBox } from "./lib/toast-box";
@@ -358,6 +359,7 @@ import { useUserPrefs } from "./hooks/useUserPrefs";
 // `readThemePref` is what SignedOutTheme mounts with.
 import { useFullCard } from "./hooks/useFullCard"; // v19.1.0
 import { useShellPrefs, readTlSettings, readThemePref } from "./hooks/useShellPrefs";
+import { LargeText } from "./lib/large-text"; // v19.3.0 (#10)
 import { useLayout } from "./hooks/useLayout";
 import { useSettingsUndo } from "./hooks/useSettingsUndo";
 
@@ -4436,7 +4438,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // surface. It is built from `clashPairs` and not the dismiss-filtered list:
   // dismissing a strip row quiets the row, it does not make the double-booking
   // stop being true.
-  const listEl=<ListView
+  const listEl=<LargerText><ListView
     missingTables={missingTables}
     tagList={tagList}
     guestTags={guestTags}
@@ -4469,7 +4471,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     emptyWalkin={emptyWalkin}
     isEmpty={isEmptyDay}
     dayClosed={dayClosed}
-    currency={generalSettings.currency} />;
+    currency={generalSettings.currency} /></LargerText>;
   // The strip in full screen waits behind the bar's bell. FullBar adds up what it holds:
   // a `reduce` over the sections HERE makes the React Compiler give up on this component.
   const stripShown=notifSections.length>0&&(!full||notesOpen);
@@ -4737,7 +4739,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     onClose={function(){setShowWeek(false);}} /></Suspense>:null}</ModalPresence>;
 
   return (
-    <div
+    <LargeText.Provider value={largeText}><div
       ref={shellRef}
       style={Object.assign({background:"var(--bg-app)",
         // v18.3.0 (N7): a phone's side paddings clear the notch in landscape;
@@ -4944,7 +4946,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               gone — both buttons moved up into the header row above, each to the
               thing it acts on (see CHROME_BTN). The pair was created to give all
               three views ONE copy of these controls, and that still holds: the
-              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} data-summary-body="" inert={anyModal} style={full?{display:"none"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{full?<FullBar
+              header is no less shared than the date-nav row was. */}</div><div ref={setSummaryBodySlot} className="mgt-larger" data-summary-body="" inert={anyModal} style={full?{display:"none"}:shellFixed?SUMMARY_SLOT_FIT:{flexShrink:0}} />{full?<FullBar
               date={viewDate} onDate={goToDate} isToday={isViewToday} onToday={function(){goToDate(todayStr());}} slotRef={setBarSlot} isMobile={isMobile} inert={anyModal}
               sections={notifSections} notesOpen={notesOpen} onNotes={function(){setNotesOpen(!notesOpen);}}
               unread={whatsappOn?wa.unreadCount:0} onInbox={function(){setShowInbox(true);}}
@@ -4989,7 +4991,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                   thing `inert` is meant to describe. This is the same finding
                   as notifAnnounce living outside <main>, one level down. */}<div inert={anyModal}><Reveal speed="move" show={stripShown}>{/* null, not an empty strip: Reveal caches its last truthy
                   children, so the pane fades out fully drawn instead of blanking a
-                  frame and then collapsing an empty box. */}{stripShown?<NotificationStrip sections={notifSections} collapseMax={full?Infinity:generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} told={stripTold} place={viewDate+(timelineUp?" timeline":"")} />:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><StatusToasts
+                  frame and then collapsing an empty box. */}{stripShown?<LargerText><NotificationStrip sections={notifSections} collapseMax={full?Infinity:generalSettings.lateCollapseMax} lidIcon={BellIcon} swapKey={viewDate} told={stripTold} place={viewDate+(timelineUp?" timeline":"")} /></LargerText>:null}</Reveal></div><div style={shellFixed?{position:"relative",flex:1,minHeight:split?0:"auto",display:"flex",flexDirection:"column"}:{position:"relative"}}><LargerText><StatusToasts
                 anchorRef={toastAnchorRef}
                 /* v19.0.0: 6 and the pill's own 6 clear .mgt-edge's 12px, the
                    installed app's strip over the top of a scrolled page. */
@@ -5012,7 +5014,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                 reshuffled={reshuffled}
                 reshuffledMsg={reshuffledMsg}
                 loadShown={loadBannerShown}
-                loadMsg={"Connected to the server — "+countLabel(firstLoadCount.current||0,"booking","bookings")+" loaded."} /><div
+                loadMsg={"Connected to the server — "+countLabel(firstLoadCount.current||0,"booking","bookings")+" loaded."} /></LargerText><div
                 /* v17.12.0 (review fix): the view — the actual "page behind the
                    dialog" — is what goes inert, not <main>. See the note on the
                    strip wrapper above for why the toast layer above this div
@@ -5047,7 +5049,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         well as from the tab order, so a live region inside an inert region goes
         SILENT — and the things this announces (a failed write, the connection
         dropping, a double-booking appearing) are exactly the ones a modal must
-        not suppress. Always mounted; see notifAnnounce. */}<RefusalToast msg={permMsg} approved={!!approval&&modalStack.length>0} /><div className="mgt-sr-only" role="status" aria-live="polite">{notifAnnounce}</div>{/* v17.14.0: the DAY announcer, a second region rather than a share of the
+        not suppress. Always mounted; see notifAnnounce. */}<LargerText><RefusalToast msg={permMsg} approved={!!approval&&modalStack.length>0} /></LargerText><div className="mgt-sr-only" role="status" aria-live="polite">{notifAnnounce}</div>{/* v17.14.0: the DAY announcer, a second region rather than a share of the
         one above. They answer different questions and can change in the same
         commit — a date change that also brings a clash into view would have one
         overwrite the other inside a single region, and whichever won would be
@@ -5162,7 +5164,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         // legend row or by pressing `?` anywhere no modal is open.
         // v14 preview 7: now tabbed (General / Reminders / Shortcuts). Tab state
         // resets to 'general' on close so reopens feel fresh.
-        showSettings?<Overlay /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} header={<><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><div ref={setSettingsTabsSlot} style={{marginTop:12}} /></>} footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
+        showSettings?<Overlay plainText /* @static-height the tab body eases inside SettingsContent's own AutoHeight watch={cur} */ onClose={requestCloseSettings} maxWidth={SETTINGS_CARD_W} header={<><ModalTitle background="var(--app-btn-grey-strong)">Settings</ModalTitle><div ref={setSettingsTabsSlot} style={{marginTop:12}} /></>} footer={/* v18.19.1 (Patryk): three columns, so the Undo pill is centred on the
               dialog while it fits and Close keeps the right column; the pill never
               covers it.
               v18.20.0 (Patryk): on a phone the row is always the height of a
@@ -5428,7 +5430,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
           bookings={bookings}
           roles={roles}
           onOpenBooking={function(id){const b=bookings.find(function(x){return x.id===id;});if(!b) return;setActivityOpen(null);closeSettings();openEdit(b);}}
-          onClose={function(){setActivityOpen(null);}} /></Suspense></div>:null}</ModalPresence>{historyPopup}</div></div>
+          onClose={function(){setActivityOpen(null);}} /></Suspense></div>:null}</ModalPresence>{historyPopup}</div></div></LargeText.Provider>
   );
 }
 

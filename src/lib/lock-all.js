@@ -71,6 +71,8 @@ export function keepLockAllSeen(n) {
 // nothing: a new device is not late for a press from last month. Higher than the
 // last one heard → lock. Lower (a refused press rolled back, a backup restored) →
 // remember it, lock nothing. The same one again → nothing. → whether this device locked.
+// A device off through both a restore that lowers the count and the next press can miss
+// that press.
 export function hearLockAll(req) {
   const seen = readLockAllSeen();
   keepLockAllSeen(req.n);

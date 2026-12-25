@@ -56,6 +56,7 @@ import { TableGrid } from "./TableGrid";
 import { useDeferredCompute } from "../hooks/useDeferredCompute";
 import { useLineBand } from "../hooks/useLineBand";
 import { useWideCard } from "../hooks/useWideCard";
+import { useLargeText } from "../lib/large-text";
 import { WIDE_CARD_W } from "../lib/compact-shell";
 import { todayStr } from "../lib/day";
 import { keyHint } from "../lib/shortcuts";
@@ -81,6 +82,7 @@ export function WalkinForm({
 }) {
   const wf = draft;
   const wide = useWideCard();
+  const large = useLargeText();
   // v18.6.1: why the last tap was refused by a pick rule, tied to the selection
   // it was refused on (see ManualModal).
   const [pickNote, setPickNote] = useState(null);
@@ -416,7 +418,8 @@ export function WalkinForm({
       <span style={{ fontSize: T.body, color: S.text }}>{which}</span>
     </div>
   ) : titleEl;
-  const besideStyle = wide ? { marginBottom: 0 } : null;
+  // At Larger text the words over the tables are taller, and the card gives that back.
+  const besideStyle = wide ? { marginBottom: 0, ...(large ? { padding: "10px 14px" } : null) } : null;
 
   return (
     <Overlay onClose={onClose} footer={footerEl} header={headerEl} maxWidth={wide ? WIDE_CARD_W : undefined}>

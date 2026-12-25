@@ -12,7 +12,7 @@
 //   splitEnabled, and their onToggle*                       the five PREF_SPEC booleans
 //   swEnabled, onToggleSw                                   the offline shell's switch
 //   tlSettings, onSetTlSetting                              Timeline zoom and follow
-//   largeText, onToggleLargeText                            Larger text on the Timeline
+//   largeText, onToggleLargeText                            Larger text
 //   indoorTint, onToggleIndoorTint                          Tint indoor tables on the Timeline
 //   cellBook, onToggleCellBook                              Tap an empty cell to book, on the Timeline
 //   vibrateOnDrag, onToggleVibrate                          Vibrate on drag (lib/haptics.js)
@@ -230,7 +230,7 @@ function readTlNum(b){
   }catch{/* ignore */}
   return b.def;
 }
-// v18.14.0 (H2): per-device "Larger text" on the Timeline. The same reasoning as
+// v18.14.0 (H2): per-device "Larger text", the whole app's since v19.3.0 (#10). The same reasoning as
 // zoom: it answers this screen at this distance, so a phone must not inherit the
 // tablet's. Default off, so only "1" is ever stored.
 const LARGE_TEXT_KEY="mgt-tl-largetext";

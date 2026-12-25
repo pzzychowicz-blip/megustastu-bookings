@@ -4,16 +4,18 @@
 // normal size, which draws a block that does not fit its row and no error.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { timelineCode } from "./timeline-source.js";
 import { T, T_PX, T_PX_LARGE } from "../src/lib/constants.js";
 import { stepPx } from "../src/lib/large-text.js";
+import { TL_LARGE } from "../src/lib/timeline-look.js";
 
 const read = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
 const code = (f) => stripComments(read(f)).join("\n");
 const Timeline = timelineCode();
+const allCode = () => readdirSync(new URL("../src/", import.meta.url), { recursive: true }).map(String).filter((f) => /\.jsx?$/.test(f)).sort().map((f) => [f, code(f)]);
 
 describe("one geometry, and nothing on the grid reads around it", () => {
   it("ROW_H is read once, by the normal set", () => {
@@ -72,10 +74,13 @@ describe("it is this device's, not the account's", () => {
     const toggle = hook.slice(hook.indexOf("function onToggleLargeText"), hook.indexOf("const [appWidth"));
     expect(toggle).not.toMatch(/saveUserPrefs/);
   });
-  it("has one switch, in the Timeline group", () => {
+  // v19.3.0 (#10): it stood in the Timeline's group while it was the Timeline's alone.
+  it("has one switch, beside the theme and out of the Timeline group", () => {
     const settings = code("components/Settings.jsx");
-    expect(settings).toMatch(/<Toggle label="Larger text" description="[^"]+" on=\{largeText\} onClick=\{onToggleLargeText\} \/>/);
-    expect(settings.indexOf('label="Larger text"')).toBeGreaterThan(settings.indexOf(">Timeline<"));
+    expect(settings.match(/<Toggle label="Larger text" description="[^"]+" on=\{largeText\} onClick=\{onToggleLargeText\} \/>/g)).toHaveLength(1);
+    const at = (s) => { const i = settings.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
+    expect(at('label="Larger text"')).toBeGreaterThan(at('label="Dark mode"'));
+    expect(at('label="Larger text"')).toBeLessThan(at('label="Fit width"'));
   });
 });
 
@@ -91,5 +96,61 @@ describe("the type scale and its numbers say the same", () => {
     const large = css.match(/:root\[data-text="large"\] \.mgt-larger \{[^}]*\}/)[0];
     expect({ ...T_PX, ...sizes(large) }).toEqual(T_PX_LARGE);
     Object.keys(T).forEach((k) => expect(stepPx(T[k], true)).toBe(T_PX_LARGE[k]));
+  });
+});
+
+// v19.3.0 (#10, Patryk): beyond the Timeline. A surface nobody wrapped stays small, and a width
+// measured at the small sizes puts a gap or a wrap where there was none: neither throws.
+describe("what Larger text reaches", () => {
+  const App = appCode();
+  const Atoms = code("components/atoms.jsx");
+
+  it("is a wrapper no layout sees", () => {
+    const wrapper = code("components/LargerText.jsx");
+    expect(wrapper).toContain('const NO_BOX = { display: "contents" };');
+    expect(wrapper).toContain('<div className="mgt-larger" style={NO_BOX}>{children}</div>');
+  });
+  it("every window and popup, but Settings and the inbox", () => {
+    expect(Atoms).toContain("{plainText ? el : <LargerText>{el}</LargerText>}");
+    expect(Atoms).toContain("covered = false, waiting = null, plainText = false })");
+    // The inbox is the panel, whose branch returns before the wrapper is asked.
+    const panel = Atoms.slice(Atoms.indexOf("  if (panel) {"), Atoms.indexOf("  if (mob) {", Atoms.indexOf("  if (panel) {")));
+    expect(panel).toContain("<PanelFrame");
+    expect(panel).not.toMatch(/\bwrap\(|LargerText/);
+    const plain = allCode().filter(([, s]) => /<Overlay [^>]*\bplainText\b/.test(s)).map(([f]) => f);
+    expect(plain, "a window that keeps its size is a decision: DESIGN.md, Larger text").toEqual(["App.jsx"]);
+    expect(App.match(/<Overlay plainText [^>]*onClose=\{requestCloseSettings\}/g)).toHaveLength(1);
+    const popup = Atoms.slice(Atoms.indexOf("export function PopupShell("));
+    expect(popup.slice(0, popup.indexOf("document.body"))).toContain('" mgt-larger"}');
+  });
+  it("and the page: the List, the notices, the messages, the opened Summary, an empty day", () => {
+    for (const s of ["<LargerText><ListView", "<LargerText><NotificationStrip", "<LargerText><StatusToasts", "<LargerText><RefusalToast"]) expect(App.split(s), s).toHaveLength(2);
+    expect(App.match(/<LargerText>/g), "one more is a decision: DESIGN.md, Larger text").toHaveLength(4);
+    expect(App).toContain('<div ref={setSummaryBodySlot} className="mgt-larger"');
+    expect(code("components/EmptyDay.jsx")).toContain("<LargerText><div");
+  });
+  it("App says it once, round everything it draws", () => {
+    expect(App.match(/<LargeText\.Provider value=\{largeText\}>/g)).toHaveLength(1);
+    expect(App).toMatch(/return \(\s*<LargeText\.Provider value=\{largeText\}><div\s+ref=\{shellRef\}/);
+  });
+  it("text measured on a canvas is measured at the size it is drawn at", () => {
+    const calls = allCode().flatMap(([f, s]) => (s.match(/stepPx\([^)]*\)/g) || []).map((c) => f + " " + c)).filter((c) => !c.startsWith("lib/large-text.js"));
+    expect(calls.sort()).toEqual([
+      "components/ListView.jsx stepPx(NAME_FONT.fontSize)",       // T.title: the one step that does not grow
+      "components/SearchPanel.jsx stepPx(font.fontSize, large)",
+      "components/Summary.jsx stepPx(f.fontSize, large)",
+    ]);
+    expect(T_PX_LARGE.title).toBe(T_PX.title);
+  });
+  it("the ring is one size on a block and off it", () => {
+    expect(Atoms).toContain("RING_W_LARGE = " + TL_LARGE.ring);
+  });
+  it("the reserved widths have room for the larger words", () => {
+    const num = (f, name) => Number((code(f).match(new RegExp("\\b" + name + " = (\\d+)")) || [])[1]);
+    expect(num("components/ParkedDiscard.jsx", "PARKED_ARMED_W_LARGE"), "Confirm — discard is 152.5").toBeGreaterThanOrEqual(153);
+    expect(num("components/whatsapp/TemplatesEditor.jsx", "ARMED_W_LARGE"), "Confirm — delete is 155.3").toBeGreaterThanOrEqual(156);
+    expect(num("components/whatsapp/TemplatesEditor.jsx", "REST_W_LARGE"), "Delete is 84.7").toBeGreaterThanOrEqual(85);
+    expect(num("components/SearchPanel.jsx", "AGAIN_COL_LARGE"), "Book again is 125.8").toBeGreaterThanOrEqual(126);
+    expect(Number(code("components/WeekView.jsx").match(/minWidth: large \? (\d+) : 56/)[1]), "30 · today is 61").toBeGreaterThanOrEqual(62);
   });
 });

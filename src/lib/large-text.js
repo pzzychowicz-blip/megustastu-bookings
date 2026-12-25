@@ -1,13 +1,15 @@
 // src/lib/large-text.js
 //
-// v19.3.0 (#10): Larger text beyond the Timeline. The sizes themselves are CSS variables
-// (`T`, constants.js; `.mgt-larger`, index.css), which need nothing here. This is for what
-// a variable cannot reach: a width that was measured in a font.
+// v19.3.0 (#10, Patryk): Larger text beyond the Timeline. The sizes are CSS variables (`T`,
+// constants.js; `.mgt-larger`, index.css), so a surface it reaches is wrapped in
+// `LargerText` (components/) and needs nothing here. This is for what a variable cannot
+// reach: a width that was measured in a font.
 
 import { createContext, useContext } from "react";
 import { T, T_PX, T_PX_LARGE } from "./constants";
 
-// Is Larger text on, for a component inside a surface it reaches? App provides it.
+// Is Larger text on? App provides it. Asked only by what is drawn on a surface it reaches: a
+// width taken at the large sizes under text drawn at the small ones is a gap nobody ordered.
 export const LargeText = createContext(false);
 export function useLargeText() { return useContext(LargeText); }
 

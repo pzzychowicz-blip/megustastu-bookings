@@ -195,11 +195,14 @@ describe("the waitlist panel: Remove", () => {
   // one 27px down (measured), so the second tap missed Remove.
   it("gives the row's text a basis and the buttons their armed width, so arming moves nothing", () => {
     expect(Waitlist).toMatch(/<div style=\{\{flex:"1 1 160px",minWidth:0\}\}>/);
-    expect(Waitlist).toMatch(/<div style=\{\{display:"flex",gap:6,flexShrink:0,marginLeft:"auto",justifyContent:"flex-end",minWidth:ACTIONS_W\}\}>/);
+    expect(Waitlist).toMatch(/<div style=\{\{display:"flex",gap:6,flexShrink:0,marginLeft:"auto",justifyContent:"flex-end",minWidth:actionsW\}\}>/);
+    expect(Waitlist).toContain("const actionsW=useLargeText()?ACTIONS_W_LARGE:ACTIONS_W;");
     // Book 60.3 + 6 + "Confirm — remove" with its trash mark 160.1 (phase 62;
     // 140.1 without it), measured. Below it, arming widens the group again and
     // the wrap window reopens.
     expect(Number((Waitlist.match(/const ACTIONS_W = (\d+);/) || [])[1])).toBeGreaterThanOrEqual(227);
+    // At Larger text: 64.7 + 6 + 176.1.
+    expect(Number((Waitlist.match(/const ACTIONS_W_LARGE = (\d+);/) || [])[1])).toBeGreaterThanOrEqual(247);
   });
 });
 

@@ -280,7 +280,7 @@ describe("a column of dates is as wide as its widest date", () => {
   // stay as the fallback with no canvas.
   it("Find a booking: the widest date the results hold, else 68px or 104 with a year", () => {
     const s = read("components/SearchPanel.jsx");
-    expect(s).toMatch(/const dateCol = widest\(results\.map\(function \(b\) \{ return formatDay\(b\.date\); \}\), DATE_FONT\)\s*\|\| \(results\.some\(function \(b\) \{ return showsYear\(b\.date\); \}\) \? 104 : 68\);/);
+    expect(s).toMatch(/const dateCol = widest\(results\.map\(function \(b\) \{ return formatDay\(b\.date\); \}\), DATE_FONT, large\)\s*\|\| \(results\.some\(function \(b\) \{ return showsYear\(b\.date\); \}\) \? 104 : 68\);/);
   });
 
   // Measured at 375px: the name was squeezed to 21.5px by the old 84px column
@@ -289,7 +289,7 @@ describe("a column of dates is as wide as its widest date", () => {
   // Phase 76 keeps that basis on a phone; the wider tablet card sizes the name
   // to the results' widest (minor-findings, X7).
   it("Find a booking: the name has a basis, so a wrapping row cannot crush it", () => {
-    expect(read("components/SearchPanel.jsx")).toMatch(/<span style=\{\{ flex: isMobile \? "1 1 64px" : "0 1 " \+ nameCol \+ "px", minWidth: 0, display: "flex", flexDirection: "column" \}\}>\s*<span style=\{\{ \.\.\.NAME_FONT/);
+    expect(read("components/SearchPanel.jsx")).toMatch(/<span style=\{\{ flex: \(stacked \? "1 1 " : "0 1 "\) \+ nameCol \+ "px", minWidth: 0, display: "flex", flexDirection: "column" \}\}>\s*<span style=\{\{ \.\.\.NAME_FONT/);
   });
 
   it("Customers: 68px or 104, and the visit row wraps rather than overflow", () => {
@@ -298,8 +298,10 @@ describe("a column of dates is as wide as its widest date", () => {
     expect(c).toMatch(/display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "6px 8px"/);
   });
 
-  it("the Activity log: 54px or 84", () => {
-    expect(read("components/ActivityLogModal.jsx")).toMatch(/const dateCol = showDate && shown\.some\(function \(r\) \{ return showsYear\(localDay\(r\.at\)\); \}\) \? 84 : 54;/);
+  it("the Activity log: 54px or 84, and 66 or 100 at Larger text", () => {
+    const log = read("components/ActivityLogModal.jsx");
+    expect(log).toContain("const [dayCol, yearCol] = useLargeText() ? [66, 100] : [54, 84];");
+    expect(log).toMatch(/const dateCol = showDate && shown\.some\(function \(r\) \{ return showsYear\(localDay\(r\.at\)\); \}\) \? yearCol : dayCol;/);
   });
 
   // v19.3.0: at 375px the words had 36px beside the columns, with "Automatic" over them.

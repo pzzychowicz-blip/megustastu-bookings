@@ -45,9 +45,9 @@ import { noShowMap, identityKey, formatPhone, bookingTags } from "../lib/custome
 import { filterByTags, dayTagChips, toggleTagId, tagNames, liveTagIds } from "../lib/tag-filter";
 import { TagChips } from "./TagChips";
 import { StatusWash } from "./StatusWash";
-import { SBadge, SBADGE_W, TBadge, SizeRing, mkBtn, Collapsible, Reveal, RowSlot, useFlip, InlineAlert, ALERT_TONES, textWidth, ModalPresence } from "./atoms";
+import { SBadge, SBADGE_W, SBADGE_W_LARGE, TBadge, SizeRing, RING_W, RING_W_LARGE, mkBtn, Collapsible, Reveal, RowSlot, useFlip, InlineAlert, ALERT_TONES, textWidth, ModalPresence } from "./atoms";
 import { reduceMotionOn } from "../lib/reduce-motion";
-import { stepPx } from "../lib/large-text";
+import { stepPx, useLargeText } from "../lib/large-text";
 import { AssignIcon, BookAgainIcon, NoShowIcon, StarIcon, StatusIcon, OverlapIcon, LockIcon, DepositIcon, ClashIcon, VoucherIcon, MoreIcon, IndoorIcon, OutdoorIcon } from "./Icons";
 import { QuickStatusPopup } from "./QuickStatusPopup";
 // v18.19.0: the Book again slot names its key (B on a selected card).
@@ -146,12 +146,16 @@ const NAME_LINE = 20;
 //                  (101.3px; a voucher code is ~80). Beside the size and status
 //                  on a 375px phone: 124 + 8 + 104 = 236 of the 245 there.
 const FLAGS_MIN = 104;
-// UNIT_W 124 — the size ring (SizeRing, a fixed 18px), its 8px gap and the
+// UNIT_W 124 — the size ring (SizeRing, 18px), its 8px gap and the
 //              status cell: the covers + status unit that follows the name.
 //              It is the basis of the box holding the unit and the flags, so
 //              "do the size and status fit beside the name" has one answer per
 //              day (phase 18).
-const UNIT_W = 18 + 8 + STATUS_COL;
+const UNIT_W = RING_W + 8 + STATUS_COL;
+// v19.3.0 (#10): each has a second number for Larger text, measured the same way
+// (107.3, 125.8, 114.4). The name and the time are T.title, which does not grow.
+const COLS = { status: STATUS_COL, next: NEXT_COL, flags: FLAGS_MIN, unit: UNIT_W };
+const COLS_LARGE = { status: SBADGE_W_LARGE, next: 127, flags: 117, unit: RING_W_LARGE + 8 + SBADGE_W_LARGE };
 // v18.3.2 (O3): the space between two active cards. It was the list's flex
 // `gap`, which a folding card cannot take with it: a gap sits between flex
 // items whatever their size, so a card folded to 0px still kept 10px beside it,
@@ -380,6 +384,7 @@ export const ListView = memo(function ListView({
   // included, so opening "Completed & cancelled" never moves the cards above.
   // v18.5.1: measured on the WHOLE day, so a filter does not move the columns.
   const nameCol = nameColFor(dayAll);
+  const cols = useLargeText() ? COLS_LARGE : COLS;
 
   // v15.8.0: FLIP the active list so a re-sorted card eases to its new position
   // instead of jumping. (The colour behind a card whose status changed is the
@@ -817,7 +822,7 @@ export const ListView = memo(function ListView({
         const nextBtn = nextSt ? (
           <button
             className="mgt-hover-scale"
-            style={mkBtn({ background: STATUS_BTN_BG[nextSt], color: BLOCK_INK[nextSt] || "var(--text-on-accent)", textTransform: "capitalize", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minWidth: NEXT_COL })}
+            style={mkBtn({ background: STATUS_BTN_BG[nextSt], color: BLOCK_INK[nextSt] || "var(--text-on-accent)", textTransform: "capitalize", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minWidth: cols.next })}
             onClick={stopped(() => { if (statusTap(b.id)) onStatus(b.id, nextSt); })}
             title={statusTitle(nextSt, b.name)}
           >
@@ -829,7 +834,7 @@ export const ListView = memo(function ListView({
           // buttons, so Assign keeps its x; the form's green and its mark.
           <button
             className="mgt-hover-scale"
-            style={mkBtn({ background: "var(--app-success-solid)", color: "var(--text-on-accent)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minWidth: NEXT_COL })}
+            style={mkBtn({ background: "var(--app-success-solid)", color: "var(--text-on-accent)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minWidth: cols.next })}
             onClick={stopped(() => onBookAgain(b))}
             title={"Start a new booking for " + (b.name || "(no name)") + ", their details filled in" + keyHint("listBookAgain")}
           >
@@ -1049,7 +1054,7 @@ export const ListView = memo(function ListView({
                 chip past the card's edge. */}
             <div style={{ gridColumn: 2, gridRow: 1, minWidth: 0, display: "flex", alignItems: "flex-start", columnGap: 8, rowGap: 4, flexWrap: "wrap" }}>
               <span style={{ flex: "1 0 " + nameCol + "px", minWidth: 0, ...NAME_FONT, color: S.text, lineHeight: NAME_LINE + "px", overflowWrap: "anywhere" }}>{b.name}</span>
-              <div style={{ flex: "1000 1 " + UNIT_W + "px", minWidth: 0, display: "flex", alignItems: "flex-start", columnGap: 8, rowGap: 4, flexWrap: "wrap" }}>
+              <div style={{ flex: "1000 1 " + cols.unit + "px", minWidth: 0, display: "flex", alignItems: "flex-start", columnGap: 8, rowGap: 4, flexWrap: "wrap" }}>
                 <span style={{ ...NAME_CELL, flex: "0 0 auto", gap: 8 }}>
                   {/* v17.15.5: the party size as the block's own ring, not
                       "4 pax". The `rim` is the card's, not the block's — see
@@ -1059,7 +1064,7 @@ export const ListView = memo(function ListView({
                       aria-label comes from `describeBooking`, which says
                       "4 guests" and always has. */}
                   <SizeRing n={b.size} rim="var(--chip-neutral-border)" />
-                  <span style={{ ...NAME_CELL, width: STATUS_COL, flexShrink: 0 }}><SBadge status={live.status} /></span>
+                  <span style={{ ...NAME_CELL, width: cols.status, flexShrink: 0 }}><SBadge status={live.status} /></span>
                 </span>
                 {/* v17.15.5: TimelineBlock's rail order — deposit, preferred,
                     then the exception flags (locked / repeat-no-show), so the
@@ -1068,7 +1073,7 @@ export const ListView = memo(function ListView({
                     card-only voucher). `manual` sits with
                     `locked` because it is the same fact one notch weaker, and
                     the two counters that have no block counterpart come last. */}
-                <Reveal show={hasFlags} style={{ flex: "1 1 " + FLAGS_MIN + "px", minWidth: 0 }}>
+                <Reveal show={hasFlags} style={{ flex: "1 1 " + cols.flags + "px", minWidth: 0 }}>
                   <div style={{ ...NAME_CELL, flexWrap: "wrap", rowGap: 4, marginRight: -FLAG_GAP }}>
                     <FlagSlot flag={depositTag} />
                     <FlagSlot flag={voucherTag} />

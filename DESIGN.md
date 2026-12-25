@@ -44,7 +44,7 @@ read its reason before simplifying it.
   ends 17px from the pill's edge** (inset 14 plus the icon's own margin), the two pickers that draw the icon
   included (`SEL_CHEVRON_INSET`); the 28px `SEL_INP` uses 8, which ends it at 11. The text starts at `mkInp`'s
   12, like any field's.
-- **`T` is the type scale, `FW` the weight scale** (v17.8.0): six role-named steps
+- **`T` is the type scale, `FW` the weight scale** (v17.8.0): six role-named steps, CSS variables since v19.3.0,
   (`micro`/`small`/`body`/`lead`/`title`/`display`) and four named weights. Assign by role. **No new
   `fontSize:`/`fontWeight:` literal** (`check:style`, unless the line carries `/* @canvas */`). **The two are
   one change**: with everything semibold, weight cannot carry emphasis, so sizes multiply into steps too small
@@ -365,7 +365,7 @@ read its reason before simplifying it.
   zone fill, a 1px dashed border, the id in `--text-secondary`, named "Table 9, not in the layout". Dashes are
   this app's word for "not really there". Every surface asks the SAME rule, App's `missingTables`.
 - **A List card is a table row: every badge and button keeps its column** (v18.2.0). Each width that varies
-  from card to card takes a fixed one: the status cell 98, the next-step button 116, the flags a 104 basis. An
+  from card to card takes a fixed one: the status cell 98, the next-step button 117, the flags a 104 basis. An
   OPTIONAL control goes at the far end of a right-anchored group (No show left of Assign), so it moves nothing
   when it appears. A thicker border is paid for out of the padding, never out of the content's x. **The name
   column is sized to the DAY** (Patryk): the widest of the day's names, capped at 180, where a longer one
@@ -572,8 +572,7 @@ read its reason before simplifying it.
   squared off every pill on hover, and `inherit` takes the PARENT's. So a radius-less element shows the hover
   fill as a hard-edged rectangle. Treat a missing one as a bug.
 - **The `:hover` rule is wrapped in `@media (hover: hover) and (pointer: fine)`** (v15.1.0). iOS Safari makes
-  `:hover` STICKY after a tap, so the last-tapped element stayed scaled and full-width inputs overflowed on
-  phones. Shared with MGT Scheduling: keep the two in sync.
+  `:hover` STICKY after a tap. Shared with MGT Scheduling: keep the two in sync.
 - **A colour token may only sit on a surface that flips with it** (v17.8.0). The `--*-text` tokens INVERT
   between themes, so on a hard-coded pale fill they invert the text out from under itself. The
   kitchen-suggestion chips are therefore on hex literals (`KTXT_OK` / `KTXT_TIGHT`), and that is the correct
@@ -605,13 +604,10 @@ read its reason before simplifying it.
 - **THE HOVER LIFT IS FOR CONTROLS, NOT FOR CONTAINERS OF CONTROLS** (v17.9.1). `scale(1.08)` is a PROPORTION:
   3px on a 40px button, ~30px on an 820px List card, which slid that card's own buttons out from under the
   cursor. A surface that HOLDS click targets, or a row as wide as its card, pane or menu, gets
-  **`.mgt-ac-row`** instead: a background tint, no transform. The symptom to recognise: "I have to move the
-  pointer off and back on before the buttons work."
+  **`.mgt-ac-row`** instead: a background tint, no transform.
   - Both colours arrive as custom properties (`--row-bg`, `--row-bg-hover`), **because an inline `background`
-    beats a stylesheet `background-color`**: the class is there, the element reports `:hover`, and the
-    computed fill stays `rgba(0,0,0,0)`, as the `Collapsible` header's did (v17.10.0). When you add
-    `.mgt-ac-row` to an element, DELETE its inline `background`, and read the computed background while
-    actually hovering: the source shows nothing wrong.
+    beats a stylesheet `background-color`**. When you add `.mgt-ac-row` to an element, DELETE its inline
+    `background`: the source shows nothing wrong.
   - **The class is then LOAD-BEARING**: it paints the surface's resting fill, so dropping it conditionally
     leaves the surface transparent. It is in `CRITICAL_SELECTORS` for that reason.
   - A tint needs padding to read as a row rather than a hairline band, and a matching negative margin keeps
@@ -627,13 +623,10 @@ read its reason before simplifying it.
   nothing on a shape. It gets a **halo** (`--glyph-halo`, theme-split) on hover, on the SHAPE, so chairs and
   the id pill stay flat, plus `.mgt-press`'s dim. It is applied INSIDE `TableGlyph`, gated on the table being
   interactive, so PlanView and the plan editor agree.
-  - **Giving an SVG element an ARIA role subscribes it to every shared rule written for that role, and a
-    shared rule in this app is usually a transform** (v17.12.0). `role="button"` on the table's `<g>` matched
-    the press dip, which deleted the table's position while it was held. Both rules carry `:not(.mgt-glyph)`,
-    in the SELECTOR: `.mgt-nopress` on the element would say "this control is inert", which a plan table is
-    not. `user-select: none` still applies. A DECLARATION assertion in `tests/stylesheet.test.js` holds it.
-    **Check what a role already matches before adding it**: a selector that matches nothing yet is a rule
-    whose behaviour nobody has seen.
+  - **An SVG element given an ARIA role takes every shared rule for that role, and here that is usually a
+    transform** (v17.12.0; `src/CLAUDE.md`). Both press rules carry `:not(.mgt-glyph)`, in the SELECTOR:
+    `.mgt-nopress` would say "this control is inert", which a plan table is not. `user-select: none` still
+    applies. `tests/stylesheet.test.js` holds the declaration.
   - **Never brighten a fill that carries meaning.** `brightness()` clips a saturated fill and changes its hue:
     the blocked-table orange went yellow, a different status. Darkening cannot clip, so the press may. Prefer
     an effect that adds something over one that modifies the colour.
@@ -643,17 +636,14 @@ read its reason before simplifying it.
   when both ends are above the ceiling it takes the new height outright. Both its paths, the content swap and
   the ResizeObserver, share the pure `clampRange(live, next, cap)`, and `cap` includes the port's `scrollTop`.
   **When motion reads as a jump, measure what FRACTION of the animated range is on screen before touching the
-  curve or the duration.** Three sub-traps are recorded at the component: the elastic port, `transitionend`
-  bubbling from a nested child, and a ResizeObserver that compares content with the box.
+  curve or the duration.** Three sub-traps are recorded at the component.
 - **Two shorthand declarations of one property cannot merge, so don't have two** (v17.8.0). `.mgt-hover-scale`
   and `.mgt-press` share ONE `transition` declaration covering every property either animates: as two, the
   later one REPLACED the list and every element with both classes snapped. **An INLINE `transition` is the
   third copy of it**: it beats the class rule and `button {}`, so any `.mgt-hover-scale` element with one must
   list `transform`, or its lift and its press dip both snap. Grep `transition:` under `src/` when auditing.
-- **A stylesheet has no syntax errors, only rules that silently don't exist** (v17.8.0). A stray `*/` folds
-  loose prose into the NEXT rule's *selector*, which drops it, and the build and lint say nothing. **Verify a
-  CSS change by walking the live CSSOM** for the rule you think you wrote:
-  `[...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>/yourClass/.test(r.cssText))`.
+- **A CSS rule that does not parse is dropped in silence** (v17.8.0). After a change, look for the rule in the
+  live CSSOM (`document.styleSheets`), not in the file.
 - **`Overlay` has a pinned `footer` slot** (v14.4.1): the action buttons render fixed at the modal's bottom
   while `children` scroll above, and on a phone they are a sticky bar with safe-area padding. **Every action
   modal passes `footer`**; a read-only popup (`HistoryPopup`) omits it. The footer has its own padding, so a
@@ -995,11 +985,11 @@ everything a hand can feel: the arm, the lift, the row warning, the Undo.
 - Not for a seated party (its time is when it sat down), not from the Unplaced row (no table to keep), and not
   for a finished booking.
 
-### Larger text (v18.14.0)
+### Larger text (v18.14.0, the whole app since v19.3.0)
 
-A switch in Settings → App for the person on the pass who struggles with small text. It is this device's, like
-zoom: it answers one screen at one distance, so a phone must not inherit it from the tablet, and no field
-joins the stored prefs.
+A switch in Settings → App, beside the theme, for the person on the pass who struggles with small text. It is
+this device's, like zoom: it answers one screen at one distance, so a phone must not inherit it from the
+tablet, and no field joins the stored prefs. On the Timeline:
 
 - **Names, times and table numbers go up two steps** (11 → 14, 10 → 12, 11 → 14), and the rest of the Timeline
   one (the "Unplaced" word, BLOCKED, the legend). Icons stay: they are read by shape, and they are what the
@@ -1015,6 +1005,20 @@ joins the stored prefs.
   after the pills and in their row, only the flags a booking of the day carries. Not pills, because a pill
   there stands for a block's colour. One that comes or goes on the day on screen opens sideways (`FoldRows`);
   a day change replaces the list. The note corner leads it (`NoteCornerIcon`, in ink).
+
+Everywhere else (v19.3.0; Patryk chose the size and the reach from pictures):
+
+- **The four small steps go up two**, 10 · 11 · 12 · 14 to 12 · 13 · 14 · 16 (`T_PX_LARGE`). `title` and
+  `display` stay, so a List card's name and what is typed in a field are the size they were.
+- **It reaches the List, every window and popup, the notices, the messages, the opened Summary and an empty
+  day.** Settings, the inbox and the lock screen keep their size, and so do the header, which wraps at one step
+  more, the Plan's drawing and print. A surface asks for it (`LargerText`); an `Overlay` asks by itself.
+- **A width that was measured has a second number** (`useLargeText`), or large words wrap in a column made for
+  small ones.
+- **Walk-in and Assign still show all 13 tables on the tablet.** A table's button is 72px wide, or "selected"
+  leaves its pill, and the taller words take their room from the space round them.
+- **Nothing is cut, down to 320px**: what has no room wraps. A name in Find and on the Plan's card does so at
+  the normal size too.
 
 ### Fit height (v19.1.0)
 
@@ -1554,8 +1558,7 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   **Before choosing a duration, ask which axis the gesture owns.**
 - **Keys animate like taps** (v18.3.0, Patryk). T/L/P and ←/→ play the same slide and fade as a tap on the
   view switcher or the date arrows. The general rule "never animate a keyboard action" is known here and
-  declined: keyboard use is rare on this app's devices, and one code path is simpler than a `viaKey` flag
-  carried into every entrance.
+  declined: keys are rare on this app's devices.
 - **A one-shot is not `AutoHeight`.** That atom's observer chases its content every frame and clips the
   overflow, which is wrong for a box whose contents animate by design. For a height change on a known event,
   use one WAAPI shot, with the default `fill: none`, which leaves no inline height to get stuck.

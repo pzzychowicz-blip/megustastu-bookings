@@ -2781,6 +2781,12 @@ v18.20.0 is in `REFACTOR_LOG_ARCHIVE.md` now, closed; this file starts at v19.0.
 
 *Gate (commit 42):* main entry 616.98 kB / 190.61 kB gz, 6532 tests, lint ✖ 58 (0 errors), check:style OK.
 
+**Commit 43 — the type scale is CSS variables (#10, a wip that commit 46 finishes).** `T` holds `var(--fs-*)`, so one class can raise the
+sizes for a whole surface; the numbers are `T_PX` and `T_PX_LARGE`, for what measures text in JS (`stepPx`). The Timeline keeps sets of
+its own. Nothing looks different: every Timeline picture is the same as before.
+
+*Gate (commit 43):* main entry 617.28 kB / 190.76 kB gz, 6534 tests, lint ✖ 58 (0 errors), check:style OK.
+
 **Commit 44 — the activity log reads on a phone.** Older than this version, found while every window was measured for #10. At 375px a
 row's date, time and name left the words 36px, so a sentence stood eight lines tall with "Automatic" drawn over its end; at 320 it ran
 off the screen. The words take a line of their own now where the columns leave them under 160px. On the tablet an entry looks as it did.
@@ -2800,3 +2806,26 @@ person who pressed it. An undone Reshuffle still reads "N bookings re-placed", a
   a second one (the gate's build line showed it).
 
 *Gate (commit 45):* main entry 617.06 kB / 190.73 kB gz, 6542 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 46 — Larger text reaches the whole app (#10; Patryk picked the size, the reach and the switch's place from pictures).** It
+enlarged the Timeline alone, while a form's labels are 12px.
+- **The four small steps go up two**, 10 · 11 · 12 · 14 to 12 · 13 · 14 · 16, as the Timeline's do. `title` and `display` stay: it is
+  the small text somebody struggles with. One step was offered, and three, at which sentences in the form wrap.
+- **It reaches the List, every window and popup, the notices, the messages, the opened Summary and an empty day.** Settings, the
+  inbox, the lock screen and the sign-in keep their size, and so do the title bar (it would wrap), the Plan's drawing and print.
+- **How**: a surface stands inside `LargerText`, a box with no layout of its own whose class raises the variables. `Overlay` and
+  `PopupShell` put themselves in one, so a new window needs nothing.
+- **A width that was measured in a font has a second number** (`useLargeText`): the List's columns and size ring, Find, the waitlist's
+  buttons, Discard, the notes list, the activity log's dates, the table buttons.
+- **All 13 tables still show in Walk-in and Assign on the tablet**, with 7 to 18px to spare in both fonts. A table button is 72px wide for
+  "selected", and the taller words took their room from the space round them.
+- **What it costs in height at 998×507**, below the fold: new booking 654 → 679px, edit 724 → 749, Find 690 → 728, the List 1464 → 1503.
+- **No name is cut in Find or on the Plan's table card, at the normal size too (Patryk).** Book again (v18.19.0) had taken its room out of
+  Find's names, so from January, when last year's dates carry their year, nearly every one ended in "…". Its window is 950px wide, from
+  720; on a phone the name takes a line of its own; a very long one wraps, and Book again keeps its height beside it.
+- **The switch stands beside Dark mode**, out of the Timeline's group. The user manual has it at the old place.
+- Looked at as pictures, and by a script that reports text that is cut, leaves its button, covers other text or steps out of its column:
+  up to 49 windows on five screens from 320px to a laptop, on the tablet also in Dark and in its own font. With the switch off every
+  Timeline picture is the same, and so is every window but Find, the Plan's card and commit 44's log.
+
+*Gate (commit 46):* main entry 617.49 kB / 190.89 kB gz, 6550 tests, browser flows 16, rules 376, lint ✖ 58 (0 errors), check:style OK.

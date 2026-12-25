@@ -246,7 +246,7 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     // once: the sheet's footer is the phone's only way out (no scrim there)
     expect(Overlay.match(/footerYields \?/g)).toHaveLength(1);
     const Search = stripComments(read("src", "components", "SearchPanel.jsx")).join("\n");
-    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={FIND_CARD_W}\n");
+    expect(Search).toContain("<Overlay onClose={onClose} footer={footerEl} footerYields maxWidth={WIDE_CARD_W}\n");
   });
 
   // v19.1.0 (Patryk): the pinned title folds while typing on a short screen, and

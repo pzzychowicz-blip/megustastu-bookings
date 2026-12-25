@@ -37,6 +37,17 @@ describe("the column widths are the measured ones", () => {
     expect(num("TIME_GAP")).toBe(14);
   });
 
+  // v19.3.0 (#10): the same four at Larger text. The name and the time are T.title, which
+  // does not grow, so theirs hold at both.
+  it("and the same things at Larger text", () => {
+    expect(List).toMatch(/const COLS = \{ status: STATUS_COL, next: NEXT_COL, flags: FLAGS_MIN, unit: UNIT_W \};/);
+    const large = List.match(/const COLS_LARGE = \{ status: SBADGE_W_LARGE, next: (\d+), flags: (\d+), unit: RING_W_LARGE \+ 8 \+ SBADGE_W_LARGE \};/);
+    expect(Number((Atoms.match(/export const SBADGE_W_LARGE = (\d+);/) || [])[1]), "the Completed badge is 107.3px").toBeGreaterThanOrEqual(108);
+    expect(Number(large[1]), "the Book again button is 125.8px").toBeGreaterThanOrEqual(126);
+    expect(Number(large[2]), "the double-booked chip is 114.4px").toBeGreaterThanOrEqual(115);
+    expect(List).toMatch(/const cols = useLargeText\(\) \? COLS_LARGE : COLS;/);
+  });
+
   it("still fits a status line beside the flags on a 375px phone (245px beside the time)", () => {
     const ring = 18, gap = 8;
     expect(num("STATUS_COL") + gap + ring + gap + num("FLAGS_MIN")).toBeLessThanOrEqual(245);
@@ -61,21 +72,23 @@ describe("the name row", () => {
     expect(List).toMatch(/flex: "1 0 " \+ nameCol \+ "px", minWidth: 0, \.\.\.NAME_FONT, color: S\.text,/);
   });
 
-  it("covers come before the status, and the status sits in a STATUS_COL cell", () => {
+  it("covers come before the status, and the status sits in a cell of its column", () => {
     const unit = List.slice(List.indexOf("<SizeRing n={b.size}"));
     expect(unit.indexOf("<SizeRing")).toBe(0);
-    expect(unit).toMatch(/^<SizeRing n=\{b\.size\} rim="var\(--chip-neutral-border\)" \/>\s*<span style=\{\{ \.\.\.NAME_CELL, width: STATUS_COL, flexShrink: 0 \}\}><SBadge status=\{live\.status\} \/><\/span>/);
+    expect(unit).toMatch(/^<SizeRing n=\{b\.size\} rim="var\(--chip-neutral-border\)" \/>\s*<span style=\{\{ \.\.\.NAME_CELL, width: cols\.status, flexShrink: 0 \}\}><SBadge status=\{live\.status\} \/><\/span>/);
   });
 
   it("beside the name sits ONE box, always rendered, whose basis is the size + status unit", () => {
-    expect(List).toMatch(/const UNIT_W = 18 \+ 8 \+ STATUS_COL;/);
-    expect(List).toMatch(/<div style=\{\{ flex: "1000 1 " \+ UNIT_W \+ "px", minWidth: 0, display: "flex", alignItems: "flex-start", columnGap: 8, rowGap: 4, flexWrap: "wrap" \}\}>\s*<span style=\{\{ \.\.\.NAME_CELL, flex: "0 0 auto", gap: 8 \}\}>/);
-    expect(List, "the box must not be conditional").not.toMatch(/\?\s*\(?\s*<div style=\{\{ flex: "1000 1 " \+ UNIT_W/);
+    expect(List).toMatch(/const UNIT_W = RING_W \+ 8 \+ STATUS_COL;/);
+    expect(Atoms).toMatch(/export const RING_W = 18, RING_W_LARGE = 22;/);
+    expect(Atoms, "the ring is what RING_W says it is").toMatch(/const SIZE_RING = \{[^}]*?width: 18, height: 18,/);
+    expect(List).toMatch(/<div style=\{\{ flex: "1000 1 " \+ cols\.unit \+ "px", minWidth: 0, display: "flex", alignItems: "flex-start", columnGap: 8, rowGap: 4, flexWrap: "wrap" \}\}>\s*<span style=\{\{ \.\.\.NAME_CELL, flex: "0 0 auto", gap: 8 \}\}>/);
+    expect(List, "the box must not be conditional").not.toMatch(/\?\s*\(?\s*<div style=\{\{ flex: "1000 1 " \+ cols\.unit/);
   });
 
   it("the flags live INSIDE that box, after the unit — a third item on the row let a wrapped flag move the covers (x 222 against 208 at 375px)", () => {
-    expect(List).toMatch(/<Reveal show=\{hasFlags\} style=\{\{ flex: "1 1 " \+ FLAGS_MIN \+ "px", minWidth: 0 \}\}>\s*<div style=\{\{ \.\.\.NAME_CELL, flexWrap: "wrap", rowGap: 4, marginRight: -FLAG_GAP \}\}>\s*<FlagSlot flag=\{depositTag\} \/>/);
-    const box = List.slice(List.indexOf('flex: "1000 1 " + UNIT_W'));
+    expect(List).toMatch(/<Reveal show=\{hasFlags\} style=\{\{ flex: "1 1 " \+ cols\.flags \+ "px", minWidth: 0 \}\}>\s*<div style=\{\{ \.\.\.NAME_CELL, flexWrap: "wrap", rowGap: 4, marginRight: -FLAG_GAP \}\}>\s*<FlagSlot flag=\{depositTag\} \/>/);
+    const box = List.slice(List.indexOf('flex: "1000 1 " + cols.unit'));
     expect(box.indexOf("<SBadge status={live.status} />")).toBeLessThan(box.indexOf("<Reveal show={hasFlags}"));
   });
 
@@ -93,8 +106,8 @@ describe("the name row", () => {
 describe("the actions", () => {
   const group = List.slice(List.indexOf('marginLeft: "auto", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end"'));
 
-  it("the next step is NEXT_COL wide whatever it says, so Assign keeps one x", () => {
-    expect(List).toMatch(/justifyContent: "center", gap: 6, minWidth: NEXT_COL \}\)/);
+  it("the next step is one width whatever it says, so Assign keeps one x", () => {
+    expect(List).toMatch(/justifyContent: "center", gap: 6, minWidth: cols\.next \}\)/);
   });
 
   it("No show, when due, is the FIRST button: the group is right-anchored, so an optional button on the left moves nothing", () => {
