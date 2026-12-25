@@ -3010,3 +3010,13 @@ came with the merge and went in the next commit: with the repair taken out it st
 two race.
 
 *Gate (merge):* main entry 619.62 kB / 191.71 kB gz, 6585 tests, browser flows 18, rules 376, lint ✖ 58 (0 errors), check:style OK.
+
+**The review of commits 47 to 62 (session 9).** `/code-review high` over what session 8 and its check had changed, read twice. Each finding was
+reproduced before anything was changed. The Timeline, the clock, the late change and the wake came out clean.
+
+**Commit 63 — a save that cannot be made does not stop the ones after it.** Commit 49's fault. The SDK throws at once at a name it has no
+place for, before anything is sent, and the write that never left stayed "on its way": every later save of that setting threw as well, until
+the page was reloaded, with the new values on the screen and none stored. Reached by calling a table "1.5" (commit 64). It is taken out
+again now, and its number given back. On the bench: three changes of the kitchen limit after such a rename, none stored before, all now.
+
+*Gate (commit 63):* main entry 619.68 kB / 191.72 kB gz, 6587 tests, lint ✖ 58 (0 errors), check:style OK.

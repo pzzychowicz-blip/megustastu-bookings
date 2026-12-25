@@ -17,6 +17,7 @@ import { useWaitlist } from "../src/hooks/useWaitlist.js";
 import { CLOSE, OPEN, hoursFor, setHourExceptions, setWeekHours, DEFAULT_WEEK_HOURS } from "../src/lib/constants.js";
 import { resetSchemaGate, schemaAllows, SCHEMA, SCHEMA_ENFORCE_KEY } from "../src/lib/schema.js";
 import { DEFAULT_TAG_LIST } from "../src/lib/tags.js";
+import { writeWithRev } from "../src/lib/revGuard.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -275,6 +276,20 @@ describe("changes quicker than the line", () => {
     await up();
     await pass(5000);
     expect([b.server.read("settings/optimizer/cutoff"), sent().map((w) => w.split(" ")[0])]).toEqual([14, ["refused", "took", "took"]]);
+  });
+
+  // The SDK throws at once at a key it has no place for ("1.5"), and the write that never
+  // left stood in the way of every one after it until the page was reloaded.
+  it.each([["alone", 0], ["behind one on its way", 1]])("a change that cannot be stored at all, %s, does not stop the next one", async (_, before) => {
+    const { up } = await stepper(300);
+    const bad = () => writeWithRev("settings/optimizer", { cutoff: 11, "1.5": true }, revRef, () => told.push("refused"));
+    const revRef = { current: 3 }, told = [];
+    if (before) { await up(); await happens(bad); } else expect(bad).toThrow(/invalid key/);
+    await pass(3000);
+    expect([told, revRef.current]).toEqual(before ? [["refused"], 4] : [[], 3]);
+    await up();
+    await pass(3000);
+    expect([b.server.read("settings/optimizer/cutoff"), sent()]).toEqual([11 + before, Array(1 + before).fill("took settings/optimizer settings/optimizerRev")]);
   });
 
   it("three parties added offline stay on the screen while they are sent", async () => {

@@ -137,7 +137,10 @@ function afterTheLast(path, value, rev, revRef, send) {
   const job = { value: value, rev: rev, next: null };
   const go = function () {
     out[path] = job;
-    const sent = send(job.value, job.rev);
+    let sent;
+    // A key or a value Firebase has no place for throws here, before anything is sent.
+    try { sent = send(job.value, job.rev); }
+    catch (err) { delete out[path]; revRef.current = heard[path] || 0; throw err; }
     job.drawn = drawn[path];     // the SDK has told the listeners of it by now
     return sent;
   };
