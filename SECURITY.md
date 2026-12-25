@@ -196,8 +196,8 @@ The public `/privacy` page Meta requires draws on this section.
 
 ## 4. This repository is public
 
-The code, `REFACTOR_LOG.md`'s incident notes and the rules reasoning in
-`database.rules.README.md` can all be read by anyone. `LICENSE` calls the code
+The code, the incident notes in `REFACTOR_LOG.md` and its archive, and the rules
+reasoning in `database.rules.README.md` can all be read by anyone. `LICENSE` calls the code
 proprietary and published for reference only (since v18.4.10; it said "confidential"
 before), which is a statement about rights and does not make the contents private.
 Keep that in mind when writing either.

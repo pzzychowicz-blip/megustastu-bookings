@@ -26,7 +26,7 @@ version named. Trimmed to that on 2026-10-27 and again on 2026-12-23 (full text:
 
 ## Architecture decisions
 
-- **Hook vs component.** A hook is stateful logic the parent renders with; a component is a UI unit with its own complexity. Reasoning: `REFACTOR_LOG.md` Phase D vs E.
+- **Hook vs component.** A hook is stateful logic the parent renders with; a component is a UI unit with its own complexity. Reasoning: `REFACTOR_LOG_ARCHIVE.md`, Phase D vs E.
 - **Controlled components** (WalkinForm, BookingFormModal): form state lives in the parent; the component fires named callbacks. Pass setters directly only for the draft itself (`setForm` / `setDraft`). Sub-modals stay in the parent's tree, so the z-stack stays predictable.
 - **Optimizer scope** (D3 Option A, permanent): the `autoOptimizer` thermostat lives in `useAutoOptimizer`. The banner stack and its state stay in `BookingApp`: they reach into form, view and persistence.
 - **`confirmKitchen` is shared**: owned by BookingApp, raised by `doSave` and by `useWalkin`'s `saveWalkin` (passed in as args; same pattern for `setWriteWarning` between `usePersistence` and `useReminders`).

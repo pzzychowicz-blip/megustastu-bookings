@@ -203,6 +203,9 @@ Carry it through in one turn, without stopping to ask whether to push.
 
 ## 6. REFACTOR_LOG.md
 
+It starts at v19.0.0. Everything before is in `REFACTOR_LOG_ARCHIVE.md`, which is closed: read it,
+never add to it.
+
 One entry per version, newest at the bottom, never reordered. The first commit creates it:
 date, files changed, behaviour change (or "None"), line delta, scope, decisions, and the
 verification numbers. Every later commit extends the same entry.

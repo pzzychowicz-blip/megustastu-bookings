@@ -60,7 +60,7 @@ api/                                 serverless functions (v18.0.0 phase 5). **N
                                      reach src/firebase.js, or every design initialises Firebase
 ```
 
-**REFACTOR_LOG.md** at repo root contains the full version history with architectural decisions for each phase (B1–B5, C1–C3, D1–D4, E1+).
+**REFACTOR_LOG.md** at repo root is the version history from v19.0.0 on, with the decisions behind each version. **REFACTOR_LOG_ARCHIVE.md** beside it is closed and holds everything before, the refactor's phases (B1–B5, C1–C3, D1–D4, E1+) included: a note or comment that says "in REFACTOR_LOG" under an older version means that one. To search both: `grep -n "v18.14.0" REFACTOR_LOG*.md`.
 
 **RUNBOOK.md** at repo root (v18.15.0) is what to do when production goes wrong: roll back, restore, the uptime monitor, crashes, and what can cost money. A change to how the app is deployed, backed up or watched updates it in the same PR.
 

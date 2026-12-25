@@ -97,8 +97,9 @@ and `MGT_Bookings_Tech_Debt_Scan_2026-10-30.md`.
   0.93 MB thirty days earlier), downloads 549.63 MB (largest day about 80 MB),
   connections 4 at most. Against the free plan (1 GB, 10 GB a month, 100): 0.15%,
   5.5%, 4%. About 15 whole-database loads a day, so the plan's download limit is
-  reached at about 22 MB, roughly three years off at this rate. `REFACTOR_LOG.md`
-  v18.5.0 has the table and DEV's node-by-node sizes. Not read: the peak-load graph.
+  reached at about 22 MB, roughly three years off at this rate.
+  `REFACTOR_LOG_ARCHIVE.md`, v18.5.0, has the table and DEV's node-by-node sizes.
+  Not read: the peak-load graph.
 
 - **Firebase 13 and rules-unit-testing 6, together (#36).** After go-live (Patryk), with
   a tablet check. **Take 13.5 or later**: it is the first with a fixed `@grpc/grpc-js`

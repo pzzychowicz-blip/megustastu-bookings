@@ -642,7 +642,7 @@ console.log(
 );
 
 // ── Version history ─────────────────────────────────────────────────────────
-// Full detail for each entry below lives in REFACTOR_LOG.md at repo root.
+// Full detail for each entry below lives in REFACTOR_LOG_ARCHIVE.md at repo root.
 // Pre-D1 entries are one-line summaries; D1 onward are detailed in-place
 // because they describe live architectural decisions still relevant to the
 // current file's structure.
@@ -770,7 +770,7 @@ console.log(
 // build:"v14.1.9-deployment" field dropped from __APP_SIGNATURE__ (version
 // is already the source of truth). v14.1 through v14.1.7 entries above
 // compressed to one-line summaries (full detail preserved in
-// REFACTOR_LOG.md). Net −80 lines.
+// REFACTOR_LOG_ARCHIVE.md). Net −80 lines.
 
 
 // ── Booking App ───────────────────────────────────────────────────────────────
