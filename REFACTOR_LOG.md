@@ -2932,3 +2932,17 @@ what is stored is what it had sent. A stepper showed 12 with 11 stored. The wait
 with the next number. Any other refusal takes it down as before, and what is stored is on the screen again.
 
 *Gate (commit 59):* main entry 619.19 kB / 191.55 kB gz, 6573 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 60 — the clock is read the moment the app wakes.** Older than this version, found while checking commit 48 against v19.2.0's own code.
+A device's sleep stops the 15-second tick too, so for up to 15s after waking it goes on with the minutes it slept at.
+- **What commit 48 had stopped was wider than midnight.** With those minutes beside the new day's date, a device asleep since after closing
+  and woken in the next day's service, its data back before its tick, completed everybody at the tables (530 minutes for a party seated at
+  13:10); asleep since 21:30, it stretched their stays to that hour (500). On a night that closes at 01:00 nobody has to touch anything:
+  whichever device ticks first lengthens a party past its time, and that write reached the others before their own tick. All reproduced on
+  v19.2.0's hooks, and none of it here. Two tests hold it.
+- **What was left:** a party seated in those seconds was stored at the time the tablet went dark (due 13:30, seated 13:50, stored 13:05).
+  `useNowMins` reads the clock on `focus`, `pageshow` and `visibilitychange` as well.
+- How often it came up in the restaurant is not known: after a real wake the tick or the data may be first. The activity log would show
+  "status → completed (auto, after closing)" at a time when service was on.
+
+*Gate (commit 60):* main entry 619.45 kB / 191.61 kB gz, 6576 tests, lint ✖ 58 (0 errors), check:style OK.

@@ -437,6 +437,22 @@ describe("the clock", () => {
     expect(stored("a")).toMatchObject({ status: "completed", duration: 180 });
     await happens(() => setHourExceptions({}));
   });
+
+  // Last night's minutes beside the new day's date: a tablet asleep since after closing took
+  // everybody at the tables for a party that had outstayed the close, and one asleep since
+  // before it gave them all a stay until then. The data is here before the clock has ticked.
+  it.each([[22, 40], [21, 30]])("completes and lengthens nobody on a device asleep since %i:%i and woken in the next day's service", async (h, m) => {
+    vi.setSystemTime(new Date(2027, 0, 15, h, m));
+    b.server.seed({ bookings: { a: row("a", { date: "2027-01-16", time: "13:10", duration: 120 }) } });
+    const app = await mountHook(() => usePersistence({ autoOptimizer: false, ...useNowMins() }));
+    await pass(3000);
+    sleep(new Date(2027, 0, 16, 14, 0) - Date.now());
+    await happens(() => b.server.device("u2").change("bookings", "a", { status: "seated" }));
+    await pass(5000);
+    expect([app.now.bookings[0].status, stored("a").status, stored("a").duration]).toEqual(["seated", "seated", 120]);
+    await pass(20000);
+    expect([stored("a").status, stored("a").duration]).toEqual(["seated", 120]);
+  });
 });
 
 describe("the strip's red line", () => {

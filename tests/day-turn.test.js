@@ -43,6 +43,15 @@ describe("the view, when the day turns", () => {
     await pass(15000);
     expect(app.now.viewDate).toBe(SUN);
   });
+  it("or the moment somebody looks at it, whichever way the browser says so", async () => {
+    for (const [on, type] of [[window, "focus"], [window, "pageshow"], [document, "visibilitychange"]]) {
+      const app = await view({ start: todayStr() });
+      await sleep(24 * HOUR);
+      await happens(() => on.dispatchEvent(new Event(type)));
+      expect([type, app.now.viewDate]).toEqual([type, todayStr()]);
+      await app.unmount();
+    }
+  });
   it("stays where it is for somebody reading another day", async () => {
     const app = await view({ start: "2027-01-22" });
     await pass(45000);

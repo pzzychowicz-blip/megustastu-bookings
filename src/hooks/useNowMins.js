@@ -2,7 +2,8 @@
 //
 // Phase D3 (v14.1.10): Real-time clock tick extracted from BookingApp.
 // Owns the wall-clock minute-of-day value (0..1439) and the 15s setInterval
-// that updates it, and (v19.3.0) the day those minutes are counted in.
+// that updates it, and (v19.3.0) the day those minutes are counted in. It also reads the
+// clock the moment the app is looked at again.
 //
 // Hook signature:
 //   const { nowMins, today } = useNowMins();
@@ -43,10 +44,23 @@ export function useNowMins(){
       });
     };
     const t=setInterval(tick,15000);
+    // v19.3.0: a device's sleep stops the 15s too, so a tablet woken at 13:50 went on with
+    // the 13:05 it had slept at until the next tick, and a party seated meanwhile was
+    // written at 13:05. Declared above `usePersistence`, so on the same wake this listener
+    // runs before the one that fetches the day again.
+    window.addEventListener("focus",tick);
+    window.addEventListener("pageshow",tick);
+    document.addEventListener("visibilitychange",tick);
     // v18.15.0: an admin changing the restaurant's zone moves "now" at once,
     // not on the next tick.
     const off=onTimeZoneChange(tick);
-    return function(){clearInterval(t);off();};
+    return function(){
+      clearInterval(t);
+      window.removeEventListener("focus",tick);
+      window.removeEventListener("pageshow",tick);
+      document.removeEventListener("visibilitychange",tick);
+      off();
+    };
   },[]);
   return clock;
 }
