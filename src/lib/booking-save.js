@@ -70,9 +70,16 @@ export function memoByPrev(fn){
 // `planAssign` in lib/manual-assign.js since v18.4.7).
 // v18.4.7: a timeline drop's displacement too (`planDrop`, lib/drop-plan.js),
 // which names each occupant with the whole set the dragged booking takes.
+//
+// v19.3.0: **a party that has sat down since, or has gone, gives up nothing**
+// (`givesTables`). A swap pressed with no connection is decided again on the newest
+// data, and on the restaurant's tablet the party another device had seated meanwhile
+// lost the table it was sitting at, with nowhere drawn in its place. It stays; the two
+// then share a table, which the strip says. A finished one's tables are its record.
+export function givesTables(b){return isActive(b)&&b.status!=="seated";}
 export function releaseSwapped(b,affected){
   const match=affected.find(function(ab){return ab.id===b.id;});
-  if(!match) return b;
+  if(!match||!givesTables(b)) return b;
   const remaining=(b.tables||[]).filter(function(t){return !match.tables.includes(t);});
   return Object.assign({},b,{tables:remaining,_locked:false,_manual:false});
 }

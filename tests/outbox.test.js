@@ -112,6 +112,15 @@ describe("a booking another device changed meanwhile", () => {
     const r = applyKept([a, { ...b, ...there, updatedAt: 300 }], e);
     expect([r.list[0].tables, r.list[1].tables, r.list[1].status, r.told]).toEqual([["3"], ["3"], there.status || "confirmed", []]);
   });
+  // The other party of a swap has a line of its own, and the same holds of it.
+  it.each(["seated", "completed", "cancelled"])("the other party of a swap stays where it was once it is %s, and no line says it moved", (status) => {
+    const b = row("b", { name: "Ben", tables: ["3"] });
+    const swapped = change(b, { tables: ["7"] });
+    const e = entry([a, b], [change(a, { tables: ["3"] }), swapped], "a");
+    const there = { ...b, status, updatedAt: 300 };
+    expect(applyKept([a, there], e).list[1]).toEqual(there);
+    expect(applyKept([a, b], e).list[1].tables).toEqual(["7"]);
+  });
   it("what else came along with somebody's change still goes in, a note there or not", () => {
     const b = row("b", { name: "Ben", tables: ["3"] });
     const e = entry([a, b], [change(a, { size: 4 }), { ...b, tables: ["7"], guestTags: ["vip"], guestTagsAt: 9 }], "a");

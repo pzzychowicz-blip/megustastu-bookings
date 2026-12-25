@@ -3062,3 +3062,14 @@ itself. In the first seconds after midnight on a night that closes later, a seat
 Undo said "Changed again since then, can't undo". `planUndo` is handed both, from one reading.
 
 *Gate (commit 69):* main entry 620.09 kB / 191.83 kB gz, 6597 tests, lint ✖ 58 (0 errors), check:style OK.
+
+#### On the devices (session 9)
+
+**Commit 70 — a swap sent late takes no table from a party that has sat down since.** The rest of #47, found on the tablet. With no
+connection, Nico was given Olga's table by a swap, and Olga was seated at it on another device. A change the open app sends late is decided
+again on the newest data, and the swap still released the table it had been pressed for: Olga was seated at no table, "Not on the grid".
+Only an app closed and reopened held her there, and that not after a drop's swap, whose other party has a history line.
+- **A party seated, completed or cancelled since gives up nothing** (`givesTables`): in `releaseSwapped`, which every swap and displacement
+  takes, in a drop's straight swap, and in `applyKept` for the other party of one. Two then share a table, which the strip says.
+
+*Gate (commit 70):* main entry 620.20 kB / 191.95 kB gz, 6606 tests, lint ✖ 58 (0 errors), check:style OK.

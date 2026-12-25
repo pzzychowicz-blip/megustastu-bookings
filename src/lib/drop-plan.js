@@ -70,7 +70,7 @@ import {
   bookingsAfterAction, optimizerActiveFor, histEntry as defaultHistEntry,
   getKitchenLoad, plannedDuration,
 } from "./booking-logic.js";
-import { releaseSwapped, timeRefusal } from "./booking-save.js";
+import { releaseSwapped, givesTables, timeRefusal } from "./booking-save.js";
 import { moveSentence, movedNames, retimeLabel } from "./delete-undo.js";
 
 // ── dropSite: what stands at the target ──────────────────────────────────────
@@ -352,7 +352,8 @@ export function planDrop(ctx){
     const otherLocked=!!other._locked,otherManual=!!other._manual;
     return {transform:function(prev){return prev.map(function(b){
       if(b.id===id) return Object.assign({},b,{tables:newSrc,_manual:true,_locked:true,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+other.name+" ("+(cur.join("+")||"none")+" → "+newSrc.join("+")+")",user)])});
-      if(b.id===other.id) return Object.assign({},b,{tables:newOther,_manual:otherManual,_locked:otherLocked,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+src.name+" ("+(other.tables||[]).join("+")+" → "+newOther.join("+")+")",user)])});
+      // v19.3.0: unless it has sat down since, on a replay (`givesTables`).
+      if(b.id===other.id&&givesTables(b)) return Object.assign({},b,{tables:newOther,_manual:otherManual,_locked:otherLocked,_conflict:false,history:(b.history||[]).concat([histEntry("swapped tables with "+src.name+" ("+(other.tables||[]).join("+")+" → "+newOther.join("+")+")",user)])});
       return b;
     });},done:src.name+" and "+other.name+" — tables swapped."};
   }

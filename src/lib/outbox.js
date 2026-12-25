@@ -22,6 +22,7 @@ import { UNDO_THINGS } from "./delete-undo.js";
 import { undoValue, countLabel, linesBeside, plannedDuration } from "./booking-logic.js";
 import { sanitize } from "./booking-fields.js";
 import { BOOKING_MERGE } from "./booking-merge.js";
+import { givesTables } from "./booking-save.js";
 import { writersSince } from "./draft-merge.js";
 import { keptSentence } from "./merge-copy.js";
 import { sanitizeVoucher, formatCode } from "./vouchers.js";
@@ -74,6 +75,8 @@ export const PARTLY = " (sent later, not all of it saved)";
 // one that gave its table up. Where the other device has since changed what those tables
 // were chosen for, sat the party down most of all, it stays where that device has it. If
 // two parties then share a table, the reconciliation says so and moves one (v19.3.0).
+// So does the other party of a swap (`along`), which has a line, once it has sat down or
+// gone since: as in `releaseSwapped`, where the app was never closed.
 const CHOSEN_FOR = ["date", "time", "size", "status", "preference", "preferredTables"];
 const NOT_THE_SEAT = UNDO_THINGS.filter(function (keys) { return keys.indexOf("tables") < 0 && keys.indexOf("duration") < 0; });
 function chosenAnew(base, now) {
@@ -83,11 +86,11 @@ function chosenAnew(base, now) {
 function whoIs(b) { return (b && [b.name, b.time].filter(Boolean).join(", ")) || "a booking"; }
 
 // → {row, told?}: the row as it should be now (null: gone), and what has to be said.
-function bookingRow(r, stored, live) {
+function bookingRow(r, stored, live, along) {
   if (!r.base) return { row: stored || r.mine };           // a new one, or it had arrived
   const base = sanitize(r.base, r.id);
   const mine = r.mine ? sanitize(r.mine, r.id) : null;
-  const lines = mine ? linesBeside(mine.history, base.history) : [];
+  let lines = mine ? linesBeside(mine.history, base.history) : [];
   if (!stored) return { row: null, told: lines.length ? { what: "gone", row: base } : null };
   const now = sanitize(stored, r.id);
   if (!mine) {
@@ -97,6 +100,8 @@ function bookingRow(r, stored, live) {
   }
   // The server had taken it and only its answer was lost.
   if (lines.length && !linesBeside(lines, now.history).length) return { row: stored };
+  const stays = along && givesTables(base) && !givesTables(now);
+  if (stays) lines = [];
   const m = mergeColumns(!lines.length && chosenAnew(base, now) ? NOT_THE_SEAT : UNDO_THINGS, undoValue, base, mine, now, live);
   const clashes = m.clashes.filter(function (keys) {
     const key = keys[0];
@@ -160,7 +165,7 @@ export function applyKept(list, entry, live) {
   if (about && about.base && about.mine && !by[about.id]) return { list: list, told: [{ what: "gone", row: about.base }] };
   let moved = false;
   entry.rows.forEach(function (r) {
-    const stored = by[r.id] || null, a = rule(r, stored, live || plain);
+    const stored = by[r.id] || null, a = rule(r, stored, live || plain, entry.subject != null && r.id !== entry.subject);
     if (a.told) told.push(a.told);
     if (a.row !== stored) { moved = true; out[r.id] = a.row; }
   });

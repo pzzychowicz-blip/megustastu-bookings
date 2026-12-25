@@ -29,6 +29,14 @@ const assign = (bookingId, tables, locked, affected, more) => planAssign(Object.
 }, more || {}));
 const byId = (list, id) => list.find((b) => b.id === id);
 
+describe("planAssign: a swap sent late (v19.3.0)", () => {
+  it.each(["seated", "completed", "cancelled"])("takes no table from a party %s since", (status) => {
+    const list = [bk("a", "19:00", 2, ["3"]), bk("b", "19:00", 2, ["5"], { status })];
+    const out = assign("a", ["5"], true, [{ id: "b", tables: ["5"] }]).transform(list);
+    expect([byId(out, "a").tables, byId(out, "b").tables, byId(out, "b").status]).toEqual([["5"], ["5"], status]);
+  });
+});
+
 describe("planAssign: a plain assignment", () => {
   const list = [bk("a", "19:00", 2, ["3"], { _conflict: true }), bk("b", "19:00", 2, ["4"])];
 

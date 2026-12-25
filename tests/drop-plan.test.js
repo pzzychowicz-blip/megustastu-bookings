@@ -121,6 +121,18 @@ describe("planDrop: one party in the way", () => {
     expect(byId(out, "b")).toMatchObject({ tables: ["3"], _manual: true, _locked: true });
   });
 
+  // v19.3.0, on the tablet: dropped with no connection, and by the time it was sent the
+  // other party had sat down on another device. It lost the table it was sitting at.
+  it.each(["seated", "completed", "cancelled"])("sent late, takes no table from a party %s since, by a swap or a displacement", (status) => {
+    for (const mine of [["3"], []]) {
+      const list = [bk("a", "19:00", 2, mine), bk("b", "19:00", 2, ["4"])];
+      const since = Object.assign({}, list[1], { status });
+      const out = drop(list, "a", "4").transform([list[0], since]);
+      expect(byId(out, "a").tables).toEqual(["4"]);
+      expect(byId(out, "b")).toMatchObject({ status, tables: ["4"], history: [] });
+    }
+  });
+
   it("refuses to move a seated party, by name", () => {
     const list = [bk("a", "19:00", 2, ["3"]), bk("b", "19:00", 2, ["4"], { status: "seated" })];
     expect(drop(list, "a", "4")).toEqual({ refuse: "B is seated on 4's tables — can't move them." });
