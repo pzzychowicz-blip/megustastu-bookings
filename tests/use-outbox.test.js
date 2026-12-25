@@ -31,7 +31,7 @@ const seed = () => b.server.seed({
 // The savers and the outbox, wired as App does.
 let did = [];
 function useApp({ uid = "u1" }) {
-  const P = usePersistence({ autoOptimizer: false, nowMins: 18 * 60 });
+  const P = usePersistence({ autoOptimizer: false, today: "2027-01-15", nowMins: 18 * 60 });
   const warn = P.setWriteWarning;
   const W = useWaitlist({ setWriteWarning: warn });
   const V = useVouchers({ setWriteWarning: warn, userEmail: "staff@test", currency: "€" });

@@ -1201,14 +1201,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // overlapWarnings derivation, applySeatedShift inside doSave, updateStatus's
   // current-time read, and the dep arrays of usePersistence + useReminders.
   // Phase D3 (v14.1.10). See ./hooks/useNowMins.js.
-  const { nowMins } = useNowMins();
-  // v17.16.2: TODAY, once per render, for everything that has to put `nowMins`
+  // v17.16.2: TODAY, one reading of the clock with `nowMins` (v19.3.0), for everything that has to put it
   // and a booking on one axis (liveBarDur / occupancyEnd / applySeatedShift /
   // lateMins all take it now). A plain string, so passing it into a React.memo'd
   // view compares by value and cannot churn the memo.
-  const today = todayStr();
+  const { nowMins, today } = useNowMins();
   // v19.3.0 (#3): when the day turns, a view that was on it goes along.
-  useDayTurn({viewDate,nowMins,busy:modalStack.length>0,goToDate});
+  useDayTurn({viewDate,today,nowMins,busy:modalStack.length>0,goToDate});
   // ── Optimizer thermostat hook ───────────────────────────────────────────────
   // Auto-off at 15:00 for today's shift; auto-on at new-day-start (before 15:00).
   // Daily-reset refs (autoFlippedRef / autoOnRef) keyed by today's ISO date so
@@ -1248,7 +1247,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     loadBannerShown, reconnectShown, resyncing, bookingsReady,
     loadStalled, readError, hasConnected, reconnectNow, reconnectState, retryLoad, loadRetry,
     firstLoadCount, blocksLoaded, readDatabaseRoot,
-  } = usePersistence({ autoOptimizer, nowMins });
+  } = usePersistence({ autoOptimizer, today, nowMins });
 
   // v18.14.0 (correction 34, Patryk): the one lazy surface whose frame is drawn before
   // its chunk. Settings' Overlay and Close are App's, so a first open was a bare footer
@@ -1592,9 +1591,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // changed ref each render). Keyed on [bookings, nowMins]: recomputes on a data
   // change or the 15s tick, stays referentially stable across keystrokes/toggles.
   const liveBookings=useMemo(function(){
-    const today=todayStr();
     return syncLiveDurations(bookings,today,nowMins);
-  },[bookings,nowMins]);
+  },[bookings,today,nowMins]);
   const winW=useWinW();
   const isMobile=winW<600;
   // v18.14.0 (H7): the compact layout, lib/compact-shell.js.
@@ -1787,7 +1785,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v17.1.0 perf: useMemo (was a per-render IIFE) — a fresh object every render
   // would defeat the React.memo on the views it feeds.
   const overlapWarnings=useMemo(function(){
-    const today=todayStr();
     if(viewDate!==today) return EMPTY_OBJ;
     const warnings={};
     const active=bookings.filter(function(b){return b.date===today&&b.status!=="cancelled"&&b.status!=="completed"&&(b.tables||[]).length>0;});
@@ -1810,7 +1807,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       }
     });
     return warnings;
-  },[bookings,nowMins,viewDate]);
+  },[bookings,today,nowMins,viewDate]);
 
   // v16.1.0 — Running-late map: {id: "warn"|"noshow"} for TODAY'S confirmed
   // bookings past their start time (lateState, booking-logic.js). "warn" =
@@ -1819,7 +1816,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // settings/bookingDefaults. v17.1.0 perf: useMemo (stable ref for the views'
   // React.memo — cheapness was never the point, identity is).
   const lateMap=useMemo(function(){
-    const today=todayStr();
     if(viewDate!==today) return EMPTY_OBJ;
     const map={};
     bookings.forEach(function(b){
@@ -1827,7 +1823,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       if(st) map[b.id]=st;
     });
     return map;
-  },[bookings,nowMins,viewDate,bookingDefaults]);
+  },[bookings,today,nowMins,viewDate,bookingDefaults]);
   // v16.3.0: per-row ✕ dismiss on the Running-late banner. Session-only (never
   // persisted); lives HERE (not in LateBanner) because the whole banner's outer
   // Reveal must collapse once the last row is dismissed. lateMap itself stays
@@ -1859,10 +1855,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // Today-only + recomputed per render (nowMins ticks every 15s) — the lateMap
   // pattern; trivially cheap.
   const freeingList=useMemo(function(){
-    const today=todayStr();
     if(viewDate!==today||!bookingDefaults.freeSoonEnabled) return EMPTY_ARR;
     return freeingSoon(bookings,today,nowMins,bookingDefaults.freeSoonWindow||15);
-  },[bookings,nowMins,viewDate,bookingDefaults]);
+  },[bookings,today,nowMins,viewDate,bookingDefaults]);
   const freeingMap=useMemo(function(){
     if(freeingList.length===0) return EMPTY_OBJ;
     const map={};
@@ -1972,7 +1967,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       blocks:tableBlocks,
       autoOptimizer:autoOptimizer,
       nowMins:nowMins,
-      todayStr:todayStr(),
+      todayStr:today,
       matchWin:generalSettings.waitMatchWin,
       prev:waitAvailRef.current
     });
@@ -2384,7 +2379,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // table, right after that booking (`nextFreeAfter`, lib/cell-offer.js), through
   // the cell's door. When the day has no such time left it is the plain N.
   function openNewAfter(id,tableId){
-    const at=nextFreeAfter(bookings.find(function(b){return b.id===id;}),tableId,{date:viewDate,blocks:tableBlocks,nowMins:nowMins,today:todayStr()});
+    const at=nextFreeAfter(bookings.find(function(b){return b.id===id;}),tableId,{date:viewDate,blocks:tableBlocks,nowMins:nowMins,today:today});
     if(at) newAtCell(at.tableId,at.time); else openNew();
   }
   // v18.3.4: the draft is the field table's (`draftFromBooking`), so a field the
@@ -3582,7 +3577,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // PREV side removes that false positive and keeps the delta bounded to what
   // the action actually moved.
   function undoDelta(prev,post){
-    const today=todayStr();
     return undoSnapshots(syncLiveDurations(prev,today,nowMins),post);
   }
   function armUndo(snapshots,primaryId,kind,noShow,label){

@@ -216,7 +216,7 @@ describe("N on a focused block opens the cell's door, or the plain form", () => 
   const app = appCode();
   const fn = app.slice(app.indexOf("function openNewAfter("), app.indexOf("function openNewAfter(") + 420);
   it("asks nextFreeAfter about the viewed day, with the clock the Timeline draws by", () => {
-    expect(fn).toContain("const at=nextFreeAfter(bookings.find(function(b){return b.id===id;}),tableId,{date:viewDate,blocks:tableBlocks,nowMins:nowMins,today:todayStr()});");
+    expect(fn).toContain("const at=nextFreeAfter(bookings.find(function(b){return b.id===id;}),tableId,{date:viewDate,blocks:tableBlocks,nowMins:nowMins,today:today});");
   });
   it("goes through newAtCell, so the table is preferred and the door is the gated one; no time left is the plain N", () => {
     expect(fn).toContain("if(at) newAtCell(at.tableId,at.time); else openNew();");

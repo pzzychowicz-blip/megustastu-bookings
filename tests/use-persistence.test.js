@@ -10,7 +10,9 @@ import { describe, it, expect, vi } from "vitest";
 import { wifiOff, wifiOn } from "./memory-db.js";
 import { bench, happens, mountHook, pass, sleep } from "./hook-rig.js";
 import { booking } from "./memory-cases.js";
+import { useNowMins } from "../src/hooks/useNowMins.js";
 import { usePersistence } from "../src/hooks/usePersistence.js";
+import { setHourExceptions } from "../src/lib/constants.js";
 import { histEntry, undoSnapshots } from "../src/lib/booking-logic.js";
 import { applyEdit } from "../src/lib/booking-save.js";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
@@ -20,6 +22,7 @@ import { NOT_LOADED_TEXT, removesEveryText } from "../src/lib/dbError.js";
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
 
+const FRI = "2027-01-15";
 const SIX = 18 * 60;
 const HOUR = 60 * 60 * 1000;
 const b = bench(new Date(2027, 0, 15, 18, 0));   // the day `booking()` is on
@@ -28,7 +31,7 @@ const row = (id, extra) => booking(id, { updatedAt: 100, baseUpdatedAt: 0, ...ex
 const seed = () => b.server.seed({
   bookings: { a: row("a"), b: row("b", { name: "Ben", time: "21:00", size: 4 }) },
 });
-const mount = (args, how) => mountHook(usePersistence, { autoOptimizer: false, nowMins: SIX, ...args }, how);
+const mount = (args, how) => mountHook(usePersistence, { autoOptimizer: false, today: FRI, nowMins: SIX, ...args }, how);
 async function start(args, how) {
   seed();
   const hook = await mount(args, how);
@@ -417,6 +420,22 @@ describe("the clock", () => {
     expect(sent()).toEqual(["took bookings/a"]);
     expect(stored("a")).toMatchObject({ status: "completed", duration: 120 });
     expect(stored("a").history[0]).toMatchObject({ action: expect.stringContaining("after closing") });
+  });
+
+  // App's own clock, up to 15s behind: a change from another device draws the app in the
+  // first seconds after midnight, when the date is already the next day's.
+  it("completes nobody at midnight on a night that closes at one", async () => {
+    vi.setSystemTime(new Date(2027, 0, 15, 23, 59, 50));
+    await happens(() => setHourExceptions({ [FRI]: { open: 13, close: 25, closed: false } }));
+    b.server.seed({ bookings: { a: row("a", { status: "seated", time: "22:00", duration: 180 }), b: row("b", { name: "Ben", time: "20:00" }) } });
+    const app = await mountHook(() => usePersistence({ autoOptimizer: false, ...useNowMins() }));
+    await pass(11000);
+    await happens(() => b.server.device("u2").change("bookings", "b", { notes: "window" }));
+    await pass(1000);
+    expect([new Date().getHours(), app.now.bookings.find((x) => x.id === "b").notes, stored("a").status]).toEqual([0, "window", "seated"]);
+    await pass(HOUR + 15000);
+    expect(stored("a")).toMatchObject({ status: "completed", duration: 180 });
+    await happens(() => setHourExceptions({}));
   });
 });
 

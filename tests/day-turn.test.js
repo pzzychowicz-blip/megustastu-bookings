@@ -21,9 +21,9 @@ const every = (hours) => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d,
 const closing = (close) => setWeekHours(every({ open: 13, close, closed: false }));
 
 function useView({ busy = false, start }) {
-  const { nowMins } = useNowMins();
+  const { today, nowMins } = useNowMins();
   const [viewDate, setViewDate] = useState(() => start || todayStr());
-  useDayTurn({ viewDate, nowMins, busy, goToDate: setViewDate });
+  useDayTurn({ viewDate, today, nowMins, busy, goToDate: setViewDate });
   return { viewDate, setViewDate };
 }
 const view = (args) => mountHook(useView, args, { strict: true });
@@ -94,6 +94,14 @@ describe("a day whose service runs past midnight", () => {
     setHourExceptions({ [FRI]: { open: 13, close: 25, closed: true } });
     expect(serviceDay(SAT, 10)).toBe(SAT);
   });
+  it("the view does not look in on tomorrow when the app draws just after midnight", async () => {
+    closing(25);
+    await pass(5000);
+    const app = await view();
+    await pass(27000);   // 00:00:02, three seconds before the next tick
+    await app.render({ busy: false });
+    expect([todayStr(), app.now.viewDate]).toEqual([SAT, FRI]);
+  });
   it("the view goes on at the close, also after a look at tomorrow in between", async () => {
     closing(25);
     const app = await view();
@@ -121,5 +129,5 @@ describe("the booking form's date", () => {
 });
 
 it("App asks with its own clock and its own windows, the lock not among them", () => {
-  expect(appCode()).toContain("useDayTurn({viewDate,nowMins,busy:modalStack.length>0,goToDate});");
+  expect(appCode()).toContain("useDayTurn({viewDate,today,nowMins,busy:modalStack.length>0,goToDate});");
 });

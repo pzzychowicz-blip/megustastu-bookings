@@ -2843,4 +2843,13 @@ seated at 3 on another tablet; the change is sent, and Ben is on 7 in the app an
   parties then share a table, the reconciliation says so and moves the one that has not sat down.
 - And if such a party was deleted elsewhere, the strip no longer says "The change to Ben was not saved": nobody had changed Ben.
 
-*Gate (commit 47):* main entry  gz, 6557 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
+*Gate (commit 47):* main entry 617.76 kB / 190.98 kB gz, 6557 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 48 — midnight on a night that closes after it.** App read the date fresh and the minutes from a clock that ticks every 15 seconds. A
+draw in the first seconds after midnight (another device's change is enough) had today's date with 23:59. With a close at 24:00 that costs
+nothing. With one at 01:00, as a New Year's Eve special day has, yesterday's service looked over: every party still seated was completed at
+00:00:01 (reproduced; older than this version), and the view went on to tomorrow and back at the next tick (this version's, #3).
+- **The date and the minutes are one reading now**, from one instant (`useNowMins` hands out both), and everything that puts a booking's
+  date beside the minutes takes both from it: the two auto-effects, the view's day, live lengths, late, freeing, the waitlist's matching.
+
+*Gate (commit 48):* main entry 617.84 kB / 191.03 kB gz, 6559 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.

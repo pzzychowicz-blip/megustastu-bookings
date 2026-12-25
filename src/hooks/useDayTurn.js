@@ -7,11 +7,10 @@
 // first unlock finds today. A day turned while the page was asleep is seen at the first
 // tick after it wakes.
 import { useEffect, useRef } from "react";
-import { todayStr } from "../lib/day";
 import { dayTurn, serviceDay } from "../lib/day-turn";
 
-export function useDayTurn({ viewDate, nowMins, busy, goToDate }) {
-  const day = serviceDay(todayStr(), nowMins);
+export function useDayTurn({ viewDate, today, nowMins, busy, goToDate }) {
+  const day = serviceDay(today, nowMins);
   const keptRef = useRef(null);
   useEffect(() => {
     const look = dayTurn(keptRef.current || { day, left: null }, { day, viewDate, busy });
