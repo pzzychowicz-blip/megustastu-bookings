@@ -2,17 +2,17 @@
 //
 // Phase D3 (v14.1.10): Real-time clock tick extracted from BookingApp.
 // Owns the wall-clock minute-of-day value (0..1439) and the 15s setInterval
-// that updates it, and (v19.3.0) the day those minutes are counted in. It also reads the
+// that updates it, and (v19.2.1) the day those minutes are counted in. It also reads the
 // clock the moment the app is looked at again.
 //
 // Hook signature:
 //   const { nowMins, today } = useNowMins();
 //
 // **The two are one reading of the clock.** App asked `todayStr()` beside minutes up to
-// 15s old, so a render in the first seconds after midnight had today's date with 23:59:
-// with a close at 01:00 every seated party was completed there and then, and the view
-// went on to tomorrow and back. Whatever puts a booking's date and `nowMins` together
-// takes both from here.
+// 15s old. In the first seconds after midnight that was the new day's date with 23:59, and
+// on a night that closes at 01:00 every seated party was completed there and then. A device
+// asleep since after closing did the same to the next day's, when it was woken in service.
+// Whatever puts a booking's date and `nowMins` together takes both from here.
 //
 // Why 15s: the smallest unit consumers care about is one minute (seated-
 // duration math is minute-resolution). Ticking every 15s detects a minute
@@ -44,7 +44,7 @@ export function useNowMins(){
       });
     };
     const t=setInterval(tick,15000);
-    // v19.3.0: a device's sleep stops the 15s too, so a tablet woken at 13:50 went on with
+    // v19.2.1: a device's sleep stops the 15s too, so a tablet woken at 13:50 went on with
     // the 13:05 it had slept at until the next tick, and a party seated meanwhile was
     // written at 13:05. Declared above `usePersistence`, so on the same wake this listener
     // runs before the one that fetches the day again.

@@ -1202,7 +1202,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // overlapWarnings derivation, applySeatedShift inside doSave, updateStatus's
   // current-time read, and the dep arrays of usePersistence + useReminders.
   // Phase D3 (v14.1.10). See ./hooks/useNowMins.js.
-  // v17.16.2: TODAY, one reading of the clock with `nowMins` (v19.3.0), for everything that has to put it
+  // v17.16.2: TODAY, one reading of the clock with `nowMins` (v19.2.1), for everything that has to put it
   // and a booking on one axis (liveBarDur / occupancyEnd / applySeatedShift /
   // lateMins all take it now). A plain string, so passing it into a React.memo'd
   // view compares by value and cannot churn the memo.

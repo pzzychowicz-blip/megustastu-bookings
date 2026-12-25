@@ -12,7 +12,8 @@ import { bench, happens, mountHook, pass, sleep } from "./hook-rig.js";
 import { booking } from "./memory-cases.js";
 import { useNowMins } from "../src/hooks/useNowMins.js";
 import { usePersistence } from "../src/hooks/usePersistence.js";
-import { setHourExceptions } from "../src/lib/constants.js";
+import { useOperatingHours } from "../src/hooks/useOperatingHours.js";
+import { markHoursRead, setHourExceptions, setWeekHours, DEFAULT_WEEK_HOURS } from "../src/lib/constants.js";
 import { histEntry, undoSnapshots } from "../src/lib/booking-logic.js";
 import { applyEdit } from "../src/lib/booking-save.js";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
@@ -449,6 +450,29 @@ describe("the clock", () => {
     await pass(HOUR + 15000);
     expect(stored("a")).toMatchObject({ status: "completed", duration: 180 });
     await happens(() => setHourExceptions({}));
+  });
+
+  // The bookings arrive first. Until the hours do every day closes at 22:00, and opened later
+  // than that on a night that does not, the app completed everybody at the tables at once.
+  it("completes nobody when it is opened late on a night that closes at one, and does at one", async () => {
+    vi.setSystemTime(new Date(2027, 0, 15, 22, 30));
+    markHoursRead(false);
+    const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { open: 13, close: 22, closed: false }]));
+    b.server.seed({
+      bookings: { a: row("a", { status: "seated", time: "20:00" }) },
+      settings: { operatingHours: { days, exceptions: { eve: { from: FRI, to: FRI, open: 13, close: 25, closed: false } } } },
+    });
+    const app = await mountHook(() => usePersistence({ autoOptimizer: false, ...useNowMins() }));
+    await pass(200);     // the bookings are here and the hours are not
+    expect([app.now.bookingsReady, stored("a").status]).toEqual([true, "seated"]);
+    await mountHook(() => useOperatingHours(FRI));
+    await pass(5000);
+    expect(stored("a").status).toBe("seated");
+    await pass(65000);   // and from the next minute the visit is lengthened as always
+    expect(stored("a")).toMatchObject({ status: "seated", duration: 151 });
+    await pass(2.5 * HOUR);
+    expect(stored("a")).toMatchObject({ status: "completed", duration: 300 });
+    await happens(() => { setHourExceptions({}); setWeekHours(DEFAULT_WEEK_HOURS); });
   });
 
   // Last night's minutes beside the new day's date: a tablet asleep since after closing took

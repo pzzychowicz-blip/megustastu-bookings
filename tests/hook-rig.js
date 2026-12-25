@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import { closeDb, openDb, reopenDb } from "./memory-db.js";
 import { resetUnsent } from "../src/lib/outbox-store.js";
 import { setActivitySink, resetActivitySink } from "../src/lib/activitySink.js";
+import { markHoursRead } from "../src/lib/constants.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,6 +87,7 @@ export function bench(at) {
     vi.useFakeTimers({ now: at });
     localStorage.clear();
     resetUnsent();
+    markHoursRead();   // no hook here reads them, and the app writes nothing by itself before
     b.server = openDb();
     b.logged = [];
     b.warned = [];
