@@ -9,7 +9,7 @@ file above 56,000 characters: cut the story, never the rule. The root `CLAUDE.md
 the write guards and the Rule of law; `src/CLAUDE.md` holds the app-code architecture and
 gotchas.
 
-- **usePersistence.js** — bookings and table blocks: the listeners, the write guards, the retry queue, auto-extend, auto-complete after close, `bookingsReady` (false until the FIRST bookings snapshot lands) and the reconnect watchdog. Its pure core is `lib/write-path.js`; the five guards' mechanics are in `src/CLAUDE.md`.
+- **usePersistence.js** — bookings and table blocks: the listeners, the write guards, the retry queue, auto-extend, auto-complete after close (**both wait for `hoursRead()`**, v19.2.1: the bookings arrive before the hours, and until then every date closes at the built-in 22:00), `bookingsReady` (false until the FIRST bookings snapshot lands) and the reconnect watchdog. Its pure core is `lib/write-path.js`; the five guards' mechanics are in `src/CLAUDE.md`.
   - **Never write inside a `setState` updater** (v17.16.10): `saveBookings`/`saveBlocks` compute from the `bookingsRef`/`blocksRef` mirrors, then `setState` and write as plain statements (why: the root Gotchas row).
   - **`report.via(node, patch)`** (v19.0.0) writes over an approver's own connection, for Delete booking, the one approvable right the rules ask of `auth.uid`; every attempt uses it, a replay included. This connection holds no copy of that write, so a refusal is put right by the resync. **A person's dispatch spends the approval in force** (`spendApproval`): a held write when it is queued, never a silent write or a replay.
   - **Its listeners and heartbeat attach once, with the first render's functions** (v18.3.2), which is safe only while every function an effect reaches reads refs, state setters and imports: a new one keeps to that, or the effect lists it (`tests/stale-closures.test.js`).
@@ -33,7 +33,7 @@ gotchas.
 
 - **usePinRoster.js** (v19.0.0) — a PIN device's people kept in step with People, run by BookingApp, locked or not, once the roles have been read. It only carries out `rosterPlan` (`lib/pin-roster.js`): stamps, People's names for the lock screen's tiles, leavers taken off. **The main sign-in goes FIRST** when `mainSignInGoes` says so, with the device locked before it: the other order empties the vault while the app holds a sign-in, and shows the app unlocked under a fading cover. **It imports `pin-vault.js` only when there is a leaver**, so the vault's Firebase half stays out of the startup bundle. **Somebody removed in People on this device goes when the server has taken the removal** (`heldLeavers`), never on the write's echo, or a refused one would cost them their PIN here. **`useRoles` asks `isListedLeaver` before its self-registration**, or a leaver who unlocked a PIN device before it read People again would put themselves back. **Each leaver is logged** once off the device, or BEFORE the main sign-in goes, since nobody could sign an entry after that.
 
-- **useNowMins.js** — the 15s clock tick.
+- **useNowMins.js** — the clock, every 15s and on waking. **`today` and `nowMins` are ONE reading** (v19.2.1): never put `todayStr()` beside `nowMins`.
 
 - **useAutoOptimizer.js** — the optimizer thermostat and its daily reset (cutoff and auto-switch from `useOptimizerSettings`).
 

@@ -35,7 +35,7 @@ import { useState, useRef, useEffect } from "react";
 import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { attachRev, writeWithRev } from "../lib/revGuard";
-import { setWeekHours, setActiveDayHours, setHourExceptions } from "../lib/constants";
+import { setWeekHours, setActiveDayHours, setHourExceptions, markHoursRead } from "../lib/constants";
 import { dbError } from "../lib/dbError";
 // v18.0.0 session 8: the activity log.
 import { settingsWriteEntry, specialDayEntry, hoursRestoreEntries } from "../lib/activity";
@@ -78,6 +78,7 @@ export function useOperatingHours(viewDate){
       }
       // Node absent (first run): keep the default week already applied at import.
       loaded.current = true;
+      markHoursRead(); // v19.2.1: from here what the app writes by itself may go by them
     },dbError("settings/operatingHours"));
     return unsub;
   }, []);

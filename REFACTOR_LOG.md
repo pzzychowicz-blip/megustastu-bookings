@@ -45041,3 +45041,44 @@ Reset is the word alone there, and the row wraps where even that does not fit (3
 its lane. A seated party is packed by its booked end.
 
 *Gate (after the review):* main entry 583.19 kB / 178.42 kB gz, 6079 tests, lint ✖ 60 (0 errors), check:style OK.
+
+## v19.2.1 — The app no longer completes parties that are still at their tables
+
+**Date:** 2026-12-25 · **Branch:** `fix/v19.2.1-clock`, cut from v19.2.0 · **Behavioural change:** yes, in the cases below only.
+**No** `SCHEMA` raise, rules change or persisted node. **After the deploy, reload every device that has the app open:** one still on
+v19.2.0 goes on completing everybody's parties, for all of them.
+
+Found while checking the review of v19.3.0, whose branch has the first of the two repairs. Patryk: this one alone, before New Year's Eve.
+Each case was run on both versions in Chromium, on Firebase's emulators with the real rules (the rig is v19.3.0's):
+
+| Case | v19.2.0 | v19.2.1 |
+|---|---|---|
+| A night that closes at 01:00, two tablets, nobody touching them, 00:00:25 | everybody completed | seated |
+| The app opened at 22:30 on such a night | everybody completed, at 22:00 | seated |
+| An ordinary day, a device asleep since 22:40, woken at 14:00 | completed, 530 and 510 minutes long | seated, 120 |
+| Asleep since 13:05, woken at 13:50, a party due 13:30 seated at once | stored at 13:05 | stored at 13:50 |
+| A night that closes at 22:00, opened at 22:30 | completed | completed, as it should be |
+
+How often it happened in the restaurant is not known. In the third case the data has to be back before the clock's next tick, and after a
+real sleep either may come first. The activity log would say "status → completed (auto, after closing)" at a time when service was on.
+
+**Commit 1 — the date and the minutes are one reading of the clock.** App read the date afresh in every draw, and the minutes from a clock
+that ticks every 15 seconds and stops while the device sleeps. A draw in between put the new day's date beside the old day's minutes: at
+00:00:05 it was "23:59 tomorrow", and yesterday's service looked over. **Nobody has to touch anything**: whichever tablet ticks first
+lengthens a party that sits past its time, and that write draws the others before their own tick.
+- `useNowMins` hands out both, from one instant, and everything that puts a booking's date beside the minutes takes both from it: the two
+  automatic writes, live lengths, late, freeing, the waitlist's matching.
+- **It also reads the clock the moment the app is looked at again** (`focus`, `pageshow`, `visibilitychange`). Together but old, the pair
+  still stored a party seated right after waking at the time the tablet had gone dark.
+- Left to v19.3.0: reminders and Undo still read the date themselves, which can only show a reminder early for some seconds, or matter to an
+  Undo pressed in them.
+
+*Gate (commit 1):* main entry 583.51 kB / 178.47 kB gz, 6083 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 2 — what the app writes by itself waits for the opening hours.** Found while proving commit 1. The bookings are the first thing
+the app reads and the hours come a moment later. In between every date has the built-in ones, 13:00 to 22:00, and no special day, so an app
+opened or reloaded after 22:00 on a night that closes later completed everybody at once, in the length they would have had at 22:00.
+`constants.js` knows whether the stored hours have been read (`hoursRead`), and the two automatic writes ask it. On an ordinary night nothing
+changes: a party still seated after closing is completed as the app opens, as before (measured).
+
+*Gate (commit 2):* main entry 583.55 kB / 178.48 kB gz, 6085 tests, lint ✖ 60 (0 errors), check:style OK.
