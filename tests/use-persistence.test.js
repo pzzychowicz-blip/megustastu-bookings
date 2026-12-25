@@ -188,6 +188,17 @@ describe("another device", () => {
     expect([report.heard, b.logged.length, hook.now.parkedWrites]).toEqual([["landed"], 1, []]);
   });
 
+  // A manager's own connection is nothing this device reads, and it can hang.
+  it("a refused save does not wait for one that goes over an approver's connection", async () => {
+    const hook = await start();
+    await hook.run((h) => h.saveBookings(resize("b", 8), false, { via: () => new Promise(() => {}) }));
+    b.server.latency = 500;
+    b.server.device("u2").change("bookings", "a", { notes: "window" });
+    await hook.run((h) => h.saveBookings(resize("a", 6)));
+    await pass(5000);
+    expect(stored("a")).toMatchObject({ size: 6, notes: "window" });
+  });
+
   it("deleting the booking is not undone by a save on its way, and that is said", async () => {
     const hook = await start();
     b.server.latency = 500;
@@ -377,6 +388,25 @@ describe("offline", () => {
     expect(sent()).toEqual(["refused bookings/a", "took bookings/b", "took bookings/a"]);
     expect([stored("a").notes, stored("a").deposit, stored("b").size, hook.now.resyncing]).toEqual(["window", 20, 8, false]);
     expect(report.map((r) => r.heard)).toEqual([["landed"], ["landed"]]);
+  });
+
+  // The party is back at its old table on the screen for that moment, so it is dragged again.
+  it("a tap made while a refused change waits goes in after it", async () => {
+    const hook = await start();
+    await happens(() => wifiOff(b.server));
+    await hook.run((h) => h.saveBookings(moveTo("a", "5")));
+    await hook.run((h) => h.saveBookings(resize("b", 8)));
+    await pass(1000);
+    b.server.device("u2").change("bookings", "a", { deposit: 20 });
+    await pass(1000);
+    b.server.gap = 500;
+    await happens(() => wifiOn(b.server));
+    for (let i = 0; i < 100 && !hook.now.resyncing; i++) await pass(50);
+    expect([hook.now.resyncing, sent()]).toEqual([true, ["refused bookings/a", "took bookings/b"]]);
+    expect(await hook.run((h) => h.saveBookings(moveTo("a", "6")))).toBe(false);
+    await pass(15000);
+    expect(Object.values(stored("a").history).map((h) => h.action)).toEqual(["moved to 5", "moved to 6"]);
+    expect([Object.values(stored("a").tables), stored("a").deposit, stored("b").size, hook.now.resyncing]).toEqual([["6"], 20, 8, false]);
   });
 
   // One sent before the sleep and never answered, one held after it.
