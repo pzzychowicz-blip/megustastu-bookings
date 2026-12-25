@@ -6,7 +6,7 @@
 import { defineConfig } from "@playwright/test";
 import process from "node:process";
 
-// Not 5173: `npm run dev` may be open beside it, on DEV. A second copy of the repo picks another.
+// Not 5173: `npm run dev` may be open beside it, on DEV (`cacheDir`, vite.config.js). A second copy of the repo picks another.
 const PORT = Number(process.env.E2E_PORT) || 5199;
 
 export default defineConfig({

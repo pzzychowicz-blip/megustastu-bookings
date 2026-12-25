@@ -258,6 +258,11 @@ export default defineConfig(function ({ command }) {
   return {
   plugins: [react(), stripSimulator(isSandbox), tenantManifest(), tenantPrivacy(), waConnectPage()],
 
+  // v19.3.0: the browser tests' dev server (playwright.config.js) runs beside `npm run dev`
+  // in one folder. Vite 8.4 lets one server run on a cache, so theirs is another: sharing
+  // it (`--bypass-lock`) is two servers rewriting one set of prepared packages.
+  cacheDir: process.env.VITE_FB_TARGET === "emulator" ? "node_modules/.vite-e2e" : "node_modules/.vite",
+
   // v18.6.0: which Vercel environment built this ("production", "preview", or
   // "" anywhere else). Two readers: src/firebase.js, which sends a PREVIEW to
   // the DEV database (v19.0.0; it was on the restaurant's until then), and the

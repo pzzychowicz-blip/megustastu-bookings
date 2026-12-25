@@ -2919,3 +2919,9 @@ all of it showing (`nowPillSpot`, beside `hourLabelSpot`), and the hour label un
 minute. Measured in the browser at 13:02, 13:20, 17:03 and 22:58, with Larger text and without: whole, and touching no label.
 
 *Gate (commit 57):* main entry 618.96 kB / 191.46 kB gz, 6572 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 58 — the browser flows run beside an open `npm run dev`.** They were written to, on a port of their own, and Vite 8.4 refused: it
+lets one dev server run on a cache, and both used the folder's. Theirs is `node_modules/.vite-e2e` now. `--bypass-lock`, which Vite's own
+message names, would have had two servers rewriting the same prepared packages. Tried with `npm run dev` open: refused before, 18 flows passed after.
+
+*Gate (commit 58):* main entry 618.96 kB / 191.46 kB gz, 6572 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.
