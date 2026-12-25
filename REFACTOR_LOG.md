@@ -3114,3 +3114,10 @@ phone's side, in Chrome, had the narrow window and no table in view, where the i
 - On the iPhone 18 Pro (installed app): opened upright and turned, nine whole tables beside the island; turned back, the phone's own window.
 
 *Gate (commit 74):* main entry 622.10 kB / 192.65 kB gz, 6621 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 75 — the label over the field being typed in is whole on a phone.** Older (v19.1.0), and on his other screenshot: with the keyboard up,
+"Customer name" had lost the top of its letters. Where the keyboard shortens the page (Android, and Chrome on an iPhone) the app brings the
+field being typed in to 8px under the top of the part that scrolls. On a phone that part starts behind the strip over the window's top edge
+(`.mgt-sheet-edge`, 12px) once the title has folded. The label goes 4px under the strip now (`fieldToTop`): from 9 to 16px at 440×418.
+
+*Gate (commit 75):* main entry 622.10 kB / 192.65 kB gz, 6621 tests, lint ✖ 58 (0 errors), check:style OK.

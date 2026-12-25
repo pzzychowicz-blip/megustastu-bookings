@@ -266,7 +266,11 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     expect(Overlay).toMatch(/if \(!tight \|\| kb\.bottom \|\| !field\) return undefined;/);
     expect(Overlay).toContain("if (sc && sc.contains(field)) fieldToTop(sc, field);");
     expect(Atoms).toContain('function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }');
-    expect(Atoms).toMatch(/fieldBox\(el\)\.getBoundingClientRect\(\)\.top - sc\.getBoundingClientRect\(\)\.top - SP\.base/);
+    // v19.3.0: under what a phone's sheet draws over its top edge, which the part that scrolls
+    // starts behind once the title has folded. 9px down, the label lost the top of its letters.
+    expect(Atoms).toContain('const strip = sc.parentElement.querySelector(".mgt-sheet-edge");');
+    expect(Atoms).toContain("const top = Math.max(sc.getBoundingClientRect().top + SP.base, strip ? strip.getBoundingClientRect().bottom + SP.tight : 0);");
+    expect(Atoms).toContain("const d = fieldBox(el).getBoundingClientRect().top - top;");
     expect(Atoms).toMatch(/behavior: reduceMotionOn\(\) \? "auto" : "smooth"/);
     expect(Atoms).toMatch(/\{\.\.\.\{ \[FLD_ATTR\]: "" \}\}\s*role=\{single \? undefined : "group"\}/);
   });

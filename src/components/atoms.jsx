@@ -499,10 +499,15 @@ function onKeyDown(e) {
 const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 
 // A field as a window brings it into view: with its label (the `Fld` wrapper round it), at
-// the top of the part that scrolls, so a list that opens under it has the rest of it.
+// the top of the part that scrolls, so a list that opens under it has the rest of it. On a
+// phone's sheet that part starts BEHIND the strip over the top edge (`sheetEdge`) once the
+// title has folded, so the label goes under the strip, not under the edge: at 8px its
+// letters lost their tops (Patryk's iPhone, in Chrome, whose keyboard shortens the page).
 function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }
 function fieldToTop(sc, el) {
-  const d = fieldBox(el).getBoundingClientRect().top - sc.getBoundingClientRect().top - SP.base;
+  const strip = sc.parentElement.querySelector(".mgt-sheet-edge");
+  const top = Math.max(sc.getBoundingClientRect().top + SP.base, strip ? strip.getBoundingClientRect().bottom + SP.tight : 0);
+  const d = fieldBox(el).getBoundingClientRect().top - top;
   if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
 }
 
