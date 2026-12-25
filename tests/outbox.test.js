@@ -140,6 +140,24 @@ describe("a booking another device changed meanwhile", () => {
     expect(applyKept([a, there], e).list[1]).toEqual(there);
     expect(applyKept([a, b], e).list[1].tables).toEqual(["7"]);
   });
+  // Whoever was moved along was moved for Ana, by a swap or by the Optimiser (no line of its own).
+  it.each([
+    ["sits down", { status: "seated" }], ["leaves", { status: "completed" }], ["is cancelled", { status: "cancelled" }], ["is moved", { tables: ["9"] }],
+  ])("nobody is moved for a party that %s there, and what else they were given goes in", (_, there) => {
+    const b = row("b", { name: "Ben", tables: ["4"] }), c = row("c", { name: "Cleo", tables: ["5"] });
+    const e = entry([a, b, c], [change(a, { tables: ["4", "5"] }), change(b, { tables: ["3"] }, "swapped"), { ...c, tables: ["7"], guestTags: ["vip"], guestTagsAt: 9 }], "a");
+    const r = applyKept([theirs(there), b, c], e);
+    expect(r.list.map((x) => x.tables.join("+"))).toEqual([(there.tables || a.tables).join("+"), "4", "5"]);
+    expect([r.list[1], r.list[2].guestTags]).toEqual([b, ["vip"]]);
+    expect(say(r)).toEqual([expect.stringMatching(/^Ana, 20:00: tables stayed /)]);
+    // A change of hers that is not about her place holds nobody back.
+    expect(applyKept([theirs({ notes: "nut allergy" }), b, c], e).list.map((x) => x.tables.join("+"))).toEqual(["4+5", "3", "7"]);
+  });
+  it("nor for one whose table was given away here by a delete that did not go in", () => {
+    const b = row("b", { name: "Ben", tables: [] });
+    const r = applyKept([theirs({ notes: "nut allergy" }), b], entry([a, b], [{ ...b, tables: a.tables }], "a"));
+    expect([r.list.length, r.list[1].tables, say(r)]).toEqual([2, [], [expect.stringMatching(/^Ana, 20:00 was not deleted/)]]);
+  });
   it("what else came along with somebody's change still goes in, a note there or not", () => {
     const b = row("b", { name: "Ben", tables: ["3"] });
     const e = entry([a, b], [change(a, { size: 4 }), { ...b, tables: ["7"], guestTags: ["vip"], guestTagsAt: 9 }], "a");

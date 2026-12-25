@@ -2621,7 +2621,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // another device, the "Couldn't save" banner names it (`goneRefusal`).
   // Without it the replay wrote nothing and said nothing. Not for a delete,
   // which that leaves done, or an undo, which brings its own (`planUndo`).
-  function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings)};}
+  function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}
   // What the landing of a booking sets off. `after` is what its save kept beside it: a new
   // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
   // then `row` is the booking {before, after} the write. Each step does nothing the second
@@ -2894,7 +2894,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function reassignBooking(id){if(refused("bookingAssign",Object.assign({again:later("reassignBooking",id)},askAbout(id))))return;
     const plan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});
     if(plan.refuse){flashRefusal(plan.refuse);return;}
-    const ok=saveBookings(plan.transform,false,goneReport(id,true));
+    const ok=saveBookings(plan.transform,false,goneReport(id,plan.transform));
     if(ok) flash();
   }
   // ── Timeline drag & drop ───────────────────────────────────────────────────
@@ -3017,7 +3017,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function saveMove(transform,id,kind,sentence,quiet,plan){
     clearRefusal();   // at the press: one raised before the write lands answers a later one
     const move=withUndoDelta(transform,undoDelta);
-    const ok=saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id,true),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:function(){
+    const ok=saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id,transform),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:function(){
       const delta=move.delta();
       if(!delta.length){if(quiet)quiet();return;}
       const own=delta.find(function(s){return s.id===id;})||{};

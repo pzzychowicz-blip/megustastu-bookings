@@ -110,7 +110,7 @@ export function withUndoDelta(transform,deltaOf){
 // be a party that only changed some other field, so the tables are compared, as
 // a set, because the optimiser may hand the same ones back in another order.
 // `first` are the parties the action itself displaced, who lead the sentence.
-function sameTables(a,b){return (a.tables||[]).slice().sort().join("+")===(b.tables||[]).slice().sort().join("+");}
+export function sameTables(a,b){return (a.tables||[]).slice().sort().join("+")===(b.tables||[]).slice().sort().join("+");}
 export function movedNames(delta,post,id,first){
   const byId={};
   (post||[]).forEach(function(b){byId[b.id]=b;});
@@ -128,7 +128,9 @@ export function moveSentence(lead,names){
 }
 // A plan with no `lead` (a swap, a free table, a reshuffle) already says all of it.
 // `delta` is `undoSnapshots`' here, the parties the write really changed.
+// v19.3.0: a swap whose other party stayed where it is by then (`planDrop`) was a move.
 export function landedSentence(plan,sentence,delta,id){
+  if(plan&&plan.alone&&!delta.some(function(s){return s.id===plan.other&&s.after&&!sameTables(s.before,s.after);})) return plan.alone;
   if(!plan||!plan.lead) return sentence;
   const names=movedNames(delta.map(function(s){return s.before;}),delta.map(function(s){return s.after;}).filter(Boolean),id,plan.moved);
   return (plan.retime?retimeSentence:moveSentence)(plan.lead,names);

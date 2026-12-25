@@ -3131,7 +3131,7 @@ field being typed in to 8px under the top of the part that scrolls. On a phone t
 #### After the pull request opened (session 9)
 
 **Commit 77 — several changes to one party made offline all go in.** Older than this version, and in the way of what #1 promises. Found while
-measuring commit 78. With no connection a note was put on a party and the party seated, and another device added a deposit to it. Back online
+measuring commit 79. With no connection a note was put on a party and the party seated, and another device added a deposit to it. Back online
 neither went in: "Couldn't save 2 … have been undone", in a real browser on the emulator. One change alone was merged as it should be.
 - Each change stands on the one before, so the server refuses them all, one answer at a time. The first was tried again as soon as its own answer
   came, on a list that still held the others: on a row only this device had. So was each one after it, three times over, and then all were parked.
@@ -3141,3 +3141,22 @@ neither went in: "Couldn't save 2 … have been undone", in a real browser on th
   without the fix. In the browser: note, seat and deposit all stored, nothing left on the device, no card.
 
 *Gate (commit 77):* main entry 622.53 kB / 192.82 kB gz, 6625 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 78 — two more tests of commit 77.** A tap made while a refused change waits goes in after it, and nobody waits for a write over an
+approver's connection. Each fails with its half of commit 77 taken out. 6627 tests.
+
+**Commit 79 — a late drag moves nobody for nothing, and takes nobody off a table.** Three faults session 7 found in commits 70 and 73, each after a
+drag made with no connection while another device did something with the same parties (Ana at 3, Ben at 4). Both ways to the server now end the
+same, the app left open and the app closed in between: `tests/late-moves.test.js` runs 26 cases both ways, and 14 of its 28 tests failed.
+- **Ana swapped with Ben, and Ben moved to 9 there:** an open app pulled him back to 3 and unlocked him. `planDrop`'s swap asks whether he still has
+  the tables he had at the press, and `releaseSwapped`, for every other swap, whether he holds any of those being taken. The history and the pill then
+  say a move and not a swap (`landedSentence`).
+- **Ana moved to 5, and given 9 and seated there:** an open app took her off it. Any place but the one at the press counted as this device's own
+  doing; now only the place the move itself gives her does (`movedRefusal` takes the move). With two moves made here it could also happen at 3.
+- **Ana swapped with Ben, the app closed, and Ana seated at 3 there:** Ben went to 3 as well. Whoever was moved along with a booking was moved for
+  it, so where its own place stays theirs, so do theirs (`held`, `applyKept`): a swap, the Optimiser's own moves, and a delete that does not go in.
+- **And a fourth, by the rule of 24 December** (where both changed one thing theirs stays, and it is said): Ana dragged here and placed by hand, or
+  given another hour, there. The open app put hers over it without a word; it is refused and said now, as after closing. A table the Optimiser
+  chose there is nobody's decision, as in the form, so the drag stands.
+
+*Gate (commit 79):* main entry 623.18 kB / 193.04 kB gz, 6662 tests, lint ✖ 58 (0 errors), check:style OK.

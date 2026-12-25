@@ -321,7 +321,7 @@ describe("App's reassignBooking is the plan and its three effects", () => {
   // form's line, and Reassign is pressed on the Overlap banner with no form open.
   it("shows a refusal in the refusal toast, else writes with the deleted-elsewhere report and flashes when the write went", () => {
     const flat = body.replace(/\s+/g, "");
-    expect(flat).toContain("constplan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});if(plan.refuse){flashRefusal(plan.refuse);return;}constok=saveBookings(plan.transform,false,goneReport(id,true));if(ok)flash();");
+    expect(flat).toContain("constplan=planReassign({id:id,bookings:bookings,liveBookings:liveBookings,tableBlocks:tableBlocks,getUser:getUser});if(plan.refuse){flashRefusal(plan.refuse);return;}constok=saveBookings(plan.transform,false,goneReport(id,plan.transform));if(ok)flash();");
     expect(body).not.toContain("setError");
   });
 });

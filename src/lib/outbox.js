@@ -76,10 +76,14 @@ export const PARTLY = " (sent later, not all of it saved)";
 // were chosen for, sat the party down most of all, it stays where that device has it. If
 // two parties then share a table, the reconciliation says so and moves one (v19.3.0).
 // So does the other party of a swap (`along`), which has a line, once it has sat down or
-// gone since: as in `releaseSwapped`, where the app was never closed.
+// gone since: as in `releaseSwapped`, where the app was never closed. And so does each of
+// them where the booking they were moved FOR stays where it is (`held`): it has sat down or
+// left, another device has moved it, or it was deleted here and is not after all. Half a swap
+// put Ben at the table where Ana was sitting.
 const CHOSEN_FOR = ["date", "time", "size", "status", "preference", "preferredTables"];
 // …and where and when it sits, which its own move does not change either by then.
 const SEAT = ["date", "tables"];
+const isSeat = function (keys) { return SEAT.indexOf(keys[0]) >= 0; };
 const NOT_THE_SEAT = UNDO_THINGS.filter(function (keys) { return keys.indexOf("tables") < 0 && keys.indexOf("duration") < 0; });
 function chosenAnew(base, now) {
   return plannedDuration(base) !== plannedDuration(now) || CHOSEN_FOR.some(function (k) { return undoValue(base[k]) !== undoValue(now[k]); });
@@ -87,8 +91,10 @@ function chosenAnew(base, now) {
 
 function whoIs(b) { return (b && [b.name, b.time].filter(Boolean).join(", ")) || "a booking"; }
 
-// → {row, told?}: the row as it should be now (null: gone), and what has to be said.
-function bookingRow(r, stored, live, along, unswapped) {
+// → {row, told?, held?}: the row as it should be now (null: gone), what has to be said, and
+// whether it keeps its seat against this change. `how`: {along, held, unswapped}, the first
+// two of a row that is not the one the change is about.
+function bookingRow(r, stored, live, how) {
   if (!r.base) return { row: stored || r.mine };           // a new one, or it had arrived
   const base = sanitize(r.base, r.id);
   const mine = r.mine ? sanitize(r.mine, r.id) : null;
@@ -98,14 +104,15 @@ function bookingRow(r, stored, live, along, unswapped) {
   if (!mine) {
     // Removed here. Somebody has worked on it since, so it stays, and that is said.
     const same = UNDO_THINGS.every(function (keys) { return keys.every(function (k) { return undoValue(live(base)[k]) === undoValue(live(now)[k]); }); });
-    return same ? { row: null } : { row: stored, told: { what: "stays", row: now } };
+    return same ? { row: null } : { row: stored, told: { what: "stays", row: now }, held: true };
   }
   // The server had taken it and only its answer was lost.
   if (lines.length && !linesBeside(lines, now.history).length) return { row: stored };
-  const sat = givesTables(base) && !givesTables(now);
-  if (sat && along) lines = [];
+  const stays = !!how.held || (givesTables(base) && !givesTables(now));
+  if (stays && how.along) lines = [];
   const m = mergeColumns(!lines.length && chosenAnew(base, now) ? NOT_THE_SEAT : UNDO_THINGS, undoValue, base, mine, now, live,
-    function (keys) { return sat && SEAT.indexOf(keys[0]) >= 0; });
+    function (keys) { return stays && isSeat(keys); });
+  const held = m.clashes.some(isSeat);
   const clashes = m.clashes.filter(function (keys) {
     const key = keys[0];
     const both = JOINED.indexOf(key) >= 0 ? joinOf(key)(base, mine, now) : null;
@@ -113,12 +120,12 @@ function bookingRow(r, stored, live, along, unswapped) {
     return !both;
   });
   // Nothing of it is left to write, and nobody to tell.
-  if (!Object.keys(m.back).length && !lines.length) return { row: stored };
-  const said = clashes.length || unswapped ? lines.map(function (h) { return Object.assign({}, h, { action: h.action + PARTLY }); }) : lines;
+  if (!Object.keys(m.back).length && !lines.length) return { row: stored, held: held };
+  const said = clashes.length || how.unswapped ? lines.map(function (h) { return Object.assign({}, h, { action: h.action + PARTLY }); }) : lines;
   const row = Object.assign({}, now, m.back, { history: now.history.concat(said) });
   // A party the Optimiser moved along with somebody's change is nobody's change, and it
   // has no line of its own: where that clashes, the other device's floor simply stands.
-  if (!clashes.length || !lines.length) return { row: row };
+  if (!clashes.length || !lines.length) return { row: row, held: held };
   const a = BOOKING_MERGE.view(mine), b = BOOKING_MERGE.view(now);
   const kept = BOOKING_MERGE.fields.filter(function (f) {
     const cols = COLUMNS[f.key] || [f.key];
@@ -126,7 +133,7 @@ function bookingRow(r, stored, live, along, unswapped) {
       && cols.some(function (k) { return undoValue(base[k]) !== undoValue(mine[k]); })
       && f.text(a, {}) !== f.text(b, {});
   }).map(function (f) { return { key: f.key, mine: a, theirs: b }; });
-  return { row: row, told: kept.length ? { what: "kept", row: row, kept: kept, by: writersSince(base, now).by } : null };
+  return { row: row, held: held, told: kept.length ? { what: "kept", row: row, kept: kept, by: writersSince(base, now).by } : null };
 }
 
 // ── Vouchers ─────────────────────────────────────────────────────────────────
@@ -172,8 +179,10 @@ export function applyKept(list, entry, live) {
     const now = by[r.id];
     return other(r) && r.base && r.mine && now && givesTables(r.base) && !givesTables(now) && linesBeside(r.mine.history, r.base.history).length > 0;
   });
+  const put = function (r, held) { return rule(r, by[r.id] || null, live || plain, { along: other(r), held: held, unswapped: unswapped }); };
+  const first = about ? put(about, false) : null;
   entry.rows.forEach(function (r) {
-    const stored = by[r.id] || null, a = rule(r, stored, live || plain, other(r), unswapped);
+    const stored = by[r.id] || null, a = r === about ? first : put(r, !!(first && first.held));
     if (a.told) told.push(a.told);
     if (a.row !== stored) { moved = true; out[r.id] = a.row; }
   });

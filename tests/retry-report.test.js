@@ -218,10 +218,10 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // v18.5.1 (#17): reassign hands over `planReassign`'s transform too, told
     // apart by the error it cleared on the next line; since v18.17.0 (K) its
     // refusal is the toast, the line went, and it is told apart by the flash.
-    ["reassign", /saveBookings\(plan\.transform,false,goneReport\(id,true\)\);\s+if\(ok\) flash\(\);\s+\}/],
+    ["reassign", /saveBookings\(plan\.transform,false,goneReport\(id,plan\.transform\)\);\s+if\(ok\) flash\(\);\s+\}/],
     // v18.14.0 (H5): a drop, the picker's Save and Reshuffle write through
     // `saveMove`, which carries the report for the two with a subject.
-    ["a move", "saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id,true),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:"],
+    ["a move", "saveBookings(move.transform,false,Object.assign(id==null?{}:goneReport(id,transform),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:"],
     ["the timeline drop", /function dropOnTable\(id,targetId\)\{[\s\S]{0,400}?saveMove\(plan\.transform,id,"move",plan\.done,/],
     // v18.16.0: the same block dragged to another time, through the same door.
     ["the timeline re-time", /function retimeBooking\(id,time\)\{[\s\S]{0,400}?saveMove\(plan\.transform,id,"move",plan\.done,/],
@@ -236,13 +236,16 @@ describe("every single-booking write in App hands saveBookings the report", () =
     typeof code === "string" ? expect(APP).toContain(code) : expect(APP).toMatch(code))));
   it("a move is not made of a party that has sat down where it was since", () => {
     const row = (o) => ({ id: "a", name: "Olga", date: "2027-01-15", time: "19:00", scheduledTime: "19:00", tables: ["3"], status: "confirmed", ...o });
-    const ask = movedRefusal("a", [row()]);
+    const ask = movedRefusal("a", [row()], (list) => list.map((x) => ({ ...x, tables: ["5"] })));
     expect(ask([row({ status: "seated" })])).toBe("The move of Olga, 19:00 was not saved: it has been seated since.");
     expect(ask([])).toMatch(/deleted on another device/);
-    expect([ask([row({ size: 3 })]), ask([row({ status: "seated", tables: ["5"] })])], "and this device's own tap after the move").toEqual([null, null]);
+    expect([ask([row({ size: 3 })]), ask([row({ status: "seated", tables: ["5"] })])], "and one that is where the move puts it already").toEqual([null, null]);
+    expect(ask([row({ status: "seated", tables: ["9"] })])).toBe("The move of Olga, 19:00 was not saved: it has been seated since.");
+    expect(ask([row({ tables: ["9"], _locked: true })])).toBe("The move of Olga, 19:00 was not saved: it was moved on another device.");
+    expect(ask([row({ tables: ["9"] })]), "a table the Optimiser chose there is nobody's").toBe(null);
   });
   it("goneReport is goneRefusal on the list the action was taken on", () => {
-    expect(APP).toContain("function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings)};}");
+    expect(APP).toContain("function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}");
   });
   it("and the rest are decided: 17 calls, 6 of them with the report", () => {
     // Without: reconciliation and recurring generation (silent, never

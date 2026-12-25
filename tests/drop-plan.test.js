@@ -133,6 +133,26 @@ describe("planDrop: one party in the way", () => {
     }
   });
 
+  // …and none from one another device has put somewhere else, nor the lock it got there.
+  it("sent late, leaves a party that has been moved since where it is, by a swap or a displacement", () => {
+    for (const mine of [["3"], []]) {
+      const list = [bk("a", "19:00", 2, mine), bk("b", "19:00", 2, ["4"])];
+      const since = Object.assign({}, list[1], { tables: ["9"], _manual: true, _locked: true });
+      const plan = drop(list, "a", "4"), out = plan.transform([list[0], since]);
+      expect(byId(out, "a").tables).toEqual(["4"]);
+      expect(byId(out, "b")).toMatchObject({ tables: ["9"], _manual: true, _locked: true, history: [] });
+      expect(byId(out, "a").history[0].action).toBe("moved to 4 (drag)");
+    }
+  });
+
+  it("the pill says a swap only of a swap", () => {
+    const list = [bk("a", "19:00", 2, ["3"]), bk("b", "19:00", 2, ["4"])], plan = drop(list, "a", "4");
+    const said = (before) => { const after = plan.transform(before); return landedSentence(plan, plan.done, before.map((x) => ({ id: x.id, before: x, after: byId(after, x.id) })), "a"); };
+    expect(said(list)).toBe("A and B — tables swapped.");
+    expect(said([list[0], Object.assign({}, list[1], { tables: ["9"] })])).toBe("A moved to 4.");
+    expect(said([list[0], Object.assign({}, list[1], { status: "seated" })])).toBe("A moved to 4.");
+  });
+
   it("refuses to move a seated party, by name", () => {
     const list = [bk("a", "19:00", 2, ["3"]), bk("b", "19:00", 2, ["4"], { status: "seated" })];
     expect(drop(list, "a", "4")).toEqual({ refuse: "B is seated on 4's tables — can't move them." });
@@ -471,7 +491,7 @@ describe("BookingApp's saveMove", () => {
     expect(fn).toContain("if(move.age()<=(generalSettings.undoSecs||10)*1000) armUndo(");
   });
   it("keeps the deleted-elsewhere report, and a reshuffle has no subject", () => {
-    expect(fn).toContain("Object.assign(id==null?{}:goneReport(id,true),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:");
+    expect(fn).toContain("Object.assign(id==null?{}:goneReport(id,transform),plan&&plan.retime?{after:{moved:true}}:null,{onLanded:");
   });
   it("carries all three kinds of move", () => {
     expect(flat).toContain('saveMove(plan.transform,id,"move",plan.done,');

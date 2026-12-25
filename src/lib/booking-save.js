@@ -76,10 +76,13 @@ export function memoByPrev(fn){
 // data, and on the restaurant's tablet the party another device had seated meanwhile
 // lost the table it was sitting at, with nowhere drawn in its place. It stays; the two
 // then share a table, which the strip says. A finished one's tables are its record.
+// Nor does one that holds none of those tables any more: another device has given it others
+// since, and maybe locked it there. (Reshuffle's unlock names no tables, and unlocks.)
 export function givesTables(b){return isActive(b)&&b.status!=="seated";}
 export function releaseSwapped(b,affected){
   const match=affected.find(function(ab){return ab.id===b.id;});
   if(!match||!givesTables(b)) return b;
+  if(match.tables.length&&!(b.tables||[]).some(function(t){return match.tables.includes(t);})) return b;
   const remaining=(b.tables||[]).filter(function(t){return !match.tables.includes(t);});
   return Object.assign({},b,{tables:remaining,_locked:false,_manual:false});
 }
@@ -235,19 +238,26 @@ export function goneRefusal(id,list){
   return function(prev){return (prev||[]).some(function(x){return x.id===id;})?null:message;};
 }
 
-// …and of a MOVE (another table, another hour), which a party that has sat down or left since
-// does not take (v19.3.0): it is where it is. Asked of where it stood at the press: a row that
-// is already where the move put it is this device's own, seated a tap later.
-export function movedRefusal(id,list){
-  const gone=goneRefusal(id,list),was=(list||[]).find(function(x){return x.id===id;});
-  const place=function(b){return [b.date,b.scheduledTime,(b.tables||[]).slice().sort().join("|")].join(" ");};
+// …and of a MOVE (another table, another hour), v19.3.0. A party that has sat down or left since
+// is where it is, and what somebody has decided on another device since stays (Patryk's rule for
+// a change sent late): another hour, or a table placed by hand, but not one the Optimiser chose
+// there, which is nobody's (booking-merge.js). The table and the hour are two things, so theirs
+// may have changed the one and this the other. `move` is the write's own transform, for where it
+// puts the party: one that is there already is no quarrel.
+const when=function(b){return b.date+" "+b.scheduledTime;};
+const where=function(b){return (b.tables||[]).slice().sort().join("|");};
+export function movedRefusal(id,list,move){
+  const its=function(x){return x.id===id;},gone=goneRefusal(id,list),was=(list||[]).find(its);
   return function(prev){
     const no=gone(prev);
     if(no||!was||!givesTables(was)) return no;
-    const b=prev.find(function(x){return x.id===id;});
-    if(givesTables(b)||place(b)!==place(was)) return null;
+    const b=prev.find(its),sat=!givesTables(b);
+    const theirs=[when,where].filter(function(at){return sat||(at(b)!==at(was)&&(at===when||b._manual||b._locked));});
+    if(!theirs.length) return null;
+    const to=move(list).find(its)||was;
+    if(!theirs.some(function(at){return at(to)!==at(was)&&at(to)!==at(b);})) return null;
     const who=[b.name,b.time].filter(Boolean).join(", ")||"a booking";
-    return "The move of "+who+" was not saved: it has been "+(b.status==="seated"?"seated":b.status)+" since.";
+    return "The move of "+who+" was not saved: "+(sat?"it has been "+b.status+" since.":"it was moved on another device.");
   };
 }
 
