@@ -2853,3 +2853,14 @@ nothing. With one at 01:00, as a New Year's Eve special day has, yesterday's ser
   date beside the minutes takes both from it: the two auto-effects, the view's day, live lengths, late, freeing, the waitlist's matching.
 
 *Gate (commit 48):* main entry 617.84 kB / 191.03 kB gz, 6559 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 49 — quick taps on a slow line all count.** Every list and every setting is one node with a number (`writeWithRev`), and since #1 a
+write of it waits for the one before. All of those waiting were sent, one by one, and each went back over the screen as it left, because the
+SDK tells the page about a write at the send. Reproduced on a line with 150ms each way: six quick taps on a stepper from 10 ended at 13, one
+of them refused; three parties added to the waitlist offline showed as 3, 2 and 3 while they were sent.
+- **Only the newest waits now.** Each value is the whole node, made on the one before it, so the last one says all of them. Six taps are
+  two writes, and each tap still has its own line in the activity log, once it is stored.
+- **After a refusal the number goes back to the last one heard.** Found by this commit's own test: where another device's write had taken the
+  very number ours asked for, the waiting change's number stayed one ahead, and the next change was refused as well.
+
+*Gate (commit 49):* main entry 618.15 kB / 191.16 kB gz, 6563 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.

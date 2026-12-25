@@ -133,14 +133,14 @@ describe("over an approver's connection (`via`)", () => {
     const revRef = { current: 7 };
     const env = {
       db: "db", console: { warn: (m) => log.push("warn " + m) },
-      outDb: null, out: {},
+      outDb: null, out: {}, heard: {},
       trackLoose: () => {},   // v19.3.0 (#1): counted for the browser's warning on leaving
       writesBlocked: schema.writesBlocked, describeWriteError: dbErrorLib.describeWriteError,
       ref: (db, path) => path || "(root)",
       update: (path, patch) => { log.push("update " + path + " " + JSON.stringify(patch)); return o.refuse ? DENIED() : Promise.resolve(); },
       get: (path) => { log.push("get " + path); return o.getFails ? Promise.reject(new Error("offline")) : Promise.resolve({ val: () => o.stored }); },
     };
-    const { writeWithRev } = compile(SRC, [liftFunction(SRC, "afterTheLast"), liftFunction(SRC, "writeWithRev")], env);
+    const { writeWithRev } = compile(SRC, [liftFunction(SRC, "onItsWay"), liftFunction(SRC, "afterTheLast"), liftFunction(SRC, "writeWithRev")], env);
     const via = o.via ? (node, patch) => { log.push("via " + JSON.stringify(node) + " " + JSON.stringify(patch)); return o.refuse ? DENIED() : Promise.resolve(); } : undefined;
     writeWithRev("recurring", "VALUE", revRef, () => log.push("onReject"), () => log.push("onDone"), via);
     return { log, revRef };

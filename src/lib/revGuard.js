@@ -37,13 +37,15 @@ import { dbError, describeWriteError } from "./dbError";
 import { writesBlocked } from "./schema";
 import { trackLoose } from "./outbox-store";
 
+const heard = {};              // path → the number `attachRev` last heard
+
 // Subscribe `revRef.current` to <path>Rev. Plain assignment (not max): a
 // server rejection's rollback echo must be able to LOWER an optimistically
 // advanced ref back to the true server value. Returns the unsubscribe fn.
 export function attachRev(path, revRef){
   return onValue(ref(db, path + "Rev"), function(snap){
     const v = snap.val();
-    revRef.current = typeof v === "number" ? v : 0;
+    revRef.current = heard[path] = typeof v === "number" ? v : 0;
   },dbError(path+"Rev"));
 }
 
@@ -105,16 +107,35 @@ export function attachRev(path, revRef){
 // write had landed first, and the first was refused for its number while the second's
 // matched: the whole list went over the other device's (measured, a waitlist changed twice
 // offline). So a write waits for the one before it, and goes down with it.
+//
+// **And at most ONE waits: the newest.** Each value is the whole node, made on the one
+// before it, so the last says all of them. Sent in turn, each went back over the screen as
+// it left (the SDK tells the listeners at the send), the next tap was counted from that old
+// value, and its number was one the server had passed: six quick taps on a stepper from 10,
+// on a slow line, ended at 13 with one refused.
+//
+// When the one on its way is refused, the number the waiting one had taken goes back to
+// the last one heard. The listener does not do it where the other device's write had the
+// same number as ours: to the SDK nothing changed, and the next change was refused as well.
 let outDb = null;
-let out = {};                  // path → the last write of it still on its way
-function afterTheLast(path, send) {
+let out = {};                  // path → {rev, sent, next}: the write on its way, and the one waiting
+function onItsWay(path) {
   if (outDb !== db) { outDb = db; out = {}; }
-  const before = out[path];
-  const sent = before ? before.then(send) : send();
-  out[path] = sent;
-  const clear = function () { if (out[path] === sent) delete out[path]; };
-  sent.then(clear, clear);
-  return sent;
+  return out[path];
+}
+function afterTheLast(path, value, rev, revRef, send) {
+  const before = onItsWay(path);
+  if (before && before.next) { before.next.value = value; return before.next.sent; }
+  const job = { value: value, rev: rev, next: null };
+  const go = function () { out[path] = job; return send(job.value); };
+  if (before) before.next = job;
+  job.sent = before ? before.sent.then(go) : go();
+  job.sent.then(function () { if (out[path] === job && !job.next) delete out[path]; },
+    function () {
+      if (out[path] === job) delete out[path];
+      if (job.next) revRef.current = heard[path] || 0;
+    });
+  return job.sent;
 }
 
 // Returns the promise for the write. Its FULFILMENT says nothing about success.
@@ -126,12 +147,12 @@ export function writeWithRev(path, value, revRef, onReject, onDone, via, opts){
     if(opts&&opts.onBlocked) opts.onBlocked();
     return Promise.resolve();
   }
-  const nextRev = (revRef.current || 0) + 1;
+  const before = via ? null : onItsWay(path);
+  const nextRev = before ? before.rev + 1 : (revRef.current || 0) + 1;
   revRef.current = nextRev; // optimistic — see header
-  const patch = {};
-  patch[path] = value;
-  patch[path + "Rev"] = nextRev;
-  const sent = via ? via("", patch) : afterTheLast(path, function(){ return update(ref(db), patch); });
+  const patch = function(v){ return { [path]: v, [path + "Rev"]: nextRev }; };
+  const sent = via ? via("", patch(value))
+    : afterTheLast(path, value, nextRev, revRef, function(v){ return update(ref(db), patch(v)); });
   if(!opts||opts.loose!==false) trackLoose(sent);
   return sent.then(function(){
     if(!onDone) return;

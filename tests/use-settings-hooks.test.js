@@ -4,6 +4,7 @@
 // `useOperatingHours`, `useTagSettings` and `useSchemaGate` RUN on the real Firebase SDK
 // and the restaurant's own rules (tests/CLAUDE.md, "The saving hooks are RUN"). The hours
 // decide what every slot check in the app reads, and the gate whether anything is saved.
+// And what every list and setting is saved through, `writeWithRev`, on a slow line.
 
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { firebase, wifiOff, wifiOn } from "./memory-db.js";
@@ -11,6 +12,8 @@ import { bench, happens, mountHook, pass } from "./hook-rig.js";
 import { useOperatingHours } from "../src/hooks/useOperatingHours.js";
 import { useTagSettings } from "../src/hooks/useTagSettings.js";
 import { useSchemaGate } from "../src/hooks/useSchemaGate.js";
+import { useOptimizerSettings } from "../src/hooks/useOptimizerSettings.js";
+import { useWaitlist } from "../src/hooks/useWaitlist.js";
 import { CLOSE, OPEN, hoursFor, setHourExceptions, setWeekHours, DEFAULT_WEEK_HOURS } from "../src/lib/constants.js";
 import { resetSchemaGate, schemaAllows, SCHEMA, SCHEMA_ENFORCE_KEY } from "../src/lib/schema.js";
 import { DEFAULT_TAG_LIST } from "../src/lib/tags.js";
@@ -224,5 +227,55 @@ describe("the schema gate", () => {
     localStorage.setItem(SCHEMA_ENFORCE_KEY, "1");
     b.server.seed({ schema: { v: SCHEMA + 1 } });
     expect((await start(null, false)).now.blocked).toBe(true);
+  });
+});
+
+describe("changes quicker than the line", () => {
+  const stepper = async (latency) => {
+    b.server.seed({ "settings/optimizer": { cutoff: 10, autoSwitch: true }, "settings/optimizerRev": 3 });
+    const hook = await mountHook(useOptimizerSettings);
+    await pass(100);
+    b.server.latency = latency;
+    return { hook, up: () => hook.run((h) => h.saveOptimizerSettings({ cutoff: h.optimizerSettings.cutoff + 1 })) };
+  };
+
+  it("a stepper goes up by one with every tap, and never back", async () => {
+    const { hook, up } = await stepper(150);
+    const seen = [];
+    for (let i = 0; i < 6; i++) { await up(); await pass(140); seen.push(hook.now.optimizerSettings.cutoff); }
+    await pass(3000);
+    expect(seen).toEqual([11, 12, 13, 14, 15, 16]);
+    expect([b.server.read("settings/optimizer/cutoff"), sent().filter((w) => w.startsWith("refused")), log().length]).toEqual([16, [], 6]);
+  });
+
+  it("the first is on its way and only the newest waits, however many came between", async () => {
+    const { up } = await stepper(1000);
+    for (let i = 0; i < 6; i++) await up();
+    await pass(10000);
+    expect([sent().length, b.server.read("settings/optimizerRev"), b.server.read("settings/optimizer/cutoff")]).toEqual([2, 5, 16]);
+  });
+
+  it("another device's change came first: none of them goes over it, and none is logged", async () => {
+    const { hook, up } = await stepper(500);
+    b.server.device("u2").update("settings", { optimizer: { cutoff: 20, autoSwitch: false }, optimizerRev: 4 });
+    for (let i = 0; i < 3; i++) await up();
+    await pass(5000);
+    expect([hook.now.optimizerSettings, sent().length, log()]).toEqual([{ cutoff: 20, autoSwitch: false }, 1, []]);
+    await up();
+    await pass(5000);
+    expect([b.server.read("settings/optimizer/cutoff"), b.server.read("settings/optimizerRev")]).toEqual([21, 5]);
+  });
+
+  it("three parties added offline stay on the screen while they are sent", async () => {
+    b.server.seed({ waitlist: [], waitlistRev: 3 });
+    const hook = await mountHook(useWaitlist, { setWriteWarning: () => {} });
+    await pass(100);
+    await happens(() => wifiOff(b.server));
+    for (const name of ["Ana", "Ben", "Cleo"]) await hook.run((h) => h.addToWaitlist({ name, date: FRIDAY }));
+    b.server.latency = 100;
+    await happens(() => wifiOn(b.server));
+    const seen = new Set();
+    for (let i = 0; i < 40; i++) { seen.add(hook.now.waitlist.length); await pass(50); }
+    expect([[...seen], Object.keys(b.server.read("waitlist")).length, b.server.read("waitlistRev")]).toEqual([[3], 3, 5]);
   });
 });
