@@ -28,17 +28,3 @@ test("a form open over midnight keeps its day and says it is past, and the scree
   await expect(form).toHaveCount(0);
   await expect(viewed(page)).toHaveValue(NEXT);
 });
-
-// The bookings reach the page before the opening hours do, and until then every day closes
-// at 22:00 (v19.2.1).
-test.describe("a night that closes at one", () => {
-  test.use({ now: at("22:30") });
-  test("the app opened late leaves everybody at their tables", async ({ place, device }) => {
-    const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { open: 13, close: 25, closed: false }]));
-    await place.seed({ settings: { operatingHours: { days } }, bookings: { a: party("a", "Ariadna Puig", { time: "21:30", duration: 120, status: "seated", tables: ["3"] }) } });
-    const page = await device();
-    await expect(block(page, "Ariadna Puig")).toBeVisible();
-    await page.waitForTimeout(1500);
-    expect(await place.bookings()).toMatchObject([{ status: "seated", duration: 120 }]);
-  });
-});

@@ -3005,6 +3005,8 @@ is that word. Measured in Chromium, a seat after 45 minutes: not sent in 20s bef
 **v19.2.1 merged in (25 December).** The clock (commits 48 and 60) went to the restaurant ahead of this version, on Patryk's word, and brought
 a repair this branch did not have: the bookings arrive before the opening hours, so an app opened after 22:00 on a night that closes later
 completed everybody at the tables. The two automatic writes ask `hoursRead()` now. The clock's code is the same on both sides, and its comments
-name v19.2.1. New here: a test that runs the hook with the hours arriving late, a browser flow, and a rig that counts the hours as read.
+name v19.2.1. New here: a test that runs the hook with the hours arriving late, and a rig that counts the hours as read. A browser flow for it
+came with the merge and went in the next commit: with the repair taken out it still passed in two runs of five, because in a real browser the
+two race.
 
-*Gate (merge):* main entry 619.62 kB / 191.71 kB gz, 6585 tests, browser flows 19, rules 376, lint ✖ 58 (0 errors), check:style OK.
+*Gate (merge):* main entry 619.62 kB / 191.71 kB gz, 6585 tests, browser flows 18, rules 376, lint ✖ 58 (0 errors), check:style OK.
