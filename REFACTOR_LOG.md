@@ -2912,3 +2912,10 @@ asks for the chats only where the restaurant has WhatsApp. That is in `settings/
 last, a booking made from a chat's request would have been sent with its chat never marked as answered. It waits for that node now.
 
 *Gate (commit 56):* main entry 618.79 kB / 191.38 kB gz, 6570 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 57 — the time now is whole just after opening.** Older than this version. The now-pill stands on its minute, and the ruler cut what
+stood past its edge: at 13:02 half of "13:02" was missing, and again in the last minutes of the grid, at 22:58. It stops at either end with
+all of it showing (`nowPillSpot`, beside `hourLabelSpot`), and the hour label under it steps aside as before. The line itself stays on the
+minute. Measured in the browser at 13:02, 13:20, 17:03 and 22:58, with Larger text and without: whole, and touching no label.
+
+*Gate (commit 57):* main entry 618.96 kB / 191.46 kB gz, 6572 tests, lint ✖ 58 (0 errors), check:style OK.

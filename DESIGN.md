@@ -838,8 +838,8 @@ now-pill rides it; the now-line stays with the rows.
   (v19.0.0). `--edge-h` says how much the strip covers, 0 in a browser tab and inside `main`; anything new
   that sticks to the page's top reads it.
 - The notification strip still scrolls away (Patryk, v17.5.0). A swipe on the ruler does not pan the grid.
-- **An hour's label stands on its line** (v19.3.0, Patryk), as in the Plan and in print. The day's first starts
-  at the ruler's edge instead, or it is cut in half (`hourLabelSpot`).
+- **An hour's label stands on its line** (v19.3.0, Patryk), as in the Plan and in print. The day's first
+  starts at the ruler's edge, and the now-pill stops at both (`hourLabelSpot`).
 
 ### The grid's two tints (v18.14.0)
 

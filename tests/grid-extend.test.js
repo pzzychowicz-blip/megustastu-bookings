@@ -110,7 +110,7 @@ describe("the hour label under the now-pill steps aside (v18.2.0)", () => {
   const Timeline = timelineCode();
 
   it("hides a label whose centre is within one pill of now, measured in px", () => {
-    expect(Timeline).toMatch(/const covered = nowShown && Math\.abs\(\(m - nowMins\) \* pxPerMin \+ spot\.off\) < NOW_PILL_CLEAR;/);
+    expect(Timeline).toMatch(/const covered = nowShown && Math\.abs\(\(m - OPEN \* 60\) \* pxPerMin \+ spot\.off - pill\.x\) < NOW_PILL_CLEAR;/);
     expect(Timeline).toMatch(/const NOW_PILL_CLEAR = sz\.nowClear;/);
     expect(Timeline).toMatch(/const TL_NORMAL = \{[\s\S]*?nowClear: 38\s*\};/);
   });

@@ -8,7 +8,7 @@ import { stripComments } from "../scripts/strip-comments.mjs";
 import { appCode } from "./app-source.js";
 import { scrollBounds } from "../src/lib/edge-scroll.js";
 import { timelineCode } from "./timeline-source.js";
-import { hourLabelSpot, TL_NORMAL, TL_LARGE } from "../src/lib/timeline-look.js";
+import { hourLabelSpot, nowPillSpot, TL_NORMAL, TL_LARGE } from "../src/lib/timeline-look.js";
 
 const read = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
 const code = (f) => stripComments(read(f)).join("\n");
@@ -65,6 +65,23 @@ describe("an hour's label stands on its line", () => {
     expect(Ruler).toMatch(/left: \(\(m - OPEN \* 60\) \/ totalMins\) \* 100 \+ "%", transform: spot\.transform,/);
     expect(Ruler).toMatch(/hourLabelSpot\(m === OPEN \* 60, NOW_PILL_CLEAR\)/);
     expect(Ruler).not.toMatch(/\+ 30/);
+  });
+});
+
+describe("the now-pill", () => {
+  it("stands on its minute, and whole inside the ruler at either end of the day", () => {
+    for (const { nowClear } of [TL_NORMAL, TL_LARGE]) {
+      const at = (share) => nowPillSpot(share, 900, nowClear).x;
+      expect([at(0.25), at(0.5)]).toEqual([225, 450]);
+      // The pill is no wider than `nowClear`, and the clip has 8px of padding.
+      expect(at(0) - nowClear / 2).toBeGreaterThan(-8);
+      expect(at(1) + nowClear / 2).toBeLessThan(908);
+      expect(at(0.002)).toBe(at(0));
+    }
+  });
+  it("says the same to the browser, in the ruler's real width", () => {
+    expect(nowPillSpot(0.25, 900, 38).left).toBe("clamp(13px, 25%, calc(100% - 13px))");
+    expect(code("components/TimelineRuler.jsx")).toMatch(/left: pill\.left, transform: "translateX\(-50%\)",/);
   });
 });
 

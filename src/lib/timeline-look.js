@@ -58,6 +58,18 @@ export function hourLabelSpot(first, clear) {
     : { transform: "translateX(-50%)", off: 0 };
 }
 
+// Where the now-pill's centre stands, in px of a ruler `width` wide: on its minute, but
+// never so near an end that the ruler cuts it. Its first minutes after opening showed half
+// a time (7px of the pill at 13:02). `left` says the same to the browser, whose ruler may be
+// wider than `width`.
+export function nowPillSpot(share, width, clear) {
+  const near = hourLabelSpot(true, clear).off;
+  return {
+    left: "clamp(" + near + "px, " + share * 100 + "%, calc(100% - " + near + "px))",
+    x: Math.min(Math.max(share * width, near), width - near)
+  };
+}
+
 // ── How wide a block must be before it may wear a start-time chip (v17.9.0) ──
 // Everything on a block except the name is flexShrink:0, so the name gets
 // whatever is left. These are the measured widths of the fixed parts; the rule

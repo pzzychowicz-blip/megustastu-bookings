@@ -18,7 +18,7 @@
 import { OPEN, GRID_CLOSE, QUARTER_HOURS, LABEL_W, R, M, FW, SP } from "../lib/constants";
 import { toTime, pct } from "../lib/booking-logic";
 import { hourLabelAt, isHourMark } from "../lib/time-grid";
-import { HOUR_PILL, hourLabelSpot } from "../lib/timeline-look";
+import { HOUR_PILL, hourLabelSpot, nowPillSpot } from "../lib/timeline-look";
 
 export function TimelineRuler({ rulerRef, clipRef, gridW, totalMins, pxPerMin, isToday, nowMins, sz, folded }) {
   // ── Header lines + labels (drawn once at top of grid column) ─────────────
@@ -53,11 +53,12 @@ export function TimelineRuler({ rulerRef, clipRef, gridW, totalMins, pxPerMin, i
   // is drawn and where the now-pill meets it are one answer, `hourLabelSpot`.
   const NOW_PILL_CLEAR = sz.nowClear;
   const nowShown = isToday && nowMins >= OPEN * 60 && nowMins <= GRID_CLOSE * 60;
+  const pill = nowPillSpot((nowMins - OPEN * 60) / totalMins, totalMins * pxPerMin, NOW_PILL_CLEAR);
   const headerLabels = QUARTER_HOURS
     .filter((m) => isHourMark(m) && m < GRID_CLOSE * 60)
     .map((m) => {
       const spot = hourLabelSpot(m === OPEN * 60, NOW_PILL_CLEAR);
-      const covered = nowShown && Math.abs((m - nowMins) * pxPerMin + spot.off) < NOW_PILL_CLEAR;
+      const covered = nowShown && Math.abs((m - OPEN * 60) * pxPerMin + spot.off - pill.x) < NOW_PILL_CLEAR;
       return (
         <span
           key={"h" + m}
@@ -78,7 +79,7 @@ export function TimelineRuler({ rulerRef, clipRef, gridW, totalMins, pxPerMin, i
   // ruler stuck. The line under it stays with the rows.
   const nowPill = nowShown ? (
     <div style={{
-      position: "absolute", top: 3, left: pct(nowMins), transform: "translateX(-50%)",
+      position: "absolute", top: 3, left: pill.left, transform: "translateX(-50%)",
       fontSize: sz.time, fontWeight: FW.semi, color: "var(--text-on-accent)",
       background: "var(--tl-now-pill)",
       padding: "2px 4px", borderRadius: R.pill, whiteSpace: "nowrap", zIndex: 11,
