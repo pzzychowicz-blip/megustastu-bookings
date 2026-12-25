@@ -6,6 +6,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { NotificationStrip } from "../src/components/NotificationStrip.jsx";
+import { appBannerSections } from "../src/components/AppBanners.jsx";
 import { appCode } from "./app-source.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,6 +63,21 @@ describe("a strip whose news is on the screen under it", () => {
     s.tap();
     s.draw({ sections: [LOST, LATE], told: false });
     expect(s.open()).toBe(false);
+  });
+});
+
+describe("a section that is one sentence about several things", () => {
+  const offline = () => appBannerSections({ isOnline: false, waiting: "12 changes are saved on this device.", waitingCount: 12 });
+  it("starts open like any other sentence, and is still marked with how many", () => {
+    const [sent] = offline();
+    expect([sent.count, strip({ sections: [sent], collapseMax: 2 }).open()]).toEqual([12, true]);
+  });
+  it("so does what could not be saved", () => {
+    const held = appBannerSections({ isOnline: true, parkedWrites: ["Ana, 20:00", "Ben, 20:00", "Cleo, 21:00"] });
+    expect([held.length, held[0].count, strip({ sections: held, collapseMax: 2 }).open()]).toEqual([1, 3, true]);
+  });
+  it("with more beside it than the setting allows, it folds", () => {
+    expect(strip({ sections: offline().concat(LOST), collapseMax: 2 }).open()).toBe(false);
   });
 });
 

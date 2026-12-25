@@ -17,7 +17,9 @@
 //
 // ── Contract ─────────────────────────────────────────────────────────────────
 // App builds `sections`, ordered by severity (see ORDER at the call site):
-//   { id, tone, title, count, node }
+//   { id, tone, title, count, node, lines }
+// `lines` (v19.3.0): how many lines it is, where that is not its count. Three changes waiting
+// to be sent are one sentence, and folded the strip away as three rows would.
 // `node` is the section's already-rendered body — the banner components still
 // own their own rows, actions and per-row Reveal lifecycle, unchanged. This
 // component owns only the pane, the collapse, and the separators.
@@ -90,9 +92,10 @@ const SWAP = { duration: M.dur.move, easing: M.easeOut };
 
 export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, swapKey, told = false, place }) {
   const liveTotal = sections.reduce(function (n, s) { return n + (s.count || 1); }, 0);
+  const lines = sections.reduce(function (n, s) { return n + (s.lines || s.count || 1); }, 0);
   // Initial-only, like BannerRows' own collapse was: a strip the user opened
   // must not slam shut because a seventh late booking arrived.
-  const [open, setOpen] = useState(function () { return !told && liveTotal <= collapseMax; });
+  const [open, setOpen] = useState(function () { return !told && lines <= collapseMax; });
 
   // v19.3.0 (#9, Patryk): `told` says everything in here is already on the screen under it
   // (App: a short screen's Timeline, whose Unplaced rows show the bookings that are not on
@@ -109,7 +112,7 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
   }
   if (folded && !told) {
     setFolded(false);
-    if (!byHand && liveTotal <= collapseMax) setOpen(true);
+    if (!byHand && lines <= collapseMax) setOpen(true);
   }
 
   // ── Sections ease in and out, on the same lifecycle their ROWS already use ──

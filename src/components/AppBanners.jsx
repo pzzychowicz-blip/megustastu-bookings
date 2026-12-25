@@ -140,7 +140,7 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
     // fill it sits on: 7.09:1 / 8.05:1. Same token the modal InlineAlert takes.
     tone: "var(--danger-text)", tint: "var(--danger-bg)",
     icon: AlertIcon,
-    title: "Couldn't save", count: heldN || 1,
+    title: "Couldn't save", count: heldN || 1, lines: 1,
     node: body(
       <>
         <span style={{ flex: "1 1 200px", minWidth: 0, color: "var(--danger-text)", display: "grid", gap: SP.tight }}>
@@ -200,7 +200,7 @@ export function appBannerSections({ isOnline, writeWarning, onDismissWarning, pa
     // under it, which is precisely the rule this change applies here.
     tone: "var(--app-offline-text)", tint: "var(--app-offline-bg)",
     icon: OfflineIcon,
-    title: isOnline ? "Not sent yet" : "Working offline", count: waitingCount || 1,
+    title: isOnline ? "Not sent yet" : "Working offline", count: waitingCount || 1, lines: 1,
     node: body(
       <span style={{ color: "var(--app-offline-text)" }}>
         {[waiting, waitingOthers].filter(Boolean).join(" ")}

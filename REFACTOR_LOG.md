@@ -2900,3 +2900,9 @@ connected for 150 seconds more, which is what one reads before locking a tablet 
   off a PIN device goes the same way.
 
 *Gate (commit 54):* main entry 618.67 kB / 191.36 kB gz, 6566 tests, browser flows 18, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 55 — "Working offline" starts open however many changes wait.** The strip opens by itself while it holds no more lines than the
+setting allows (6, or fewer), and it took a section's count for its lines. So with a seventh change waiting, one sentence about seven
+changes started folded, as did "Couldn't save". A section says how many lines it is where that is not its count.
+
+*Gate (commit 55):* main entry 618.75 kB / 191.38 kB gz, 6569 tests, lint ✖ 58 (0 errors), check:style OK.
