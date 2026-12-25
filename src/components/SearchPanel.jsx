@@ -23,7 +23,7 @@ import { searchBookings, matchedTagLabels, formatPhone } from "../lib/customers"
 import { formatDay, showsYear } from "../lib/day";
 import { keyHint } from "../lib/shortcuts";
 import { stepPx, useLargeText } from "../lib/large-text";
-import { WIDE_CARD_W, WIDE_CARD_MIN } from "../lib/compact-shell";
+import { WIDE_CARD_W } from "../lib/compact-shell";
 import { useWinW } from "../hooks/useWinW";
 import { guestsLabel, bookAgainOffered } from "../lib/booking-logic";
 import { BookAgainIcon } from "./Icons";
@@ -61,6 +61,8 @@ const TIME_COL = 44;
 // name column gives up the same room on every row and the columns stay lined
 // up; with no such result it is not there at all.
 const AGAIN_COL = 117, AGAIN_COL_LARGE = 127;
+// The narrowest page that holds a result's cells on one line at Larger text.
+const ONE_LINE_MIN = 840;
 const DATE_FONT = { fontWeight: FW.bold, fontSize: T.body };
 const NAME_FONT = { fontWeight: FW.bold, fontSize: T.lead };
 const CELL_FONT = { fontWeight: FW.regular, fontSize: T.body };
@@ -82,8 +84,8 @@ export function SearchPanel({ bookings, todayStr, isMobile, guestTags, tagList, 
   const inputRef = useRef(null);
   const large = useLargeText();
   const winW = useWinW();
-  // At Larger text a screen with no room for the wide card wraps the row, as a phone does.
-  const stacked = isMobile || (large && winW < WIDE_CARD_MIN);
+  // At Larger text a screen with no room for one line of cells wraps the row, as a phone does.
+  const stacked = isMobile || (large && winW < ONE_LINE_MIN);
   const againW = large ? AGAIN_COL_LARGE : AGAIN_COL;
   useEffect(function () { if (inputRef.current) inputRef.current.focus(); }, []);
 

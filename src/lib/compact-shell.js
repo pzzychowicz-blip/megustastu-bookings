@@ -24,10 +24,12 @@ export function isCompact(winH, isMobile) {
 
 // v19.3.0 (#5, Patryk): on that short screen the table picker and the walk-in open wide,
 // because height is what they lack: at 580px wide the tablet showed no whole table of 13
-// in the walk-in. 950 holds four of TableGrid's columns, and below 840 there are not three,
-// so nothing would be gained by moving the rest of the window about.
+// in the walk-in. 950 holds four of TableGrid's columns, and below 780 there are not three
+// beside an iPhone's island (62), so nothing would be gained by moving the rest of the
+// window about. It was 840 until Patryk's own phone: on its side, Chrome keeps 826 of the
+// 956 for the page, and both windows opened with no table in view.
 export const WIDE_CARD_W = 950;
-export const WIDE_CARD_MIN = 840;
+export const WIDE_CARD_MIN = 780;
 export function isWideCard(winW, short) {
   return short && winW >= WIDE_CARD_MIN;
 }

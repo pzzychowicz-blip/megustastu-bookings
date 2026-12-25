@@ -3099,3 +3099,18 @@ buttons, in the booking form's words (`NOT_LOADED_REMINDERS`); Save can be press
 - The reminder window's "not loaded yet" goes when they have loaded; a table block's shortest bar ends on the grid too.
 
 *Gate (commit 73):* main entry 622.01 kB / 192.59 kB gz, 6618 tests, lint ✖ 58 (0 errors), check:style OK.
+
+#### On Patryk's own iPhone (session 9)
+
+**Commit 74 — Walk-in and Assign show their tables on his phone, and after a turn.** This version's own (#5). His screenshot of Walk-in on the
+phone's side, in Chrome, had the narrow window and no table in view, where the installed app shows nine.
+- **The wide window starts at 780px, from 840.** Chrome's own bars leave the page 826 of that phone's 956. 780 is what three columns need beside
+  an island. On his page of 826×378 nine tables can be read now, with 9 to 11px of their lower edge under the buttons.
+- **A phone or the tablet turned on its side with the window open** kept the narrow one: 0 of 13 at 998×507, where one opened there shows 13.
+  The height is read again when the width changes (`useWideCard`), and a keyboard never changes the width.
+- **At Larger text a phone on its side stands in three columns**, not in four too narrow for a group of three tables. Whole at 874×402: 9 in
+  both windows, from 8 in Walk-in and 2 in Assign. The tablet keeps its four and all 13.
+- Find a booking keeps 840, as a number of its own (`ONE_LINE_MIN`). `tests/use-wide-card.test.js` runs the hook.
+- On the iPhone 18 Pro (installed app): opened upright and turned, nine whole tables beside the island; turned back, the phone's own window.
+
+*Gate (commit 74):* main entry 622.10 kB / 192.65 kB gz, 6621 tests, lint ✖ 58 (0 errors), check:style OK.

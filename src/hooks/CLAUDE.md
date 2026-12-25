@@ -46,7 +46,7 @@ gotchas. **Five of the saving hooks are RUN by `tests/use-*.test.js`** (v19.3.0;
 
 - **useFollowRow.js** (v19.3.0, Patryk) — an open form kept in step with the stored row it edits (`followRow`, `lib/draft-merge.js`). **It adjusts the caller's states during the render that brings the row**, not in an effect, which would paint the old value once and leave a press in that frame a draft older than the bookings it is saved on. A row that is gone, or whose guest was erased, is passed as null: Save refuses it by name. `tests/use-follow-row.test.js`.
 
-- **useWinW.js** — the page's width. **useWideCard.js** (v19.3.0) — Assign and Walk-in; height read once.
+- **useWinW.js** — the page's width. **useWideCard.js** (v19.3.0) — Assign and Walk-in; height read again on a turn.
 - **useWinH.js** — the page's height, for the inbox (`INBOX_COMPACT_HEIGHT`) and App (`isCompact`). **Both ask `lib/page-size.js`, never `innerWidth` / `innerHeight`** (v19.1.0), and this one hears the page grow back from `visualViewport`: an iOS keyboard that goes sends no `resize`.
 
 - **useKeyboardInset.js** — `{ bottom, top, height }`: how much of a full-screen fixed box the on-screen keyboard covers, and how far iOS moved such a box above the visible area, which only the WhatsApp panel and the lock's cover pad by. **Its callers, `Overlay` and `LockCover`, apply both as PADDING, never by moving an edge** (`src/components/CLAUDE.md`, atoms). The arithmetic is the pure `keyboardInsetOf(win)`, tested with device numbers (`tests/keyboard-inset.test.js`).

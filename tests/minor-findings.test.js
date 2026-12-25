@@ -122,7 +122,8 @@ describe("X7 — Find a booking's results are columns", () => {
     expect(read("components/PlanView.jsx")).toContain('flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{b.name}</span>');
     expect(P).toMatch(/flexWrap: stacked \? "wrap" : "nowrap"/);
     // v19.3.0 (#10): at Larger text the cells need the wide card, and a row wraps without it.
-    expect(P).toContain("const stacked = isMobile || (large && winW < WIDE_CARD_MIN);");
+    expect(P).toContain("const stacked = isMobile || (large && winW < ONE_LINE_MIN);");
+    expect(P, "its own number: Walk-in's went down, and these cells did not get narrower").toContain("const ONE_LINE_MIN = 840;");
     expect(appCode()).toMatch(/<SearchPanel bookings=\{bookings\} todayStr=\{todayStr\(\)\} isMobile=\{isMobile\}/);
   });
   it("each cell is a column sized to the widest in the results, in its own font", () => {

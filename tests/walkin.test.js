@@ -124,18 +124,29 @@ describe("on a short screen both pickers are wide and show every table", () => {
   it("is the tablet and a phone on its side, never a laptop or a phone held up", () => {
     expect(isWideCard(998, true)).toBe(true);
     expect(isWideCard(874, true)).toBe(true);
+    // Patryk's iPhone in Chrome, whose own bars leave the page 826 of the 956.
+    expect(isWideCard(826, true)).toBe(true);
     expect(isWideCard(1280, false)).toBe(false);
     expect(isWideCard(402, true)).toBe(false);
   });
-  it("holds four of the grid's columns inside the card's padding", () => {
+  it("holds four of the grid's columns inside the card's padding, and three beside an island", () => {
     const col = Number(src("components/TableGrid.jsx").match(/const COL_MIN = (\d+);/)[1]);
     expect(WIDE_CARD_W - 2 * (24 + 1)).toBeGreaterThanOrEqual(4 * col + 3 * 16);
-    expect(WIDE_CARD_MIN - 2 * (24 + 1 + 12)).toBeGreaterThanOrEqual(3 * col + 2 * 16);
+    expect(WIDE_CARD_MIN - 62 - 12 - 2 * (24 + 1)).toBeGreaterThanOrEqual(3 * col + 2 * 16);
   });
-  it("reads the height once, or a keyboard would rearrange the form under the field", () => {
-    const hook = src("hooks/useWideCard.js");
-    expect(hook).toMatch(/const \[short\] = useState\(\(\) => pageH\(window\) < COMPACT_HEIGHT\);/);
-    expect(hook).not.toContain("useWinH");
+  // Four columns of 180 on a phone on its side left each less than three buttons need.
+  it("at Larger text stands in four columns on the tablet and three on a phone, no group in two", () => {
+    const [, low, from, high] = src("components/TableGrid.jsx").match(/wideCols: "repeat\(auto-fit, minmax\(clamp\((\d+)px, (\d+)px - 100%, (\d+)px\), auto\)\)"/).map(Number);
+    const large = Number(src("components/TableGrid.jsx").match(/const LARGE = \{ btn: \d+, col: (\d+),/)[1]);
+    const cols = (room) => Math.floor((room + 8) / (Math.min(high, Math.max(low, from - room)) + 8));
+    const tablet = WIDE_CARD_W - 2 * (24 + 1);
+    expect(cols(tablet)).toBe(4);
+    expect(tablet - 3 * 8 - low, "three groups of three beside a column of single tables").toBeGreaterThanOrEqual(3 * large);
+    for (const page of [956, 874]) {
+      const room = page - 62 - 12 - 2 * (24 + 1);
+      expect(cols(room), page + " wide").toBe(3);
+      expect(room).toBeGreaterThanOrEqual(3 * large + 2 * 8);
+    }
   });
   it("says busy, cap and swap at 12px, and selected at what its pill holds", () => {
     expect(src("components/TableGrid.jsx")).toContain("<span style={{ fontSize: isSel ? T.small : T.body, fontWeight: FW.medium, color: subClr }}>{label}</span>");

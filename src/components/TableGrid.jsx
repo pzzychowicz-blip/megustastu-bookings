@@ -35,8 +35,10 @@ const COL_MIN = 208;
 // v19.3.0 (#10): at Larger text a button is 72 wide and not 64, or "selected" runs into the
 // ends of its pill, so three of them take 232. The wide window's columns are then as wide as
 // what stands in them, which keeps four and leaves the longest note on one line, and what
-// the taller words take comes out of the space round them.
-const LARGE = { btn: 72, col: 232, wideCols: "repeat(auto-fit, minmax(180px, auto))" };
+// the taller words take comes out of the space round them. Four need the tablet's 900px: in
+// less, a phone on its side, they are 216 at least and so three, or every group of three
+// tables breaks in two.
+const LARGE = { btn: 72, col: 232, wideCols: "repeat(auto-fit, minmax(clamp(180px, 1080px - 100%, 216px), auto))" };
 
 export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy, wide = false }) {
   const seatedBusySet = seatedBusy || new Set();
