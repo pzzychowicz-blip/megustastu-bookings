@@ -98,3 +98,27 @@ test("logged out with a change not sent, and somebody else in before the connect
   await book(page, "Biel Roca");
   await expect.poll(async () => (await place.bookings()).map((b) => b.name)).toEqual(["Biel Roca"]);
 });
+
+// The other window of the device holds the change in ITS memory, where Log out was not pressed.
+test("logged out in one window, the change of the other goes with it", async ({ place, device, newDevice }) => {
+  await newDevice("ben");
+  const page = await device();
+  const second = await openWindow(page);
+  for (const w of [page, second]) await expect(w.getByRole("button", { name: "Connected to the server" })).toBeVisible();
+  await cut(page);
+  await cut(second);
+  await book(second, "Ariadna Puig");
+  await page.getByRole("button", { name: "Lost connection to the server" }).click();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await answer(dialog(page, "Not sent yet").getByRole("button", { name: "Log out" }));
+  for (const w of [page, second]) await expect(w.getByLabel("Password")).toBeVisible();
+
+  page.who = "ben";
+  await logIn(page);
+  for (const w of [page, second]) await expect(w.getByLabel("Password")).toHaveCount(0);
+  await second.line.mend();
+  await page.line.mend();
+  for (const w of [page, second]) await expect(w.getByRole("button", { name: "Connected to the server" })).toBeVisible();
+  await book(second, "Biel Roca");
+  await expect.poll(async () => (await place.bookings()).map((b) => b.name)).toEqual(["Biel Roca"]);
+});

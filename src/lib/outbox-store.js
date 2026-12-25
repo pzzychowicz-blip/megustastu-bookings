@@ -196,6 +196,9 @@ export function holdLoose() {
   return function () { if (held) { held = false; loose--; changed(); } };
 }
 
+// Does this page itself still see something through, kept on the device or not?
+export function owesServer() { return busy.size > 0 || loose > 0; }
+
 // ── What is waiting, for a person to read ────────────────────────────────────
 // `n` taps kept on this device, `stuck` of them waiting for a person · `loose` ones that are not · `late` still waiting for the
 // connection, `gone` sent since · `others`, per person, what somebody else left here that

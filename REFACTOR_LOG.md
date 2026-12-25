@@ -3034,3 +3034,12 @@ reminder switched on again is off. The SDK draws nothing back then, which is how
 refusal counts as stored now, with its line in the activity log. The same goes for a change of our own whose answer was lost on the way.
 
 *Gate (commit 65):* main entry 619.63 kB / 191.68 kB gz, 6589 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 66 — a change given up is not sent by another window, nor after a PIN device changes hands.** The rest of commit 50. Log out made the
+window it was pressed in send nothing more. The app's other window on the device kept the change in its own memory: in the browser, a
+booking made there offline, Log out here, and somebody else in before the connection was back, was stored, and logged as theirs. A PIN
+device has the same two doors without a Log out: Remove me, and an email sign-in on the lock screen, which needs no database connection.
+- **Every page asks at each change of person** (`startsAfresh`, `lib/leave.js`): does it still see something through that the one before made,
+  with the connection down? Then it starts again for the next one. What was not given up is on the device, for the one who made it.
+
+*Gate (commit 66):* main entry 619.93 kB / 191.80 kB gz, 6593 tests, lint ✖ 58 (0 errors), check:style OK. Browser flows 19.
