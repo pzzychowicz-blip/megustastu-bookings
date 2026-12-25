@@ -45074,3 +45074,11 @@ lengthens a party that sits past its time, and that write draws the others befor
   Undo pressed in them.
 
 *Gate (commit 1):* main entry 583.51 kB / 178.47 kB gz, 6083 tests, lint ✖ 60 (0 errors), check:style OK.
+
+**Commit 2 — what the app writes by itself waits for the opening hours.** Found while proving commit 1. The bookings are the first thing
+the app reads and the hours come a moment later. In between every date has the built-in ones, 13:00 to 22:00, and no special day, so an app
+opened or reloaded after 22:00 on a night that closes later completed everybody at once, in the length they would have had at 22:00.
+`constants.js` knows whether the stored hours have been read (`hoursRead`), and the two automatic writes ask it. On an ordinary night nothing
+changes: a party still seated after closing is completed as the app opens, as before (measured).
+
+*Gate (commit 2):* main entry 583.55 kB / 178.48 kB gz, 6085 tests, lint ✖ 60 (0 errors), check:style OK.

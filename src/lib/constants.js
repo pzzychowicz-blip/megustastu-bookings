@@ -485,6 +485,13 @@ export function setHourExceptions(index){
   if(index&&typeof index==="object") Object.keys(index).forEach(function(d){next[d]=index[d];});
   HOUR_EXCEPTIONS=next;
 }
+// v19.2.1: have the restaurant's hours been read, or are these still the built-in ones (13
+// to 22, no special day)? The bookings arrive first, and what the app writes by itself waits
+// for this (usePersistence.js): opened at 22:30 on a night that closes at 01:00, it took
+// everybody at the tables for a party that had outstayed the close, and completed them.
+var HOURS_READ=false;
+export function hoursRead(){return HOURS_READ;}
+export function markHoursRead(){HOURS_READ=true;}
 // Replace the whole schedule (the hook sanitizes before calling).
 export function setWeekHours(week){
   if(week&&typeof week==="object") WEEK_HOURS=week;

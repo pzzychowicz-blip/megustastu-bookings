@@ -3,8 +3,9 @@
 // The date and the minutes are ONE reading of the clock (`useNowMins`). The app asked for the
 // date afresh and kept the minutes for up to 15 seconds, and longer over a device's sleep. The
 // close-time pass (usePersistence.js) then measured a party that was still at its table
-// against a day that was not its own, and completed it.
-import { describe, it, expect, afterEach } from "vitest";
+// against a day that was not its own, and completed it. Opened late on a night that closes at
+// 01:00 it did the same, by the built-in 22:00, because the bookings arrive before the hours.
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { appCode } from "./app-source.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
@@ -36,6 +37,24 @@ describe("the date beside minutes that are not its own", () => {
     expect(seatedElapsed(ana, TODAY, at(21, 30))).toBe(500);
     expect(seatedElapsed(ana, LAST, at(21, 30))).toBeLessThan(0);
     expect(seatedElapsed(ana, TODAY, at(14, 0))).toBe(50);
+  });
+});
+
+describe("the hours the app goes by", () => {
+  it("are the built-in ones until the restaurant's have been read, and it can tell", async () => {
+    vi.resetModules();
+    const fresh = await import("../src/lib/constants.js");
+    expect([fresh.hoursFor("2026-12-31").close, fresh.hoursRead()]).toEqual([22, false]);
+    fresh.setHourExceptions({ "2026-12-31": { open: 13, close: 25, closed: false } });
+    fresh.markHoursRead();
+    expect([fresh.hoursFor("2026-12-31").close, fresh.hoursRead()]).toEqual([25, true]);
+  });
+  it("have been read before it lengthens or completes a party by itself", () => {
+    const passes = code("hooks/usePersistence.js").split(/useEffect\(function\(\)\{\s*/).filter((body) => /pastCloseMins\(/.test(body));
+    expect(passes).toHaveLength(2);
+    for (const body of passes) expect(body).toMatch(/^if\(!bookingsLoaded\.current\|\|!hoursRead\(\)\) return;/);
+    // Said once the stored hours are in force, and also where the restaurant has stored none.
+    expect(code("hooks/useOperatingHours.js")).toMatch(/applyHours\([^;]*\);\s*\}\s*loaded\.current = true;\s*markHoursRead\(\);/);
   });
 });
 

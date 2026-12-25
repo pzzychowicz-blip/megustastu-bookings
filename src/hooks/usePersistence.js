@@ -47,6 +47,7 @@ import {
   buildPatch, patchSignature, isDuplicatePatch, writeGate,
   isStaleGap, replayOutcome, tellDiscarded, describeWrite, STALE_GAP_MS, MAX_RETRIES,
 } from "../lib/write-path";
+import { hoursRead } from "../lib/constants";
 import { useAskAgain } from "./useAskAgain";
 
 // v17.10.1: how long `.info/connected` may stay false, with the page in the
@@ -1022,7 +1023,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // fire even though no real change is being made).
   const lastExtend=useRef("");
   useEffect(function(){
-    if(!bookingsLoaded.current) return; // no work to do until initial read lands
+    if(!bookingsLoaded.current||!hoursRead()) return; // no work to do until the bookings and the hours have been read
     let needsUpdate=false;
     const updated=bookings.map(function(b){
       if(b.status!=="seated") return b;
@@ -1062,7 +1063,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // completes only when that day's 00:00/01:00 close actually passes — never
   // at the midnight date rollover itself.
   useEffect(function(){
-    if(!bookingsLoaded.current) return; // no work to do until initial read lands
+    if(!bookingsLoaded.current||!hoursRead()) return; // no work to do until the bookings and the hours have been read
     let needsUpdate=false;
     const updated=bookings.map(function(b){
       if(b.status!=="seated") return b;
