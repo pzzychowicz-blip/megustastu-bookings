@@ -1,5 +1,5 @@
 // tests/e2e/offline.spec.js — v19.3.0 (#1, #14): nothing made offline is lost.
-import { test, expect, party, block, dialog, message, openWindow, setStatus } from "./rig.js";
+import { test, expect, party, block, dialog, message, answer, logIn, openWindow, setStatus } from "./rig.js";
 
 const kept = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("mgt-unsent:")).length);
 const strip = (page) => page.getByRole("region", { name: "Notifications" });
@@ -76,4 +76,25 @@ test("two windows on one device: a change waits for the window that made it, and
   await expect(block(second, "Ariadna Puig")).toBeVisible();
   await expect.poll(() => kept(second)).toBe(0);
   await expect(second.getByText(/Couldn't save/)).toHaveCount(0);
+});
+
+// The SDK holds an unsent write in the page's memory, and sent it as whoever signed in next.
+test("logged out with a change not sent, and somebody else in before the connection is back: it is gone, as it was said", async ({ place, device, newDevice }) => {
+  await newDevice("ben");
+  const page = await device();
+  await cut(page);
+  await book(page, "Ariadna Puig");
+  await page.getByRole("button", { name: "Lost connection to the server" }).click();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await answer(dialog(page, "Not sent yet").getByRole("button", { name: "Log out" }));
+  await expect(page.getByLabel("Password")).toBeVisible();
+  expect(await kept(page)).toBe(0);
+
+  page.who = "ben";
+  await logIn(page);
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  await page.line.mend();
+  await expect(page.getByRole("button", { name: "Connected to the server" })).toBeVisible();
+  await book(page, "Biel Roca");
+  await expect.poll(async () => (await place.bookings()).map((b) => b.name)).toEqual(["Biel Roca"]);
 });

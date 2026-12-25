@@ -94,7 +94,8 @@ import { useDayTurn } from "./hooks/useDayTurn";
 import { withWarning } from "./lib/write-path";
 // v19.3.0 (#1): what this device still has to send, and what is said about it.
 import { toldSentences, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
-import { unsentState, forgetAllUnsent } from "./lib/outbox-store";
+import { unsentState } from "./lib/outbox-store";
+import { logOutLosing, startsAfresh } from "./lib/leave";
 import { NOT_LOADED_FORM } from "./lib/dbError";
 import { BothChangedModal } from "./components/BothChangedModal";
 import { joinPhone } from "./lib/phone-countries";
@@ -2476,7 +2477,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     if(u.n+u.loose){setConfirmLogout({n:u.n+u.loose});return;}
     signOut(auth);
   }
-  function doLogout(){setConfirmLogout(null);forgetAllUnsent(uid);signOut(auth);}
+  function doLogout(){setConfirmLogout(null);logOutLosing(uid);}
 
   // Tab/window close + reload. Registered ONLY while something is dirty, so the
   // browser never nags on a clean page. Custom text is not possible — every
@@ -5455,7 +5456,10 @@ export default function App(){
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
   useEffect(function(){
-    const unsub=onAuthStateChanged(auth,function(u){setUser(u);setChecking(false);});
+    const unsub=onAuthStateChanged(auth,function(u){
+      if(startsAfresh(u)){setChecking(true);return;}
+      setUser(u);setChecking(false);
+    });
     return unsub;
   },[]);
   // v19.0.0 phase 4: PIN login. On a PIN device the app is covered until a

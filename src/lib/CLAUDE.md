@@ -51,7 +51,7 @@ extensions**, or the backend breaks, and neither the build nor the app shows it:
 
 - **draft-merge.js · booking-merge.js · merge-copy.js** (v19.3.0, Patryk) — two devices changing one record (`src/CLAUDE.md`, An open form and another device): the arithmetic, which names no field and imports nothing; what a booking is made of, one entry per thing the form changes; and the words. **Somebody is named only when they are known and are not you**, since devices can share an account. `tests/draft-merge.test.js`, `tests/booking-merge.test.js`.
 
-- **outbox.js · outbox-store.js** (v19.3.0) — a change not sent yet: what is kept, how it goes in and what is said, pure; and where it is kept, ONE localStorage key each, since two windows write at once (`src/CLAUDE.md`).
+- **outbox.js · outbox-store.js · leave.js** (v19.3.0) — a change not sent yet: what is kept, how it goes in and is said, pure; where, ONE localStorage key each, as two windows write at once; and Log out (`src/CLAUDE.md`).
 
 - **cell-offer.js** (v18.16.0) — what an empty Timeline cell offers. **It refuses exactly what the form's Save refuses for the time** (`timeRefusal`, `booking-save.js`) plus a table block over the cell, and nothing about fit: the table goes into the form as the preferred one (Patryk), so fit is the optimiser's answer. `tests/cell-offer.test.js` holds the agreement over every quarter of a day. Also a sideways drag's two decisions, `dragAxis` and `draggedStart` (under half a quarter is no move, so an off-quarter booking keeps its minute until really dragged), and `N` on a focused block, `nextFreeAfter`: the first quarter from `occupancyEnd` that `cellOffer` answers for, or null, on which App opens the plain form.
 

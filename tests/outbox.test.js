@@ -186,7 +186,7 @@ describe("App", () => {
   const APP = appCode(), FLAT = APP.replace(/\s+/g, "");
   function logout(n, loose) {
     const did = [];
-    const fns = compiler({ "outbox-store": { unsentState: () => ({ n, loose }), forgetAllUnsent: (uid) => did.push("forget " + uid) } })(
+    const fns = compiler({ "outbox-store": { unsentState: () => ({ n, loose }) }, leave: { logOutLosing: (uid) => did.push("out, and lose " + uid + "'s") } })(
       APP, ["askLogout", "doLogout"].map((f) => liftFunction(APP, f)),
       { uid: "u1", auth: "auth", signOut: () => did.push("signed out"), setConfirmLogout: (v) => did.push(v ? "ask about " + v.n : "close") });
     return { fns, did };
@@ -199,7 +199,7 @@ describe("App", () => {
     }
     const { fns, did } = logout(2, 0);
     fns.doLogout();
-    expect(did, "off the device before the sign-in goes").toEqual(["close", "forget u1", "signed out"]);
+    expect(did).toEqual(["close", "out, and lose u1's"]);
     expect(FLAT).toContain("onLogout={askLogout}");
   });
   it("hands each save what a later page has to do after it", () => {

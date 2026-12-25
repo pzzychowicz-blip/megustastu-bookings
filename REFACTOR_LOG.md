@@ -2864,3 +2864,11 @@ of them refused; three parties added to the waitlist offline showed as 3, 2 and 
   very number ours asked for, the waiting change's number stayed one ahead, and the next change was refused as well.
 
 *Gate (commit 49):* main entry 618.15 kB / 191.16 kB gz, 6563 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 50 — a change lost at Log out is lost.** Log out with something not sent asks first, takes it off the device and says so (#1). The
+SDK still held it in the page's memory and sent it when the connection came back, as whoever was signed in by then. In the browser: a
+booking made offline, Log out, and somebody else in before the database answered again. It was stored, and the activity log had it as theirs.
+- **After such a log out the page sends nothing more** (`lib/leave.js`), and the next sign-in opens a fresh one, with the sign-in kept.
+- Logged out offline with nobody in before the connection is back, it was refused already, and still is. A PIN device has no Log out.
+
+*Gate (commit 50):* main entry 618.22 kB / 191.20 kB gz, 6563 tests, browser flows 17, lint ✖ 58 (0 errors), check:style OK.

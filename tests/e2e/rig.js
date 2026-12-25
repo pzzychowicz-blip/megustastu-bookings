@@ -94,6 +94,9 @@ export async function openWindow(page, { connected = true } = {}) {
 
 export async function signIn(page, password = PASSWORD) {
   await page.goto("/");
+  await logIn(page, password);
+}
+export async function logIn(page, password = PASSWORD) {
   await page.getByLabel("Email").fill(page.who + "@e2e.test");
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
