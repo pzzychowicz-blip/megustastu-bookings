@@ -538,7 +538,9 @@ export async function removePerson(uid) {
     return { error: "forget" };
   }
   setPinVault(withoutPerson(pinState().vault, uid));
-  forgetAllUnsent(uid);   // v19.3.0 (#1): it names guests, and only they could send it
+  // v19.3.0 (#1): it names guests, and only they could send it. Whoever the main app holds
+  // still can: Settings takes them off the list and leaves them signed in.
+  if (!mainIs(uid)) forgetAllUnsent(uid);
   return { ok: true };
 }
 

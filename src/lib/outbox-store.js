@@ -196,6 +196,9 @@ export function holdLoose() {
   return function () { if (held) { held = false; loose--; changed(); } };
 }
 
+// Has this person something here that has not been sent? For a question in a render: asked of
+// `unsentState`, which remembers one person's answer, two askers would redraw each other.
+export function hasUnsent(uid) { return Array.from(entries().values()).some(function (m) { return m.uid === uid && !m.silent; }); }
 // Does this page itself still see something through, kept on the device or not?
 export function owesServer() { return busy.size > 0 || loose > 0; }
 

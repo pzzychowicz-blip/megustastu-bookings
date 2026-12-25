@@ -3043,3 +3043,10 @@ device has the same two doors without a Log out: Remove me, and an email sign-in
   with the connection down? Then it starts again for the next one. What was not given up is on the device, for the one who made it.
 
 *Gate (commit 66):* main entry 619.93 kB / 191.80 kB gz, 6593 tests, lint ✖ 58 (0 errors), check:style OK. Browser flows 19.
+
+**Commit 67 — leaving PIN login in Settings loses nobody's change unsaid.** This version's own (#1). Taking a person off a PIN device deletes
+what they have not sent, since only they could send it, and Remove me says so. Settings' Remove and turning PIN login off did the same and
+said nothing, and they did it to the person signed in as well, who stays signed in: a booking "saved on this device" was off it, and gone if
+the app closed before the connection was back. Theirs stays now, and both warnings name whose changes will be lost, in Remove me's words.
+
+*Gate (commit 67):* main entry 620.03 kB / 191.82 kB gz, 6595 tests, lint ✖ 58 (0 errors), check:style OK.

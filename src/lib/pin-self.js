@@ -71,6 +71,12 @@ export function removeCopy(name, unsent) {
   };
 }
 
+// The same warning in Settings, over Remove and over turning PIN login off: `names`, who
+// besides the person signed in still has something here that only they could send.
+export function lostWith(names) {
+  return names.length ? "Some changes made here by " + names.join(", ") + " have not been sent yet, and will be lost. " : "";
+}
+
 // One step back (Back, Keep me and Escape): a mode of somebody's pad, Remove me's last
 // step and Forgot PIN's email view go back to that person's pad, the rest to the names.
 // The new-PIN steps after an email sign-in go to the names, still locked: Not now is the
