@@ -2872,3 +2872,9 @@ booking made offline, Log out, and somebody else in before the database answered
 - Logged out offline with nobody in before the connection is back, it was refused already, and still is. A PIN device has no Log out.
 
 *Gate (commit 50):* main entry 618.22 kB / 191.20 kB gz, 6563 tests, browser flows 17, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 51 — one refusal does not take another's words away.** The strip's red line is one string, and since commit 5 a late save adds to it.
+Nine other places put theirs over it: a waitlist change that could not be saved, then a voucher's, and only the voucher's was on screen to be
+made again. The setter every saving hook is handed adds now, each sentence once, and Dismiss clears them all.
+
+*Gate (commit 51):* main entry 618.32 kB / 191.19 kB gz, 6564 tests, lint ✖ 58 (0 errors), check:style OK.

@@ -18,7 +18,7 @@
 // the same banner — when D2 lands, useReminders will receive it as a
 // prop and the seam disappears.
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 // v17.16.7: `set` is gone from this import. It had exactly one caller left —
 // the legacy array→keyed migration below — and that became an `update()` when
 // the rules stopped granting a whole-node write on /bookings (CT-2A-04), so
@@ -144,7 +144,15 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // Firebase before the read listener had fired.
   const bookingsLoaded=useRef(false);
   const blocksLoaded=useRef(false);
-  const [writeWarning, setWriteWarning] = useState(null);
+  // The strip's one red line. Every hook that saves is handed this setter, and a sentence
+  // is added to what is there (v19.3.0): "please redo the change" for a party was gone the
+  // moment a voucher's came. `null` is the strip's Dismiss.
+  const [writeWarning, setWarningText] = useState(null);
+  const setWriteWarning=useCallback(function(next){
+    setWarningText(function(was){
+      return typeof next==="function"?next(was):next?withWarning(was,[next]):null;
+    });
+  },[]);
   const [loadBannerShown, setLoadBannerShown] = useState(false);
   const firstLoadCount=useRef(null); // number of bookings on first successful load
   // v14.1: Connection-status state. isOnline drives the amber offline banner;

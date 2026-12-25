@@ -439,6 +439,16 @@ describe("the clock", () => {
   });
 });
 
+describe("the strip's red line", () => {
+  it("keeps what one save was told when the next is told something else, each once, until it is dismissed", async () => {
+    const hook = await start();
+    await hook.run((h) => { h.setWriteWarning("Redo the party."); h.setWriteWarning("Redo the voucher."); h.setWriteWarning("Redo the party."); });
+    expect(hook.now.writeWarning).toBe("Redo the party. Redo the voucher.");
+    await hook.run((h) => h.setWriteWarning(null));
+    expect(hook.now.writeWarning).toBe(null);
+  });
+});
+
 describe("table blocks", () => {
   const block = (table) => ({ table, date: "2027-01-15", from: "18:00", to: "20:00" });
 
