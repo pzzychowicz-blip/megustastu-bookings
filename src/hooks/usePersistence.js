@@ -47,7 +47,6 @@ import {
   buildPatch, patchSignature, isDuplicatePatch, writeGate,
   isStaleGap, replayOutcome, tellDiscarded, describeWrite, STALE_GAP_MS, MAX_RETRIES,
 } from "../lib/write-path";
-import { todayStr } from "../lib/day";
 import { useAskAgain } from "./useAskAgain";
 
 // v17.10.1: how long `.info/connected` may stay false, with the page in the
@@ -100,7 +99,7 @@ const LANDED=new WeakSet();
 // v18.4.8: and those told they never will (`onDiscarded`, lib/write-path.js).
 const DISCARDED=new WeakSet();
 
-export function usePersistence({ autoOptimizer, nowMins }){
+export function usePersistence({ autoOptimizer, today, nowMins }){
   const [bookings, setBookings] = useState([]);
   const [tableBlocks, setTableBlocks] = useState([]);
   // v17.16.10 (CT-2A-09): ref mirrors, so a save can compute from the live
@@ -1024,7 +1023,6 @@ export function usePersistence({ autoOptimizer, nowMins }){
   const lastExtend=useRef("");
   useEffect(function(){
     if(!bookingsLoaded.current) return; // no work to do until initial read lands
-    const today=todayStr();
     let needsUpdate=false;
     const updated=bookings.map(function(b){
       if(b.status!=="seated") return b;
@@ -1048,7 +1046,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
     lastExtend.current=key;
     saveBookings(bookingsAfterAction(updated,today,tableBlocks,null,false,autoOptimizer),true); // silent — non-interactive auto-extend
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saveBookings is a new function each render; watching it would re-run this pass on every render
-  },[nowMins,tableBlocks,autoOptimizer,bookings]);
+  },[today,nowMins,tableBlocks,autoOptimizer,bookings]);
 
   // v15.1.0: Auto-complete after closing time — any booking still `seated`
   // once its own date's closing moment has passed flips to `completed`
@@ -1065,7 +1063,6 @@ export function usePersistence({ autoOptimizer, nowMins }){
   // at the midnight date rollover itself.
   useEffect(function(){
     if(!bookingsLoaded.current) return; // no work to do until initial read lands
-    const today=todayStr();
     let needsUpdate=false;
     const updated=bookings.map(function(b){
       if(b.status!=="seated") return b;
@@ -1081,7 +1078,7 @@ export function usePersistence({ autoOptimizer, nowMins }){
     if(!needsUpdate) return;
     saveBookings(bookingsAfterAction(updated,today,tableBlocks,null,false,autoOptimizer),true); // silent — non-interactive auto-complete
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saveBookings is a new function each render; watching it would re-run this pass on every render
-  },[nowMins,tableBlocks,autoOptimizer,bookings]);
+  },[today,nowMins,tableBlocks,autoOptimizer,bookings]);
 
   return {
     bookings, tableBlocks,

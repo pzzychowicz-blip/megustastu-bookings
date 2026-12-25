@@ -440,7 +440,6 @@ describe("the harness runs the code it claims to", () => {
     expect(scope.buildBooking).toBe(bookingSave.buildBooking);
     expect(scope.draftFromBooking).toBe(bookingFields.draftFromBooking);
     expect(scope.syncLiveDurations).toBe(bookingLogic.syncLiveDurations);
-    expect(scope.todayStr).toBe(day.todayStr);
     // …and the other two new bookings' records (phase 7).
     expect(importScope(WALKIN, WALKIN_SAVE.join("\n")).walkinBooking).toBe(bookingSave.walkinBooking);
     // v18.4.4: the generator hands its write to `withOccurrences` (lib/recurring.js),

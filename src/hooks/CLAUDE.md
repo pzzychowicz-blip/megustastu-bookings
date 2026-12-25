@@ -33,7 +33,7 @@ gotchas.
 
 - **usePinRoster.js** (v19.0.0) — a PIN device's people kept in step with People, run by BookingApp, locked or not, once the roles have been read. It only carries out `rosterPlan` (`lib/pin-roster.js`): stamps, People's names for the lock screen's tiles, leavers taken off. **The main sign-in goes FIRST** when `mainSignInGoes` says so, with the device locked before it: the other order empties the vault while the app holds a sign-in, and shows the app unlocked under a fading cover. **It imports `pin-vault.js` only when there is a leaver**, so the vault's Firebase half stays out of the startup bundle. **Somebody removed in People on this device goes when the server has taken the removal** (`heldLeavers`), never on the write's echo, or a refused one would cost them their PIN here. **`useRoles` asks `isListedLeaver` before its self-registration**, or a leaver who unlocked a PIN device before it read People again would put themselves back. **Each leaver is logged** once off the device, or BEFORE the main sign-in goes, since nobody could sign an entry after that.
 
-- **useNowMins.js** — the 15s clock tick.
+- **useNowMins.js** — the clock, every 15s and on waking. **`today` and `nowMins` are ONE reading** (v19.2.1): never put `todayStr()` beside `nowMins`.
 
 - **useAutoOptimizer.js** — the optimizer thermostat and its daily reset (cutoff and auto-switch from `useOptimizerSettings`).
 
