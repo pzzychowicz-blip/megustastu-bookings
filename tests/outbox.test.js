@@ -104,6 +104,20 @@ describe("a booking another device changed meanwhile", () => {
     const r = applyKept([a, { ...b, tables: ["9"], updatedAt: 300 }], e);
     expect([r.list[0].size, r.list[1].tables, r.told]).toEqual([6, ["9"], []]);
   });
+  // The review of v19.3.0: Ben sat down at 3 elsewhere, and the late change put him on 7.
+  it.each([["sat down", { status: "seated" }], ["cancelled", { status: "cancelled" }], ["more guests", { size: 6 }], ["later", { time: "22:00" }],
+    ["longer", { duration: 150, originalDuration: 150, customDur: 150 }]])("…and so does one whose table is as it was, but who has since: %s", (_, there) => {
+    const b = row("b", { name: "Ben", tables: ["3"] });
+    const e = entry([a, b], [change(a, { size: 4, tables: ["3"] }), { ...b, tables: ["7"] }], "a");
+    const r = applyKept([a, { ...b, ...there, updatedAt: 300 }], e);
+    expect([r.list[0].tables, r.list[1].tables, r.list[1].status, r.told]).toEqual([["3"], ["3"], there.status || "confirmed", []]);
+  });
+  it("what else came along with somebody's change still goes in, a note there or not", () => {
+    const b = row("b", { name: "Ben", tables: ["3"] });
+    const e = entry([a, b], [change(a, { size: 4 }), { ...b, tables: ["7"], guestTags: ["vip"], guestTagsAt: 9 }], "a");
+    expect(applyKept([a, { ...b, notes: "window", updatedAt: 300 }], e).list[1]).toMatchObject({ tables: ["7"], notes: "window", guestTags: ["vip"] });
+    expect(applyKept([a, { ...b, status: "seated", updatedAt: 300 }], e).list[1]).toMatchObject({ tables: ["3"], guestTags: ["vip"] });
+  });
   it("a party seated here and still growing on the other device is not two changes", () => {
     const seated = row("a", { status: "seated" });
     const grown = { ...seated, duration: 130, customDur: 130, updatedAt: 300 };
@@ -120,6 +134,10 @@ describe("a booking that has gone, or was removed here", () => {
     const list = [b], r = applyKept(list, e);
     expect(r.list).toBe(list);
     expect(say(r)).toEqual(["The change to Ana, 20:00 was not saved: the booking was deleted on another device."]);
+  });
+  it("one the Optimiser moved along, deleted elsewhere, is no change of anybody's to speak of", () => {
+    const r = applyKept([a], entry([a, b], [change(a, { size: 6 }), { ...b, tables: ["8"] }], "a"));
+    expect([r.list.map((x) => x.id + " " + x.size), r.told]).toEqual([["a 6"], []]);
   });
   it("one deleted here goes, unless somebody has worked on it since", () => {
     const e = entry([a, b], [b]);

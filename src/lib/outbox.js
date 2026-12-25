@@ -19,7 +19,7 @@
 // `tests/outbox.test.js`.
 import { bookingChanged } from "./write-path.js";
 import { UNDO_THINGS } from "./delete-undo.js";
-import { undoValue, countLabel, linesBeside } from "./booking-logic.js";
+import { undoValue, countLabel, linesBeside, plannedDuration } from "./booking-logic.js";
 import { sanitize } from "./booking-fields.js";
 import { BOOKING_MERGE } from "./booking-merge.js";
 import { writersSince } from "./draft-merge.js";
@@ -70,24 +70,34 @@ const joinOf = function (key) { return BOOKING_MERGE.fields.find(function (f) { 
 // also keeps a "no show" that did not go in from being counted as one (`isNoShow`).
 export const PARTLY = " (sent later, not all of it saved)";
 
+// A row with no line of its own is nobody's change: a party the Optimiser moved along, or
+// one that gave its table up. Where the other device has since changed what those tables
+// were chosen for, sat the party down most of all, it stays where that device has it. If
+// two parties then share a table, the reconciliation says so and moves one (v19.3.0).
+const CHOSEN_FOR = ["date", "time", "size", "status", "preference", "preferredTables"];
+const NOT_THE_SEAT = UNDO_THINGS.filter(function (keys) { return keys.indexOf("tables") < 0 && keys.indexOf("duration") < 0; });
+function chosenAnew(base, now) {
+  return plannedDuration(base) !== plannedDuration(now) || CHOSEN_FOR.some(function (k) { return undoValue(base[k]) !== undoValue(now[k]); });
+}
+
 function whoIs(b) { return (b && [b.name, b.time].filter(Boolean).join(", ")) || "a booking"; }
 
 // → {row, told?}: the row as it should be now (null: gone), and what has to be said.
 function bookingRow(r, stored, live) {
   if (!r.base) return { row: stored || r.mine };           // a new one, or it had arrived
   const base = sanitize(r.base, r.id);
-  if (!stored) return { row: null, told: r.mine ? { what: "gone", row: base } : null };
+  const mine = r.mine ? sanitize(r.mine, r.id) : null;
+  const lines = mine ? linesBeside(mine.history, base.history) : [];
+  if (!stored) return { row: null, told: lines.length ? { what: "gone", row: base } : null };
   const now = sanitize(stored, r.id);
-  if (!r.mine) {
+  if (!mine) {
     // Removed here. Somebody has worked on it since, so it stays, and that is said.
     const same = UNDO_THINGS.every(function (keys) { return keys.every(function (k) { return undoValue(live(base)[k]) === undoValue(live(now)[k]); }); });
     return same ? { row: null } : { row: stored, told: { what: "stays", row: now } };
   }
-  const mine = sanitize(r.mine, r.id);
-  const lines = linesBeside(mine.history, base.history);
   // The server had taken it and only its answer was lost.
   if (lines.length && !linesBeside(lines, now.history).length) return { row: stored };
-  const m = mergeColumns(UNDO_THINGS, undoValue, base, mine, now, live);
+  const m = mergeColumns(!lines.length && chosenAnew(base, now) ? NOT_THE_SEAT : UNDO_THINGS, undoValue, base, mine, now, live);
   const clashes = m.clashes.filter(function (keys) {
     const key = keys[0];
     const both = JOINED.indexOf(key) >= 0 ? joinOf(key)(base, mine, now) : null;

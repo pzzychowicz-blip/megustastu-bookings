@@ -2829,3 +2829,18 @@ enlarged the Timeline alone, while a form's labels are 12px.
   Timeline picture is the same, and so is every window but Find, the Plan's card and commit 44's log.
 
 *Gate (commit 46):* main entry 617.49 kB / 190.89 kB gz, 6550 tests, browser flows 16, rules 376, lint ✖ 58 (0 errors), check:style OK.
+
+**The review of the whole branch (session 8).** `/code-review high` over the 46 commits, then every finding reproduced on the test rig before
+anything was changed. It left the edit merge, Undo, the webhook and the wide windows as they are; the Timeline's split was compared line by
+line with the old file and is a move. What it found is commits 47 on, data first, older faults in the touched code included.
+
+**Commit 47 — a change sent late does not move a party that has sat down.** What is kept of an unsent change is every row the write changed,
+the parties the Optimiser moved along with it included. Sent by a page that opened later, such a move went in whenever the other device had
+not touched that party's TABLES. Reproduced: offline, Ana goes from 2 to 4 guests and takes table 3, and Ben goes from 3 to 7; Ben is then
+seated at 3 on another tablet; the change is sent, and Ben is on 7 in the app and Ana on 3, with no clash shown.
+- A row with no line of its own in the history is nobody's change (`chosenAnew`, `lib/outbox.js`). Its seat goes in only while the date,
+  time, size, status, length and wishes it was chosen for are as they were. Otherwise it stays where the other device has it, and if two
+  parties then share a table, the reconciliation says so and moves the one that has not sat down.
+- And if such a party was deleted elsewhere, the strip no longer says "The change to Ben was not saved": nobody had changed Ben.
+
+*Gate (commit 47):* main entry  gz, 6557 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
