@@ -11,9 +11,10 @@
 // only ever called from those banner buttons, never from outside.
 //
 // Hook signature:
-//   const { ... } = useReminders({ nowMins, setWriteWarning });
+//   const { ... } = useReminders({ nowMins, today, setWriteWarning });
 //
-// `nowMins` drives banner re-evaluation (passes through to getActiveReminderBanners).
+// `nowMins` drives banner re-evaluation (passes through to getActiveReminderBanners), and
+// `today` is the day it is counted in: one reading of the clock (useNowMins, v19.3.0).
 // `setWriteWarning` is the same banner setter that usePersistence owns — exposed
 // from the persistence hook so multiple subsystems can surface refusals through
 // one UI element. When more save helpers appear in future hooks, this same
@@ -61,7 +62,7 @@ const NO_CTX={};
 // Everything else about this hook is unchanged; the editor's baseline, dirty
 // flag and save path still live here, because they are about REMINDERS rather
 // than about which surface is on top.
-export function useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged }){
+export function useReminders({ nowMins, today, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged }){
   // v14 p7 deployment: same write-guard pattern as bookings/tableBlocks.
   const remindersLoaded=useRef(false);
   const reminderFiresLoaded=useRef(false);
@@ -287,9 +288,9 @@ export function useReminders({ nowMins, setWriteWarning, reminderEditor, setRemi
   // every minute; reminderTick forces re-render every 30s for snooze-expiry.
   // Uses TODAY (not viewDate) — reminders are operational, not tied to the
   // day being viewed. So a reminder fires at 21:00 regardless of whether
-  // staff are looking at tomorrow's timeline.
-  const reminderTodayStr=todayStr();
-  const activeReminderBanners=getActiveReminderBanners(reminders,reminderFires,reminderTodayStr,nowMins);
+  // staff are looking at tomorrow's timeline. v19.3.0: `today` comes with `nowMins`; read
+  // apart, midnight had the new day's date with 23:59, and every reminder of that day was due.
+  const activeReminderBanners=getActiveReminderBanners(reminders,reminderFires,today,nowMins);
   // One row per active fire slot, stacked vertically. Amber (distinct from the
   // green success toasts and red error banners), with Done + Snooze actions.
   // v17.8.0: on the shared banner pane (see BannerRows.jsx / AppBanners.jsx) —

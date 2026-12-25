@@ -687,7 +687,7 @@ console.log(
 // and the banner derivation + JSX (reminderBanners). Handlers
 // markReminderDone and snoozeReminderFire stay internal to the hook —
 // only the banner JSX calls them, and the JSX moves with them. Hook
-// signature: `useReminders({nowMins, setWriteWarning})`. `nowMins` was
+// signature: `useReminders({nowMins, today, setWriteWarning})`. `nowMins` was
 // still owned by BookingApp until D3 (v14.1.10); the hook signature is
 // unchanged. `setWriteWarning` comes from usePersistence so reminder
 // save-refusals surface through the same banner as booking save-refusals.
@@ -1483,7 +1483,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     deleteReminder, toggleReminderActive,
     reminderBanners, reminderCount,
     reminderChanged, reminderGone, reminderAsk,
-  } = useReminders({ nowMins, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged });
+  } = useReminders({ nowMins, today, setWriteWarning, reminderEditor, setReminderEditor, setConfirmReminderDel, setBothChanged });
   // ── v16.0.0: Waitlist state ─────────────────────────────────────────────────
   const { waitlist, waitlistLoaded, saveWaitlist, addToWaitlist, removeFromWaitlist, holdEntry: holdWaitlistEntry, releaseEntry: releaseWaitlistEntry } = useWaitlist({ setWriteWarning });
   // ── v18.0.0: Gift vouchers ──────────────────────────────────────────────────

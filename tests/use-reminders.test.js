@@ -11,7 +11,8 @@ import { useState } from "react";
 import { bench, mountHook, pass } from "./hook-rig.js";
 import { useReminders } from "../src/hooks/useReminders.jsx";
 import { NOT_LOADED_TEXT } from "../src/lib/dbError.js";
-import { REMINDER_GONE, REMINDER_MERGE } from "../src/lib/reminders.js";
+import { REMINDER_GONE, REMINDER_MERGE, reminderFireKey } from "../src/lib/reminders.js";
+import { appCode } from "./app-source.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -31,7 +32,7 @@ function useWithEditor(args) {
   const r = useReminders({ ...args, setWriteWarning: warn, reminderEditor: editor, setReminderEditor: setEditor, setConfirmReminderDel: vi.fn(), setBothChanged: setBoth });
   return { ...r, editor, setEditor, both };
 }
-const mount = (args, how) => mountHook(useWithEditor, { nowMins: 21 * 60 + 5, ...args }, how);
+const mount = (args, how) => mountHook(useWithEditor, { nowMins: 21 * 60 + 5, today: TODAY, ...args }, how);
 async function start(tree, how) {
   warn.mockClear();
   b.server.seed(tree || { reminders: [daily("bins")], remindersRev: 3 });
@@ -214,6 +215,17 @@ describe("a reminder that is due", () => {
     expect(due(hook)).toEqual([]);
   });
 
+  // App's clock ticks every 15 seconds, so just after midnight it still says 23:59, of the
+  // day before. With the new day's date beside it that whole day's reminders were due.
+  it("in the first seconds after midnight is last night's, never the new day's", async () => {
+    const hook = await start();
+    vi.setSystemTime(new Date(2027, 0, 16, 0, 0, 5));
+    await hook.render({ nowMins: 23 * 60 + 59 });
+    expect(due(hook)).toEqual([reminderFireKey("bins", TODAY, "21:00")]);
+    await hook.render({ nowMins: 0, today: "2027-01-16" });
+    expect(due(hook)).toEqual([]);
+    expect(appCode()).toContain("useReminders({ nowMins, today,");
+  });
   it("comes back fifteen minutes after Snooze, with nothing touched", async () => {
     const hook = await start();
     await hook.run(() => press(row(hook, KEY), "Snooze 15m"));

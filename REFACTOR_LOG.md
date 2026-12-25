@@ -2946,3 +2946,9 @@ A device's sleep stops the 15-second tick too, so for up to 15s after waking it 
   "status → completed (auto, after closing)" at a time when service was on.
 
 *Gate (commit 60):* main entry 619.45 kB / 191.61 kB gz, 6576 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 61 — midnight does not call the new day's reminders.** The same cause, older than this version: in the first seconds after midnight the
+strip asked about the new day at 23:59, so every reminder of that day was due until the next tick, and a Done pressed then would have
+silenced the evening's. `useReminders` takes `today` with `nowMins`.
+
+*Gate (commit 61):* main entry 619.47 kB / 191.61 kB gz, 6577 tests, lint ✖ 58 (0 errors), check:style OK.
