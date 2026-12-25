@@ -59,6 +59,10 @@ export function afreshText() {
   try { at = Number(sessionStorage.getItem(AFRESH)) || 0; } catch { /* storage switched off */ }
   return at && Date.now() - at < 60000 ? "The app had to start again. Please unlock once more." : "";
 }
+// Said once: a lock soon after that start is an ordinary one.
+export function afreshSaid() {
+  try { sessionStorage.removeItem(AFRESH); } catch { /* storage switched off */ }
+}
 // The SDK answers this one at once, from what it knows.
 function connected() {
   let up = false;

@@ -225,3 +225,12 @@ describe("a pad whose person has gone from the device", () => {
     expect(SRC.match(/needsThemHere\(/g), "the drawing and the digits").toHaveLength(2);
   });
 });
+
+// v19.3.0: the sentence after a restart (lib/leave.js) goes with the screen that said it.
+describe("the restart sentence", () => {
+  it("is not said again at the next lock", () => {
+    const code = stripComments(readFileSync(new URL("../src/components/LockScreen.jsx", import.meta.url), "utf8")).join("\n");
+    expect(code).toContain("useState(afreshText)");
+    expect(code).toContain("return function () { here.current = false; afreshSaid(); }; }, []);");
+  });
+});

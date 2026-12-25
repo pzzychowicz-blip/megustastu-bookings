@@ -3121,3 +3121,9 @@ field being typed in to 8px under the top of the part that scrolls. On a phone t
 (`.mgt-sheet-edge`, 12px) once the title has folded. The label goes 4px under the strip now (`fieldToTop`): from 9 to 16px at 440×418.
 
 *Gate (commit 75):* main entry 622.10 kB / 192.65 kB gz, 6621 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 76 — the lock screen says a restart once.** From the review of commits 73 to 75. "The app had to start again. Please unlock once more."
+(commit 73) stood on every lock screen for a minute, so also on an ordinary lock soon after the unlock. It goes with the screen that said it
+(`afreshSaid`).
+
+*Gate (commit 76):* main entry 622.17 kB / 192.67 kB gz, 6622 tests, lint ✖ 58 (0 errors), check:style OK.

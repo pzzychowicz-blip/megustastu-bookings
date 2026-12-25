@@ -65,7 +65,7 @@ import { isPause, blockedLine } from "../lib/pin-status";
 import { backFrom, needsThemHere, emailCopy, emailNext, newPinNext, padCopy, removeCopy, keepErrorText } from "../lib/pin-self";
 import { mainSignInGoes } from "../lib/pin-roster";
 import { unsentState } from "../lib/outbox-store";
-import { afreshText } from "../lib/leave";
+import { afreshText, afreshSaid } from "../lib/leave";
 import { lockReasonText } from "../lib/session-lock";
 import { setLockKeyHandler } from "../lib/lock-keys";
 import { markArmed, armSettled } from "../lib/arm-guard";
@@ -130,7 +130,7 @@ export default function LockScreen({ state, user, online, draft }) {
   const busyRef = useRef(false);
   // Whether this screen is still there for an answer to act on.
   const here = useRef(true);
-  useEffect(function () { here.current = true; return function () { here.current = false; }; }, []);
+  useEffect(function () { here.current = true; return function () { here.current = false; afreshSaid(); }; }, []);
   const ref = useRef(null);
   const dialog = useDialog(ref);
 

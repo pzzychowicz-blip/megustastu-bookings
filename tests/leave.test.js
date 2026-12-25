@@ -36,7 +36,10 @@ describe("the next person on a page", () => {
     expect(startsAfresh(null)).toBe(false);
     await happens(() => forgetAllUnsent("u1"));      // given up, in this window or another
     expect([startsAfresh(BEN), again.mock.calls.length]).toEqual([true, 1]);
-    expect((await import("../src/lib/leave.js")).afreshText(), "for a lock screen it comes up at").toMatch(/unlock once more/);
+    const { afreshText, afreshSaid } = await import("../src/lib/leave.js");
+    expect(afreshText(), "for a lock screen it comes up at").toMatch(/unlock once more/);
+    afreshSaid();
+    expect(afreshText(), "and not at the next lock").toBe("");
     await happens(() => wifiOn(b.server));
     await pass(5000);
     expect([hook.now.isOnline, b.server.read("bookings/a/size")], "nothing goes out in between").toEqual([false, 2]);
