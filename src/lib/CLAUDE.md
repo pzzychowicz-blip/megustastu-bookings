@@ -57,7 +57,7 @@ extensions**, or the backend breaks, and neither the build nor the app shows it:
 
 - **time-zones.js** (v18.15.0) — the zone as a person picks and reads it, and `zoneNote`, the header's "Canary time", shown only while the device's OFFSET differs (Lisbon shows nothing). **`storedZone` keeps a zone-SHAPED value as stored even when this engine cannot format in it**, because `settings/general` is written back whole: validity is asked where the zone is applied (`applyClock`, `zoneNote`), never in the sanitiser. `tests/time-zones.test.js`.
 
-- **compact-shell.js** — `isCompact(winH, isMobile)` and `COMPACT_HEIGHT` (640): the compact layout's one question (`src/CLAUDE.md`).
+- **compact-shell.js** — `isCompact` (`COMPACT_HEIGHT`, 640) and `isWideCard`: the compact layout's questions (`src/CLAUDE.md`).
 
 - **constants.js** — the tokens (`S`, `BTN`, `R`, `M`, …; DESIGN.md), the layout and hours live bindings and their setters (`src/CLAUDE.md`), `DUR_TIERS`, `TURN_BUFFER` (0 = off, the default), `PICK_RULES`.
   - **`EMPTY_FORM.date` is a GETTER**, so a tablet left open past midnight does not default to yesterday. `EMPTY_FORM` is held to `draftFromBooking`'s keys plus `repeatWeekly` (`tests/booking-fields.test.js`).

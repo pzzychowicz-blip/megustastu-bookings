@@ -55,6 +55,8 @@ import { AlertIcon } from "./Icons";
 import { TableGrid } from "./TableGrid";
 import { useDeferredCompute } from "../hooks/useDeferredCompute";
 import { useLineBand } from "../hooks/useLineBand";
+import { useWideCard } from "../hooks/useWideCard";
+import { WIDE_CARD_W } from "../lib/compact-shell";
 import { todayStr } from "../lib/day";
 import { keyHint } from "../lib/shortcuts";
 
@@ -78,6 +80,7 @@ export function WalkinForm({
   onSave, onClose, onAddToWaitlist
 }) {
   const wf = draft;
+  const wide = useWideCard();
   // v18.6.1: why the last tap was refused by a pick rule, tied to the selection
   // it was refused on (see ManualModal).
   const [pickNote, setPickNote] = useState(null);
@@ -401,14 +404,31 @@ export function WalkinForm({
   // 998 × 507. The kitchen line goes below it because Seat still asks the kitchen
   // question when it matters, and "Tap tables to select / deselect." went because
   // the card says "Select tables below." directly under it.
-  return (
-    <Overlay onClose={onClose} footer={footerEl} header={<ModalTitle background="var(--app-walkin)">Walk-in</ModalTitle>}>
-      <AutoHeight>
-      <div style={{ fontSize: T.body, color: S.text, marginBottom: 16, textAlign: "center" }}>
-        {"Walk-in " + walkinNum + " · Seated"}
-      </div>
+  // v19.3.0 (#5, Patryk): on a short screen the window is wide and shows every table at
+  // once. What stood over the picker goes beside something: the number beside the title,
+  // Selected beside Time and guests.
+  const titleEl = <ModalTitle background="var(--app-walkin)">Walk-in</ModalTitle>;
+  const which = "Walk-in " + walkinNum + " · Seated";
+  const headerEl = wide ? (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 12 }}>
+      <span />
+      {titleEl}
+      <span style={{ fontSize: T.body, color: S.text }}>{which}</span>
+    </div>
+  ) : titleEl;
+  const besideStyle = wide ? { marginBottom: 0 } : null;
 
-      <Section>
+  return (
+    <Overlay onClose={onClose} footer={footerEl} header={headerEl} maxWidth={wide ? WIDE_CARD_W : undefined}>
+      <AutoHeight>
+      {wide ? null : (
+        <div style={{ fontSize: T.body, color: S.text, marginBottom: 16, textAlign: "center" }}>
+          {which}
+        </div>
+      )}
+
+      <div style={wide ? { display: "grid", gridTemplateColumns: "3fr 2fr", gap: 14, marginBottom: 8 } : undefined}>
+      <Section style={besideStyle}>
         <div style={{
           display: "grid",
           gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
@@ -479,7 +499,8 @@ export function WalkinForm({
         // it under the summary, as in Assign (DESIGN.md, "A control keeps its side").
         display: "flex", alignItems: "center", justifyContent: "flex-end",
         gap: 8, flexWrap: "wrap",
-        boxShadow: "var(--shadow-card)"
+        boxShadow: "var(--shadow-card)",
+        ...besideStyle
       }}>
         <div style={{ marginRight: "auto" }}>
           <div style={{ fontSize: T.lead, fontWeight: FW.bold, color: S.text }}>
@@ -491,6 +512,7 @@ export function WalkinForm({
         </div>
         {wClearBtn}
       </div>
+      </div>
 
       <TableGrid
         selected={wSel}
@@ -498,6 +520,7 @@ export function WalkinForm({
         busy={wBusy}
         seatedBusy={new Set()}
         swapBusy={false}
+        wide={wide}
       />
 
       {wKitchenSection}

@@ -45529,3 +45529,17 @@ rows show whole and not two. A tap opens it, and it still gives the reason.
 - `tests/strip-told.test.js` mounts the strip itself.
 
 *Gate (commit 40):* main entry 616.24 kB / 190.36 kB gz, 6527 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 41 — Walk-in and Assign show every table at once on a short screen (#5; Patryk picked it from pictures).** At 998×507 on a busy
+evening Walk-in showed no whole table of 13 and Assign five; now 13 in both, in Light and Dark, in their usual order.
+- **The window is 950px wide there** (`useWideCard`: under 640px tall, at least 840 wide), so `TableGrid` stands in four columns. Wider alone
+  was not enough: it showed 10 in Assign and none in Walk-in. So the walk-in's number stands beside the title and Selected beside
+  Time and guests, and in Assign Swap busy stands beside Selected.
+- The height is read once, as the window opens, or Android's keyboard could rearrange the walk-in under its Notes.
+- **"busy", "cap 2" and "swap" are 12px, from 10, on every screen**; "selected" is 11, because at 12 it ran to the edge of its pill.
+- With a swap picked, "Will reassign" takes its room and 10 of 13 show. That panel used to touch the group names under it: 8px now.
+- A phone on its side (874×402) shows 7. A laptop and a phone held up keep the layout they had.
+- The preferred-tables picker draws its own copy and keeps 10px: session 7's #10 names the pickers.
+- Two notes' stories were cut to make room, no rule.
+
+*Gate (commit 41):* main entry 616.98 kB / 190.61 kB gz, 6532 tests, browser flows 16, lint ✖ 58 (0 errors), check:style OK.

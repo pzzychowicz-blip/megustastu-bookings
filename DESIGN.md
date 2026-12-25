@@ -467,8 +467,7 @@ read its reason before simplifying it.
 - **The banned shape has TWO replacements, and whether the notice has rows decides which** (v17.15.2).
   `InlineAlert` is one sentence. **`AlertPanel` + `AlertRow`** is a titled list: tinted pane, no border, mark
   and title in the tone, transparent rows separated by hairlines and indented to `NOTIF_GUTTER`, so row text
-  starts under the TITLE. (It has a file of its own because it imports the strip's geometry and the strip
-  imports atoms.) Neither is `BannerRows`, whose rows arrive and leave while you watch.
+  starts under the TITLE. Neither is `BannerRows`, whose rows arrive and leave while you watch.
 - **The warn ink is hue 30 in BOTH themes** (v17.15.2), and `--app-warn-solid` follows it. One role, one hue,
   whatever treatment carries it and whichever theme.
 - **A tag is a chip where it is chosen and a word where it is read** (v18.5.0).
@@ -1111,11 +1110,12 @@ height to the grid. The tablet on the pass is 998 × 507 with Chrome's bars and 
   controls take a line of their own they lead it, and the switcher moves off its left edge (Patryk, knowing
   it).
 - **Optimiser and Reshuffle go into the opened Summary**, left of its own actions, the side they have in the
-  toolbar: the header has no room for both halves, and nobody reaches for these mid-service. In a split each
-  pane keeps its own toolbar.
+  toolbar: the header has no room for both halves. In a split each pane keeps its own toolbar.
 - **The inbox gets the same treatment** (Patryk), because a conversation is there to be read. With two panes
   the panel takes the screen less 8px each way, Select, Needs action and search join the title row, and the
   number leaves the conversation's header, because the list beside it shows it.
+- **Assign and Walk-in open 950px wide** (v19.3.0, Patryk; `useWideCard`), so all 13 tables show at once, in
+  their usual order: what stood over the tables stands beside something there. 580px everywhere else.
 - **News the Timeline already shows starts as one line** (v19.3.0, Patryk): a strip with only Not on the grid
   in it, since the Unplaced rows are under it. Anything else to say opens it (`told`, NotificationStrip).
 - **It is a breakpoint, not a transition**, like `isMobile`. A screen does not change height in service.

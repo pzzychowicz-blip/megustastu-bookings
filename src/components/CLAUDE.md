@@ -288,7 +288,7 @@ words to look for: read it there before changing what it is about.
 
 - **Shortcuts.jsx** — the keyboard cheatsheet. **Most sections are drawn from the shortcut table** (`shortcutDocs()`, `lib/shortcuts.js`), so a key added there is listed; `OWN_SECTIONS` are the keys handled elsewhere, data in the same file (`ownShortcutDocs()`, so `keyHint` reads them too), `SECTION_ORDER` the tab's order. **A row whose key works only behind a gate carries `when` and is listed through the SAME gate `useKeyboardShortcuts` checks** (`"sandbox"` is `WA_SANDBOX`, `"whatsapp"` the module; Settings passes `whatsappOn`). `shortcutShown` is module-private (Fast Refresh); `tests/shortcuts-tab.test.js` calls the component with `WA_SANDBOX` mocked off.
 
-- **TableGrid.jsx** — the table picker grid of Assign and the walk-in, in as many columns as the card has room for (`COL_MIN`, three buttons; v19.1.0). `PrefPickerModal` still draws a copy of its own, in one column.
+- **TableGrid.jsx** — the table picker grid of Assign and the walk-in, in as many columns as the card has room for (`COL_MIN`). **On a short screen both windows are `wide`** (v19.3.0, `useWideCard`; DESIGN.md). `PrefPickerModal` draws a copy of its own, in one column.
 
 - **FoldRows.jsx** (v18.14.0) — a list with no FLIP, where a row somebody removes folds (DESIGN.md, "A row somebody removes folds", names the lists); with a `gap`, chips open sideways on `RowSlot`. A row's space is its own margin, never the list's flex `gap`. Tiers have no ids, so a tier's place is its id. `tests/fold-rows.test.js`.
 

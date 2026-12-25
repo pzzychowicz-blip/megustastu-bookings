@@ -11,6 +11,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { isWideCard, WIDE_CARD_W, WIDE_CARD_MIN } from "../src/lib/compact-shell.js";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { walkinRefusal, pastCloseMins } from "../src/lib/booking-logic.js";
 import { setWeekHours, DEFAULT_WEEK_HOURS } from "../src/lib/constants.js";
@@ -114,6 +115,38 @@ describe("the walk-in's answer is the booking form's line", () => {
     expect(FORM).toContain("leaving={!wLine.shown}");
     expect(FORM).toContain("looking={wLine.looking}");
     expect(FORM, "v19.1.0: the body has no row for the check").not.toContain("Checking table availability");
+  });
+});
+
+// v19.3.0 (#5): 0 whole tables of 13 at 998 x 507 in the walk-in, 5 in Assign.
+describe("on a short screen both pickers are wide and show every table", () => {
+  const src = (f) => stripComments(readFileSync(new URL("../src/" + f, import.meta.url), "utf8")).join("\n");
+  it("is the tablet and a phone on its side, never a laptop or a phone held up", () => {
+    expect(isWideCard(998, true)).toBe(true);
+    expect(isWideCard(874, true)).toBe(true);
+    expect(isWideCard(1280, false)).toBe(false);
+    expect(isWideCard(402, true)).toBe(false);
+  });
+  it("holds four of the grid's columns inside the card's padding", () => {
+    const col = Number(src("components/TableGrid.jsx").match(/const COL_MIN = (\d+);/)[1]);
+    expect(WIDE_CARD_W - 2 * (24 + 1)).toBeGreaterThanOrEqual(4 * col + 3 * 16);
+    expect(WIDE_CARD_MIN - 2 * (24 + 1 + 12)).toBeGreaterThanOrEqual(3 * col + 2 * 16);
+  });
+  it("reads the height once, or a keyboard would rearrange the form under the field", () => {
+    const hook = src("hooks/useWideCard.js");
+    expect(hook).toMatch(/const \[short\] = useState\(\(\) => pageH\(window\) < COMPACT_HEIGHT\);/);
+    expect(hook).not.toContain("useWinH");
+  });
+  it("says busy, cap and swap at 12px, and selected at what its pill holds", () => {
+    expect(src("components/TableGrid.jsx")).toContain("<span style={{ fontSize: isSel ? T.small : T.body, fontWeight: FW.medium, color: subClr }}>{label}</span>");
+  });
+  it("Assign and the walk-in alike", () => {
+    for (const f of ["ManualModal", "WalkinForm"]) {
+      const code = src("components/" + f + ".jsx");
+      expect(code, f).toContain("const wide = useWideCard();");
+      expect(code, f).toContain("maxWidth={wide ? WIDE_CARD_W : undefined}");
+      expect(code, f).toMatch(/<TableGrid[^>]*wide=\{wide\}/);
+    }
   });
 });
 

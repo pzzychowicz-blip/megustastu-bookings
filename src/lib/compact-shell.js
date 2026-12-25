@@ -21,3 +21,13 @@ export const COMPACT_HEIGHT = 640;
 export function isCompact(winH, isMobile) {
   return !isMobile && winH < COMPACT_HEIGHT;
 }
+
+// v19.3.0 (#5, Patryk): on that short screen the table picker and the walk-in open wide,
+// because height is what they lack: at 580px wide the tablet showed no whole table of 13
+// in the walk-in. 950 holds four of TableGrid's columns, and below 840 there are not three,
+// so nothing would be gained by moving the rest of the window about.
+export const WIDE_CARD_W = 950;
+export const WIDE_CARD_MIN = 840;
+export function isWideCard(winW, short) {
+  return short && winW >= WIDE_CARD_MIN;
+}

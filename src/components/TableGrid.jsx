@@ -28,9 +28,11 @@ import { isIn } from "../lib/booking-logic";
 // two, so the tablet shows six tables and not three before it scrolls. COL_MIN is three
 // buttons and their gaps (208): narrower, a group of three would break in two. A phone's
 // card holds one column, as before. The last of an odd number takes the whole width.
+// v19.3.0 (#5, Patryk): `wide` is the short screen's wide window (`useWideCard`), whose four
+// columns show all 13 tables at once: the rows stand closer, and no group takes a whole row.
 const COL_MIN = 208;
 
-export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
+export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy, wide = false }) {
   const seatedBusySet = seatedBusy || new Set();
   const swapBusyFlag = !!swapBusy;
 
@@ -44,9 +46,9 @@ export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(" + COL_MIN + "px, 1fr))", gap: 16, marginBottom: 16 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(" + COL_MIN + "px, 1fr))", gap: wide ? "8px 16px" : 16, marginBottom: 16 }}>
       {TABLE_GROUPS.map((grp, i) => (
-        <div key={grp.name} style={{ gridColumn: i % 2 === 0 && i === TABLE_GROUPS.length - 1 ? "1 / -1" : undefined }}>
+        <div key={grp.name} style={{ gridColumn: !wide && i % 2 === 0 && i === TABLE_GROUPS.length - 1 ? "1 / -1" : undefined }}>
           <div style={{ fontSize: T.body, fontWeight: FW.bold, color: grp.color, marginBottom: 2, textAlign: "center" }}>
             {grp.name}
           </div>
@@ -110,7 +112,10 @@ export function TableGrid({ selected, toggle, busy, seatedBusy, swapBusy }) {
                   }}
                 >
                   <span>{t.id}</span>
-                  <span style={{ fontSize: T.micro, fontWeight: FW.medium, color: subClr }}>{label}</span>
+                  {/* v19.3.0 (#5): 12px, from 10, the smallest text in the window and the
+                      word that says whether the table can be had. "selected" is 11: at 12 it
+                      runs to the edge of the pill. */}
+                  <span style={{ fontSize: isSel ? T.small : T.body, fontWeight: FW.medium, color: subClr }}>{label}</span>
                 </button>
               );
             })}
