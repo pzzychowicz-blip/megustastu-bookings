@@ -1181,7 +1181,7 @@ describe("dayBookingsSig covers what the pass can change, not just tables", () =
 });
 
 describe("dayBookingsSig separators are not reachable from the data", () => {
-  // /code-review: `idOk` (LayoutSettings.jsx) rejects only "" and "|", so a
+  // /code-review: `idOk` (LayoutSettings.jsx) does not reject "+", so a
   // table id may contain "+" — and "+"/"|" were the array/field separators.
   // A venue naming a joined table "1+2" collapsed ["1+2"] and ["1","2"] onto
   // one key, which reads as "nothing changed" and discards a real reshuffle.

@@ -14,7 +14,8 @@ import { useTagSettings } from "../src/hooks/useTagSettings.js";
 import { useSchemaGate } from "../src/hooks/useSchemaGate.js";
 import { useOptimizerSettings } from "../src/hooks/useOptimizerSettings.js";
 import { useWaitlist } from "../src/hooks/useWaitlist.js";
-import { CLOSE, OPEN, hoursFor, setHourExceptions, setWeekHours, DEFAULT_WEEK_HOURS } from "../src/lib/constants.js";
+import { useLayout } from "../src/hooks/useLayout.js";
+import { barredInTableId, CLOSE, OPEN, hoursFor, setHourExceptions, setWeekHours, DEFAULT_WEEK_HOURS } from "../src/lib/constants.js";
 import { resetSchemaGate, schemaAllows, SCHEMA, SCHEMA_ENFORCE_KEY } from "../src/lib/schema.js";
 import { DEFAULT_TAG_LIST } from "../src/lib/tags.js";
 import { writeWithRev } from "../src/lib/revGuard.js";
@@ -110,6 +111,24 @@ describe("the opening hours", () => {
     await hook.run((h) => h.restoreHours(was));
     await pass(100);
     expect([stored(), sent().length]).toEqual([{ days: week(day(13, 22)) }, 3]);
+  });
+});
+
+describe("the layout", () => {
+  // Each character a keyboard has, in a table's name, saved on the real SDK.
+  it("a table's name is refused exactly where it could not be stored, and | which joins two", async () => {
+    const hook = await mountHook(useLayout);
+    await pass(100);
+    const asItWas = hook.now.layout, thrown = [], barred = [];
+    for (let c = 33; c < 127; c++) {
+      const id = "a" + String.fromCharCode(c) + "b";
+      if (barredInTableId(id)) barred.push(id[1]);
+      try { await hook.run((h) => h.saveLayout({ ...asItWas, tables: asItWas.tables.concat([{ id, capacity: 2, zone: "indoor" }]) })); } catch { thrown.push(id[1]); }
+      await pass(20);
+    }
+    expect(barred).toEqual(thrown.concat(["|"]));
+    expect(barred.join("")).toBe("#$./[]|");
+    expect(barredInTableId("Bar 12")).toBe("");
   });
 });
 

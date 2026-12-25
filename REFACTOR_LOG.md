@@ -3020,3 +3020,10 @@ the page was reloaded, with the new values on the screen and none stored. Reache
 again now, and its number given back. On the bench: three changes of the kitchen limit after such a rename, none stored before, all now.
 
 *Gate (commit 63):* main entry 619.68 kB / 191.72 kB gz, 6587 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 64 — a table cannot be given a name the database will not take.** Older than this version. The name box refused only `|`, and a name is
+a key in the stored floor plan, where Firebase takes no `.` `#` `$` `/` `[` or `]`. "1.5" was on this device's screen at once and nowhere
+else, and gone with a reload. The box says which character it is, in the words it had for `|` (`barredInTableId`, `constants.js`). A test
+saves a table with each character of a keyboard in its name on the real SDK, and the two agree on every one.
+
+*Gate (commit 64):* main entry 619.64 kB / 191.69 kB gz, 6588 tests, lint ✖ 58 (0 errors), check:style OK.

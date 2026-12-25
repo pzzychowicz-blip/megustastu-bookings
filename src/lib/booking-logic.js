@@ -1997,8 +1997,8 @@ function computeAfterAction(synced,date,blocks,changedId,forceReassign,autoOptim
 // says why on its own line — `updatedAt` is per-write metadata (a server echo
 // must not read as a change), `history` grows on every write.
 // v17.10.2 (/code-review): the separators are ASCII control characters, not "|"
-// and "+". Those were reachable FROM THE DATA — a table id only has to avoid
-// "|" (`idOk` in LayoutSettings.jsx), so a venue naming a joined table "1+2"
+// and "+". Those were reachable FROM THE DATA — a table id may hold a "+"
+// (`idOk` in LayoutSettings.jsx), so a venue naming a joined table "1+2"
 // made `["1+2"]` and `["1","2"]` the same key, and `notes` is free text that can
 // contain either. A collision reads as "nothing changed": for undo that means a
 // snapshot is never taken, for `dayBookingsSig` below that a real reshuffle is

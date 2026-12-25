@@ -253,6 +253,10 @@ function buildGenericTableGroups(tables,groups,runCapByKey,capOf,zoneOf){
 // comboCap / comboCapBest matching (ids.slice().sort().join("|")) so override
 // lookups and combo identity agree across the module boundary.
 export function comboKey(ids){return ids.slice().sort().join("|");}
+// The first character of a table's id the layout cannot be stored with, or "". The separator
+// above, and what Firebase takes in no key: ids are the keys of `comboCaps` and of the floor
+// plan. The save threw, with the new name already on this device's screen (v19.3.0).
+export function barredInTableId(id){const m=/[|.#$/[\]]/.exec(id);return m?m[0]:"";}
 
 // Every contiguous sub-run of length ≥2 within an ordered group, by length then
 // start position. The auto-combo generator — shared by buildLayout and the Layout
