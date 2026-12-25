@@ -267,6 +267,19 @@ describe("a device that was asleep", () => {
     expect(sent()).toEqual(["refused bookings/a", "took bookings/a"]);
   });
 
+  // A connection can outlive the sleep. The SDK has nothing to say then, and the tap waited
+  // until another device happened to write.
+  it("sends the tap within two beats when its connection outlived the sleep", async () => {
+    const hook = await start();
+    sleep(3 * HOUR);
+    const report = told();
+    expect(await hook.run((h) => h.saveBookings(resize("a", 6), false, report))).toBe(false);
+    await pass(5000);
+    expect([onScreen(hook), hook.now.resyncing, sent()]).toEqual(["Ana 6, Ben 4", true, []]);
+    await pass(20000);
+    expect([stored("a").size, hook.now.resyncing, hook.now.isOnline, report.heard]).toEqual([6, false, true, ["landed"]]);
+  });
+
   it("never sends what the clock alone wanted to write", async () => {
     const hook = await wake();
     const report = told();

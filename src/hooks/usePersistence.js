@@ -421,10 +421,10 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // after which the auto-effects wrote the stale snapshot freely (the 2026-07-05
   // incident's client-side trigger). So a gap trip now RESETS the ref: resync()
   // waits for a FRESH `.info/connected: true` from the SDK (which re-fires after
-  // a real sleep — the socket provably died) before reading. Escape hatches if
-  // the socket somehow survived: any live onValue snapshot clears the stale gate,
-  // and the reconnect handler re-runs resync(). Used ONLY for gap trips — a
-  // server write-rejection keeps its live connection and calls markStale directly.
+  // a real sleep — the socket provably died) before reading. If the socket somehow
+  // survived, any live onValue snapshot clears the stale gate, and the heartbeat makes
+  // a new connection (wakeConnection, v19.3.0). Used ONLY for gap trips — a server
+  // write-rejection keeps its live connection and calls markStale directly.
   function gapTrip(){
     isConnectedRef.current=false;
     markStale();
@@ -1028,6 +1028,16 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     });
   }
   function reconnectNow(){ askConnect.start(restartConnection); }
+  // v19.3.0: a connection that OUTLIVED the sleep says nothing, so the fresh "connected"
+  // gapTrip waits for never came. What was changed here stood as "Not sent yet" under a
+  // green dot until another device happened to write (measured in the browser). A whole
+  // beat after the wake with no word from the SDK, the connection is dropped and made
+  // again, which is that word. A real sleep has cut it by then, and this does nothing.
+  function wakeConnection(){
+    if(isConnectedRef.current||!hasConnectedRef.current||offlineSinceRef.current!==null) return;
+    if(document.visibilityState!=="visible") return;
+    restartConnection();
+  }
   // Called from the 10s heartbeat. Four conditions, and each excludes a case
   // where kicking would be wrong or pointless:
   //   • not connected                — nothing to fix otherwise;
@@ -1077,7 +1087,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     const t=setInterval(function(){
       const gap=Date.now()-lastBeatRef.current;
       lastBeatRef.current=Date.now();
-      if(gap>STALE_GAP_MS) gapTrip();
+      if(gap>STALE_GAP_MS) gapTrip(); else wakeConnection();
       kickIfStuck();
     },10000);
     function onResume(){ if(isStaleGap(lastBeatRef.current,Date.now())) gapTrip(); }

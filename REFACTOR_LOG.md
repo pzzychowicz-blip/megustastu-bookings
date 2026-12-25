@@ -2952,3 +2952,11 @@ strip asked about the new day at 23:59, so every reminder of that day was due un
 silenced the evening's. `useReminders` takes `today` with `nowMins`.
 
 *Gate (commit 61):* main entry 619.47 kB / 191.61 kB gz, 6577 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 62 — a tap after a sleep goes out when the connection outlived it.** Older than this version (v16.0.0), found while trying commit 60 in
+a browser. After a gap of 90 seconds the app holds every write until the SDK says "connected" afresh, because a real sleep cuts the
+connection. One that survived says nothing: a party seated right after the wake stood as "Not sent yet" under a green dot until another
+device happened to write. A whole beat (10s) after the wake with no word, the connection is dropped and made again (`wakeConnection`), which
+is that word. Measured in Chromium, a seat after 45 minutes: not sent in 20s before, there after 18s now, at the time it was pressed.
+
+*Gate (commit 62):* main entry 619.55 kB / 191.64 kB gz, 6578 tests, browser flows 18, rules 376, lint ✖ 58 (0 errors), check:style OK.
