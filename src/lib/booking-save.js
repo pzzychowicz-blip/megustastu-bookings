@@ -533,14 +533,12 @@ export function applyEdit(input){
   // meets newer data with its form long closed.
   function attemptOn(prev,live){
     const row=prev.find(function(b){return b.id===editId;})||orig;
-    const m=mergeOnto(BOOKING_MERGE,orig,input.draft,row,{prefix:input.phonePrefix});
-    let f=m.draft;
-    // A party that sat down meanwhile cannot be on another date, which the form refuses
-    // by name. Here the date is one more thing theirs settles.
-    if(orig.status!=="seated"&&row.status==="seated"&&f.status==="seated"&&f.date!==row.date){
-      m.kept.push({key:"date",mine:input.draft,theirs:BOOKING_MERGE.view(row)});
-      f=Object.assign({},f,{date:row.date});
-    }
+    // A party that has sat down or left meanwhile is where it is, so its day, its hour and
+    // its tables are theirs (`movedRefusal` says it of a drag). It lost the table it was
+    // sitting at to a pick made here, and whoever gave that up had none at all.
+    const sat=orig.status!=="seated"&&row.status!==orig.status&&!givesTables(row);
+    const m=mergeOnto(BOOKING_MERGE,orig,input.draft,row,{prefix:input.phonePrefix},sat?["date","time","tables"]:null);
+    const f=m.draft;
     // A Swap was picked for a time, a size and a length (`liveSwap`). Where one of them
     // is theirs now, or the tables are, nobody gives a table up for it.
     const sameSlot=["date","time","size","customDur"].every(function(k){return f[k]===input.draft[k];});

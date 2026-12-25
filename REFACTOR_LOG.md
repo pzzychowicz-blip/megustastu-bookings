@@ -3160,3 +3160,12 @@ same, the app left open and the app closed in between: `tests/late-moves.test.js
   chose there is nobody's decision, as in the form, so the drag stands.
 
 *Gate (commit 79):* main entry 623.18 kB / 193.04 kB gz, 6662 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 80 — so does a late save of the form.** The same fault by another door, found while testing commit 79. In the booking form, with no connection,
+Ana was given table 5 by hand, or Ben's by Swap busy, or another hour, and she was seated at 3 on another device meanwhile. An app left open took her
+off the table she was sitting at; with the Swap Ben was left with no table at all; and a party at its table got an hour yet to come. Nothing was said.
+Only the date was held back. The day, the hour and the tables of a party that has sat down or left since are all theirs now (`attemptOn`, `mergeOnto`'s
+`held`), what else was changed is saved, and the strip names what was not. An app closed in between did this already. Six more cases both ways, four
+of which failed.
+
+*Gate (commit 80):* main entry 623.13 kB / 193.02 kB gz, 6668 tests, lint ✖ 58 (0 errors), check:style OK.

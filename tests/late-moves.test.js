@@ -16,7 +16,10 @@ import { bench, happens, mountHook, pass } from "./hook-rig.js";
 import { booking } from "./memory-cases.js";
 import { usePersistence } from "../src/hooks/usePersistence.js";
 import { planDrop, planRetime } from "../src/lib/drop-plan.js";
-import { movedRefusal, goneRefusal } from "../src/lib/booking-save.js";
+import { movedRefusal, goneRefusal, applyEdit } from "../src/lib/booking-save.js";
+import { draftFromBooking } from "../src/lib/booking-fields.js";
+import { BOOKING_MERGE } from "../src/lib/booking-merge.js";
+import { keptSentence } from "../src/lib/merge-copy.js";
 import { rowsBetween, applyKept, toldSentences } from "../src/lib/outbox.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
@@ -38,6 +41,14 @@ const edit = (id, fields, action) => (list) => [
 ];
 const seat = (id) => edit(id, { status: "seated" }, "status → seated");
 const note = (id) => edit(id, { notes: "window" }, "notes");
+// The booking form's own save, and what App says once it has landed.
+const form = (draft, swap = null) => (list, say) => {
+  const plan = applyEdit({
+    id: "a", draft: { ...draftFromBooking(list.find((x) => x.id === "a")), ...draft }, list, live: list, blocks: [], swap,
+    autoOptimizer: false, today: FRI, nowMins: 1080, phonePrefix: "", getUser: () => "ana@x", tagList: null,
+  });
+  return [plan.next, { subject: "a", replayRefusal: plan.replayRefusal, onLanded: () => { const end = plan.landed(); if (end.kept.length) say(keptSentence(BOOKING_MERGE, "Ana, 20:00", end.kept, end.by, {})); } }];
+};
 
 const ana = (fields) => ["a", fields], ben = (fields) => ["b", fields];
 const placed = (table) => ({ tables: [table], _manual: true, _locked: true });   // by somebody's hand
@@ -47,9 +58,9 @@ async function late(taps, there) {
   const hook = await mountHook(usePersistence, { autoOptimizer: false, today: FRI, nowMins: 1080 });
   await pass(200);
   await happens(() => wifiOff(b.server));
-  const kept = [];
+  const kept = [], words = [];
   for (const tap of taps) {
-    const list = hook.now.bookings, [transform, report] = tap(list);
+    const list = hook.now.bookings, [transform, report] = tap(list, (s) => words.push(s));
     kept.push({ node: "bookings", subject: report.subject, rows: rowsBetween(list, transform(list)) });
     await hook.run((h) => h.saveBookings(transform, false, report));
     await pass(1000);
@@ -62,7 +73,7 @@ async function late(taps, there) {
   await pass(5000);
   expect([hook.now.parkedWrites, hook.now.resyncing]).toEqual([[], false]);
   return {
-    open: { list: Object.values(b.server.read("bookings")).map(plain), said: hook.now.writeWarning || "" },
+    open: { list: Object.values(b.server.read("bookings")).map(plain), said: [hook.now.writeWarning].concat(words).filter(Boolean).join(" ") },
     closed: { list: closed, said: toldSentences(told, {}).join(" ") },
   };
 }
@@ -97,16 +108,25 @@ const CASES = [
   ["a swap, then Ben on to 9; Ana gets a note there", [drop("a", "4"), drop("b", "9")], ana({ notes: "nut allergy" }), "4", "9"],
   ["a swap, then a note on Ben; Ben is moved there", [drop("a", "4"), note("b")], ben({ tables: ["9"] }), "4", "9"],
   ["a swap, then a seat; Ben is moved there", [drop("a", "4"), seat("a")], ben({ tables: ["9"] }), "4 seated", "9"],
+  // The booking form, saved with no connection.
+  ["another table by hand; Ana sits down there", [form({ manualTables: ["5"], notes: "window" })], ana({ status: "seated" }), "3 seated", "4", true],
+  ["Swap busy in the form; Ana sits down there", [form({ manualTables: ["4"], notes: "window" }, [{ id: "b", name: "Ben", tables: ["4"] }])], ana({ status: "seated" }), "3 seated", "4", true],
+  ["another table by hand; Ana is moved there", [form({ manualTables: ["5"], notes: "window" })], ana(placed("9")), "9", "4", true],
+  ["another hour in the form; Ana sits down there", [form({ time: "21:00", notes: "window" })], ana({ status: "seated" }), "3 seated", "4", true],
+  ["another hour in the form; Ana is cancelled there", [form({ time: "21:00", notes: "window" })], ana({ status: "cancelled" }), "3 cancelled", "4", true],
+  ["more guests in the form; Ana sits down there", [form({ size: 3, notes: "window" })], ana({ status: "seated" }), "3 seated", "4"],
 ];
 
 describe("moved here with no connection, and something done there meanwhile", () => {
-  it.each(CASES)("%s", async (_, taps, there, anaAt, benAt, refused) => {
+  it.each(CASES)("%s", async (what, taps, there, anaAt, benAt, refused) => {
     const { open, closed } = await late(taps, there);
     expect({ open: [at(open.list, "a"), at(open.list, "b")], closed: [at(closed.list, "a"), at(closed.list, "b")] })
       .toEqual({ open: [anaAt, benAt], closed: [anaAt, benAt] });
     // Not said, and somebody would look for the party where they had put it.
     if (refused) expect([open.said, closed.said]).toEqual([expect.stringContaining("Ana, "), expect.stringContaining("Ana, ")]);
     else expect(open.said).toBe("");
+    // What was written in the form besides goes in all the same.
+    if (/form|by hand/.test(what)) expect([open, closed].map((w) => w.list.find((x) => x.id === "a").notes)).toEqual(["window", "window"]);
     // What the other device did besides is never lost.
     for (const w of [open, closed]) for (const [k, v] of Object.entries(there ? there[1] : {})) if (!["tables", "time", "scheduledTime"].includes(k)) expect(w.list.find((x) => x.id === there[0])[k], k).toEqual(v);
   });

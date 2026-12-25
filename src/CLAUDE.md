@@ -175,7 +175,7 @@ Event handlers and async callbacks read `formRef.current` (always fresh), not `f
 Save never writes back what was not changed in the form. `lib/draft-merge.js` holds the rules, `lib/booking-merge.js` what a booking is made of.
 - **The open form follows its row** (`useFollowRow`): a field nobody touched here takes the new value, in the draft and its baseline, and the line over the buttons names it. So `openForm` takes the row an edit opens on, and a save tells its own changes apart by the stored row.
 - **Save asks only where both changed one field** (`bothAsk`): after the field's own refusals, before the kitchen, the voucher and the seat, which its answer can change. The answer goes into the form and the save goes on from an effect (`resumeSaveRef`), for the reason above.
-- **`applyEdit` decides again for each attempt** (`attemptOn`), because a held or refused save meets newer data with its form closed: theirs stays for a field both changed, the rest is saved, and the strip names it. **What follows a landing reads `plan.landed()`, never the `fin` of the dispatch.**
+- **`applyEdit` decides again for each attempt** (`attemptOn`), because a held or refused save meets newer data with its form closed: theirs stays for a field both changed, and for the day, hour and tables of a party that has sat down or left since; the rest is saved, and the strip names it. **What follows a landing reads `plan.landed()`, never the `fin` of the dispatch.**
 - **A new form field gets its line in `BOOKING_MERGE`, or in `NOT_MERGED` with the reason.**
 - **Undo asks the same of what it would put back** (`takeBack`, `lib/delete-undo.js`): only what its action changed goes back, and where that has been changed since, for any party in it, or the party has been cancelled, deleted, seated or has left, nothing does and the pill says so. A booking the action deleted always comes back. Columns that say one thing go together, so **a new field that belongs with another joins its line in `TOGETHER`**.
 - **The reminder editor keeps the same rules** (`REMINDER_MERGE`, `useReminders`) and raises the same window, with `of: "reminder"`. Its save takes the answer with it, through Settings' tracked saver, and never queues, so it has no late one.
@@ -214,7 +214,6 @@ The root `CLAUDE.md` keeps the five guards as rules; this is how each works. Cod
 - **StrictMode mounted ref**: set `mounted.current = true` INSIDE the subscription effect, not only in `useRef`.
 - **Read computed styles before iterating on visual feedback**: a mismatch usually has one structural cause.
 - **Preserve inline styles on refactor**: check every declaration survives a split, and put a specific side AFTER a spread that holds a `margin` shorthand.
-- **Grep unfamiliar atoms before use** (`mkInp` / `mkBtn` return style objects here, unlike Scheduling).
 
 ## Gotchas and constraints
 

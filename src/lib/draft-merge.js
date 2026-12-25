@@ -172,17 +172,19 @@ export function answerClash(spec, follow, draft, baseline, keys, side) {
 // ── mergeOnto: a save that meets a newer row with its form closed ────────────
 // The same rules with nobody to ask: where both changed a field and the two cannot
 // be joined, theirs stays. `kept` lists those, so they can be named.
-export function mergeOnto(spec, seen, draft, row, ctx) {
+// `held`: fields that are the row's even where nobody changed them there.
+export function mergeOnto(spec, seen, draft, row, ctx, held) {
   const was = spec.view(seen), now = spec.view(row);
   const kept = [];
   let d = draft;
   spec.fields.forEach(function (f) {
-    if (same(f, was, now, ctx)) return;
+    const fixed = !!held && held.indexOf(f.key) >= 0;
+    if (!fixed && same(f, was, now, ctx)) return;
     if (!touched(f, d, was, ctx)) { if (!f.live) d = Object.assign({}, d, take(f, now)); return; }
     if (agrees(f, d, now, ctx)) return;
     const both = f.join ? f.join(was, d, now) : null;
     if (both) { d = Object.assign({}, d, both); return; }
-    if (!clashes(f, was, now)) return;
+    if (!fixed && !clashes(f, was, now)) return;
     kept.push({ key: f.key, mine: draft, theirs: now });
     d = Object.assign({}, d, take(f, now));
   });
