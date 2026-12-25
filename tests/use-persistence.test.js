@@ -339,6 +339,61 @@ describe("offline", () => {
     expect([onScreen(hook), stored("a").size, stored("b").size]).toEqual(["Ana 6, Ben 8", 6, 8]);
   });
 
+  // Each change stands on the one before, so another device's change to that party has the
+  // server refuse them all. Tried again while the later ones were still unanswered, each was
+  // made on rows only this device had: refused three times more, and "Couldn't save 2".
+  const note = (id, notes) => (prev) => prev.map((x) => (x.id === id ? { ...x, notes } : x));
+  const moveTo = (id, table) => (prev) => prev.map((x) => (x.id === id ? { ...x, tables: [table], history: x.history.concat([histEntry("moved to " + table, "me@mgt.test")]) } : x));
+  const seat = (id) => (prev) => prev.map((x) => (x.id === id ? { ...x, status: "seated" } : x));
+  it("several changes to one party all go in beside another device's, in the order they were made", async () => {
+    const hook = await start();
+    const report = [told(), told(), told()];
+    await happens(() => wifiOff(b.server));
+    for (const [i, change] of [moveTo("a", "5"), moveTo("a", "6"), seat("a")].entries()) {
+      await hook.run((h) => h.saveBookings(change, false, report[i]));
+      await pass(1000);
+    }
+    b.server.device("u2").change("bookings", "a", { deposit: 20 });
+    await pass(1000);
+    await happens(() => wifiOn(b.server));
+    await pass(5000);
+    expect(stored("a")).toMatchObject({ status: "seated", deposit: 20, tables: { 0: "6" } });
+    expect(Object.values(stored("a").history).map((h) => h.action)).toEqual(["moved to 5", "moved to 6"]);
+    expect(sent()).toEqual([...Array(3).fill("refused bookings/a"), ...Array(3).fill("took bookings/a")]);
+    expect([hook.now.parkedWrites, hook.now.resyncing, report.map((r) => r.heard)]).toEqual([[], false, Array(3).fill(["landed"])]);
+  });
+
+  it("a refused change waits for one to another party that the server takes", async () => {
+    const hook = await start();
+    const report = [told(), told()];
+    await happens(() => wifiOff(b.server));
+    await hook.run((h) => h.saveBookings(note("a", "window"), false, report[0]));
+    await hook.run((h) => h.saveBookings(resize("b", 8), false, report[1]));
+    await pass(1000);
+    b.server.device("u2").change("bookings", "a", { deposit: 20 });
+    await pass(1000);
+    await happens(() => wifiOn(b.server));
+    await pass(5000);
+    expect(sent()).toEqual(["refused bookings/a", "took bookings/b", "took bookings/a"]);
+    expect([stored("a").notes, stored("a").deposit, stored("b").size, hook.now.resyncing]).toEqual(["window", 20, 8, false]);
+    expect(report.map((r) => r.heard)).toEqual([["landed"], ["landed"]]);
+  });
+
+  // One sent before the sleep and never answered, one held after it.
+  it("a change held after a sleep goes in after the one still unanswered from before it", async () => {
+    const hook = await start();
+    await happens(() => wifiOff(b.server));
+    await hook.run((h) => h.saveBookings(moveTo("a", "5")));
+    await pass(1000);
+    b.server.device("u2").change("bookings", "a", { deposit: 20 });
+    sleep(3 * HOUR);
+    expect(await hook.run((h) => h.saveBookings(moveTo("a", "6")))).toBe(false);
+    await happens(() => wifiOn(b.server));
+    await pass(30000);
+    expect([Object.values(stored("a").tables), stored("a").deposit, hook.now.parkedWrites]).toEqual([["6"], 20, []]);
+    expect(Object.values(stored("a").history).map((h) => h.action)).toEqual(["moved to 5", "moved to 6"]);
+  });
+
   // v19.3.0 (#2, Patryk): the form's own save, handed over as App does. Its form has long
   // closed when it meets what another device did to the same booking.
   it("an edit that waited keeps both devices' changes, and theirs where both changed one thing", async () => {

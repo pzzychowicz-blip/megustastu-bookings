@@ -103,6 +103,10 @@ const LOAD_TIMEOUT_MS = 15000;
 const LANDED=new WeakSet();
 // v18.4.8: and those told they never will (`onDiscarded`, lib/write-path.js).
 const DISCARDED=new WeakSet();
+// v19.3.0: which change was made first, by the function each is. A replay keeps it.
+const MADE={n:0,of:new WeakMap()};
+// …and is something in the queue that cannot go yet, a write already sent having no answer?
+function mustWait(unanswered,queue){return unanswered.current>0&&queue.current.length>0;}
 
 export function usePersistence({ autoOptimizer, today, nowMins }){
   const [bookings, setBookings] = useState([]);
@@ -235,6 +239,15 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // re-running them on fresh data is safe. Value-form / silent writes (the auto
   // effects) never queue; replaying a precomputed stale array would re-write stale data.
   const pendingRetriesRef=useRef([]);
+  // v19.3.0: a queued write waits until every write this page has sent has its answer
+  // (`unansweredRef` counts them), and the queue goes in the order the changes were made
+  // (`MADE`). Each change to a party stands on the one before, so another device's change
+  // to that party has the server refuse them all, one answer at a time. A replay made
+  // between two of those answers stood on what was still on its way, a row nobody else
+  // had. It was refused for that, and so were the next, until all of them were parked: a
+  // note and a seat made offline, a deposit added elsewhere, "Couldn't save 2" (measured in
+  // a browser on the emulator).
+  const unansweredRef=useRef(0);
   // v17.16.9 (CT-2A-07): where a write goes once its automatic retries are spent.
   //
   // It used to go nowhere — `drainPending`'s give-up branch set a banner naming
@@ -316,9 +329,11 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     items.forEach(function(it){tellDiscarded(it.report,LANDED,DISCARDED);forgetUnsent(it.kept,false);it.free();});
   }
   function clearStale(){
-    staleRef.current=false;
     lastBeatRef.current=Date.now();
     resyncInFlightRef.current=false;
+    // v19.3.0: still shut, so that what is changed meanwhile is held too and goes in after.
+    if(mustWait(unansweredRef,pendingRetriesRef)) return;
+    staleRef.current=false;
     setResyncing(false);
   }
   // v15.6.0: replay any held/blocked user writes (function-form, non-silent) on top of
@@ -330,8 +345,8 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // the still-set stale gate. Each replay carries its try count; past the cap we
   // surface a single red error instead of looping forever (v15.4.0 contract).
   function drainPending(){
-    const queue=pendingRetriesRef.current;
-    if(!queue.length) return;
+    if(!pendingRetriesRef.current.length||mustWait(unansweredRef,pendingRetriesRef)) return;   // the last answer calls again
+    const queue=pendingRetriesRef.current.slice().sort(function(a,b){return MADE.of.get(a.fn)-MADE.of.get(b.fn);});
     pendingRetriesRef.current=[];
     // v18.4.6: a replay its caller refuses (`replayOutcome`) is dropped and
     // SAID, in the red banner, which stays until dismissed. The mirror is
@@ -477,6 +492,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   //   keep: false         not kept, as a write with `via` never is
   function saveBookings(next,isSilent,report,tryN,carriedLabel,kept){
     tryN=tryN||0;
+    if(!tryN&&typeof next==="function") MADE.of.set(next,++MADE.n);
     const again=!!(report&&report.kept);       // what a page that has gone left behind
     if(!kept&&again) kept=report.kept;
     // On the device, as the rows this attempt changes. A write the app makes by itself is
@@ -625,10 +641,17 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
       const safe=keep(prev,computed,label);
       const sent=report&&report.via?report.via("bookings",patch):update(ref(db,"bookings"),patch);
       if(!safe) trackLoose(sent);
+      // One over an approver's connection is not in what this one reads, so nothing waits for it.
+      let open=!(report&&report.via);
+      if(open) unansweredRef.current++;
+      function answered(){ if(open){open=false;unansweredRef.current--;} }
       sent.then(function(){
+        answered();
         emitActivity(bookingWriteEntries(prev,computed,{auto:isSilent===true}));
         landed();
+        if(pendingRetriesRef.current.length&&!unansweredRef.current) markStale();   // refused before it, and waiting for this
       }).catch(function(err){
+        answered();
         // v17.16.13: the error is TAKEN now. This catch used to discard it and
         // hard-code "stale per-booking revision", which is one of at least four
         // things PERMISSION_DENIED can mean here — see describeWriteError.

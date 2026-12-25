@@ -106,7 +106,8 @@ describe("the waitlist", () => {
 
   it("drops the parties of days gone by, by itself and in silence", async () => {
     const hook = await start([party("Old", { date: "2027-01-14" }), party("Ana"), party("Later", { date: "2027-01-16" })]);
-    expect([names(hook), stored(), mine(), warn.mock.calls]).toEqual([["Ana", "Later"], ["Ana", "Later"], [true], []]);
+    // The list is heard a moment before its number, so the first try is refused.
+    expect([names(hook), stored(), mine(), warn.mock.calls]).toEqual([["Ana", "Later"], ["Ana", "Later"], [false, true], []]);
     expect(b.logged.every((e) => e.auto === true)).toBe(true);
   });
 });

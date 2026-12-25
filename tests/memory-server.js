@@ -9,6 +9,8 @@
 // What a test can turn:
 //   latency                    ms each way. Raise it for an answer that comes late; with
 //                              `goDown()` before it arrives, for one that never does
+//   gap                        ms between two things it says, never 0: a socket hands them over
+//                              one by one, and the page acts on the first before it hears the next
 //   goDown() / comeBack()      the connection. The SDK reconnects by itself, as on a
 //                              device: `online()` in tests/memory-db.js is the quick way
 //   refuse = (paths) => bool   refuse a write the rules would allow
@@ -35,6 +37,7 @@ export class MemoryServer {
     this.auth = auth;          // who the device under test is signed in as, or null
     this.tree = null;
     this.latency = 10;
+    this.gap = 1;
     this.skew = 0;
     this.up = true;
     this.refuse = null;
@@ -82,7 +85,7 @@ export class MemoryServer {
   // In order, whatever `latency` was changed to in between.
   tell(socket, message) {
     const text = JSON.stringify(message);
-    socket.nextAt = Math.max(socket.nextAt, Date.now() + this.latency);
+    socket.nextAt = Math.max(socket.nextAt + this.gap, Date.now() + this.latency);
     setTimeout(() => { if (this.sockets.has(socket)) socket.onmessage?.({ data: text }); }, socket.nextAt - Date.now());
   }
 

@@ -124,7 +124,7 @@ describe("the layout", () => {
       const id = "a" + String.fromCharCode(c) + "b";
       if (barredInTableId(id)) barred.push(id[1]);
       try { await hook.run((h) => h.saveLayout({ ...asItWas, tables: asItWas.tables.concat([{ id, capacity: 2, zone: "indoor" }]) })); } catch { thrown.push(id[1]); }
-      await pass(20);
+      await pass(30);   // answered, or the next one waits its turn and throws nothing here
     }
     expect(barred).toEqual(thrown.concat(["|"]));
     expect(barred.join("")).toBe("#$./[]|");

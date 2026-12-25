@@ -279,6 +279,7 @@ describe("a reminder that is due", () => {
       reminderFires: { [old]: { status: "done", at: 5 }, [KEY]: { status: "done", at: 5 } }, reminderFiresRev: 8,
     });
     await pass(5 * MIN);
-    expect([due(hook), Object.keys(b.server.read("reminderFires")), mine()]).toEqual([[], [KEY], ["took reminderFires"]]);
+    // The list is heard a moment before its number, so the first try is refused.
+    expect([due(hook), Object.keys(b.server.read("reminderFires")), mine()]).toEqual([[], [KEY], ["refused reminderFires", "took reminderFires"]]);
   });
 });

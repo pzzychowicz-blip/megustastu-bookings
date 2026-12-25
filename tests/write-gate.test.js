@@ -50,7 +50,7 @@ const HOOK = stripComments(
 // The write and the queue around it. `resync` is lifted too, so a held write can be
 // followed all the way to the server rather than stopping at a stub.
 const LIFTED_NAMES = [
-  "enqueue", "syncParked", "retryParked", "discardParked", "clearStale", "drainPending",
+  "enqueue", "syncParked", "retryParked", "discardParked", "mustWait", "clearStale", "drainPending",
   "resync", "markStale", "gapTrip", "saveBookings", "saveBlocks",
 ];
 const LIFTED = LIFTED_NAMES.map((n) => liftFunction(HOOK, n));
@@ -117,6 +117,7 @@ function harness(o = {}) {
     blocksRevRef: { current: 7 },
     arrayShapeRef: { current: on.has("array-shape") },
     pendingRetriesRef: { current: [] },
+    unansweredRef: { current: 0 },
     parkedRef: { current: [] },
     aliveRef: { current: true },
   };
@@ -124,6 +125,7 @@ function harness(o = {}) {
     LANDED: new WeakSet(),
     setTimeout,
     DISCARDED: new WeakSet(),
+    MADE: { n: 0, of: new WeakMap() },
     db: "db",
     console: { warn: (msg) => log.push("warn: " + msg) },
     ref: (db, path) => path,

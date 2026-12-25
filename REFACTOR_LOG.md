@@ -3127,3 +3127,17 @@ field being typed in to 8px under the top of the part that scrolls. On a phone t
 (`afreshSaid`).
 
 *Gate (commit 76):* main entry 622.17 kB / 192.67 kB gz, 6622 tests, lint ✖ 58 (0 errors), check:style OK.
+
+#### After the pull request opened (session 9)
+
+**Commit 77 — several changes to one party made offline all go in.** Older than this version, and in the way of what #1 promises. Found while
+measuring commit 78. With no connection a note was put on a party and the party seated, and another device added a deposit to it. Back online
+neither went in: "Couldn't save 2 … have been undone", in a real browser on the emulator. One change alone was merged as it should be.
+- Each change stands on the one before, so the server refuses them all, one answer at a time. The first was tried again as soon as its own answer
+  came, on a list that still held the others: on a row only this device had. So was each one after it, three times over, and then all were parked.
+- **A refused change waits until everything sent has its answer** (`unansweredRef`, `mustWait`), and the queue goes in the order the changes were
+  made (`MADE`), one held after a sleep behind one sent before it. The gate stays shut meanwhile, so a tap in between is held behind them too.
+- The tests' own server gave all its answers in one instant, which hid this. It says one thing at a time now (`gap`), and the new tests fail
+  without the fix. In the browser: note, seat and deposit all stored, nothing left on the device, no card.
+
+*Gate (commit 77):* main entry 622.53 kB / 192.82 kB gz, 6625 tests, lint ✖ 58 (0 errors), check:style OK.
