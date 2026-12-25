@@ -3603,7 +3603,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // since. It is asked of the day on screen before anything is written, and answers again
   // for the list the write found, which can be a frame newer.
   function undoLastAction(){
-    const plan=planUndo({info:undoInfo,getUser:getUser,nowMins:nowMins});
+    const plan=planUndo({info:undoInfo,getUser:getUser,today:today,nowMins:nowMins});
     if(!plan) return;
     plan.transform(bookings);
     const ok=!plan.refusal()&&saveBookings(plan.transform,false,plan.report);

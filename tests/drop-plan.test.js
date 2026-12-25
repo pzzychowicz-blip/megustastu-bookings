@@ -753,7 +753,7 @@ describe("planRetime: a block dragged to another time", () => {
     const snaps = undoSnapshots(list, post);
     expect(snaps.map((b) => b.id)).toContain("a");
     expect(snaps.map((b) => b.id)).toContain("b");
-    const back = planUndo({ info: { snapshots: snaps, primaryId: "a", kind: "move" }, getUser: () => "u@x", nowMins: 600, stamp }).transform(post);
+    const back = planUndo({ info: { snapshots: snaps, primaryId: "a", kind: "move" }, getUser: () => "u@x", today: TODAY, nowMins: 600, stamp }).transform(post);
     expect(byId(back, "a")).toMatchObject({ time: "19:00", scheduledTime: "19:00", tables: ["3"] });
     expect(byId(back, "a").history).toEqual([{ action: "move undone", by: "u@x" }]);
     // (rows written by hand here lack the flags a stored one has, and the pass writes them)

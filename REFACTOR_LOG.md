@@ -3056,3 +3056,9 @@ a minute for what a closed one left, and reads the device's list afresh. Done be
 saying so, it no longer knew the change by the time it heard, and went on waiting for it.
 
 *Gate (commit 68):* main entry 620.08 kB / 191.83 kB gz, 6596 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 69 — Undo takes the date with the minutes.** What v19.2.1 had left to this version, with the reminders of commit 61. Undo read the date
+itself. In the first seconds after midnight on a night that closes later, a seated party's length read as changed by somebody else, and
+Undo said "Changed again since then, can't undo". `planUndo` is handed both, from one reading.
+
+*Gate (commit 69):* main entry 620.09 kB / 191.83 kB gz, 6597 tests, lint ✖ 58 (0 errors), check:style OK.

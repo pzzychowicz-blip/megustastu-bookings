@@ -375,7 +375,7 @@ describe("offline", () => {
     const before = hook.now.bookings, line = histEntry("moved to 5", "me@mgt.test");
     await hook.run((h) => h.saveBookings((prev) => prev.map((x) => (x.id === "a" ? { ...x, tables: ["5"], _locked: true, history: x.history.concat([line]) } : x))));
     await pass(100);
-    const plan = planUndo({ info: { snapshots: undoSnapshots(before, hook.now.bookings), primaryId: "a", kind: "move" }, getUser: () => "me@mgt.test", nowMins: SIX });
+    const plan = planUndo({ info: { snapshots: undoSnapshots(before, hook.now.bookings), primaryId: "a", kind: "move" }, getUser: () => "me@mgt.test", today: FRI, nowMins: SIX });
     await happens(() => wifiOff(b.server));
     await hook.run((h) => h.saveBookings(plan.transform, false, plan.report));
     expect([hook.now.bookings.find((x) => x.id === "a").tables, plan.refusal()]).toEqual([["3"], ""]);

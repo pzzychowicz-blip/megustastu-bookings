@@ -8,7 +8,7 @@
 // its refusal, the confirm and the form it closes, the flash, the undo pill's
 // timer and the date it navigates to.
 //
-// `todayStr()` is read inside the undo's transform, when the write runs.
+// The date and the minutes are handed in as one reading (`useNowMins`, v19.3.0).
 import { bookingsAfterAction, syncLiveDurations, undoValue, histEntry as defaultHistEntry, linesBeside, BROUGHT_BACK, countLabel, optimizerActiveFor } from "./booking-logic.js";
 import { BOOKING_FIELDS, sanitize } from "./booking-fields.js";
 import { memoByPrev } from "./booking-save.js";
@@ -18,7 +18,6 @@ import { UNDO_CONFLICT } from "./settings-undo.js";
 import { rehomeGuestTags, matchesIdentity, anonymizeBooking } from "./customers.js";
 import { rulesOfCustomer } from "./recurring.js";
 import { voucherHeld } from "./vouchers.js";
-import { todayStr } from "./day.js";
 
 // ── What the two confirms say ───────────────────────────────────────────────
 // v18.14.0 (correction 21, Patryk): these were fixed sentences, and two of their
@@ -255,7 +254,7 @@ function lateWords(stuck){
 // created since the action now collides, the v15.6.1 reconciliation effect
 // resolves it — the same path that handles offline merges.
 //
-// ctx: {info, getUser, nowMins, stamp?}  (`getUser` is asked only when there
+// ctx: {info, getUser, today, nowMins, stamp?}  (`getUser` is asked only when there
 //      is something to undo, as it was)
 // → null            nothing to undo
 // → {transform}     the list with the action taken back, or the list itself when it
@@ -265,14 +264,13 @@ function lateWords(stuck){
 //    report         `saveBookings`': an Undo that waited is asked again, of newer data
 const UNDO_NOTES={delete:BROUGHT_BACK,edit:"edit undone",move:"move undone",assign:"table change undone"};
 export function planUndo(ctx){
-  const info=ctx.info,nowMins=ctx.nowMins;
+  const info=ctx.info,today=ctx.today,nowMins=ctx.nowMins;
   const histEntry=ctx.stamp||defaultHistEntry;
   if(!info||!info.snapshots||!info.snapshots.length) return null;
   const user=ctx.getUser();
   const note=UNDO_NOTES[info.kind]||"cancellation undone";
   const first=info.snapshots.find(function(s){return s.id===info.primaryId;})||info.snapshots[0];
   const run=memoByPrev(function(prev){
-    const today=todayStr();
     const live=function(b){return syncLiveDurations([b],today,nowMins)[0];};
     // Only the booking the user acted on gets a history entry — the others
     // were moved by the optimizer, not by a user action, and the original

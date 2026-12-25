@@ -276,7 +276,7 @@ describe("bookingWriteEntries", () => {
     const undone = (after, kind) => planUndo({
       info: { kind, primaryId: "b1", snapshots: before.map((b) => ({ id: b.id, before: b, after: after.find((x) => x.id === b.id) || null }))
         .filter((s) => s.before !== s.after) },
-      getUser: () => "ana@x", nowMins: 18 * 60, stamp: (action, by) => ({ at: "2026-09-01T18:30:00.000Z", by, action }),
+      getUser: () => "ana@x", today: "2026-09-01", nowMins: 18 * 60, stamp: (action, by) => ({ at: "2026-09-01T18:30:00.000Z", by, action }),
     }).transform(after);
     const acted = (change, action) => [bk(Object.assign({}, change, { history: past.concat([line(action, "20")]) })), before[1]];
 

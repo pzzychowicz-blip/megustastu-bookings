@@ -15,6 +15,7 @@ import { BOOKING_FIELDS, isNoShow } from "../src/lib/booking-fields.js";
 import { UNDO_CONFLICT } from "../src/lib/settings-undo.js";
 import { planReshuffle } from "../src/lib/manual-assign.js";
 import { guestTagMap, guestTagsOf } from "../src/lib/customers.js";
+import { setHourExceptions } from "../src/lib/constants.js";
 import { sanitizeVoucher } from "../src/lib/vouchers.js";
 import { todayStr, addDays } from "../src/lib/day.js";
 import { appCode } from "./app-source.js";
@@ -123,7 +124,7 @@ describe("planDelete", () => {
 describe("planUndo", () => {
   const asked = [];
   const undo = (info, more) => planUndo(Object.assign(
-    { info, getUser: () => { asked.push("user"); return "u@x"; }, nowMins: 20 * 60, stamp }, more || {}));
+    { info, getUser: () => { asked.push("user"); return "u@x"; }, today: TODAY, nowMins: 20 * 60, stamp }, more || {}));
 
   it("nothing pending is nothing to do, and the user is not asked for", () => {
     asked.length = 0;
@@ -218,7 +219,7 @@ describe("an Undo, and what another device has done since", () => {
   function undone({ list, act, since, primary = "a", kind = "move", nowMins = NOW }) {
     const post = act(list);
     const now = since ? since(post) : post;
-    const plan = planUndo({ info: { snapshots: undoSnapshots(list, post), primaryId: primary, kind }, getUser: () => ME, nowMins, stamp });
+    const plan = planUndo({ info: { snapshots: undoSnapshots(list, post), primaryId: primary, kind }, getUser: () => ME, today: todayStr(), nowMins, stamp });
     const back = plan.transform(now);
     return { now, back, plan, said: plan.refusal(), a: byId(back, "a"), b: byId(back, "b") };
   }
@@ -327,7 +328,7 @@ describe("an Undo, and what another device has done since", () => {
   it("one that waited for the connection asks again, and the strip names who is in the way", () => {
     const late = (since) => {
       const post = moved(two());
-      const plan = planUndo({ info: { snapshots: undoSnapshots(two(), post), primaryId: "a", kind: "move" }, getUser: () => ME, nowMins: NOW, stamp });
+      const plan = planUndo({ info: { snapshots: undoSnapshots(two(), post), primaryId: "a", kind: "move" }, getUser: () => ME, today: todayStr(), nowMins: NOW, stamp });
       plan.transform(post);
       return plan.report.replayRefusal(since(post));
     };
@@ -342,7 +343,7 @@ describe("an Undo, and what another device has done since", () => {
     function press({ onScreen, found, held }) {
       const list = two(), post = moved(list), did = [];
       const env = {
-        undoInfo: { snapshots: undoSnapshots(list, post), primaryId: "a", kind: "move" }, getUser: () => ME, nowMins: NOW,
+        undoInfo: { snapshots: undoSnapshots(list, post), primaryId: "a", kind: "move" }, getUser: () => ME, today: todayStr(), nowMins: NOW,
         bookings: onScreen ? onScreen(post) : post,
         saveBookings: (next, silent, report) => { next(found ? found(post) : env.bookings); did.push(["save", silent, Object.keys(report)]); return !held; },
         dropUndo: () => did.push("pill down"), flashDragMsg: (t) => did.push(t), setViewDate: (d) => did.push(["day", d]),
@@ -391,7 +392,7 @@ describe("a Reshuffle, undone", () => {
     const move = withUndoDelta(plan.transform, (prev, post) => undoSnapshots(syncLiveDurations(prev, TODAY, nowMins), post));
     const post = move.transform(list);
     const delta = move.delta();
-    const undo = planUndo({ info: delta.length ? { snapshots: delta, primaryId: null, kind: "reshuffle" } : null, getUser: () => "u@x", nowMins, stamp });
+    const undo = planUndo({ info: delta.length ? { snapshots: delta, primaryId: null, kind: "reshuffle" } : null, getUser: () => "u@x", today: todayStr(), nowMins, stamp });
     return { plan, post, delta, back: undo ? undo.transform(post) : null, undo };
   }
   // Four parties a keep pass left where they were put: each moves on a fresh pass.
@@ -458,7 +459,7 @@ describe("a Reshuffle, undone", () => {
     // Meanwhile another device put b on table 11 by hand and locked it.
     const fresh = list.map((b) => (b.id === "b" ? Object.assign({}, b, { tables: ["11"], _manual: true, _locked: true }) : b));
     const post = move.transform(fresh);
-    const back = planUndo({ info: { snapshots: move.delta(), primaryId: null, kind: "reshuffle" }, getUser: () => "u@x", nowMins: NOW, stamp }).transform(post);
+    const back = planUndo({ info: { snapshots: move.delta(), primaryId: null, kind: "reshuffle" }, getUser: () => "u@x", today: todayStr(), nowMins: NOW, stamp }).transform(post);
     expect(asMap(back)).toEqual(asMap(fresh));
   });
 });
@@ -611,9 +612,23 @@ describe("the wiring", () => {
     expect(del("s", [standing]).skip).toEqual({ ruleId: "R", date: TODAY });
     expect(del("s", [bk("s", "20:00", ["3"], { recurringId: "R" })]).skip).toBe(null);
   });
+  // The date came from the clock and the minutes from the app, up to 15 seconds behind it: on
+  // a night that closes at one, 23:59 of the wrong day, and a visit's length read as changed.
+  it("an Undo pressed just after midnight, before the app's clock has ticked, is not refused", () => {
+    const EVE = "2027-01-15";
+    setHourExceptions({ [EVE]: { open: 13, close: 25, closed: false } });
+    vi.useFakeTimers({ now: new Date(2027, 0, 16, 0, 0, 5) });
+    try {
+      const was = sanitize({ ...bk("a", "22:00", ["3"], { status: "seated", duration: 118, originalDuration: 90, customDur: 118 }), date: EVE });
+      const left = { ...was, duration: 60, customDur: 60 }, grown = { ...left, duration: 119, customDur: 119 };
+      const plan = planUndo({ info: { snapshots: undoSnapshots([was], [left]), primaryId: "a", kind: "edit" }, getUser: () => "u@x", today: EVE, nowMins: 1439, stamp });
+      plan.transform([grown]);
+      expect(plan.refusal()).toBe("");
+    } finally { vi.useRealTimers(); setHourExceptions({}); }
+  });
   it("undoLastAction asks planUndo and never re-places the day", () => {
     const body = slice("functionundoLastAction(", "functionmanualAssign(");
-    expect(body).toContain("constplan=planUndo({info:undoInfo,getUser:getUser,nowMins:nowMins});");
+    expect(body).toContain("constplan=planUndo({info:undoInfo,getUser:getUser,today:today,nowMins:nowMins});");
     expect(body).not.toContain("bookingsAfterAction(");
   });
 });
