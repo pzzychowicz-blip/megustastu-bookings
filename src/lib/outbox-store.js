@@ -49,10 +49,14 @@ function listen() {
   listening = true;
   window.addEventListener("storage", function (ev) {
     if (ev.key !== null && ev.key.indexOf(KEY) !== 0) return;
-    if (ev.key === null) entries().clear();
+    if (ev.key === null) { entries().clear(); late.clear(); }
     else {
+      const id = ev.key.slice(KEY.length), was = entries().get(id);
       const e = ev.newValue ? parse(ev.newValue) : null;
-      if (e) entries().set(e.id, metaOf(e)); else entries().delete(ev.key.slice(KEY.length));
+      if (e) entries().set(e.id, metaOf(e)); else entries().delete(id);
+      // Sent or given up there: nothing here is waiting for it any more, and it is that
+      // window's to say so.
+      if (!e && was && !tapWaits(was.tap)) late.delete(was.tap);
     }
     changed();
   });
@@ -75,6 +79,7 @@ function write(e) {
   entries().set(e.id, metaOf(e));
   return true;
 }
+function tapWaits(t) { return Array.from(entries().values()).some(function (x) { return x.tap === t; }); }
 function remove(id) {
   try { window.localStorage.removeItem(KEY + id); } catch { /* it was never there */ }
   entries().delete(id);
@@ -119,9 +124,8 @@ export function forgetUnsent(id, landed) {
   remove(id);
   busy.delete(id); parked.delete(id);
   if (m && late.has(m.tap)) {
-    const more = Array.from(entries().values()).some(function (x) { return x.tap === m.tap; });
     if (!landed) late.delete(m.tap);
-    else if (!more) { late.delete(m.tap); gone++; }
+    else if (!tapWaits(m.tap)) { late.delete(m.tap); gone++; }
   }
   changed();
 }

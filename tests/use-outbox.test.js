@@ -252,6 +252,21 @@ describe("two windows", () => {
     request: async (name, fn) => { held.add(name); const r = fn(); if (name.startsWith("mgt-window:")) return new Promise(() => {}); const v = await r; held.delete(name); return v; },
     query: async () => ({ held: [...held].map((name) => ({ name })) }),
   };
+  it("each says what it sent itself: the other's change is not waited for once that has gone", async () => {
+    const hook = await offline();
+    const there = (value) => happens(() => {
+      if (value) localStorage.setItem("mgt-unsent:zz", value); else localStorage.removeItem("mgt-unsent:zz");
+      window.dispatchEvent(new StorageEvent("storage", { key: "mgt-unsent:zz", newValue: value }));
+    });
+    await there(JSON.stringify({ id: "zz", uid: "u1", by: "staff@test", win: "other", tap: "other1", at: 1, schema: SCHEMA, node: "waitlist", rows: [{ id: "w", base: null, mine: { id: "w" } }] }));
+    await hook.run((h) => h.P.saveBookings(change("a", { size: 6 }), false, { subject: "a" }));
+    expect([hook.now.O.unsent.n, hook.now.O.unsent.late]).toEqual([2, 2]);
+    await there(null);
+    expect([hook.now.O.unsent.n, hook.now.O.unsent.late]).toEqual([1, 1]);
+    await happens(() => wifiOn(b.server));
+    await pass(1500);
+    expect([stored("bookings/a").size, hook.now.O.sent, hook.now.O.unsent.late]).toEqual([6, 1, 0]);
+  });
   it("one leaves alone what the other is seeing through, and takes it over when that has gone", async () => {
     vi.stubGlobal("navigator", { ...navigator, locks });
     try {

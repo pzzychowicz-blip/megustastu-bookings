@@ -2885,3 +2885,9 @@ while it was on its way. Held after a sleep until the data is fresh, refused and
 counted as nothing, and closing the app lost it without a word. It counts now from the tap until it is sent, given up or refused for good.
 
 *Gate (commit 52):* main entry 618.45 kB / 191.22 kB gz, 6565 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 53 — two windows on one device: "Connected again" is said in both.** Offline, a window counts what waits on the whole device, the
+other window's changes too. When the other had sent its own, this one took it off the list and went on waiting for it, so "Connected again.
+1 change sent." never came here, then or after any later cut, until the page was opened again.
+
+*Gate (commit 53):* main entry 618.53 kB / 191.24 kB gz, 6566 tests, browser flows 17, lint ✖ 58 (0 errors), check:style OK.
