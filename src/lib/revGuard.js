@@ -122,9 +122,10 @@ export function attachRev(path, revRef){
 // the last one heard. The listener does not do it where the other device's write had the
 // same number as ours: to the SDK nothing changed, and the next change was refused as well.
 //
-// And where the other device had made the very same change, nothing is drawn back either: the
-// screen kept the waiting value and the database never had it (12 on a stepper, 11 stored).
-// The waiting one was made on what is stored there, then, so it goes, with the next number.
+// And a refusal that draws nothing back is none: what is stored is what was sent, another
+// device's same change or our own whose answer was lost. It said "please redo the change",
+// and a switch tapped again was off again. The waiting one, made on it, goes with the next
+// number (it stayed on the screen alone: 12 on a stepper, 11 stored).
 let outDb = null;
 let out = {};                  // path → {rev, sent, next}: the write on its way, and the one waiting
 function onItsWay(path) {
@@ -136,21 +137,20 @@ function afterTheLast(path, value, rev, revRef, send) {
   if (before && before.next) { before.next.value = value; return before.next.sent; }
   const job = { value: value, rev: rev, next: null };
   const go = function () {
+    if (before) job.rev = before.rev + 1;
     out[path] = job;
     let sent;
     // A key or a value Firebase has no place for throws here, before anything is sent.
     try { sent = send(job.value, job.rev); }
     catch (err) { delete out[path]; revRef.current = heard[path] || 0; throw err; }
-    job.drawn = drawn[path];     // the SDK has told the listeners of it by now
-    return sent;
-  };
-  const goAnyway = function (err) {
-    if (before.drawn === undefined || before.drawn !== drawn[path]) throw err;
-    job.rev = revRef.current = (heard[path] || 0) + 1;
-    return go();
+    const mine = drawn[path];     // the SDK has told the listeners of it by now
+    return sent.catch(function (err) {
+      if (mine === undefined || mine !== drawn[path]) throw err;
+      job.rev = heard[path] || 0;
+    });
   };
   if (before) before.next = job;
-  job.sent = before ? before.sent.then(go, goAnyway) : go();
+  job.sent = before ? before.sent.then(go) : go();
   job.sent.then(function () { if (out[path] === job && !job.next) delete out[path]; },
     function () {
       if (out[path] === job) delete out[path];

@@ -90,6 +90,20 @@ describe("writing a reminder", () => {
     expect([mine(), warn.mock.calls]).toEqual([["refused reminders"], [[expect.stringMatching(/redo the change/)]]]);
   });
 
+  // "Please redo the change", over a switch that is as it was asked: redone, it is off again.
+  it("the very same change on two devices at once is stored, and nobody is asked to make it again", async () => {
+    const hook = await start({ reminders: [daily("bins", { active: false })], remindersRev: 3 });
+    b.server.latency = 300;
+    b.server.device("u2").update("", { reminders: [daily("bins", { active: true })], remindersRev: 4 });
+    await hook.run((h) => h.toggleReminderActive("bins"));
+    await pass(3000);
+    expect([mine(), stored().map((r) => r.active), hook.now.reminders.map((r) => r.active)]).toEqual([["refused reminders"], [true], [true]]);
+    expect([warn.mock.calls, b.logged.length]).toEqual([[], 1]);
+    await hook.run((h) => h.toggleReminderActive("bins"));
+    await pass(3000);
+    expect([stored().map((r) => r.active), b.server.read("remindersRev")]).toEqual([[false], 5]);
+  });
+
   it("before they have been read is refused, said, and answered with nothing", async () => {
     b.server.seed({ reminders: [daily("bins")], remindersRev: 3 });
     warn.mockClear();

@@ -3027,3 +3027,10 @@ else, and gone with a reload. The box says which character it is, in the words i
 saves a table with each character of a keyboard in its name on the real SDK, and the two agree on every one.
 
 *Gate (commit 64):* main entry 619.64 kB / 191.69 kB gz, 6588 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 65 — nobody is asked to redo a change that is stored.** Older than this version. Two devices make the very same change at once and
+the second is refused for its number, though what is stored is what it asked for. It said "Couldn't save … please redo the change", and a
+reminder switched on again is off. The SDK draws nothing back then, which is how commit 59 already knew it for the waiting change: such a
+refusal counts as stored now, with its line in the activity log. The same goes for a change of our own whose answer was lost on the way.
+
+*Gate (commit 65):* main entry 619.63 kB / 191.68 kB gz, 6589 tests, lint ✖ 58 (0 errors), check:style OK.
