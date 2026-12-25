@@ -3169,3 +3169,11 @@ Only the date was held back. The day, the hour and the tables of a party that ha
 of which failed.
 
 *Gate (commit 80):* main entry 623.13 kB / 193.02 kB gz, 6668 tests, lint ✖ 58 (0 errors), check:style OK.
+
+**Commit 81 — a browser flow for commit 77.** Two changes to one party made offline and one on another device meanwhile, through the real form, the
+real card and a real socket, which is where the fault showed. It fails on the old code. Also tried in the browser with real drags, on two devices:
+the three cases of commit 79, the last with the app closed in between, and the new hour of commit 80. The parties stand where they should, and the
+strip says "The move of Ariadna Puig, 18:00 was not saved: it has been seated since." and "…: tables stayed 3, because ben changed them too. Your 4
+was not saved."
+
+*After commit 81:* browser flows 20, rules 376.

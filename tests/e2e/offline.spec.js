@@ -53,6 +53,28 @@ test("an edit made offline goes in beside what another device did meanwhile", as
   expect(await place.read("bookings/a")).toMatchObject({ status: "seated", notes: "Cake at ten", tables: ["3"] });
 });
 
+// The server refuses both, one answer after the other, and each was tried again too soon.
+test("two changes to one party made offline, and one on another device meanwhile: all three stand", async ({ place, device }) => {
+  await place.seed({ bookings: { a: party("a", "Ariadna Puig", { time: "18:00", tables: ["3"] }) } });
+  const page = await device(), other = await device("ben");
+  const write = async (p, label, text) => {
+    await block(p, "Ariadna Puig").click();
+    const form = dialog(p, "Edit booking");
+    await form.getByLabel(label).fill(text);
+    await form.getByRole("button", { name: "Save booking" }).click();
+    await expect(form).toHaveCount(0);
+  };
+  await cut(page);
+  await write(page, "Notes", "Cake at ten");
+  await setStatus(page, "Ariadna Puig", "seated");
+  await write(other, "Deposit", "20");
+  await expect.poll(async () => (await place.read("bookings/a")).deposit).toBe(20);
+  await page.line.mend();
+  await expect(message(page, "Connected again. 2 changes sent.")).toBeVisible();
+  expect(await place.read("bookings/a")).toMatchObject({ status: "seated", notes: "Cake at ten", deposit: 20 });
+  await expect(page.getByText(/Couldn't save/)).toHaveCount(0);
+});
+
 // Each window holds a Web Lock for as long as it lives, which the hook tests can only
 // stand in for: here they are the browser's own. The second window has the connection the
 // first has lost, so it could send the change at any moment, and may only once it is alone.
