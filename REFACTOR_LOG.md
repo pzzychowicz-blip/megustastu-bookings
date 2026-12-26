@@ -3239,7 +3239,7 @@ all 150 cases end the same in an open app and a closed one.
 wifi back within its ten seconds, the strip said that the booking was not deleted, beside a pill saying that it was. The pill now leaves with
 the refusal (`withdrawUndo`, from the report's `onDiscarded`), for a delete, a cancel and an edit, and never one that has replaced it. A move
 had no such pill: its Undo comes with the landing. The 45 recorded saves of `tests/save-path.test.js` name the new key, and nothing else in
-them moved. A WhatsApp request to cancel stays marked as handled where the cancel does not go in, as where the app was closed.
+them moved.
 
 **Commit 6 — in a real browser, and in any order.** `tests/e2e/late-taps.spec.js`: two tablets signed in to one restaurant on Firebase's
 emulators, one with its connection cut. "No show" and Delete pressed on that one, and the party seated on the other, end with her at her table
@@ -3259,6 +3259,9 @@ with the voucher 20 € short, and nothing on screen could give it back.
 - **A voucher given back waits for the landing**, as its comment had said all along, and stays spent where the visit stays completed.
 - The question is `moneyAfter` (`lib/voucher-settle.js`), asked by a status tap, Cancel, Delete and the form (`withMoney`). It is kept with the
   change on the device, so an app closed in between ends the same. `tests/late-money.test.js` runs App's own functions on the real hooks, both ways.
+
+**Commit 10 — a guest's request to cancel** (/code-review). It was marked as handled at the tap, whatever became of the cancel, so a party that
+stayed seated left a request nobody would look at again. It is marked once the booking is cancelled, by a later page too (`followBooking`).
 
 *Gate (2026-12-26, on `d1f2a463`): build, main entry 625.25 kB / 193.64 kB gz (v19.3.0: 623.41 / 193.09) · 7,002 tests (6,673) · lint 0 errors,
 58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 of 23 (20), and the three new ones 12 times each. Every line that decides

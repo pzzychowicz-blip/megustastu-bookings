@@ -2632,8 +2632,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function deleteReport(id,more){return withMoney(Object.assign({subject:id,replayRefusal:deleteRefusal(id,bookings)},more),function(){return null;});}
   // What the landing of a booking sets off. `after` is what its save kept beside it: a new
   // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
-  // then `row` is the booking {before, after} the write; `money` hangs on a
-  // change that an earlier page's entry can lose, so it reads that off `row`. Each step does nothing the second
+  // then `row` is the booking {before, after} the write; `cancelled` and `money` hang on a
+  // change that an earlier page's entry can lose, so they read it off `row`. Each step does nothing the second
   // time, because the server can have taken a booking whose answer never arrived.
   function followBooking(after,row){
     if(after.rule&&!recurring.rules.some(function(r){return r.id===after.rule.id;})) addRule(after.rule);
@@ -2648,6 +2648,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // open), link it so the conversation shows the LinkedBookingCard.
       wa.linkBookingByPhone(after.id,after.phone);
     }
+    // A guest's request to cancel, in the chat, once the booking IS cancelled (v19.3.1).
+    if(after.cancelled&&(!row||row.after.status==="cancelled")) wa.autoHandleCancelIntent(after.cancelled);
     if(after.money) settleMoney(after.money,true,row?row.after.status:null);
     const said=after.moved&&row?draftMoved(row.after.id,movedSlot(row.before,row.after)):null;
     if(said) flashDragMsg(said.toast,said.good);
@@ -3567,9 +3569,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v17.4.0: the transform is memoised by `prev`, so the delta computed for
     // undo and the dispatched write share ONE optimizer pass.
     const post=plan.transform(bookings);
+    const after={cancelled:id};
     let pill=null;
-    const ok=saveBookings(plan.transform,false,statusReport(id,"cancelled",{onDiscarded:function(){withdrawUndo(pill);}}));
-    wa.autoHandleCancelIntent(id); // a pending WA cancel-intent banner on this booking's conversation auto-handles
+    const ok=saveBookings(plan.transform,false,statusReport(id,"cancelled",{after:after,onLanded:function(){followBooking(after);},onDiscarded:function(){withdrawUndo(pill);}}));
     setConfirmCancel(null);
     if(ok){
       flash(movedOthers(bookings,post,[id])?null:"saved");   // v18.17.0 (I), as the delete

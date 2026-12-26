@@ -351,9 +351,9 @@ describe("BookingApp's three functions are the gate, the plan and the side effec
     expect(body).toContain("if(plan.voucherBack){\nsetConfirmCancel(null);\nsetVoucherBack(plan.voucherBack);\nreturnfalse;\n}");
     expect(body).toContain([
       "constpost=plan.transform(bookings);",
+      "constafter={cancelled:id};",
       "letpill=null;",
-      'constok=saveBookings(plan.transform,false,statusReport(id,"cancelled",{onDiscarded:function(){withdrawUndo(pill);}}));',
-      "wa.autoHandleCancelIntent(id);",
+      'constok=saveBookings(plan.transform,false,statusReport(id,"cancelled",{after:after,onLanded:function(){followBooking(after);},onDiscarded:function(){withdrawUndo(pill);}}));',
       "setConfirmCancel(null);",
       "if(ok){",
       'flash(movedOthers(bookings,post,[id])?null:"saved");',

@@ -2,7 +2,8 @@
 // tests/late-money.test.js — v19.3.1
 //
 // A booking change made with no connection can be refused when it is sent: another device got
-// there first. What hung on it must hear so: the gift voucher's money. App's own functions, lifted, on the real saving hooks, with the
+// there first. What hung on it must hear so: the gift voucher's money, and the mark on a
+// guest's request to cancel. App's own functions, lifted, on the real saving hooks, with the
 // app left open and with it closed in between.
 import { describe, it, expect, vi } from "vitest";
 import { wifiOff, wifiOn } from "./memory-db.js";
@@ -102,6 +103,11 @@ describe.each([["left open", false], ["closed and opened again", true]])("the ap
   });
   it("deleted here, changed there: she is still completed, and her voucher still spent", async () => {
     expect(await late("completed", back("delete"), { deposit: 50 }, closed)).toMatchObject({ is: "completed", left: 30, said: expect.stringContaining("was not deleted") });
+  });
+  it("a guest's request to cancel is handled once the booking is cancelled, and not where it stays", async () => {
+    const cancel = (app) => app.doCancelBooking("a", false);
+    expect(await late("confirmed", cancel, undefined, closed)).toMatchObject({ is: "cancelled", chats: ["a"] });
+    expect(await late("confirmed", cancel, { status: "seated" }, closed)).toMatchObject({ is: "seated", chats: [] });
   });
 });
 

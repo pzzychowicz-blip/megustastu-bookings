@@ -230,7 +230,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // transform, so each is told apart by the line beside the call.
     ["a status change", /saveBookings\(plan\.transform,false,statusReport\(id,status\)\);\s+if\(ok&&plan\.flashes\)/],
     ["the voucher carry", "saveBookings(carryTransform(c,getUser(),histEntry),false,goneReport(c.to));"],
-    ["cancel and no-show", /const post=plan\.transform\(bookings\);\s+let pill=null;\s+const ok=saveBookings\(plan\.transform,false,statusReport\(id,"cancelled",\{onDiscarded:function\(\)\{withdrawUndo\(pill\);\}\}\)\);\s+wa\.autoHandleCancelIntent/],
+    ["cancel and no-show", /const post=plan\.transform\(bookings\);\s+const after=\{cancelled:id\};\s+let pill=null;\s+const ok=saveBookings\(plan\.transform,false,statusReport\(id,"cancelled",\{after:after,onLanded:function\(\)\{followBooking\(after\);\},onDiscarded:function\(\)\{withdrawUndo\(pill\);\}\}\)\);/],
     ["manual assign", 'saveMove(plan.transform,bookingId,"assign",plan.done,'],
   ];
   WITH.forEach(([what, code]) => it(what, () => (
