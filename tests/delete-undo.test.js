@@ -576,14 +576,14 @@ describe("the wiring", () => {
     const body = slice("functiondelBooking(", "constanyModal");
     expect(body.startsWith('functiondelBooking(id){if(deleteRefused(id,"delBooking"))returnfalse;')).toBe(true);
     const skipAt = body.indexOf("constokSkip=addSkipDate(plan.skip.ruleId,plan.skip.date,true,via||undefined);");
-    const saveAt = body.indexOf("constok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){");
+    const saveAt = body.indexOf("constok=move?saveBookings(move.transform,false,deleteReport(id,{via:via,onLanded:function(){");
     expect(skipAt).toBeGreaterThan(-1);
     expect(saveAt).toBeGreaterThan(skipAt);
     expect(body.slice(skipAt, saveAt)).toContain("if(!okSkip){setWriteWarning(");
     // A person holding the right writes exactly what they did before phase 10.
-    expect(body).toContain("}}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);");
+    expect(body).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,onDiscarded:function(){withdrawUndo(pill);}}));setConfirmDel(null);");
     // v18.17.0 (I): the toast claims a reshuffle only when the pass moved somebody else.
-    expect(body).toContain('functiondone(moved,delta){flash(moved?null:"saved");armUndo(delta,id,"delete",false);}');
+    expect(body).toContain('functiondone(moved,delta){flash(moved?null:"saved");pill=armUndo(delta,id,"delete",false);}');
     expect(body).toContain("if(ok&&!via)done(movedOthers(bookings,postDel,[id]),undoDelta(bookings,postDel));");
     expect(body).not.toContain("rehomeGuestTags(");
     expect(body).not.toContain("bookingsAfterAction(");
@@ -600,7 +600,7 @@ describe("the wiring", () => {
     expect(body).toContain("if(plan.skip&&(via||marks)){");
     expect(body.indexOf("constvia=")).toBeLessThan(body.indexOf("addSkipDate("));
     expect(body).toContain("constmove=via?withUndoDelta(plan.transform,undoDelta):null;");
-    expect(body).toContain("saveBookings(move.transform,false,{via:via,onLanded:function(){if(move.age()<=(generalSettings.undoSecs||10)*1000)done(movedOthers(move.delta().map(function(s){returns.before;}),move.post(),[id]),move.delta());}})");
+    expect(body).toContain("saveBookings(move.transform,false,deleteReport(id,{via:via,onLanded:function(){if(move.age()<=(generalSettings.undoSecs||10)*1000)done(movedOthers(move.delta().map(function(s){returns.before;}),move.post(),[id]),move.delta());}}))");
     expect(body.match(/done\(/g), "declared, armed on landing, armed at the dispatch").toHaveLength(3);
   });
   it("both doors ask the one question, and a standing booking's approver holds standing bookings too", () => {

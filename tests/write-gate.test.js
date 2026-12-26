@@ -50,7 +50,7 @@ const HOOK = stripComments(
 // The write and the queue around it. `resync` is lifted too, so a held write can be
 // followed all the way to the server rather than stopping at a stub.
 const LIFTED_NAMES = [
-  "enqueue", "syncParked", "retryParked", "discardParked", "mustWait", "clearStale", "drainPending",
+  "inOrder", "enqueue", "putInQueue", "askServer", "withQueued", "syncParked", "retryParked", "discardParked", "mustWait", "clearStale", "drainPending",
   "resync", "markStale", "gapTrip", "saveBookings", "saveBlocks",
 ];
 const LIFTED = LIFTED_NAMES.map((n) => liftFunction(HOOK, n));
@@ -124,6 +124,8 @@ function harness(o = {}) {
   const env = Object.assign({}, h.refs, {
     LANDED: new WeakSet(),
     setTimeout,
+    UNWATCHED: "unwatched",
+    ASK_AGAIN_MS: 3000,
     DISCARDED: new WeakSet(),
     MADE: { n: 0, of: new WeakMap() },
     db: "db",
@@ -484,16 +486,20 @@ describe("the empty-array gate refuses a wipe", () => {
   it("however many it loaded", () => {
     expect(saveWith({ firstLoad: 1 }, wipe, false).returned).toBe(false);
   });
+  // v19.3.1, moved by hand: a delete is on the screen at once and waits for the server to
+  // answer a question first (the describe below); it went out with the tap.
   it("but deletes the last booking of a database that loaded empty", () => {
     expect(saveWith({ firstLoad: 0 }, wipe, false)).toMatchInlineSnapshot(`
       {
         "log": [
           "setBookings (none)",
-          "update bookings a=null b=null",
+          "get unwatched",
         ],
         "mirror": "(none)",
         "parked": [],
-        "queued": [],
+        "queued": [
+          "0 Rita, 20:00 and 1 other",
+        ],
         "returned": true,
         "stale": false,
         "warning": null,
@@ -583,7 +589,78 @@ describe("whichever gates are shut, the first in order answers alone", () => {
       const r = saveWith({ on: shut }, () => [], false);
       return r.returned + " " + r.log.some((l) => l.startsWith("update ")) + " " + (r.queued.length > 0);
     }));
-    expect(Array.from(outcomes).sort()).toEqual(["false false false", "false false true", "true true false"]);
+    expect(Array.from(outcomes).sort()).toEqual(["false false false", "false false true", "true false true"]);   // the wipe is a delete, so it is queued
+  });
+});
+
+// v19.3.1. The server takes any delete, so one waits until the server has answered something,
+// and is asked for again on what has come in by then.
+describe("a delete asks the server first", () => {
+  const without = (id) => (prev) => prev.filter((b) => b.id !== id);
+  const updates = (h) => h.log.filter((l) => l.startsWith("update "));
+  it("gone from the screen at the tap, sent when the server has answered, once", async () => {
+    freeze();
+    const h = harness({ online: true });
+    expect(h.fn.saveBookings(without("a"), false, h.report), "as any tap that goes out").toBe(true);
+    expect([rowsOf(h.refs.bookingsRef.current), updates(h)]).toEqual(["b:4", []]);
+    await flush(); await flush();
+    expect([updates(h), h.log.filter((l) => l === "onLanded").length, h.refs.unansweredRef.current, h.refs.staleRef.current])
+      .toEqual([["update bookings a=null"], 1, 0, false]);
+    expect(h.log).not.toContain("resyncing true");   // nobody is told that the device was asleep
+  });
+  it("and not at all where its caller refuses what has come in", async () => {
+    freeze();
+    const h = harness({ online: true, server: { bookings: { ...STORED, a: { ...STORED.a, size: 8, updatedAt: 150 } } } });
+    h.report.replayRefusal = (prev) => (prev.find((x) => x.id === "a").size === 8 ? "changed since" : null);
+    h.fn.saveBookings(without("a"), false, h.report);
+    await flush(); await flush();
+    expect([updates(h), rowsOf(h.refs.bookingsRef.current), h.warning]).toEqual([[], "a:8 b:4", "changed since"]);
+  });
+  it("what is tapped meanwhile goes behind it, and counts as gone out; the app's own write is dropped", async () => {
+    freeze();
+    const h = harness({ online: true });
+    h.fn.saveBookings(without("b"), false, h.report);
+    expect([h.fn.saveBookings(resize, false), h.fn.saveBookings(resize, true)]).toEqual([true, false]);
+    expect([rowsOf(h.refs.bookingsRef.current), updates(h)]).toEqual(["a:6", []]);
+    await flush(); await flush();
+    expect(updates(h)).toEqual(["update bookings b=null", "update bookings a=6 base 100"]);
+  });
+  // The reconnect handler reads again only what is marked as out of date.
+  it("the queue is not forgotten where the list cannot be read after the answer", async () => {
+    freeze();
+    const h = harness({ online: true });
+    const get = h.env.get;
+    let fail = true;
+    h.env.get = (path) => (path === "bookings" && fail ? Promise.reject(new Error("no")) : get(path));
+    h.fn = compiler(LIB(() => {}))(HOOK, LIFTED, h.env);
+    h.fn.saveBookings(without("a"), false, h.report);
+    await flush(); await flush();
+    expect([updates(h), h.refs.staleRef.current, h.refs.pendingRetriesRef.current.length]).toEqual([[], true, 1]);
+    fail = false;
+    h.fn.resync();
+    await flush();
+    expect([updates(h), h.refs.staleRef.current]).toEqual([["update bookings a=null"], false]);
+  });
+  it("a write of the app's own, and one that takes nothing away, ask nothing", () => {
+    freeze();
+    const h = harness({ online: true });
+    h.fn.saveBookings(resize, false);
+    expect([updates(h).length, h.log.filter((l) => l === "get unwatched")]).toEqual([1, []]);
+  });
+  it("a read that fails is asked again, and nothing is sent before one is answered", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const h = harness({ online: true });
+    const get = h.env.get;
+    let fail = true;
+    h.env.get = (path) => (path === "unwatched" && fail ? Promise.reject(new Error("no")) : get(path));
+    h.fn = compiler(LIB(() => {}))(HOOK, LIFTED, h.env);
+    h.fn.saveBookings(without("a"), false, h.report);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([updates(h), h.refs.unansweredRef.current]).toEqual([[], 1]);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([updates(h), h.refs.unansweredRef.current]).toEqual([["update bookings a=null"], 0]);
   });
 });
 
@@ -1036,12 +1113,12 @@ describe("the hook decides nothing the gate decides", () => {
     });
   });
   it("each write asks before it runs its updater, and each fact goes in the question", () => {
-    expect(SAVE).toContain('const early=writeGate({schemaBlocked:writesBlocked("bookings"),gap:isStaleGap(lastBeatRef.current,Date.now()),stale:staleRef.current});');
+    expect(SAVE).toContain('const early=writeGate({schemaBlocked:writesBlocked("bookings"),gap:isStaleGap(lastBeatRef.current,Date.now()),stale:staleRef.current,asking:mustWait(unansweredRef,pendingRetriesRef)});');
     expect(SAVE.indexOf("const early=writeGate(")).toBeLessThan(SAVE.indexOf("next(prevHeld)"));
     expect(SAVE.indexOf("const early=writeGate(")).toBeLessThan(SAVE.indexOf("const computed="));
     expect(BLOCKS).toContain("const early=writeGate({gap:isStaleGap(lastBeatRef.current,Date.now()),stale:staleRef.current});");
     expect(BLOCKS.indexOf("const early=writeGate(")).toBeLessThan(BLOCKS.indexOf("const computed="));
-    expect(SAVE).toContain("const gate=writeGate({loaded:bookingsLoaded.current,computed:computed,firstLoadCount:firstLoadCount.current,arrayShape:arrayShapeRef.current});");
+    expect(SAVE).toContain("const gate=writeGate({loaded:bookingsLoaded.current,computed:computed,firstLoadCount:firstLoadCount.current,arrayShape:arrayShapeRef.current,\n      removes:!tryN&&!isSilent&&typeof next===\"function\"&&removesRow(prev,computed)});");
     expect(BLOCKS).toContain("writeGate({loaded:blocksLoaded.current})");
   });
   it("nothing reaches the server above its question, and a refusal never reaches the mirror", () => {

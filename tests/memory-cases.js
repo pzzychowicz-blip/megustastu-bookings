@@ -175,6 +175,32 @@ export const STORY = [
   "number: 4",
 ];
 
+// ── What a delete asks before it goes (v19.3.1) ──────────────────────────────
+// `askServer` (src/hooks/usePersistence.js) reads a path that nobody watches and holds the
+// delete until that is answered. It stands on this: the answer comes after everything the
+// server had for this device's listeners by then, on a new connection and on an open one.
+export async function question({ sdk, db, elsewhere }) {
+  const { ref, onValue, get, goOffline, goOnline } = sdk;
+  const said = [];
+  const ask = () => get(ref(db, "unwatched")).then((s) => said.push("answered: " + s.val()));
+  onValue(ref(db, "waitlist"), (s) => said.push("list: " + (s.val() ? Object.values(s.val())[0].name : "nothing")));
+  await hear(said, "list: nothing");
+  for (const [i, name] of ["Ana", "Bea", "Cid"].entries()) {
+    said.push("·"); goOffline(db);
+    const asked = ask();
+    await elsewhere(name, i + 1);
+    goOnline(db); await asked;
+  }
+  for (const [i, name] of ["Dan", "Eva", "Fay"].entries()) {
+    said.push("·");
+    await elsewhere(name, i + 4);
+    await ask();
+  }
+  return said;
+}
+
+export const QUESTION = ["list: nothing"].concat(...["Ana", "Bea", "Cid", "Dan", "Eva", "Fay"].map((name) => ["·", "list: " + name, "answered: null"]));
+
 // ── A device that comes and goes, seen by another connection ─────────────────
 // `onDisconnect` and the server's clock, which are what "who is on" stands on.
 export async function comings({ sdk, db, other }) {

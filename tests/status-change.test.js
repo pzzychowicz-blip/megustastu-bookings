@@ -333,7 +333,7 @@ describe("BookingApp's three functions are the gate, the plan and the side effec
       "if(plan.voucherBack){setVoucherBack(plan.voucherBack);returnfalse;}",
       "if(plan.refuse){flashRefusal(plan.refuse);returnfalse;}",
       "if(plan.seatClash){setSeatClash(plan.seatClash);returnfalse;}",
-      "constok=saveBookings(plan.transform,false,goneReport(id));",
+      "constok=saveBookings(plan.transform,false,statusReport(id,status));",
       "if(ok&&plan.flashes)flash(plan.flashKind);",
       "if(plan.seatNote)setSeatNote(plan.seatNote);",
       "returnok;",
@@ -351,12 +351,13 @@ describe("BookingApp's three functions are the gate, the plan and the side effec
     expect(body).toContain("if(plan.voucherBack){\nsetConfirmCancel(null);\nsetVoucherBack(plan.voucherBack);\nreturnfalse;\n}");
     expect(body).toContain([
       "constpost=plan.transform(bookings);",
-      "constok=saveBookings(plan.transform,false,goneReport(id));",
-      "wa.autoHandleCancelIntent(id);",
+      "constafter={cancelled:id};",
+      "letpill=null;",
+      'constok=saveBookings(plan.transform,false,statusReport(id,"cancelled",{after:after,onLanded:function(){followBooking(after);},onDiscarded:function(){withdrawUndo(pill);}}));',
       "setConfirmCancel(null);",
       "if(ok){",
       'flash(movedOthers(bookings,post,[id])?null:"saved");',
-      'armUndo(undoDelta(bookings,post),id,"cancel",!!noShow);',
+      'pill=armUndo(undoDelta(bookings,post),id,"cancel",!!noShow);',
       "}",
     ].join("\n"));
     expect(body).not.toContain("histEntry(");

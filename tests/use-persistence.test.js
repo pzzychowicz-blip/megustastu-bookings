@@ -255,6 +255,121 @@ describe("a save the server keeps refusing", () => {
   });
 });
 
+// v19.3.1. The rules can compare nothing on a delete, so the server takes any. It is asked
+// about first, and goes when the server has answered (`askServer`). What each of the app's
+// buttons makes of that is tests/late-taps.test.js.
+describe("a delete", () => {
+  const without = (id) => (prev) => prev.filter((x) => x.id !== id);
+  // As `deleteRefusal` answers for a party somebody has seated since.
+  const deleting = (id) => told({ subject: id, replayRefusal: (prev) => (prev.some((x) => x.id === id && x.status === "seated") ? id + " was not deleted." : null) });
+
+  it("is off the screen at the tap and stays off it, whatever comes in before the server answers", async () => {
+    const hook = await start();
+    b.server.latency = 300;
+    const report = deleting("a");
+    expect(await hook.run((h) => h.saveBookings(without("a"), false, report))).toBe(true);
+    expect([onScreen(hook), sent()]).toEqual(["Ben 4", []]);
+    b.server.device("u2").change("bookings", "b", { size: 8 });
+    await pass(400);
+    expect([onScreen(hook), sent()], "Ben's new size is in, and Ana is not back").toEqual(["Ben 8", []]);
+    await pass(1500);
+    expect([sent(), stored("a"), report.heard, hook.now.resyncing]).toEqual([["took bookings/a"], null, ["landed"], false]);
+  });
+
+  // A change is made of a list only where its caller would let it go in: an edit of a
+  // booking that has gone would put it back, or throw in the middle of a listener.
+  it("and what waits behind it is not drawn where it is not going in", async () => {
+    const hook = await start();
+    b.server.seed({ "bookings/c": row("c", { name: "Cleo", size: 3 }) });
+    await pass(100);
+    b.server.latency = 300;
+    await hook.run((h) => h.saveBookings(without("a"), false, deleting("a")));
+    const edit = (prev) => { if (!prev.some((x) => x.id === "c")) throw new Error("no such booking"); return resize("c", 6)(prev); };
+    await hook.run((h) => h.saveBookings(edit, false, told({ replayRefusal: (prev) => (prev.some((x) => x.id === "c") ? null : "Cleo has gone.") })));
+    expect(onScreen(hook)).toBe("Ben 4, Cleo 6");
+    b.server.device("u2").change("bookings", "c", null);
+    await pass(400);
+    expect([onScreen(hook), sent()]).toEqual(["Ben 4", []]);
+    await pass(1500);
+    expect([onScreen(hook), sent(), hook.now.writeWarning]).toEqual(["Ben 4", ["took bookings/a"], "Cleo has gone."]);
+  });
+
+  it("is not made of a party another device seats before the server has answered", async () => {
+    const hook = await start();
+    b.server.latency = 300;
+    const report = deleting("a");
+    await hook.run((h) => h.saveBookings(without("a"), false, report));
+    b.server.device("u2").change("bookings", "a", { status: "seated" });
+    await pass(2000);
+    expect([sent(), stored("a").status, onScreen(hook), report.heard]).toEqual([[], "seated", "Ana 2, Ben 4", ["discarded"]]);
+    expect(hook.now.writeWarning).toBe("a was not deleted.");
+  });
+
+  // An approved one goes over the approver's own connection. What is asked first is asked
+  // over this device's, whose list the question is about.
+  it("over an approver's connection asks here first, and goes there once", async () => {
+    const hook = await start();
+    b.server.seed({ "bookings/c": row("c", { name: "Cleo", size: 3 }) });
+    await pass(100);
+    b.server.latency = 100;
+    const via = vi.fn(async (node, patch) => b.server.device("boss").update(node, patch));
+    const report = Object.assign(deleting("a"), { via });
+    await hook.run((h) => h.saveBookings(without("a"), false, report));
+    await pass(150);
+    expect([onScreen(hook), via.mock.calls]).toEqual(["Ben 4, Cleo 3", []]);
+    await pass(1000);
+    expect([via.mock.calls, stored("a"), report.heard]).toEqual([[["bookings", { a: null }]], null, ["landed"]]);
+    const other = Object.assign(deleting("b"), { via });
+    await hook.run((h) => h.saveBookings(without("b"), false, other));
+    b.server.device("u2").change("bookings", "b", { status: "seated" });
+    await pass(1000);
+    expect([via.mock.calls.length, stored("b").status, other.heard]).toEqual([1, "seated", ["discarded"]]);
+    expect(hook.now.writeWarning).toBe("b was not deleted.");
+  });
+
+  it("waits, off the screen, through hours with no connection", async () => {
+    const hook = await start();
+    await happens(() => wifiOff(b.server));
+    await pass(100);
+    await hook.run((h) => h.saveBookings(without("a"), false, deleting("a")));
+    await pass(2 * HOUR);
+    expect([onScreen(hook), hook.now.resyncing, sent(), b.warned.filter((w) => w.startsWith("[SAFE]"))]).toEqual(["Ben 4", false, [], []]);
+    await happens(() => wifiOn(b.server));
+    await pass(1000);
+    expect([sent(), stored("a")]).toEqual([["took bookings/a"], null]);
+  });
+
+  // One that could not be saved, tried again by a person when the connection has gone.
+  it("asks again on Retry", async () => {
+    const hook = await start();
+    b.server.refuse = () => true;
+    await hook.run((h) => h.saveBookings(without("a"), false, deleting("a")));
+    await pass(5000);
+    expect([hook.now.parkedWrites, onScreen(hook)]).toEqual([["Ana, 20:00"], "Ana 2, Ben 4"]);
+    b.server.refuse = null;
+    await happens(() => wifiOff(b.server));
+    await hook.run((h) => h.retryParked());
+    b.server.device("u2").change("bookings", "a", { status: "seated" });
+    await happens(() => wifiOn(b.server));
+    await pass(5000);
+    expect([stored("a") && stored("a").status, hook.now.writeWarning, hook.now.parkedWrites]).toEqual(["seated", "a was not deleted.", []]);
+  });
+
+  // Woken, with a connection that outlived the sleep and is then made anew: an answer on the
+  // old one says nothing about what is done before the new one listens.
+  it("of a device just woken waits for its new connection", async () => {
+    const hook = await start();
+    b.server.latency = 100;
+    sleep(3 * HOUR);
+    await hook.run((h) => h.saveBookings(without("a"), false, deleting("a")));
+    for (let i = 0; i < 3000 && b.server.sockets.size; i++) await pass(10);
+    expect([b.server.sockets.size, sent()], "between the two connections").toEqual([0, []]);
+    b.server.device("u2").change("bookings", "a", { status: "seated" });
+    await pass(20000);
+    expect([stored("a") && stored("a").status, hook.now.writeWarning, hook.now.resyncing]).toEqual(["seated", "a was not deleted.", false]);
+  });
+});
+
 describe("a device that was asleep", () => {
   // Asleep from six to nine, its connection dead, while another device seats Ana.
   async function wake() {
@@ -390,7 +505,8 @@ describe("offline", () => {
     expect(report.map((r) => r.heard)).toEqual([["landed"], ["landed"]]);
   });
 
-  // The party is back at its old table on the screen for that moment, so it is dragged again.
+  // v19.3.1: and the refused one stays on the screen while it waits. The party went back to
+  // its old table for that moment.
   it("a tap made while a refused change waits goes in after it", async () => {
     const hook = await start();
     await happens(() => wifiOff(b.server));
@@ -403,6 +519,7 @@ describe("offline", () => {
     await happens(() => wifiOn(b.server));
     for (let i = 0; i < 100 && !hook.now.resyncing; i++) await pass(50);
     expect([hook.now.resyncing, sent()]).toEqual([true, ["refused bookings/a", "took bookings/b"]]);
+    expect(hook.now.bookings.map((x) => [x.id, x.tables, x.deposit, x.size])).toEqual([["a", ["5"], 20, 2], ["b", [], 0, 8]]);
     expect(await hook.run((h) => h.saveBookings(moveTo("a", "6")))).toBe(false);
     await pass(15000);
     expect(Object.values(stored("a").history).map((h) => h.action)).toEqual(["moved to 5", "moved to 6"]);

@@ -4,7 +4,7 @@
 // opened later (lib/outbox.js). The hooks doing it are RUN in tests/use-outbox.test.js.
 
 import { describe, it, expect } from "vitest";
-import {
+import { deleteRefusal,
   rowsBetween, applyKept, toldSentences, waitingText, reconnectText, othersText, logoutText, olderText, PARTLY,
 } from "../src/lib/outbox.js";
 import { sanitize, isNoShow } from "../src/lib/booking-fields.js";
@@ -191,6 +191,16 @@ describe("a booking that has gone, or was removed here", () => {
     expect(r.list).toBe(list);
     expect(say(r)).toEqual(["Ana, 20:00 was not deleted: the booking was changed on another device since."]);
   });
+  // v19.3.1: a party added there makes the Optimiser move others along, which nobody did to them.
+  it("and a table the Optimiser gave it since is nobody's work, where one given by hand is", () => {
+    const at = (more) => { const row = { ...a, tables: ["8"], updatedAt: 300, ...more }; return [applyKept([row, b], entry([a, b], [b])).list.length, deleteRefusal("a", [a, b])([row, b])]; };
+    expect(at({})).toEqual([1, null]);
+    const said = "Ana, 20:00 was not deleted: the booking was changed on another device since.";
+    expect([at({ _manual: true, _locked: true }), at({ size: 6 })]).toEqual([[2, said], [2, said]]);
+    // Seated on both devices, at two tables: somebody chose where she sits.
+    const here = { ...a, status: "seated" }, there = { ...here, tables: ["8"], updatedAt: 300 };
+    expect([applyKept([there, b], entry([here, b], [b])).list.length, deleteRefusal("a", [here, b])([there, b])]).toEqual([2, said]);
+  });
 });
 
 describe("vouchers", () => {
@@ -255,11 +265,11 @@ describe("App", () => {
   });
   it("hands each save what a later page has to do after it", () => {
     expect(FLAT).toContain("saveBookings(plan.next,false,{subject:plan.id,after:after,onLanded:function(){followBooking(after);}");
-    expect(FLAT).toContain("saveBookings(plan.next,false,{subject:id,after:{moved:true},");
+    expect(FLAT).toContain("saveBookings(plan.next,false,withMoney({subject:id,after:{moved:true},");
     expect(FLAT).toContain("plan&&plan.retime?{after:{moved:true}}:null");
-    expect(FLAT).toContain("marks&&plan.skip?{skip:plan.skip}:undefined");
+    expect(FLAT).toContain("deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,");
     expect(FLAT).toContain("follow:function(a,moved){actionsRef.current.followBooking(a,moved);}");
-    expect(FLAT).toMatch(/viewActionsRef\.current=\{[^}]*followBooking,mergeCtx,/);
+    expect(FLAT).toMatch(/viewActionsRef\.current=\{[^}]*settleMoney,followBooking,mergeCtx,/);
   });
   it("and never keeps Delete customer, whose erasures would die with the page", () => {
     const fn = liftFunction(APP, "deleteCustomer").replace(/\s+/g, "");

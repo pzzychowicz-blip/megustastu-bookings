@@ -70,6 +70,19 @@ describe("one pill at a time", () => {
     await goesAfter(hook, 10000);
   });
 
+  // v19.3.1: a delete that did not go in, said in the strip a moment after its pill came up.
+  it("withdrawn, it is gone at once, and one that has replaced it is not", async () => {
+    const hook = await mount();
+    const first = await show(hook);
+    await hook.run((h) => h.withdrawUndo(first));
+    expect(hook.now.undoInfo).toBeNull();
+    await show(hook, UPDATED);
+    await hook.run((h) => h.withdrawUndo(first));
+    await hook.run((h) => h.withdrawUndo(null));
+    expect(hook.now.undoInfo).toEqual(UPDATED);
+    await goesAfter(hook, 10000);
+  });
+
   it("taken, it is gone at once, and what comes after a while is not cut short by it", async () => {
     const hook = await mount();
     await show(hook);

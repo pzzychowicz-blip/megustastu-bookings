@@ -175,7 +175,8 @@ function saveBookings(next, isSilent) {
 
 **Five guards stand between a write and the database**, in the order a write meets
 them: (1) loaded + non-empty, the pattern above; (2) the freshness / resync gate;
-(3) server-side compare-and-swap, with **no root `.write`**; (4) save feedback + retry:
+(3) server-side compare-and-swap, with **no root `.write`** (a delete has nothing to
+compare, so it asks the server first, v19.3.1); (4) save feedback + retry:
 a refused write is never shown as saved, value-form and silent writes never queue, and
 a side effect that must not outlive its write goes in `onLanded`, and what is not sent yet is kept on the device (v19.3.0); (5) per-booking
 storage + diff-write: **no whole-node `bookings` write anywhere**. Rules and mechanics:

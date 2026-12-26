@@ -3184,3 +3184,89 @@ word. It asks now where the move would put her on the newest list. A closed app 
 both ways, two of which failed.
 
 *Gate (commit 82):* main entry 623.41 kB / 193.09 kB gz, 6673 tests, lint ✖ 58 (0 errors), check:style OK. Browser flows 20, rules 376.
+
+
+## v19.3.1 — A tap made offline takes nothing from what another device did
+
+**Date:** 2026-12-26 · **Branch:** `fix/v19.3.1-late-taps`, cut from v19.3.0 · **Behavioural change:** yes, in the cases below only.
+**No** `SCHEMA` raise, rules change or persisted node. A device still on v19.3.0 goes on doing as before, for itself alone, until it is reloaded.
+
+Session 7 of v19.3.0 found these after PR #193 was opened, and it was merged with them: every button that changes one party, pressed with no
+connection, against everything another device may do to that party meanwhile. 150 cases, and in 28 the app that had stayed open put its own
+over the other device's without a word. An app closed and opened again was right in all of them. v19.2.1 did the same, so none of it is new.
+The rule is Patryk's of 24 December: where both devices changed one thing, theirs stays, and the strip says so.
+
+**Commit 1 — a status tapped late.** Cancel, No show, Seated, Completed and Confirmed asked only whether the booking was still there. A party
+cancelled here, and seated on another device meanwhile, was cancelled on every device while it sat at its table, which then looked free.
+- `statusRefusal` (`lib/outbox.js`): refused where the status is neither the one the tap was made on nor the one it sets. What this device
+  had tapped before stands in the list the tap was made on, so a seat and then a completion both go in. The sentence is the closed app's own
+  ("Ana, 20:00: status stayed Seated, because Ben changed it too. Your Cancelled was not saved.").
+- A voucher settled with a completion that does not go in stayed settled until commit 9.
+- "Complete them & seat" was not tried before. It leaves a party alone that is no longer seated, and has a test.
+- `tests/late-taps.test.js` is the 150 cases, both ways to the server, and stays in the suite: a new button that changes one party joins it.
+
+**Commit 2 — the order in which the tests' database says things.** After a simulated sleep `tests/memory-server.js` could hand over a newer
+message before an older one, which no connection does. One random mix in 6,000 ended with an old list on the screen because of it, on the code
+as it was too. `tests/memory-cases.js` gains what the next commit stands on, held on Firebase's emulator as well: a read of a path nobody
+watches is answered after everything the server had for this device's listeners, on a new connection and on an open one.
+
+**Commit 3 — a booking deleted late.** The rules can compare nothing on a delete, so the server takes any. A party deleted with no connection,
+and seated, moved, completed or given a deposit on another device meanwhile, was gone from every device, and nothing was said.
+- **A person's delete asks the server first** (`askServer`, `usePersistence.js`). It leaves the screen at the tap and waits in the app's own
+  queue until the server has answered a read. The SDK's queue would send it on the new connection before anything could be asked. The read is of
+  a path nobody watches, because a watched one is answered from the device's own memory, online too. By that answer everything the server had for
+  this device has been heard: held in `tests/memory-cases.js` on the emulator, and measured on DEV's own server, 25 times of 25 on a new
+  connection and 25 of 25 on an open one, with 40 bookings changed each time.
+- Then the delete is asked for on the list as it is (`deleteRefusal`, `lib/outbox.js`). A booking changed since stays, in the closed app's words:
+  "Ana, 20:00 was not deleted: the booking was changed on another device since."
+- What is tapped while it waits goes behind it in the order made, is on the screen, and counts as gone out. A write of the app's own is dropped,
+  and made again by its effect. A snapshot in between no longer puts what is queued back as it was (`withQueued`), after a refused write either.
+- **What it costs**: one more round trip for every delete, with the booking off the screen from the tap. On DEV's own server, from the app on a
+  Mac: off the screen after 38 ms, and sent after 116.
+- **What is left**: a change that reaches the server while the delete itself is on its way, or a connection that breaks in that tenth of a second
+  (the SDK sends it again by itself). Closing it takes a rule for deletes, which has to be published by hand.
+- A voucher given back with a delete that does not go in stayed given back until commit 9.
+- A row the app has just made lacks a stored one's defaults, so both are read (`sanitize`) before they are compared: a walk-in added and
+  deleted behind another delete had stayed.
+- Checked by random mixes of taps, lost wifi, sleep and another device's changes. Of 3,000, the code before sent 219 deletes over a change
+  that was already on the server. This one sent none in 9,000, nothing was left waiting, and the screen was what the server had.
+
+**Commit 4 — a party that was already seated when she was moved here.** `movedRefusal` asked nothing of one, so a table given on this device
+went over the table somebody had moved her to by hand on another. It asks the same of her now, and that she still sits is no news. With this
+all 150 cases end the same in an open app and a closed one.
+
+**Commit 5 — the Undo of a change that did not go in.** A delete made with no connection puts up "Booking deleted · Undo" at the tap. With the
+wifi back within its ten seconds, the strip said that the booking was not deleted, beside a pill saying that it was. The pill now leaves with
+the refusal (`withdrawUndo`, from the report's `onDiscarded`), for a delete, a cancel and an edit, and never one that has replaced it. A move
+had no such pill: its Undo comes with the landing. The 45 recorded saves of `tests/save-path.test.js` name the new key, and nothing else in
+them moved.
+
+**Commit 6 — in a real browser, and in any order.** `tests/e2e/late-taps.spec.js`: two tablets signed in to one restaurant on Firebase's
+emulators, one with its connection cut. "No show" and Delete pressed on that one, and the party seated on the other, end with her at her table
+on both and the strip saying why. The same two flows fail on v19.3.0. A third deletes a party nobody has touched, with a tap made after it.
+- `tests/queue-mixes.test.js`: 150 random mixes in every run of `npm test`, 12,000 for this version. They found the stand-in's flaw (commit 2)
+  and the moment that commit 3 names as left, and nothing wrong in the queue.
+- A press in the browser flows waits until the block stands still with nothing over it. The Undo pill of the save before lay over it in one run
+  in five, and the test's finger pressed Undo; at first that was taken for the "Working offline" notice moving the rows.
+- Not explained: in the very first run the emulator answered its first request with 404, and that flow failed. Not seen again in eight starts
+  asked at once, nor in the seven runs after it.
+
+**Commit 9 — the voucher follows the booking** (/code-review). The voucher's money moved as the booking change was sent off, and since commits 1
+and 3 that change can be refused later. A party completed with 20 € off a voucher, and cancelled on another device meanwhile, stayed cancelled
+with the voucher 20 € short, and nothing on screen could give it back.
+- **A charge still goes with the tap**, or a completed visit reads "Voucher not recorded" until it lands. Where the completion does not go in, the
+  money is put back and the strip says so ("20 € was put back on voucher ABCD-2345, because the booking was not completed.").
+- **A voucher given back waits for the landing**, as its comment had said all along, and stays spent where the visit stays completed.
+- The question is `moneyAfter` (`lib/voucher-settle.js`), asked by a status tap, Cancel, Delete and the form (`withMoney`). It is kept with the
+  change on the device, so an app closed in between ends the same. `tests/late-money.test.js` runs App's own functions on the real hooks, both ways.
+
+**Commit 10 — a guest's request to cancel** (/code-review). It was marked as handled at the tap, whatever became of the cancel, so a party that
+stayed seated left a request nobody would look at again. It is marked once the booking is cancelled, by a later page too (`followBooking`).
+
+**Commit 11 — a table the Optimiser gave is nobody's work** (/code-review). A delete was refused because another device had added a party and the
+Optimiser there moved the deleted one along: 41 of 354 generated days. `asItWas` counts a table only where somebody chose it, on either row, or
+where the party sits, for an open app and a closed one.
+
+*Gate (2026-12-26, on `12baf3e5`): build, main entry 626.49 kB / 194.10 kB gz (v19.3.0: 623.41 / 193.09) · 7,020 tests (6,673) · lint 0 errors,
+58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 (20), all of them 6 times over; 12,000 random mixes. The lines that
+decide something were broken on purpose in a copy, and a test went red each time. Not tried on the restaurant's devices.*

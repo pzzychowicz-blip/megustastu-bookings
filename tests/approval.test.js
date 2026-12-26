@@ -452,8 +452,10 @@ describe("App's gate", () => {
         return true;
       },
       flash: (k) => h.calls.push("flash " + k),
+      deleteReport: (id, more) => Object.assign({ subject: id }, more),
       undoDelta: (prev, post) => prev.filter((b) => !post.some((x) => x.id === b.id)),
-      armUndo: (snaps, id, kind) => h.calls.push("undo " + kind + " " + snaps.map((s) => s.id).join(",")),
+      armUndo: (snaps, id, kind) => { h.calls.push("undo " + kind + " " + snaps.map((s) => s.id).join(",")); return "pill"; },
+      withdrawUndo: (pill) => h.calls.push("withdraw " + pill),
     };
     // The dialog's answer reads the ask React holds.
     Object.defineProperty(env, "approveAsk", { get: () => h.asked, enumerable: true });
@@ -579,7 +581,11 @@ describe("App's gate", () => {
     const h = gate({ uid: "ben", bookings: [bk("b1")] });
     expect(h.fn.delBooking("b1")).toBe(true);
     expect(h.calls).toEqual(["save nothing own", "confirmDel null", "flash saved", "undo delete b1"]);
-    expect(h.sent[0].report).toBe(undefined);
+    // `deleteReport`, with nobody else's connection. Should the delete not go in after all, its
+    // own pill goes with it (v19.3.1).
+    expect(h.sent[0].report).toEqual({ subject: "b1", skip: null, onDiscarded: expect.any(Function) });
+    h.sent[0].report.onDiscarded();
+    expect(h.calls.at(-1)).toBe("withdraw pill");
   });
   it("a landing later than the pill would have lasted offers nothing", () => {
     vi.useFakeTimers({ toFake: ["Date"] });

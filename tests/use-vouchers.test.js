@@ -86,7 +86,7 @@ describe("spending", () => {
     const hook = await start();
     await hook.run((h) => h.redeemVoucher(CODE, "b1", 20));
     await pass(100);
-    await hook.run((h) => h.unredeemVoucher(CODE, "b1"));
+    expect(await hook.run((h) => [h.putBackVoucher(CODE, "b2"), h.putBackVoucher(CODE, "b1")]), "nothing for a booking that took nothing").toEqual([0, 20]);
     await pass(100);
     expect([left(hook), stored().remaining, stored().redemptions]).toEqual([50, 50, undefined]);
     expect(Object.values(stored().reversals)).toMatchObject([{ bookingId: "b1", amount: 20, reversedBy: "staff@test" }]);

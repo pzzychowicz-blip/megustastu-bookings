@@ -56,6 +56,7 @@ import * as bookingSave from "../src/lib/booking-save.js";
 import * as constants from "../src/lib/constants.js";
 import * as customers from "../src/lib/customers.js";
 import * as vouchers from "../src/lib/vouchers.js";
+import * as voucherSettle from "../src/lib/voucher-settle.js";
 import * as day from "../src/lib/day.js";
 import * as submitGuard from "../src/lib/submitGuard.js";
 import * as recurringLib from "../src/lib/recurring.js";
@@ -81,6 +82,7 @@ const LIB = {
   "constants": constants,
   "customers": customers,
   "vouchers": vouchers,
+  "voucher-settle": voucherSettle,
   "day": day,
   "submitGuard": submitGuard,
   "recurring": recurringLib,
@@ -119,6 +121,9 @@ const APP_SAVE_NAMES = [
   "doSaveEdit", "doSaveNew", "doSave", "openEdit",
   // v19.3.0 (#1): what a new booking's landing sets off, from the data kept beside it.
   "followBooking",
+  // v19.3.1: what hangs on an edit that is refused later. These runs move no money
+  // (tests/late-money.test.js does).
+  "withMoney", "settleMoney",
   "planRefused", "save",
   // v19.3.0 (#2): what Save has to ask first, where both devices changed one field.
   "bothAsk", "answerBoth",
@@ -297,6 +302,7 @@ function appEnv(opts) {
     statusOverrideRef: { current: opts.statusOverride || null },
     formRef: { current: opts.form || null },
     redeemAskedRef: { current: false },
+    moneyRef: { current: null }, putBackVoucher: () => 0, queueMicrotask,
     seatAskedRef: { current: false },
     clearedSeatsRef: { current: null },
     // v19.3.0 (#2): the stored row as the form last showed it (`opts.follow`: with a
@@ -324,6 +330,7 @@ function appEnv(opts) {
     // v18.16.0: `armUndo` hands back its pill, and `noteUndo` says whether that
     // pill was still up to take a clause (`opts.pillGone`: it was not).
     armUndo: (snaps, ...rest) => { h.calls.push(["armUndo", (snaps || []).map((x) => x.id)].concat(rest)); return "pill"; },
+    withdrawUndo: (pill) => h.calls.push(["withdrawUndo", pill]),
     noteUndo: (pill, clause) => { h.calls.push(["noteUndo", pill, clause]); return !!pill && !opts.pillGone; },
     setShowForm: rec("setShowForm"),
     setViewDate: rec("setViewDate"),
@@ -646,7 +653,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -675,7 +682,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -702,7 +709,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "setShowForm(false)",
           "setViewDate("2026-10-14")",
@@ -728,7 +735,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -759,7 +766,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -817,7 +824,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
   it("an edit that leaves the date and the time alone lands with nothing to say", () => {
     const b1 = bk("b1", { tables: ["1"] });
     const out = runSave({ bookings: [b1], editId: "b1", form: draftOf(b1, { size: 3 }), movedReply: "drafted" });
-    expect(out.calls).toContain('saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})');
+    expect(out.calls).toContain('saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})');
     expect(out.calls.join("\n")).not.toMatch(/draftMovedReply|flashDragMsg|setWriteWarning/);
   });
   it("a preference change", () => {
@@ -826,7 +833,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -855,7 +862,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -884,7 +891,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("f01", true)",
           "flash(null, "")",
           "armUndo(["f01","f02","f03","f04","f05","f06","f07","f08","f09"], "f01", "edit", false)",
@@ -937,7 +944,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "Seated outdoor: indoor was full.")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -968,7 +975,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -995,7 +1002,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1023,7 +1030,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1050,7 +1057,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1078,7 +1085,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "setShowForm(false)",
           "setViewDate("2026-10-14")",
@@ -1149,7 +1156,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1178,7 +1185,7 @@ describe("Save — an edit on a day the optimiser owns", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", false)",
           "setShowForm(false)",
           "setViewDate("2026-10-14")",
@@ -1209,7 +1216,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1240,7 +1247,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1268,7 +1275,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1295,7 +1302,7 @@ describe("Save — what an edit normalises", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1326,7 +1333,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1360,7 +1367,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1391,7 +1398,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1421,7 +1428,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1451,7 +1458,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1479,7 +1486,7 @@ describe("Save — an edit today, after the cutoff (optimiser off)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1511,7 +1518,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1544,7 +1551,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1576,7 +1583,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1621,7 +1628,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1691,7 +1698,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1722,7 +1729,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1750,7 +1757,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1781,7 +1788,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1810,7 +1817,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -1842,7 +1849,7 @@ describe("Save — seating, completing and walking back (today)", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -1878,7 +1885,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash(null, "")",
           "armUndo(["b1","b2"], "b1", "edit", false)",
@@ -1938,7 +1945,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash(null, "")",
           "armUndo(["b1","b2"], "b1", "edit", false)",
@@ -1971,7 +1978,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -2000,7 +2007,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -2030,7 +2037,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash("saved", "")",
           "armUndo(["b1"], "b1", "edit", false)",
@@ -2061,7 +2068,7 @@ describe("Save — tables somebody chose by hand", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "flash(null, "")",
           "armUndo(["b1","b2"], "b1", "edit", false)",
@@ -2559,7 +2566,7 @@ describe("Save — tags", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -2588,7 +2595,7 @@ describe("Save — tags", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1"], "b1", "edit", false)",
           "setShowForm(false)",
@@ -2639,7 +2646,7 @@ describe("Save — tags", () => {
       {
         "calls": [
           "setErrorField(null)",
-          "saveBookings("<fn>", {"report":["onLanded","replayRefusal"]})",
+          "saveBookings("<fn>", {"report":["onDiscarded","onLanded","replayRefusal"]})",
           "wa.completeModifyApply("b1", true)",
           "armUndo(["b1","b2"], "b1", "edit", false)",
           "setShowForm(false)",

@@ -44,7 +44,7 @@ import { spendApproval } from "../lib/approval";
 // what shape a booking reaches the server now lives in one testable module;
 // this hook keeps the refs, listeners, effects and setState. See its header.
 import {
-  buildPatch, patchSignature, isDuplicatePatch, writeGate,
+  buildPatch, patchSignature, isDuplicatePatch, writeGate, removesRow,
   isStaleGap, replayOutcome, tellDiscarded, describeWrite, withWarning, STALE_GAP_MS, MAX_RETRIES, RETRY_MS,
 } from "../lib/write-path";
 import { restart } from "../lib/message-time";
@@ -96,6 +96,11 @@ const RECONNECT_KICK_MAX_MS = 120000;
 const LOAD_TIMEOUT_MS = 15000;
 
 
+// v19.3.1: what a delete reads before it goes (`askServer`), and how long until it asks
+// again where that read failed. **Never a path anything listens to.**
+const UNWATCHED = "unwatched";
+const ASK_AGAIN_MS = 3000;
+
 // v18.4.6: the reports whose `onLanded` has run (see `saveBookings`). At
 // module scope: a `useRef(new WeakSet())` builds one on every render and
 // keeps the first (/code-review), and a report is its caller's own object, so
@@ -107,6 +112,7 @@ const DISCARDED=new WeakSet();
 const MADE={n:0,of:new WeakMap()};
 // …and is something in the queue that cannot go yet, a write already sent having no answer?
 function mustWait(unanswered,queue){return unanswered.current>0&&queue.current.length>0;}
+function inOrder(queue){return queue.slice().sort(function(a,b){return MADE.of.get(a.fn)-MADE.of.get(b.fn);});}
 
 export function usePersistence({ autoOptimizer, today, nowMins }){
   const [bookings, setBookings] = useState([]);
@@ -285,7 +291,50 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // counts for the browser's question and for Log out's until `free` (v19.3.0).
   function enqueue(item,safe){
     item.free=safe?function(){}:holdLoose();
+    putInQueue(item);
+  }
+  function putInQueue(item){
     pendingRetriesRef.current.push(item);
+    if(item.removes) askServer();
+  }
+  // v19.3.1: the question a delete asks before it goes. The rules can compare nothing on a
+  // removal, so the server takes any, and a party seated on another device was deleted at
+  // its table. So a delete waits in the queue until the server has answered a read, and is
+  // then asked for again on the list as it is (`replayRefusal`). On a new connection the SDK
+  // sends its listens first and its reads last, and the server answers in that order, so
+  // with this answer whatever another device has changed is here (`question`,
+  // tests/memory-cases.js, on Firebase's emulator too; 50 times of 50 on DEV's own server).
+  // The read is of a path that holds nothing and that nobody watches: a watched one is
+  // answered from this device's own memory. It counts among the unanswered, so what is
+  // tapped meanwhile waits behind it.
+  // What is left is the moment the delete itself is on its way, as for any write but that
+  // the server cannot refuse this one: a change made in that tenth of a second goes with it.
+  function askServer(){
+    unansweredRef.current++;
+    function again(){ setTimeout(function(){if(aliveRef.current) ask();},ASK_AGAIN_MS); }
+    function ask(){
+      get(ref(db,UNWATCHED)).then(function(){
+        // Woken from a sleep, and a new connection is on its way (`gapTrip`): the queue would
+        // go before that one's listens are answered.
+        if(aliveRef.current&&!isConnectedRef.current){again();return;}
+        unansweredRef.current--;
+        if(!aliveRef.current||unansweredRef.current||!pendingRetriesRef.current.length) return;
+        staleRef.current=true;   // no tap goes ahead of the queue; `resync` lifts it
+        resync();
+      },function(err){
+        console.warn("[SAFE] what a delete asks the server first was not answered; asking again.",err);
+        again();
+      });
+    }
+    ask();
+  }
+  // The server's list with what waits in the queue on top, for the screen, while the queue
+  // cannot go: without it a deleted party came back at every change until it had gone.
+  function withQueued(list){
+    if(!mustWait(unansweredRef,pendingRetriesRef)) return list;
+    return inOrder(pendingRetriesRef.current).reduce(function(now,item){
+      return replayOutcome(item,now).action==="retry"?item.fn(now):now;
+    },list);
   }
   // Bails out of the render when the labels are unchanged — the same
   // return-the-same-reference contract `bookingsAfterAction` and `useDismissals`
@@ -308,7 +357,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     const items=parkedRef.current;
     parkedRef.current=[];
     syncParked();
-    items.forEach(function(it){ it.tries=0; pendingRetriesRef.current.push(it); });
+    items.forEach(function(it){ it.tries=0; putInQueue(it); });
     markStale(); // resync → clearStale → drainPending replays them on fresh data
   }
   // Accept the loss: stop offering to retry these, and clear the banner.
@@ -346,7 +395,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
   // surface a single red error instead of looping forever (v15.4.0 contract).
   function drainPending(){
     if(!pendingRetriesRef.current.length||mustWait(unansweredRef,pendingRetriesRef)) return;   // the last answer calls again
-    const queue=pendingRetriesRef.current.slice().sort(function(a,b){return MADE.of.get(a.fn)-MADE.of.get(b.fn);});
+    const queue=inOrder(pendingRetriesRef.current);
     pendingRetriesRef.current=[];
     // v18.4.6: a replay its caller refuses (`replayOutcome`) is dropped and
     // SAID, in the red banner, which stays until dismissed. The mirror is
@@ -384,8 +433,9 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
       const bVal=snaps[0].val();
       arrayShapeRef.current=Array.isArray(bVal); // v15.5.0: keep the migration/shape gate fresh
       const bArr=bVal?sanitizeAll(bVal):[];
-      bookingsRef.current=bArr;
-      setBookings(bArr);
+      const shown=withQueued(bArr);
+      bookingsRef.current=shown;
+      setBookings(shown);
       setBookingsReady(true); // v17.3.0: a resync pull also proves data is present
       if(firstLoadCount.current===null) firstLoadCount.current=bArr.length;
       const tVal=snaps[1].val();
@@ -521,7 +571,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     // v18.13.0 (#25): every gate below is decided by `writeGate` (lib/write-path.js),
     // which holds their order; this hook carries the verdict out. The first half is
     // asked before `next` runs, the rest once there is a `computed`.
-    const early=writeGate({schemaBlocked:writesBlocked("bookings"),gap:isStaleGap(lastBeatRef.current,Date.now()),stale:staleRef.current});
+    const early=writeGate({schemaBlocked:writesBlocked("bookings"),gap:isStaleGap(lastBeatRef.current,Date.now()),stale:staleRef.current,asking:mustWait(unansweredRef,pendingRetriesRef)});
     // v18.6.0: the schema gate (lib/schema.js), before every other gate. A
     // build the database is ahead of would write this booking without the
     // fields it does not know. Not parked: a replay from this build would
@@ -568,7 +618,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
         const computedHeld=next(prevHeld);
         const label=carriedLabel||describeWrite(prevHeld,computedHeld,report&&report.subject);
         const safe=keep(prevHeld,computedHeld,label);
-        enqueue({fn:next,tries:tryN,label:label,report:report,kept:kept},safe);
+        enqueue({fn:next,tries:tryN,label:label,report:report,kept:kept,removes:removesRow(prevHeld,computedHeld)},safe);
         // v15.6.0: optimistic show. Apply the user's change to LOCAL state NOW so it's
         // visible immediately — previously a held write stayed invisible until resync
         // finished (1–2s+), which read as "my tap did nothing / didn't save". We still
@@ -583,6 +633,9 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
         if(!tryN&&!again) spendApproval();
       }
       else dropped();
+      // v19.3.1: behind a delete that waits for its answer. Nothing is out of date, so this
+      // counts as gone out, as any tap made with no connection does.
+      if(early.gate==="asking") return typeof next==="function"&&!isSilent;
       markStale();
       return false;
     }
@@ -591,7 +644,7 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
       // Back in the queue, for the resync that `markStale` starts. A page that has gone
       // on to somebody else leaves it to the next one (`claimUnsent`).
       function queueAgain(label,safe){
-        if(aliveRef.current) enqueue({fn:next,tries:tryN,label:label,report:report,kept:kept},safe);
+        if(aliveRef.current) enqueue({fn:next,tries:tryN,label:label,report:report,kept:kept,removes:removesRow(prev,computed)},safe);
         else releaseUnsent(kept);
       }
       // v15.5.0: still on the legacy single-array shape (migration not yet echoed) —
@@ -605,6 +658,12 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
         else dropped();
         markStale();
         dispatched=false;return;
+      }
+      // v19.3.1: a delete, before the server has been asked (`askServer`).
+      if(gate.gate==="removes"){
+        const asked=carriedLabel||describeWrite(prev,computed,report&&report.subject);
+        queueAgain(asked,keep(prev,computed,asked));
+        return;
       }
       // v15.5.0: per-node multi-path write. Only changed/added children are set and
       // removed ones nulled, so concurrent edits to OTHER bookings (other paths) merge
@@ -690,7 +749,8 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
     // after the assignment below, and a refused wipe left this device's screen and its
     // mirror empty, with the server untouched and the banner saying it was refused.
     // A HOLD still shows, because a held write is going to land.
-    const gate=writeGate({loaded:bookingsLoaded.current,computed:computed,firstLoadCount:firstLoadCount.current,arrayShape:arrayShapeRef.current});
+    const gate=writeGate({loaded:bookingsLoaded.current,computed:computed,firstLoadCount:firstLoadCount.current,arrayShape:arrayShapeRef.current,
+      removes:!tryN&&!isSilent&&typeof next==="function"&&removesRow(prev,computed)});
     if(gate.gate==="not-loaded"){
       console.warn("[SAFE] Refused to write bookings — initial read has not completed yet.");
       if(!isSilent) setWriteWarning(NOT_LOADED_TEXT);
@@ -802,8 +862,9 @@ export function usePersistence({ autoOptimizer, today, nowMins }){
       const isArrayShape=Array.isArray(val);
       arrayShapeRef.current=isArrayShape;
       const arr=val?sanitizeAll(val):[];
-      bookingsRef.current=arr;
-      setBookings(arr);
+      const shown=withQueued(arr);
+      bookingsRef.current=shown;
+      setBookings(shown);
       if(firstLoadCount.current===null){
         firstLoadCount.current=arr.length;
         setLoadBannerShown(true);

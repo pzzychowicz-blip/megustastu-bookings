@@ -21,13 +21,11 @@
 //   drop(after)             …and what its loss gives back
 //   say(told)               what did not go in as it was made
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { applyKept } from "../lib/outbox";
+import { applyKept, liveNow } from "../lib/outbox";
 import {
   subscribeUnsent, unsentState, claimUnsent, hasUnclaimed, forgetUnsent, releaseUnsent, parkUnsent, markLate, countGone,
 } from "../lib/outbox-store";
 import { SCHEMA, schemaAllows } from "../lib/schema";
-import { syncLiveDurations } from "../lib/booking-logic";
-import { todayStr, nowMinutes } from "../lib/day";
 import { restart } from "../lib/message-time";
 
 // How often to look for something left behind, and how long to wait after finding that
@@ -41,9 +39,6 @@ const SENT_MS = 4000;
 
 // Before there is a page (tests/first-render.test.js).
 const NOTHING = { n: 0, stuck: 0, loose: 0, late: 0, gone: 0, others: [] };
-
-// As a seated party's length is on every device by now: it grows by itself.
-function live(b) { return syncLiveDurations([b], todayStr(), nowMinutes())[0]; }
 
 export function useOutbox({ uid, connected, act }) {
   const state = useSyncExternalStore(subscribeUnsent, function () { return unsentState(uid); }, function () { return NOTHING; });
@@ -66,7 +61,7 @@ export function useOutbox({ uid, connected, act }) {
       if (entry.skip) A.skipDay(entry.skip);
       if (entry.after) A.hold(entry.after);
       A.saveBookings(function (prev) {
-        last = applyKept(prev, entry, live);
+        last = applyKept(prev, entry, liveNow);
         const id = entry.subject;
         const was = prev.find(function (b) { return b.id === id; }), is = last.list.find(function (b) { return b.id === id; });
         moved = was && is ? { before: was, after: is } : null;
