@@ -3267,6 +3267,6 @@ stayed seated left a request nobody would look at again. It is marked once the b
 Optimiser there moved the deleted one along: 41 of 354 generated days. `asItWas` counts a table only where somebody chose it, on either row, or
 where the party sits, for an open app and a closed one.
 
-*Gate (2026-12-26, on `d1f2a463`): build, main entry 625.25 kB / 193.64 kB gz (v19.3.0: 623.41 / 193.09) · 7,002 tests (6,673) · lint 0 errors,
-58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 of 23 (20), and the three new ones 12 times each. Every line that decides
-something was broken on purpose in a copy, and a test went red each time. Not tried on the restaurant's devices.*
+*Gate (2026-12-26, on `12baf3e5`): build, main entry 626.49 kB / 194.10 kB gz (v19.3.0: 623.41 / 193.09) · 7,020 tests (6,673) · lint 0 errors,
+58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 (20), all of them 6 times over; 12,000 random mixes. The lines that
+decide something were broken on purpose in a copy, and a test went red each time. Not tried on the restaurant's devices.*
