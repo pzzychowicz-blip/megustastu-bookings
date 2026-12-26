@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+// tests/late-taps.test.js — v19.3.1
+//
+// Every button that changes one party, pressed with no connection, against everything
+// another device may do to that party meanwhile. As in late-moves.test.js, two ways lead to
+// the server, and **both must end the same**: the app stays open and makes its change again
+// on the newest data (`saveBookings`' queue and each tap's `replayRefusal`), or it was closed
+// and the next one puts in what was kept (`applyKept`).
+//
+// A new button that changes one party joins HERE, handed over as App hands it to the save.
+import { describe, it, expect, vi } from "vitest";
+import { wifiOff, wifiOn } from "./memory-db.js";
+import { bench, happens, mountHook, pass } from "./hook-rig.js";
+import { booking } from "./memory-cases.js";
+import { usePersistence } from "../src/hooks/usePersistence.js";
+import { planDrop, planRetime } from "../src/lib/drop-plan.js";
+import { planAssign } from "../src/lib/manual-assign.js";
+import { planStatus, planCancel, completeCleared } from "../src/lib/status-change.js";
+import { movedRefusal, applyEdit } from "../src/lib/booking-save.js";
+import { draftFromBooking } from "../src/lib/booking-fields.js";
+import { BOOKING_MERGE } from "../src/lib/booking-merge.js";
+import { keptSentence } from "../src/lib/merge-copy.js";
+import { rowsBetween, applyKept, toldSentences, statusRefusal } from "../src/lib/outbox.js";
+
+vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
+vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
+
+const FRI = "2027-01-15", NOW = 1205;
+const b = bench(new Date(2027, 0, 15, 20, 5));
+const row = (id, extra) => booking(id, { updatedAt: 100, baseUpdatedAt: 0, ...extra });
+const plain = (x) => ({ ...x, tables: Object.values(x.tables || {}), history: Object.values(x.history || {}) });
+const ctx = (list) => ({ id: "a", liveBookings: list, bookings: list, viewDate: FRI, nowMins: NOW, today: FRI, tableBlocks: [], autoOptimizer: false,
+  user: "ana@x", getUser: () => "ana@x", vouchersByCode: {}, vouchersOn: false, now: 0, tagList: null });
+
+// What is pressed here. → [transform, the report]
+const moved = (plan, list) => [plan.transform, { subject: "a", replayRefusal: movedRefusal("a", list, plan.transform) }];
+const status = (to) => (list) => [planStatus({ ...ctx(list), status: to }).transform, { subject: "a", replayRefusal: statusRefusal("a", list, to, {}) }];
+const cancel = (noShow) => (list) => [planCancel({ ...ctx(list), noShow }).transform, { subject: "a", replayRefusal: statusRefusal("a", list, "cancelled", {}) }];
+const drop = (targetId) => (list) => moved(planDrop({ ...ctx(list), targetId }), list);
+const retime = (time) => (list) => moved(planRetime({ ...ctx(list), targetId: null, time }), list);
+const assign = (table) => (list) => moved(planAssign({ ...ctx(list), bookingId: "a", tables: [table], locked: true, affected: [] }), list);
+const form = (more) => (list, say) => {
+  const plan = applyEdit({ ...ctx(list), draft: { ...draftFromBooking(list.find((x) => x.id === "a")), ...more }, list, live: list, blocks: [], swap: null, phonePrefix: "" });
+  return [plan.next, { subject: "a", replayRefusal: plan.replayRefusal, onLanded: () => { const end = plan.landed(); if (end.kept.length) say(keptSentence(BOOKING_MERGE, "Ana, 20:00", end.kept, end.by, {})); } }];
+};
+
+const HERE = {
+  confirmed: {
+    "Seated": status("seated"), "Cancel": cancel(false), "No show": cancel(true),
+    "a drag to 5": drop("5"), "a drag to 21:00": retime("21:00"), "Assign 5": assign("5"),
+    "a note in the form": form({ notes: "window" }), "3 guests in the form": form({ size: 3 }), "table 5 in the form": form({ manualTables: ["5"] }),
+    "Cancelled in the form": form({ status: "cancelled" }), "Seated in the form": form({ status: "seated" }),
+  },
+  seated: {
+    "Completed": status("completed"), "Confirmed": status("confirmed"), "Cancel": cancel(false),
+    "a note in the form": form({ notes: "window" }), "table 5 in the form": form({ manualTables: ["5"] }), "Completed in the form": form({ status: "completed" }),
+  },
+};
+const HAND = { _manual: true, _locked: true };
+const THERE = {
+  confirmed: {
+    "seated": { status: "seated" }, "completed": { status: "completed" }, "cancelled": { status: "cancelled" }, "moved to 9": { tables: ["9"], ...HAND },
+    "moved to 9 and seated": { tables: ["9"], ...HAND, status: "seated" }, "given 13:00": { time: "13:00", scheduledTime: "13:00" }, "given a deposit": { deposit: 50 }, "deleted": null,
+  },
+  seated: {
+    "completed": { status: "completed" }, "un-seated": { status: "confirmed" }, "cancelled": { status: "cancelled" },
+    "moved to 9": { tables: ["9"], ...HAND }, "given a deposit": { deposit: 50 }, "deleted": null,
+  },
+};
+const ALL = Object.entries(HERE).flatMap(([start, taps]) => Object.keys(taps).flatMap((tap) => Object.keys(THERE[start]).map((there) => [start, tap, there])));
+
+const has = (field, value) => (x) => !!x && String(x[field]) === value;
+const IS_IN = {
+  "Seated": has("status", "seated"), "Completed": has("status", "completed"), "Confirmed": has("status", "confirmed"), "Cancel": has("status", "cancelled"),
+  "No show": (x) => !!x && x.status === "cancelled" && x.noShow === true,
+  "a drag to 5": has("tables", "5"), "a drag to 21:00": has("time", "21:00"), "Assign 5": has("tables", "5"),
+  "a note in the form": has("notes", "window"), "3 guests in the form": has("size", "3"), "table 5 in the form": has("tables", "5"),
+  "Cancelled in the form": has("status", "cancelled"), "Seated in the form": has("status", "seated"), "Completed in the form": has("status", "completed"),
+};
+
+// Ana at 3 and Ben at 4, both at 20:00; Ana's status is `start`. `taps` here with no
+// connection, `there` on another device, and the connection back.
+async function late(start, taps, there) {
+  b.server.seed({ bookings: { a: row("a", { name: "Ana", tables: ["3"], status: start }), b: row("b", { name: "Ben", tables: ["4"] }) } });
+  const hook = await mountHook(usePersistence, { autoOptimizer: false, today: FRI, nowMins: NOW });
+  await pass(200);
+  await happens(() => wifiOff(b.server));
+  const words = [], kept = [], ok = [];
+  for (const tap of taps) {
+    const list = hook.now.bookings, [transform, report] = tap(list, (s) => words.push(s));
+    kept.push({ node: "bookings", subject: report ? report.subject : null, rows: rowsBetween(list, transform(list)) });
+    ok.push(await hook.run((h) => h.saveBookings(transform, false, report)));
+    await pass(1000);
+  }
+  const seen = hook.now.bookings;
+  if (there !== undefined) b.server.device("u2").change("bookings", "a", there);
+  await pass(1000);
+  let closed = Object.values(b.server.read("bookings") || {}).map(plain), told = [];
+  for (const entry of kept) { const r = applyKept(closed, entry); closed = r.list; told = told.concat(r.told); }
+  await happens(() => wifiOn(b.server));
+  await pass(6000);
+  expect([hook.now.parkedWrites, hook.now.resyncing]).toEqual([[], false]);
+  const stored = Object.values(b.server.read("bookings") || {}).map(plain);
+  expect(hook.now.bookings.map((x) => [x.id, x.status, x.tables]), "the screen is what is stored").toEqual(stored.map((x) => [x.id, x.status, x.tables]));
+  return { ok, seen, open: { list: stored, said: [hook.now.writeWarning].concat(words).filter(Boolean).join(" ") }, closed: { list: closed, said: toldSentences(told, {}).join(" ") } };
+}
+const ana = (list) => {
+  const x = list.find((y) => y.id === "a");
+  return x ? [x.status, "at", x.tables.join("+"), x.time, x.size + "p", x.notes, x.deposit ? "deposit" : "", x.noShow ? "no-show" : ""].filter(Boolean).join(" ") : "gone";
+};
+
+describe("pressed here with no connection, and something done there meanwhile", () => {
+  it.each(ALL)("%s: %s here, %s there", async (start, tap, there) => {
+    const { open, closed } = await late(start, [HERE[start][tap]], THERE[start][there]);
+    expect(ana(open.list)).toBe(ana(closed.list));
+    // Nothing said, and what was pressed is in; and the open app says nothing a closed one
+    // does not. (That one also names the minute a seat set by itself, or a table the app chose.)
+    if (open.said) expect(closed.said).not.toBe("");
+    else expect(IS_IN[tap](open.list.find((x) => x.id === "a"))).toBe(true);
+  });
+});
+
+describe("what another device has made of the party stays", () => {
+  const says = "Ana, 20:00: status stayed Seated, because another device changed it too. Your Cancelled was not saved.";
+  it.each([["Cancel", cancel(false)], ["No show", cancel(true)]])("%s here, seated there: she sits where she is, and it is said", async (what, tap) => {
+    const { open } = await late("confirmed", [tap], { status: "seated" });
+    expect([ana(open.list), open.said]).toEqual(["seated at 3 20:00 2p", says]);
+  });
+  it("a tap that stands on one of this device's own goes in after it", async () => {
+    const { open } = await late("confirmed", [status("seated"), status("completed")], { deposit: 50 });
+    expect([ana(open.list), open.said]).toEqual([expect.stringMatching(/^completed at 3 .* deposit$/), ""]);
+  });
+  it("and does not where that one does not", async () => {
+    const { open } = await late("confirmed", [status("seated"), status("completed")], { status: "cancelled" });
+    expect([ana(open.list), open.said]).toEqual(["cancelled at 3 20:00 2p", expect.stringContaining("status stayed Cancelled")]);
+  });
+  // "Complete them & seat" writes the parties that leave by itself, with no report.
+  it("Complete them & seat: a party that is not seated any more is left as it is", async () => {
+    const { open } = await late("seated", [() => [completeCleared({ ids: ["a"], today: FRI, nowM: NOW, user: "ana@x" }), undefined]], { status: "cancelled" });
+    expect(ana(open.list)).toBe("cancelled at 3 20:00 2p");
+  });
+});

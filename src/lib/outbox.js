@@ -22,7 +22,7 @@ import { UNDO_THINGS } from "./delete-undo.js";
 import { undoValue, countLabel, linesBeside, plannedDuration } from "./booking-logic.js";
 import { sanitize } from "./booking-fields.js";
 import { BOOKING_MERGE } from "./booking-merge.js";
-import { givesTables } from "./booking-save.js";
+import { givesTables, goneRefusal } from "./booking-save.js";
 import { writersSince } from "./draft-merge.js";
 import { keptSentence } from "./merge-copy.js";
 import { sanitizeVoucher, formatCode } from "./vouchers.js";
@@ -214,6 +214,27 @@ export function toldSentences(told, ctx) {
     if (s && said.indexOf(s) < 0) said.push(s);
   });
   return said;
+}
+
+// ── A tap the open app sends late (v19.3.1) ──────────────────────────────────
+// The app that stayed open makes its change again on the newest data, where a closed one
+// puts in what was kept. **Both end the same and say the same** (Patryk's rule of 24
+// December: where both devices changed one thing, theirs stays), so what refuses a late
+// tap is here, in the sentences above. Each is a `replayRefusal` (`saveBookings`).
+//
+// A status, Cancel and No show: a party cancelled here while another device seated it was
+// cancelled at its table. One that has the status asked for already is no quarrel.
+// `list` is the one the tap was made on, with what this device had changed before it.
+export function statusRefusal(id, list, status, ctx) {
+  const its = function (b) { return b.id === id; }, gone = goneRefusal(id, list), was = (list || []).find(its);
+  return function (prev) {
+    const no = gone(prev);
+    if (no || !was) return no;
+    const now = prev.find(its);
+    if (now.status === was.status || now.status === status) return null;
+    const mine = Object.assign({}, was, { status: status });
+    return toldSentences([{ what: "kept", row: now, kept: [{ key: "status", mine: mine, theirs: now }], by: writersSince(was, now).by }], ctx)[0];
+  };
 }
 
 const changes = function (n) { return countLabel(n, "change", "changes"); };

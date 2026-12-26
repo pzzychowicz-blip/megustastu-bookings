@@ -93,7 +93,7 @@ import { useFollowRow } from "./hooks/useFollowRow";
 import { useDayTurn } from "./hooks/useDayTurn";
 import { withWarning } from "./lib/write-path";
 // v19.3.0 (#1): what this device still has to send, and what is said about it.
-import { toldSentences, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
+import { toldSentences, statusRefusal, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
 import { unsentState } from "./lib/outbox-store";
 import { logOutLosing, startsAfresh, logOut } from "./lib/leave";
 import { NOT_LOADED_FORM } from "./lib/dbError";
@@ -508,7 +508,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.3.0"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.3.1"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -2622,6 +2622,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // Without it the replay wrote nothing and said nothing. Not for a delete,
   // which that leaves done, or an undo, which brings its own (`planUndo`).
   function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}
+  // v19.3.1: …and of its status, which another device may have changed since the tap: theirs
+  // stays, and the strip names it (`statusRefusal`, lib/outbox.js).
+  function statusReport(id,status){return {subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)};}
   // What the landing of a booking sets off. `after` is what its save kept beside it: a new
   // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
   // then `row` is the booking {before, after} the write. Each step does nothing the second
@@ -3411,7 +3414,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     if(plan.voucherBack){setVoucherBack(plan.voucherBack);return false;}
     if(plan.refuse){flashRefusal(plan.refuse);return false;}
     if(plan.seatClash){setSeatClash(plan.seatClash);return false;}
-    const ok=saveBookings(plan.transform,false,goneReport(id));
+    const ok=saveBookings(plan.transform,false,statusReport(id,status));
     if(ok&&plan.flashes) flash(plan.flashKind);
     // Not gated on `ok`: a write held by the stale gate still shows the seat.
     if(plan.seatNote) setSeatNote(plan.seatNote);
@@ -3550,7 +3553,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v17.4.0: the transform is memoised by `prev`, so the delta computed for
     // undo and the dispatched write share ONE optimizer pass.
     const post=plan.transform(bookings);
-    const ok=saveBookings(plan.transform,false,goneReport(id));
+    const ok=saveBookings(plan.transform,false,statusReport(id,"cancelled"));
     wa.autoHandleCancelIntent(id); // a pending WA cancel-intent banner on this booking's conversation auto-handles
     setConfirmCancel(null);
     if(ok){

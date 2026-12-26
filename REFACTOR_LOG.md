@@ -3184,3 +3184,23 @@ word. It asks now where the move would put her on the newest list. A closed app 
 both ways, two of which failed.
 
 *Gate (commit 82):* main entry 623.41 kB / 193.09 kB gz, 6673 tests, lint ✖ 58 (0 errors), check:style OK. Browser flows 20, rules 376.
+
+
+## v19.3.1 — A tap made offline takes nothing from what another device did
+
+**Date:** 2026-12-26 · **Branch:** `fix/v19.3.1-late-taps`, cut from v19.3.0 · **Behavioural change:** yes, in the cases below only.
+**No** `SCHEMA` raise, rules change or persisted node.
+
+Session 7 of v19.3.0 found these after PR #193 was opened, and it was merged with them: every button that changes one party, pressed with no
+connection, against everything another device may do to that party meanwhile. 150 cases, and in 28 the app that had stayed open put its own
+over the other device's without a word. An app closed and opened again was right in all of them. v19.2.1 did the same, so none of it is new.
+The rule is Patryk's of 24 December: where both devices changed one thing, theirs stays, and the strip says so.
+
+**Commit 1 — a status tapped late.** Cancel, No show, Seated, Completed and Confirmed asked only whether the booking was still there. A party
+cancelled here, and seated on another device meanwhile, was cancelled on every device while it sat at its table, which then looked free.
+- `statusRefusal` (`lib/outbox.js`): refused where the status is neither the one the tap was made on nor the one it sets. What this device
+  had tapped before stands in the list the tap was made on, so a seat and then a completion both go in. The sentence is the closed app's own
+  ("Ana, 20:00: status stayed Seated, because Ben changed it too. Your Cancelled was not saved.").
+- A voucher settled with a completion that does not go in stays settled, as it did where the app was closed.
+- "Complete them & seat" was not tried before. It leaves a party alone that is no longer seated, and has a test.
+- `tests/late-taps.test.js` is the 150 cases, both ways to the server, and stays in the suite: a new button that changes one party joins it.

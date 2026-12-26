@@ -10,6 +10,7 @@
 // of this in prose.
 
 import { describe, it, expect } from "vitest";
+import { statusRefusal } from "../src/lib/outbox.js";
 import { readFileSync } from "node:fs";
 import { stripComments } from "../scripts/strip-comments.mjs";
 import { goneRefusal, movedRefusal, applyEdit } from "../src/lib/booking-save.js";
@@ -227,9 +228,9 @@ describe("every single-booking write in App hands saveBookings the report", () =
     ["the timeline re-time", /function retimeBooking\(id,time\)\{[\s\S]{0,400}?saveMove\(plan\.transform,id,"move",plan\.done,/],
     // v18.5.0 (#17): the status tap and the cancel both hand over a plan's
     // transform, so each is told apart by the line beside the call.
-    ["a status change", /saveBookings\(plan\.transform,false,goneReport\(id\)\);\s+if\(ok&&plan\.flashes\)/],
+    ["a status change", /saveBookings\(plan\.transform,false,statusReport\(id,status\)\);\s+if\(ok&&plan\.flashes\)/],
     ["the voucher carry", "saveBookings(carryTransform(c,getUser(),histEntry),false,goneReport(c.to));"],
-    ["cancel and no-show", /const post=plan\.transform\(bookings\);\s+const ok=saveBookings\(plan\.transform,false,goneReport\(id\)\);\s+wa\.autoHandleCancelIntent/],
+    ["cancel and no-show", /const post=plan\.transform\(bookings\);\s+const ok=saveBookings\(plan\.transform,false,statusReport\(id,"cancelled"\)\);\s+wa\.autoHandleCancelIntent/],
     ["manual assign", 'saveMove(plan.transform,bookingId,"assign",plan.done,'],
   ];
   WITH.forEach(([what, code]) => it(what, () => (
@@ -247,6 +248,15 @@ describe("every single-booking write in App hands saveBookings the report", () =
   it("goneReport is goneRefusal on the list the action was taken on", () => {
     expect(APP).toContain("function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}");
   });
+  it("statusReport asks of the status, on the list the tap was made on (v19.3.1)", () => {
+    expect(APP).toContain("function statusReport(id,status){return {subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)};}");
+    const row = (o) => ({ id: "a", name: "Olga", time: "19:00", status: "confirmed", history: [], ...o });
+    const ask = statusRefusal("a", [row()], "cancelled", { me: "ana@x", roles: [{ uid: "u", email: "ben@x", name: "Ben" }] });
+    expect(ask([row({ status: "seated", history: [{ at: "2027-01-15T19:00:00.000Z", by: "ben@x", action: "status → seated" }] })]))
+      .toBe("Olga, 19:00: status stayed Seated, because Ben changed it too. Your Cancelled was not saved.");
+    expect([ask([row({ size: 3 })]), ask([row({ status: "cancelled" })])]).toEqual([null, null]);
+    expect(ask([])).toMatch(/deleted on another device/);
+  });
   it("and the rest are decided: 17 calls, 6 of them with the report", () => {
     // Without: reconciliation and recurring generation (silent, never
     // queued), delete customer (many bookings), delete
@@ -263,7 +273,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     expect(calls.length).toBe(17);
     expect(APP).toContain("const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){");
     expect(APP).toContain("}}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);");
-    expect((APP.match(/goneReport\(/g) || []).length - 1, "uses, less the declaration").toBe(5);
+    expect((APP.match(/(gone|status)Report\(/g) || []).length - 2, "uses, less the declarations").toBe(5);
   });
 });
 
