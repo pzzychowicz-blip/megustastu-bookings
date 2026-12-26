@@ -119,22 +119,31 @@ export async function answer(button) {
   await button.page().waitForTimeout(ARM_GUARD_MS + 100);
   await button.click();
 }
-// Where a block is once it stands still: a notice that is opening moves every row under it,
-// and a finger put where the block had been held nothing (one run in three, v19.3.1).
+// Where to press a block: once it stands still, since a notice that is opening moves every
+// row under it, and where nothing lies over it. The Undo pill of the save before can, and a
+// finger put there pressed Undo (one run in five, v19.3.1). It is up for ten seconds.
 export async function standing(page, name) {
+  const target = block(page, name);
   let was = null;
-  for (let i = 0; i < 50; i++) {
-    const at = await block(page, name).boundingBox();
-    if (was && at && at.x === was.x && at.y === was.y) return at;
+  for (let i = 0; i < 150; i++) {
+    const at = await target.boundingBox();
+    if (was && at && at.x === was.x && at.y === was.y) {
+      const free = await target.evaluate((el, box) => {
+        const y = box.y + box.height / 2;
+        for (let x = box.x + Math.min(30, box.width / 2); x < box.x + box.width; x += 10) if (el.contains(document.elementFromPoint(x, y))) return { x, y };
+        return null;
+      }, at);
+      if (free) return free;
+    }
     was = at;
     await page.waitForTimeout(100);
   }
-  throw new Error(name + "'s block never stood still");
+  throw new Error(name + "'s block never stood still with nothing over it");
 }
 export async function hold(page, name) {
   const at = await standing(page, name);
   const f = await finger(page);
-  await f.down(at.x + 30, at.y + at.height / 2);
+  await f.down(at.x, at.y);
   await page.waitForTimeout(550);
   await f.up();
 }
