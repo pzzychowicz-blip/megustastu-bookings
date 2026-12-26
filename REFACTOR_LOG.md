@@ -3248,6 +3248,8 @@ on both and the strip saying why. The same two flows fail on v19.3.0. A third de
   and the moment that commit 3 names as left, and nothing wrong in the queue.
 - A press in the browser flows waits until the block stands still. One run in three had put its finger where the block had been before the
   "Working offline" notice opened.
+- Not explained: in the very first run the emulator answered its first request with 404, and that flow failed. Not seen again in eight starts
+  asked at once, nor in the seven runs after it.
 
 *Gate (2026-12-26, on `d1f2a463`): build, main entry 625.25 kB / 193.64 kB gz (v19.3.0: 623.41 / 193.09) · 7,002 tests (6,673) · lint 0 errors,
 58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 of 23 (20), and the three new ones 12 times each. Every line that decides
