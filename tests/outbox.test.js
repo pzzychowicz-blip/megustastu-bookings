@@ -197,6 +197,9 @@ describe("a booking that has gone, or was removed here", () => {
     expect(at({})).toEqual([1, null]);
     const said = "Ana, 20:00 was not deleted: the booking was changed on another device since.";
     expect([at({ _manual: true, _locked: true }), at({ size: 6 })]).toEqual([[2, said], [2, said]]);
+    // Seated on both devices, at two tables: somebody chose where she sits.
+    const here = { ...a, status: "seated" }, there = { ...here, tables: ["8"], updatedAt: 300 };
+    expect([applyKept([there, b], entry([here, b], [b])).list.length, deleteRefusal("a", [here, b])([there, b])]).toEqual([2, said]);
   });
 });
 

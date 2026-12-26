@@ -3246,8 +3246,8 @@ emulators, one with its connection cut. "No show" and Delete pressed on that one
 on both and the strip saying why. The same two flows fail on v19.3.0. A third deletes a party nobody has touched, with a tap made after it.
 - `tests/queue-mixes.test.js`: 150 random mixes in every run of `npm test`, 12,000 for this version. They found the stand-in's flaw (commit 2)
   and the moment that commit 3 names as left, and nothing wrong in the queue.
-- A press in the browser flows waits until the block stands still. One run in three had put its finger where the block had been before the
-  "Working offline" notice opened.
+- A press in the browser flows waits until the block stands still with nothing over it. The Undo pill of the save before lay over it in one run
+  in five, and the test's finger pressed Undo; at first that was taken for the "Working offline" notice moving the rows.
 - Not explained: in the very first run the emulator answered its first request with 404, and that flow failed. Not seen again in eight starts
   asked at once, nor in the seven runs after it.
 
@@ -3264,8 +3264,8 @@ with the voucher 20 € short, and nothing on screen could give it back.
 stayed seated left a request nobody would look at again. It is marked once the booking is cancelled, by a later page too (`followBooking`).
 
 **Commit 11 — a table the Optimiser gave is nobody's work** (/code-review). A delete was refused because another device had added a party and the
-Optimiser there moved the deleted one along: 41 of 354 generated days. `asItWas` counts a table only where somebody chose it, on either row, for
-an open app and a closed one.
+Optimiser there moved the deleted one along: 41 of 354 generated days. `asItWas` counts a table only where somebody chose it, on either row, or
+where the party sits, for an open app and a closed one.
 
 *Gate (2026-12-26, on `d1f2a463`): build, main entry 625.25 kB / 193.64 kB gz (v19.3.0: 623.41 / 193.09) · 7,002 tests (6,673) · lint 0 errors,
 58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 of 23 (20), and the three new ones 12 times each. Every line that decides

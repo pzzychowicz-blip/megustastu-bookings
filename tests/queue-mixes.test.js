@@ -121,6 +121,9 @@ async function mix(seed) {
       const id = pick(Object.keys(NAMES)), table = String(6 + Math.floor(chance() * 4)), hand = { _manual: true, _locked: true };
       const fields = pick([{ deposit: i + 1 }, { deposit: i + 1 }, { status: "seated" }, { tables: [table], ...hand }, { tables: [table], status: "seated" }, { status: "completed" }]);
       const before = b.server.read("bookings/" + id);
+      // Only a person moves a party that sits, and the app marks it. (Before she sits the
+      // Optimiser may have, which marks nothing.)
+      if (fields.tables && before && before.status !== "confirmed") Object.assign(fields, hand);
       // The rules let nobody change a booking that has gone, and what is so already is no change.
       if (before && !Object.keys(fields).every((k) => alike(plain(before)[k], fields[k]))) {
         b.server.device("u2").change("bookings", id, fields);
