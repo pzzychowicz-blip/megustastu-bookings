@@ -3189,7 +3189,7 @@ both ways, two of which failed.
 ## v19.3.1 — A tap made offline takes nothing from what another device did
 
 **Date:** 2026-12-26 · **Branch:** `fix/v19.3.1-late-taps`, cut from v19.3.0 · **Behavioural change:** yes, in the cases below only.
-**No** `SCHEMA` raise, rules change or persisted node.
+**No** `SCHEMA` raise, rules change or persisted node. A device still on v19.3.0 goes on doing as before, for itself alone, until it is reloaded.
 
 Session 7 of v19.3.0 found these after PR #193 was opened, and it was merged with them: every button that changes one party, pressed with no
 connection, against everything another device may do to that party meanwhile. 150 cases, and in 28 the app that had stayed open put its own
@@ -3248,3 +3248,7 @@ on both and the strip saying why. The same two flows fail on v19.3.0. A third de
   and the moment that commit 3 names as left, and nothing wrong in the queue.
 - A press in the browser flows waits until the block stands still. One run in three had put its finger where the block had been before the
   "Working offline" notice opened.
+
+*Gate (2026-12-26, on `d1f2a463`): build, main entry 625.25 kB / 193.64 kB gz (v19.3.0: 623.41 / 193.09) · 7,002 tests (6,673) · lint 0 errors,
+58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 of 23 (20), and the three new ones 12 times each. Every line that decides
+something was broken on purpose in a copy, and a test went red each time. Not tried on the restaurant's devices.*
