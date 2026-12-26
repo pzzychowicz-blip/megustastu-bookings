@@ -16,6 +16,8 @@
 //                           say it some other way: a pill that has gone or been
 //                           replaced takes nothing
 //   dropUndo()              takes it down
+//   withdrawUndo(pill)      takes that one down and no other: what it offers to take back never
+//                           went in (v19.3.1), and the strip has just said so
 import { useEffect, useRef, useState } from "react";
 import { countdown } from "../lib/message-time";
 
@@ -47,5 +49,6 @@ export function useUndoPill(covered) {
     setUndoInfo((u) => (u ? Object.assign({}, u, u.label ? { label: u.label + " · " + clause } : { note: u.note ? u.note + " · " + clause : clause }) : u));
     return true;
   }
-  return { undoInfo, showUndo, noteUndo, dropUndo };
+  function withdrawUndo(pill) { if (pill && pillRef.current === pill) dropUndo(); }
+  return { undoInfo, showUndo, noteUndo, dropUndo, withdrawUndo };
 }

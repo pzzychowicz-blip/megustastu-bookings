@@ -648,7 +648,7 @@ describe("App is wired to it", () => {
     // v19.0.0 phase 10: the same transform, over the approver's connection or this
     // one (`withUndoDelta` only reads what it returns).
     expect(app).toContain("const move=via?withUndoDelta(plan.transform,undoDelta):null;");
-    expect(app).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,marks&&plan.skip?{skip:plan.skip}:null));setConfirmDel(null);");
+    expect(app).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,onDiscarded:function(){withdrawUndo(pill);}}));setConfirmDel(null);");
   });
   it("a customer's tap asks for the capability a booking edit asks for, and goes through customerTagTap", () => {
     const fn = app.slice(app.indexOf("function saveCustomerTag("));

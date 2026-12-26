@@ -1579,7 +1579,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v17.4.0: the general undo (cancel and no-show only until then). What `undoInfo`
   // holds is `armUndo`'s to say; how long it is offered is the hook's.
   const refusalUp = refusalOver(permMsg);
-  const { undoInfo, showUndo, noteUndo, dropUndo } = useUndoPill(coversUndo({
+  const { undoInfo, showUndo, noteUndo, dropUndo, withdrawUndo } = useUndoPill(coversUndo({
     refusal: refusalUp, reconnected: reconnectShown||outbox.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,
   }));
   const pendingWaitlistRef = useRef(null); // entry id being converted via Book
@@ -2589,7 +2589,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       if(kept) setWriteWarning(function(was){return withWarning(was,[kept]);});
       const said=draftMoved(id,movedSlot(end.before,end.after));
       if(said&&!noteUndo(pill,said.pill)) flashDragMsg(said.toast,said.good);
-    }});
+    },onDiscarded:function(){withdrawUndo(pill);}});
     // WhatsApp sandbox: if this edit came from a modify request's "Apply
     // changes", auto-mark that request handled — but only on a real save.
     wa.completeModifyApply(editId, ok);
@@ -2624,7 +2624,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}
   // v19.3.1: …and of its status, which another device may have changed since the tap: theirs
   // stays, and the strip names it (`statusRefusal`, lib/outbox.js).
-  function statusReport(id,status){return {subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)};}
+  function statusReport(id,status,more){return Object.assign({subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)},more);}
   // …and of its delete, which is asked about before it is ever sent, since the server takes
   // any: a booking another device has changed since stays, and the strip says so.
   function deleteReport(id,more){return Object.assign({subject:id,replayRefusal:deleteRefusal(id,bookings)},more);}
@@ -3128,7 +3128,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     }
     const postDel=plan.transform(bookings);
     // v18.17.0 (I): "Tables re-optimised." only when the pass moved somebody else.
-    function done(moved,delta){flash(moved?null:"saved");armUndo(delta,id,"delete",false);}
+    let pill=null;
+    function done(moved,delta){flash(moved?null:"saved");pill=armUndo(delta,id,"delete",false);}
     // Phase 10: an approved delete has no copy on this connection, so its Undo
     // waits for the landing, as a move's does: armed at the dispatch, a tap in
     // between would put a booking back that the delete then removes. The delta is
@@ -3137,7 +3138,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     const move=via?withUndoDelta(plan.transform,undoDelta):null;
     const ok=move?saveBookings(move.transform,false,deleteReport(id,{via:via,onLanded:function(){
       if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta().map(function(s){return s.before;}),move.post(),[id]),move.delta());
-    }})):saveBookings(plan.transform,false,deleteReport(id,marks&&plan.skip?{skip:plan.skip}:null));setConfirmDel(null);
+    }})):saveBookings(plan.transform,false,deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,onDiscarded:function(){withdrawUndo(pill);}}));setConfirmDel(null);
     // v17.10.0: Delete is now reachable from INSIDE the edit form, so the form
     // has to go with the booking — otherwise you are left editing a record that
     // no longer exists. Deliberately the raw setter, not requestCloseForm: the
@@ -3556,12 +3557,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v17.4.0: the transform is memoised by `prev`, so the delta computed for
     // undo and the dispatched write share ONE optimizer pass.
     const post=plan.transform(bookings);
-    const ok=saveBookings(plan.transform,false,statusReport(id,"cancelled"));
+    let pill=null;
+    const ok=saveBookings(plan.transform,false,statusReport(id,"cancelled",{onDiscarded:function(){withdrawUndo(pill);}}));
     wa.autoHandleCancelIntent(id); // a pending WA cancel-intent banner on this booking's conversation auto-handles
     setConfirmCancel(null);
     if(ok){
       flash(movedOthers(bookings,post,[id])?null:"saved");   // v18.17.0 (I), as the delete
-      armUndo(undoDelta(bookings,post),id,"cancel",!!noShow);
+      pill=armUndo(undoDelta(bookings,post),id,"cancel",!!noShow);
     }
     // Returned for `settleVoucherBack`, which must not move money for a write
     // that was held — the ordering `settleVoucher` established. No other caller

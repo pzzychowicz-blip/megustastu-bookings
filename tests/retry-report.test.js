@@ -230,7 +230,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // transform, so each is told apart by the line beside the call.
     ["a status change", /saveBookings\(plan\.transform,false,statusReport\(id,status\)\);\s+if\(ok&&plan\.flashes\)/],
     ["the voucher carry", "saveBookings(carryTransform(c,getUser(),histEntry),false,goneReport(c.to));"],
-    ["cancel and no-show", /const post=plan\.transform\(bookings\);\s+const ok=saveBookings\(plan\.transform,false,statusReport\(id,"cancelled"\)\);\s+wa\.autoHandleCancelIntent/],
+    ["cancel and no-show", /const post=plan\.transform\(bookings\);\s+let pill=null;\s+const ok=saveBookings\(plan\.transform,false,statusReport\(id,"cancelled",\{onDiscarded:function\(\)\{withdrawUndo\(pill\);\}\}\)\);\s+wa\.autoHandleCancelIntent/],
     ["manual assign", 'saveMove(plan.transform,bookingId,"assign",plan.done,'],
   ];
   WITH.forEach(([what, code]) => it(what, () => (
@@ -249,7 +249,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     expect(APP).toContain("function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}");
   });
   it("statusReport asks of the status, on the list the tap was made on (v19.3.1)", () => {
-    expect(APP).toContain("function statusReport(id,status){return {subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)};}");
+    expect(APP).toContain("function statusReport(id,status,more){return Object.assign({subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)},more);}");
     const row = (o) => ({ id: "a", name: "Olga", time: "19:00", status: "confirmed", history: [], ...o });
     const ask = statusRefusal("a", [row()], "cancelled", { me: "ana@x", roles: [{ uid: "u", email: "ben@x", name: "Ben" }] });
     expect(ask([row({ status: "seated", history: [{ at: "2027-01-15T19:00:00.000Z", by: "ben@x", action: "status → seated" }] })]))
@@ -272,7 +272,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // `deleteReport`, by which a party somebody has worked on since stays.
     expect(calls.length).toBe(17);
     expect(APP).toContain("const ok=move?saveBookings(move.transform,false,deleteReport(id,{via:via,onLanded:function(){");
-    expect(APP).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,marks&&plan.skip?{skip:plan.skip}:null));setConfirmDel(null);");
+    expect(APP).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,onDiscarded:function(){withdrawUndo(pill);}}));setConfirmDel(null);");
     expect((APP.match(/(gone|status)Report\(/g) || []).length - 2, "uses, less the declarations").toBe(5);
   });
 });

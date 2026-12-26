@@ -3231,3 +3231,9 @@ and seated, moved, completed or given a deposit on another device meanwhile, was
 **Commit 4 — a party that was already seated when she was moved here.** `movedRefusal` asked nothing of one, so a table given on this device
 went over the table somebody had moved her to by hand on another. It asks the same of her now, and that she still sits is no news. With this
 all 150 cases end the same in an open app and a closed one.
+
+**Commit 5 — the Undo of a change that did not go in.** A delete made with no connection puts up "Booking deleted · Undo" at the tap. With the
+wifi back within its ten seconds, the strip said that the booking was not deleted, beside a pill saying that it was. The pill now leaves with
+the refusal (`withdrawUndo`, from the report's `onDiscarded`), for a delete, a cancel and an edit, and never one that has replaced it. A move
+had no such pill: its Undo comes with the landing. The 45 recorded saves of `tests/save-path.test.js` name the new key, and nothing else in
+them moved. A WhatsApp request to cancel stays marked as handled where the cancel does not go in, as where the app was closed.

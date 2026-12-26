@@ -581,9 +581,9 @@ describe("the wiring", () => {
     expect(saveAt).toBeGreaterThan(skipAt);
     expect(body.slice(skipAt, saveAt)).toContain("if(!okSkip){setWriteWarning(");
     // A person holding the right writes exactly what they did before phase 10.
-    expect(body).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,marks&&plan.skip?{skip:plan.skip}:null));setConfirmDel(null);");
+    expect(body).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,onDiscarded:function(){withdrawUndo(pill);}}));setConfirmDel(null);");
     // v18.17.0 (I): the toast claims a reshuffle only when the pass moved somebody else.
-    expect(body).toContain('functiondone(moved,delta){flash(moved?null:"saved");armUndo(delta,id,"delete",false);}');
+    expect(body).toContain('functiondone(moved,delta){flash(moved?null:"saved");pill=armUndo(delta,id,"delete",false);}');
     expect(body).toContain("if(ok&&!via)done(movedOthers(bookings,postDel,[id]),undoDelta(bookings,postDel));");
     expect(body).not.toContain("rehomeGuestTags(");
     expect(body).not.toContain("bookingsAfterAction(");

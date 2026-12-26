@@ -257,7 +257,7 @@ describe("App", () => {
     expect(FLAT).toContain("saveBookings(plan.next,false,{subject:plan.id,after:after,onLanded:function(){followBooking(after);}");
     expect(FLAT).toContain("saveBookings(plan.next,false,{subject:id,after:{moved:true},");
     expect(FLAT).toContain("plan&&plan.retime?{after:{moved:true}}:null");
-    expect(FLAT).toContain("deleteReport(id,marks&&plan.skip?{skip:plan.skip}:null)");
+    expect(FLAT).toContain("deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,");
     expect(FLAT).toContain("follow:function(a,moved){actionsRef.current.followBooking(a,moved);}");
     expect(FLAT).toMatch(/viewActionsRef\.current=\{[^}]*followBooking,mergeCtx,/);
   });
