@@ -305,6 +305,28 @@ describe("a delete", () => {
     expect(hook.now.writeWarning).toBe("a was not deleted.");
   });
 
+  // An approved one goes over the approver's own connection. What is asked first is asked
+  // over this device's, whose list the question is about.
+  it("over an approver's connection asks here first, and goes there once", async () => {
+    const hook = await start();
+    b.server.seed({ "bookings/c": row("c", { name: "Cleo", size: 3 }) });
+    await pass(100);
+    b.server.latency = 100;
+    const via = vi.fn(async (node, patch) => b.server.device("boss").update(node, patch));
+    const report = Object.assign(deleting("a"), { via });
+    await hook.run((h) => h.saveBookings(without("a"), false, report));
+    await pass(150);
+    expect([onScreen(hook), via.mock.calls]).toEqual(["Ben 4, Cleo 3", []]);
+    await pass(1000);
+    expect([via.mock.calls, stored("a"), report.heard]).toEqual([[["bookings", { a: null }]], null, ["landed"]]);
+    const other = Object.assign(deleting("b"), { via });
+    await hook.run((h) => h.saveBookings(without("b"), false, other));
+    b.server.device("u2").change("bookings", "b", { status: "seated" });
+    await pass(1000);
+    expect([via.mock.calls.length, stored("b").status, other.heard]).toEqual([1, "seated", ["discarded"]]);
+    expect(hook.now.writeWarning).toBe("b was not deleted.");
+  });
+
   it("waits, off the screen, through hours with no connection", async () => {
     const hook = await start();
     await happens(() => wifiOff(b.server));

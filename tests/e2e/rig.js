@@ -119,8 +119,20 @@ export async function answer(button) {
   await button.page().waitForTimeout(ARM_GUARD_MS + 100);
   await button.click();
 }
+// Where a block is once it stands still: a notice that is opening moves every row under it,
+// and a finger put where the block had been held nothing (one run in three, v19.3.1).
+export async function standing(page, name) {
+  let was = null;
+  for (let i = 0; i < 50; i++) {
+    const at = await block(page, name).boundingBox();
+    if (was && at && at.x === was.x && at.y === was.y) return at;
+    was = at;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(name + "'s block never stood still");
+}
 export async function hold(page, name) {
-  const at = await block(page, name).boundingBox();
+  const at = await standing(page, name);
   const f = await finger(page);
   await f.down(at.x + 30, at.y + at.height / 2);
   await page.waitForTimeout(550);

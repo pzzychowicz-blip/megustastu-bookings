@@ -3221,10 +3221,13 @@ and seated, moved, completed or given a deposit on another device meanwhile, was
   "Ana, 20:00 was not deleted: the booking was changed on another device since."
 - What is tapped while it waits goes behind it in the order made, is on the screen, and counts as gone out. A write of the app's own is dropped,
   and made again by its effect. A snapshot in between no longer puts what is queued back as it was (`withQueued`), after a refused write either.
-- **What it costs**: one more round trip for every delete, about 0.1 s, with the booking off the screen from the tap.
+- **What it costs**: one more round trip for every delete, with the booking off the screen from the tap. On DEV's own server, from the app on a
+  Mac: off the screen after 38 ms, and sent after 116.
 - **What is left**: a change that reaches the server while the delete itself is on its way, or a connection that breaks in that tenth of a second
   (the SDK sends it again by itself). Closing it takes a rule for deletes, which has to be published by hand.
 - A voucher given back with a delete that does not go in stays given back, as where the app was closed.
+- A row the app has just made lacks a stored one's defaults, so both are read (`sanitize`) before they are compared: a walk-in added and
+  deleted behind another delete had stayed.
 - Checked by random mixes of taps, lost wifi, sleep and another device's changes. Of 3,000, the code before sent 219 deletes over a change
   that was already on the server. This one sent none in 9,000, nothing was left waiting, and the screen was what the server had.
 
@@ -3237,3 +3240,11 @@ wifi back within its ten seconds, the strip said that the booking was not delete
 the refusal (`withdrawUndo`, from the report's `onDiscarded`), for a delete, a cancel and an edit, and never one that has replaced it. A move
 had no such pill: its Undo comes with the landing. The 45 recorded saves of `tests/save-path.test.js` name the new key, and nothing else in
 them moved. A WhatsApp request to cancel stays marked as handled where the cancel does not go in, as where the app was closed.
+
+**Commit 6 — in a real browser, and in any order.** `tests/e2e/late-taps.spec.js`: two tablets signed in to one restaurant on Firebase's
+emulators, one with its connection cut. "No show" and Delete pressed on that one, and the party seated on the other, end with her at her table
+on both and the strip saying why. The same two flows fail on v19.3.0. A third deletes a party nobody has touched, with a tap made after it.
+- `tests/queue-mixes.test.js`: 150 random mixes in every run of `npm test`, 12,000 for this version. They found the stand-in's flaw (commit 2)
+  and the moment that commit 3 names as left, and nothing wrong in the queue.
+- A press in the browser flows waits until the block stands still. One run in three had put its finger where the block had been before the
+  "Working offline" notice opened.
