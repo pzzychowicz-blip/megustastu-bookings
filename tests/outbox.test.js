@@ -4,7 +4,7 @@
 // opened later (lib/outbox.js). The hooks doing it are RUN in tests/use-outbox.test.js.
 
 import { describe, it, expect } from "vitest";
-import {
+import { deleteRefusal,
   rowsBetween, applyKept, toldSentences, waitingText, reconnectText, othersText, logoutText, olderText, PARTLY,
 } from "../src/lib/outbox.js";
 import { sanitize, isNoShow } from "../src/lib/booking-fields.js";
@@ -190,6 +190,13 @@ describe("a booking that has gone, or was removed here", () => {
     const list = [{ ...a, notes: "nut allergy", updatedAt: 300 }, b], r = applyKept(list, e);
     expect(r.list).toBe(list);
     expect(say(r)).toEqual(["Ana, 20:00 was not deleted: the booking was changed on another device since."]);
+  });
+  // v19.3.1: a party added there makes the Optimiser move others along, which nobody did to them.
+  it("and a table the Optimiser gave it since is nobody's work, where one given by hand is", () => {
+    const at = (more) => { const row = { ...a, tables: ["8"], updatedAt: 300, ...more }; return [applyKept([row, b], entry([a, b], [b])).list.length, deleteRefusal("a", [a, b])([row, b])]; };
+    expect(at({})).toEqual([1, null]);
+    const said = "Ana, 20:00 was not deleted: the booking was changed on another device since.";
+    expect([at({ _manual: true, _locked: true }), at({ size: 6 })]).toEqual([[2, said], [2, said]]);
   });
 });
 

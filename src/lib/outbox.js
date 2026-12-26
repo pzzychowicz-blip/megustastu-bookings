@@ -92,10 +92,12 @@ function chosenAnew(base, now) {
 
 // Has nobody done anything to it since? Its history aside, and a seated party's length, which
 // grows by itself (`live`). Both as a read gives them (`sanitize`), or one the app has just
-// made, which lacks a stored one's defaults, is never as it was.
+// made, which lacks a stored one's defaults, is never as it was. **A table the Optimiser gave
+// it is nobody's doing** (v19.3.1): only one somebody placed it at counts, on either row.
+const placed = function (b) { return !!(b._manual || b._locked); };
 function asItWas(base, now, live) {
-  const was = live(base), is = live(now);
-  return UNDO_THINGS.every(function (keys) { return keys.every(function (k) { return undoValue(was[k]) === undoValue(is[k]); }); });
+  const was = live(base), is = live(now), byHand = placed(was) || placed(is);
+  return UNDO_THINGS.every(function (keys) { return (!byHand && keys[0] === "tables") || keys.every(function (k) { return undoValue(was[k]) === undoValue(is[k]); }); });
 }
 // A row with its length as every device has it by now.
 export function liveNow(b) { return syncLiveDurations([b], todayStr(), nowMinutes())[0]; }
