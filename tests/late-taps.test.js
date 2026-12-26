@@ -16,11 +16,13 @@ import { usePersistence } from "../src/hooks/usePersistence.js";
 import { planDrop, planRetime } from "../src/lib/drop-plan.js";
 import { planAssign } from "../src/lib/manual-assign.js";
 import { planStatus, planCancel, completeCleared } from "../src/lib/status-change.js";
-import { movedRefusal, applyEdit } from "../src/lib/booking-save.js";
+import { movedRefusal, applyEdit, walkinBooking } from "../src/lib/booking-save.js";
+import { planDelete, planUndo } from "../src/lib/delete-undo.js";
 import { draftFromBooking } from "../src/lib/booking-fields.js";
 import { BOOKING_MERGE } from "../src/lib/booking-merge.js";
 import { keptSentence } from "../src/lib/merge-copy.js";
-import { rowsBetween, applyKept, toldSentences, statusRefusal } from "../src/lib/outbox.js";
+import { undoSnapshots } from "../src/lib/booking-logic.js";
+import { rowsBetween, applyKept, toldSentences, statusRefusal, deleteRefusal } from "../src/lib/outbox.js";
 
 vi.mock("firebase/database", async () => (await import("./memory-db.js")).sdk);
 vi.mock("../src/firebase", async () => (await import("./memory-db.js")).firebase);
@@ -36,6 +38,8 @@ const ctx = (list) => ({ id: "a", liveBookings: list, bookings: list, viewDate: 
 const moved = (plan, list) => [plan.transform, { subject: "a", replayRefusal: movedRefusal("a", list, plan.transform) }];
 const status = (to) => (list) => [planStatus({ ...ctx(list), status: to }).transform, { subject: "a", replayRefusal: statusRefusal("a", list, to, {}) }];
 const cancel = (noShow) => (list) => [planCancel({ ...ctx(list), noShow }).transform, { subject: "a", replayRefusal: statusRefusal("a", list, "cancelled", {}) }];
+const removeOf = (id) => (list) => [planDelete({ ...ctx(list), id }).transform, { subject: id, replayRefusal: deleteRefusal(id, list) }];
+const remove = removeOf("a");
 const drop = (targetId) => (list) => moved(planDrop({ ...ctx(list), targetId }), list);
 const retime = (time) => (list) => moved(planRetime({ ...ctx(list), targetId: null, time }), list);
 const assign = (table) => (list) => moved(planAssign({ ...ctx(list), bookingId: "a", tables: [table], locked: true, affected: [] }), list);
@@ -46,13 +50,13 @@ const form = (more) => (list, say) => {
 
 const HERE = {
   confirmed: {
-    "Seated": status("seated"), "Cancel": cancel(false), "No show": cancel(true),
+    "Seated": status("seated"), "Cancel": cancel(false), "No show": cancel(true), "Delete": remove,
     "a drag to 5": drop("5"), "a drag to 21:00": retime("21:00"), "Assign 5": assign("5"),
     "a note in the form": form({ notes: "window" }), "3 guests in the form": form({ size: 3 }), "table 5 in the form": form({ manualTables: ["5"] }),
     "Cancelled in the form": form({ status: "cancelled" }), "Seated in the form": form({ status: "seated" }),
   },
   seated: {
-    "Completed": status("completed"), "Confirmed": status("confirmed"), "Cancel": cancel(false),
+    "Completed": status("completed"), "Confirmed": status("confirmed"), "Cancel": cancel(false), "Delete": remove,
     "a note in the form": form({ notes: "window" }), "table 5 in the form": form({ manualTables: ["5"] }), "Completed in the form": form({ status: "completed" }),
   },
 };
@@ -73,6 +77,7 @@ const has = (field, value) => (x) => !!x && String(x[field]) === value;
 const IS_IN = {
   "Seated": has("status", "seated"), "Completed": has("status", "completed"), "Confirmed": has("status", "confirmed"), "Cancel": has("status", "cancelled"),
   "No show": (x) => !!x && x.status === "cancelled" && x.noShow === true,
+  "Delete": (x) => !x,
   "a drag to 5": has("tables", "5"), "a drag to 21:00": has("time", "21:00"), "Assign 5": has("tables", "5"),
   "a note in the form": has("notes", "window"), "3 guests in the form": has("size", "3"), "table 5 in the form": has("tables", "5"),
   "Cancelled in the form": has("status", "cancelled"), "Seated in the form": has("status", "seated"), "Completed in the form": has("status", "completed"),
@@ -101,7 +106,8 @@ async function late(start, taps, there) {
   await pass(6000);
   expect([hook.now.parkedWrites, hook.now.resyncing]).toEqual([[], false]);
   const stored = Object.values(b.server.read("bookings") || {}).map(plain);
-  expect(hook.now.bookings.map((x) => [x.id, x.status, x.tables]), "the screen is what is stored").toEqual(stored.map((x) => [x.id, x.status, x.tables]));
+const seats = (list) => list.map((x) => [x.id, x.status, x.tables]).sort();
+  expect(seats(hook.now.bookings), "the screen is what is stored").toEqual(seats(stored));
   return { ok, seen, open: { list: stored, said: [hook.now.writeWarning].concat(words).filter(Boolean).join(" ") }, closed: { list: closed, said: toldSentences(told, {}).join(" ") } };
 }
 const ana = (list) => {
@@ -133,6 +139,43 @@ describe("what another device has made of the party stays", () => {
   it("and does not where that one does not", async () => {
     const { open } = await late("confirmed", [status("seated"), status("completed")], { status: "cancelled" });
     expect([ana(open.list), open.said]).toEqual(["cancelled at 3 20:00 2p", expect.stringContaining("status stayed Cancelled")]);
+  });
+  it("a delete: she is in her chair, still on the list, and it is said", async () => {
+    const { ok, seen, open } = await late("confirmed", [remove], { status: "seated" });
+    expect([ok, ana(seen)], "gone from the screen at the tap, which counts as gone out").toEqual([[true], "gone"]);
+    expect([ana(open.list), open.said]).toEqual(["seated at 3 20:00 2p", "Ana, 20:00 was not deleted: the booking was changed on another device since."]);
+  });
+  it("a delete with nothing done there meanwhile, and what was tapped after it", async () => {
+    const { ok, open } = await late("confirmed", [remove, () => [(prev) => prev.map((x) => (x.id === "b" ? { ...x, notes: "window" } : x)), {}]], undefined);
+    expect([ok, ana(open.list), open.list.map((x) => x.notes), open.said]).toEqual([[true, true], "gone", ["window"], ""]);
+  });
+  // What waits behind a delete is on the screen as the button made it, without the fields a
+  // stored booking is read with.
+  it("a walk-in added behind a delete, and deleted too", async () => {
+    let id = null;
+    const walkIn = () => { const made = walkinBooking({ size: 2, notes: "", tables: ["7"], time: "20:05", customDur: null }, 1, FRI, "ana@x"); id = made.id; return [(prev) => prev.concat([made]), { subject: id }]; };
+    const { open } = await late("confirmed", [removeOf("b"), walkIn, (list) => removeOf(id)(list)], undefined);
+    expect([open.list.map((x) => x.id), open.said]).toEqual([["a"], ""]);
+  });
+  it("a delete of a party this device had changed itself", async () => {
+    const { open } = await late("confirmed", [status("seated"), remove], undefined);
+    expect([ana(open.list), open.said]).toEqual(["gone", ""]);
+  });
+  // The Undo pill, pressed before there is a connection again.
+  const undo = (() => {
+    let before = null;
+    return {
+      remove: (list) => { before = list; return remove(list); },
+      press: (list) => { const plan = planUndo({ info: { snapshots: undoSnapshots(before, list), primaryId: "a", kind: "delete" }, getUser: () => "ana@x", today: FRI, nowMins: NOW }); plan.transform(list); return [plan.transform, plan.report]; },
+    };
+  })();
+  it("a delete taken back: she is as she was", async () => {
+    const { seen, open } = await late("confirmed", [undo.remove, undo.press], undefined);
+    expect([ana(seen), ana(open.list), open.said]).toEqual(["confirmed at 3 20:00 2p", "confirmed at 3 20:00 2p", ""]);
+  });
+  it("and where she has sat down there meanwhile, she is seated", async () => {
+    const { open } = await late("confirmed", [undo.remove, undo.press], { status: "seated" });
+    expect(ana(open.list)).toBe("seated at 3 20:00 2p");
   });
   // "Complete them & seat" writes the parties that leave by itself, with no report.
   it("Complete them & seat: a party that is not seated any more is left as it is", async () => {

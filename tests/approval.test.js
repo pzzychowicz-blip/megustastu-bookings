@@ -452,6 +452,7 @@ describe("App's gate", () => {
         return true;
       },
       flash: (k) => h.calls.push("flash " + k),
+      deleteReport: (id, more) => Object.assign({ subject: id }, more),
       undoDelta: (prev, post) => prev.filter((b) => !post.some((x) => x.id === b.id)),
       armUndo: (snaps, id, kind) => h.calls.push("undo " + kind + " " + snaps.map((s) => s.id).join(",")),
     };
@@ -579,7 +580,7 @@ describe("App's gate", () => {
     const h = gate({ uid: "ben", bookings: [bk("b1")] });
     expect(h.fn.delBooking("b1")).toBe(true);
     expect(h.calls).toEqual(["save nothing own", "confirmDel null", "flash saved", "undo delete b1"]);
-    expect(h.sent[0].report).toBe(undefined);
+    expect(h.sent[0].report).toEqual({ subject: "b1" });   // `deleteReport`, with nobody else's connection
   });
   it("a landing later than the pill would have lasted offers nothing", () => {
     vi.useFakeTimers({ toFake: ["Date"] });

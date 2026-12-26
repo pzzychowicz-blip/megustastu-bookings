@@ -54,9 +54,9 @@ describe("a queued bookings write keeps its report", () => {
 
 // v18.4.9: the label a queued write is parked under names `report.subject`.
 describe("a queued write is labelled for the booking its caller names", () => {
-  it("at all three doors", () => {
+  it("at all four doors", () => {
     const labels = SAVE.match(/describeWrite\([^)]*\)/g) || [];
-    expect(labels.length).toBe(3);
+    expect(labels.length).toBe(4);   // the fourth: a delete, before the server is asked
     labels.forEach((l) => expect(l).toMatch(/,report&&report\.subject\)$/));
   });
   it("and the new booking names the id it minted", () => {
@@ -138,7 +138,7 @@ describe("the hook tells it wherever a write is dropped", () => {
     // gate's push sits in a block (the optimistic show follows it), so its
     // `else` follows the block's last statement; the other two are one-liners.
     // v19.0.0 phase 10: queued spends a manager's approval, on the first attempt.
-    expect(SAVE).toMatch(/enqueue\(\{fn:next,[^}]*\},safe\);[\s\S]*?setBookings\(computedHeld\);\s*if\(!tryN&&!again\) spendApproval\(\);\s*\}\s*else dropped\(\);\s*markStale\(\);\s*return false;/);
+    expect(SAVE).toMatch(/enqueue\(\{fn:next,[^}]*\},safe\);[\s\S]*?setBookings\(computedHeld\);\s*if\(!tryN&&!again\) spendApproval\(\);\s*\}\s*else dropped\(\);\s*if\(early\.gate==="asking"\) return typeof next==="function"&&!isSilent;\s*markStale\(\);\s*return false;/);
     const oneLiners = SAVE.match(/if\(typeof next==="function"&&!isSilent\) ?queueAgain\((?:held,keep\(prev,computed,held\)|label,safe)\);\s*else dropped\(\);\s*markStale\(\);/g) || [];
     expect(oneLiners.length, "the legacy-shape hold and the rejection").toBe(2);
     expect((SAVE.match(/else dropped\(\);/g) || []).length).toBe(3);
@@ -268,11 +268,11 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // inside the transform (`customerTagTap`), and a replay that finds the
     // customer gone writes nothing (`setCustomerTags` returns `prev`).
     // v19.0.0 phase 10: the delete twice, since an APPROVED one goes over the
-    // approver's connection (`via`) and arms its Undo on landing. No refusal, as
-    // before: a booking already gone is the delete done.
+    // approver's connection (`via`) and arms its Undo on landing. v19.3.1: both with
+    // `deleteReport`, by which a party somebody has worked on since stays.
     expect(calls.length).toBe(17);
-    expect(APP).toContain("const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){");
-    expect(APP).toContain("}}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);");
+    expect(APP).toContain("const ok=move?saveBookings(move.transform,false,deleteReport(id,{via:via,onLanded:function(){");
+    expect(APP).toContain("}})):saveBookings(plan.transform,false,deleteReport(id,marks&&plan.skip?{skip:plan.skip}:null));setConfirmDel(null);");
     expect((APP.match(/(gone|status)Report\(/g) || []).length - 2, "uses, less the declarations").toBe(5);
   });
 });

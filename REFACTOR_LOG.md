@@ -3209,3 +3209,21 @@ cancelled here, and seated on another device meanwhile, was cancelled on every d
 message before an older one, which no connection does. One random mix in 6,000 ended with an old list on the screen because of it, on the code
 as it was too. `tests/memory-cases.js` gains what the next commit stands on, held on Firebase's emulator as well: a read of a path nobody
 watches is answered after everything the server had for this device's listeners, on a new connection and on an open one.
+
+**Commit 3 — a booking deleted late.** The rules can compare nothing on a delete, so the server takes any. A party deleted with no connection,
+and seated, moved, completed or given a deposit on another device meanwhile, was gone from every device, and nothing was said.
+- **A person's delete asks the server first** (`askServer`, `usePersistence.js`). It leaves the screen at the tap and waits in the app's own
+  queue until the server has answered a read. The SDK's queue would send it on the new connection before anything could be asked. The read is of
+  a path nobody watches, because a watched one is answered from the device's own memory, online too. By that answer everything the server had for
+  this device has been heard: held in `tests/memory-cases.js` on the emulator, and measured on DEV's own server, 25 times of 25 on a new
+  connection and 25 of 25 on an open one, with 40 bookings changed each time.
+- Then the delete is asked for on the list as it is (`deleteRefusal`, `lib/outbox.js`). A booking changed since stays, in the closed app's words:
+  "Ana, 20:00 was not deleted: the booking was changed on another device since."
+- What is tapped while it waits goes behind it in the order made, is on the screen, and counts as gone out. A write of the app's own is dropped,
+  and made again by its effect. A snapshot in between no longer puts what is queued back as it was (`withQueued`), after a refused write either.
+- **What it costs**: one more round trip for every delete, about 0.1 s, with the booking off the screen from the tap.
+- **What is left**: a change that reaches the server while the delete itself is on its way, or a connection that breaks in that tenth of a second
+  (the SDK sends it again by itself). Closing it takes a rule for deletes, which has to be published by hand.
+- A voucher given back with a delete that does not go in stays given back, as where the app was closed.
+- Checked by random mixes of taps, lost wifi, sleep and another device's changes. Of 3,000, the code before sent 219 deletes over a change
+  that was already on the server. This one sent none in 9,000, nothing was left waiting, and the screen was what the server had.

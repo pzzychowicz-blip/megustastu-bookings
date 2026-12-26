@@ -19,7 +19,8 @@
 // `tests/outbox.test.js`.
 import { bookingChanged } from "./write-path.js";
 import { UNDO_THINGS } from "./delete-undo.js";
-import { undoValue, countLabel, linesBeside, plannedDuration } from "./booking-logic.js";
+import { undoValue, countLabel, linesBeside, plannedDuration, syncLiveDurations } from "./booking-logic.js";
+import { todayStr, nowMinutes } from "./day.js";
 import { sanitize } from "./booking-fields.js";
 import { BOOKING_MERGE } from "./booking-merge.js";
 import { givesTables, goneRefusal } from "./booking-save.js";
@@ -89,6 +90,16 @@ function chosenAnew(base, now) {
   return plannedDuration(base) !== plannedDuration(now) || CHOSEN_FOR.some(function (k) { return undoValue(base[k]) !== undoValue(now[k]); });
 }
 
+// Has nobody done anything to it since? Its history aside, and a seated party's length, which
+// grows by itself (`live`). Both as a read gives them (`sanitize`), or one the app has just
+// made, which lacks a stored one's defaults, is never as it was.
+function asItWas(base, now, live) {
+  const was = live(base), is = live(now);
+  return UNDO_THINGS.every(function (keys) { return keys.every(function (k) { return undoValue(was[k]) === undoValue(is[k]); }); });
+}
+// A row with its length as every device has it by now.
+export function liveNow(b) { return syncLiveDurations([b], todayStr(), nowMinutes())[0]; }
+
 function whoIs(b) { return (b && [b.name, b.time].filter(Boolean).join(", ")) || "a booking"; }
 
 // → {row, told?, held?}: the row as it should be now (null: gone), what has to be said, and
@@ -103,8 +114,7 @@ function bookingRow(r, stored, live, how) {
   const now = sanitize(stored, r.id);
   if (!mine) {
     // Removed here. Somebody has worked on it since, so it stays, and that is said.
-    const same = UNDO_THINGS.every(function (keys) { return keys.every(function (k) { return undoValue(live(base)[k]) === undoValue(live(now)[k]); }); });
-    return same ? { row: null } : { row: stored, told: { what: "stays", row: now }, held: true };
+    return asItWas(base, now, live) ? { row: null } : { row: stored, told: { what: "stays", row: now }, held: true };
   }
   // The server had taken it and only its answer was lost.
   if (lines.length && !linesBeside(lines, now.history).length) return { row: stored };
@@ -234,6 +244,16 @@ export function statusRefusal(id, list, status, ctx) {
     if (now.status === was.status || now.status === status) return null;
     const mine = Object.assign({}, was, { status: status });
     return toldSentences([{ what: "kept", row: now, kept: [{ key: "status", mine: mine, theirs: now }], by: writersSince(was, now).by }], ctx)[0];
+  };
+}
+
+// Delete booking. One that is gone already is the delete done. The server takes ANY delete,
+// having nothing to compare, so `saveBookings` asks this before it sends one at all.
+export function deleteRefusal(id, list) {
+  const its = function (b) { return b.id === id; }, was = (list || []).find(its);
+  return function (prev) {
+    const now = prev.find(its);
+    return !was || !now || asItWas(sanitize(was, id), sanitize(now, id), liveNow) ? null : toldSentences([{ what: "stays", row: now }])[0];
   };
 }
 

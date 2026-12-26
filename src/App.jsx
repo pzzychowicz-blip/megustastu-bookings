@@ -93,7 +93,7 @@ import { useFollowRow } from "./hooks/useFollowRow";
 import { useDayTurn } from "./hooks/useDayTurn";
 import { withWarning } from "./lib/write-path";
 // v19.3.0 (#1): what this device still has to send, and what is said about it.
-import { toldSentences, statusRefusal, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
+import { toldSentences, statusRefusal, deleteRefusal, waitingText, reconnectText, othersText, logoutText, olderText, SAVED_HERE, NOT_KEPT } from "./lib/outbox";
 import { unsentState } from "./lib/outbox-store";
 import { logOutLosing, startsAfresh, logOut } from "./lib/leave";
 import { NOT_LOADED_FORM } from "./lib/dbError";
@@ -2625,6 +2625,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v19.3.1: …and of its status, which another device may have changed since the tap: theirs
   // stays, and the strip names it (`statusRefusal`, lib/outbox.js).
   function statusReport(id,status){return {subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)};}
+  // …and of its delete, which is asked about before it is ever sent, since the server takes
+  // any: a booking another device has changed since stays, and the strip says so.
+  function deleteReport(id,more){return Object.assign({subject:id,replayRefusal:deleteRefusal(id,bookings)},more);}
   // What the landing of a booking sets off. `after` is what its save kept beside it: a new
   // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
   // then `row` is the booking {before, after} the write. Each step does nothing the second
@@ -3132,9 +3135,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // the one its transform made (`withUndoDelta`), and a landing later than the
     // pill would have lasted offers nothing.
     const move=via?withUndoDelta(plan.transform,undoDelta):null;
-    const ok=move?saveBookings(move.transform,false,{via:via,onLanded:function(){
+    const ok=move?saveBookings(move.transform,false,deleteReport(id,{via:via,onLanded:function(){
       if(move.age()<=(generalSettings.undoSecs||10)*1000) done(movedOthers(move.delta().map(function(s){return s.before;}),move.post(),[id]),move.delta());
-    }}):saveBookings(plan.transform,false,marks&&plan.skip?{skip:plan.skip}:undefined);setConfirmDel(null);
+    }})):saveBookings(plan.transform,false,deleteReport(id,marks&&plan.skip?{skip:plan.skip}:null));setConfirmDel(null);
     // v17.10.0: Delete is now reachable from INSIDE the edit form, so the form
     // has to go with the booking — otherwise you are left editing a record that
     // no longer exists. Deliberately the raw setter, not requestCloseForm: the
