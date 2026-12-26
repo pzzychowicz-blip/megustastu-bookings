@@ -5,7 +5,7 @@
 
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { sdk, openDb, secondDb, closeDb, firebase } from "./memory-db.js";
-import { VERDICTS, STORY, COMINGS, LOG, story, comings, log } from "./memory-cases.js";
+import { VERDICTS, STORY, QUESTION, COMINGS, LOG, story, question, comings, log } from "./memory-cases.js";
 
 let server;
 afterEach(async () => { await closeDb(server); vi.restoreAllMocks(); });
@@ -28,6 +28,30 @@ describe("the real SDK on the in-memory server", () => {
     const other = server.device("u2");
     const elsewhere = async (name) => other.replace("waitlist", [{ id: name, name }]);
     expect(await story({ sdk, db: firebase.db, elsewhere })).toEqual(STORY);
+  });
+
+  it("answers a question after what it had to tell, as the emulator does", async () => {
+    server = openDb();
+    server.latency = 1;
+    const elsewhere = async (name) => server.device("u2").replace("waitlist", [{ id: name, name }]);
+    expect(await question({ sdk, db: firebase.db, elsewhere })).toEqual(QUESTION);
+  });
+
+  // `sleep()` (tests/hook-rig.js) moves the clock on and leaves what is on its way its wait.
+  it("says things in order through a sleep", async () => {
+    vi.useFakeTimers();
+    server = openDb();
+    const said = [];
+    sdk.onValue(sdk.ref(firebase.db, "waitlistRev"), (s) => said.push(s.val()));
+    await vi.advanceTimersByTimeAsync(100);
+    server.latency = 300;
+    server.device("u2").replace("waitlist", []);
+    vi.setSystemTime(Date.now() + 3600000);
+    server.latency = 10;
+    server.device("u2").replace("waitlist", []);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(said).toEqual([null, 1, 2]);
+    vi.useRealTimers();
   });
 
   it("lets a device leave as the emulator does", async () => {

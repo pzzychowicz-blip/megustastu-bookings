@@ -82,11 +82,16 @@ export class MemoryServer {
     this.tell(socket, { t: "c", d: { t: "h", d: { ts: this.now(), v: "5", h: this.host, s: "memory" } } });
   }
 
-  // In order, whatever `latency` was changed to in between.
+  // In order, whatever `latency` was changed to in between, and through a sleep, which moves
+  // the clock and leaves what is on its way its old wait: each wait that ends hands over the
+  // OLDEST message still on its way.
   tell(socket, message) {
-    const text = JSON.stringify(message);
+    socket.onItsWay.push(JSON.stringify(message));
     socket.nextAt = Math.max(socket.nextAt + this.gap, Date.now() + this.latency);
-    setTimeout(() => { if (this.sockets.has(socket)) socket.onmessage?.({ data: text }); }, socket.nextAt - Date.now());
+    setTimeout(() => {
+      const text = socket.onItsWay.shift();
+      if (this.sockets.has(socket)) socket.onmessage?.({ data: text });
+    }, socket.nextAt - Date.now());
   }
 
   // ── What the SDK asks ──────────────────────────────────────────────────────
@@ -196,6 +201,7 @@ export class MemorySocket {
     this.listens = new Map();
     this.last = [];
     this.nextAt = 0;
+    this.onItsWay = [];
     this.pieces = null;
     setTimeout(() => { if (!this.gone) this.server.accept(this); }, this.server.latency);
   }

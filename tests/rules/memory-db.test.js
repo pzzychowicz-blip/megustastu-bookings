@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { initializeApp, deleteApp } from "firebase/app";
 import * as sdk from "firebase/database";
-import { VERDICTS, STORY, COMINGS, LOG, story, comings, log } from "../memory-cases.js";
+import { VERDICTS, STORY, QUESTION, COMINGS, LOG, story, question, comings, log } from "../memory-cases.js";
 
 const PROJECT = "demo-mgt-bookings";   // `demo-` can only ever be the emulator (database-rules.test.js)
 const RULES = new URL("../../database.rules.json", import.meta.url);
@@ -56,6 +56,12 @@ describe("the real SDK on Firebase's emulator", () => {
     const other = device("u2");
     const elsewhere = (name, rev) => sdk.update(sdk.ref(other), { waitlist: [{ id: name, name }], waitlistRev: rev });
     expect(await story({ sdk, db: device("u1"), elsewhere })).toEqual(STORY);
+  });
+
+  it("answers a question after what it had to tell", async () => {
+    const other = device("u2");
+    const elsewhere = (name, rev) => sdk.update(sdk.ref(other), { waitlist: [{ id: name, name }], waitlistRev: rev });
+    expect(await question({ sdk, db: device("u1"), elsewhere })).toEqual(QUESTION);
   });
 
   it("lets a device leave in the same order", async () => {

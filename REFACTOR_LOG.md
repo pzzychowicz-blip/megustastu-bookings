@@ -3204,3 +3204,8 @@ cancelled here, and seated on another device meanwhile, was cancelled on every d
 - A voucher settled with a completion that does not go in stays settled, as it did where the app was closed.
 - "Complete them & seat" was not tried before. It leaves a party alone that is no longer seated, and has a test.
 - `tests/late-taps.test.js` is the 150 cases, both ways to the server, and stays in the suite: a new button that changes one party joins it.
+
+**Commit 2 — the order in which the tests' database says things.** After a simulated sleep `tests/memory-server.js` could hand over a newer
+message before an older one, which no connection does. One random mix in 6,000 ended with an old list on the screen because of it, on the code
+as it was too. `tests/memory-cases.js` gains what the next commit stands on, held on Firebase's emulator as well: a read of a path nobody
+watches is answered after everything the server had for this device's listeners, on a new connection and on an open one.
