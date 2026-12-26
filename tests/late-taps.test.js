@@ -57,6 +57,7 @@ const HERE = {
   },
   seated: {
     "Completed": status("completed"), "Confirmed": status("confirmed"), "Cancel": cancel(false), "Delete": remove,
+    "a drag to 5": drop("5"), "Assign 5": assign("5"),
     "a note in the form": form({ notes: "window" }), "table 5 in the form": form({ manualTables: ["5"] }), "Completed in the form": form({ status: "completed" }),
   },
 };
@@ -139,6 +140,11 @@ describe("what another device has made of the party stays", () => {
   it("and does not where that one does not", async () => {
     const { open } = await late("confirmed", [status("seated"), status("completed")], { status: "cancelled" });
     expect([ana(open.list), open.said]).toEqual(["cancelled at 3 20:00 2p", expect.stringContaining("status stayed Cancelled")]);
+  });
+  it("seated and then dragged here, moved by hand there: she sits where they put her", async () => {
+    const { open, closed } = await late("confirmed", [status("seated"), drop("5")], { tables: ["9"], ...HAND });
+    expect([ana(open.list), ana(closed.list)]).toEqual(["seated at 9 20:05 2p", "seated at 9 20:05 2p"]);
+    expect(open.said).toBe("The move of Ana, 20:05 was not saved: it was moved on another device.");
   });
   it("a delete: she is in her chair, still on the list, and it is said", async () => {
     const { ok, seen, open } = await late("confirmed", [remove], { status: "seated" });

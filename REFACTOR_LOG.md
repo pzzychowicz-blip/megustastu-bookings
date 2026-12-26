@@ -3227,3 +3227,7 @@ and seated, moved, completed or given a deposit on another device meanwhile, was
 - A voucher given back with a delete that does not go in stays given back, as where the app was closed.
 - Checked by random mixes of taps, lost wifi, sleep and another device's changes. Of 3,000, the code before sent 219 deletes over a change
   that was already on the server. This one sent none in 9,000, nothing was left waiting, and the screen was what the server had.
+
+**Commit 4 — a party that was already seated when she was moved here.** `movedRefusal` asked nothing of one, so a table given on this device
+went over the table somebody had moved her to by hand on another. It asks the same of her now, and that she still sits is no news. With this
+all 150 cases end the same in an open app and a closed one.

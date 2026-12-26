@@ -244,15 +244,17 @@ export function goneRefusal(id,list){
 // there, which is nobody's (booking-merge.js). The table and the hour are two things, so theirs
 // may have changed the one and this the other. `move` is the write's own transform, asked where it
 // would put the party NOW: a new hour leaves her at her table, whichever that is, and an Assign
-// on the table she had names it all the same. One that is there already is no quarrel.
+// on the table she had names it all the same. One that is there already is no quarrel. And one
+// that was seated when she was moved HERE is asked the same (v19.3.1): only that she still sits
+// is no news.
 const when=function(b){return b.date+" "+b.scheduledTime;};
 const where=function(b){return (b.tables||[]).slice().sort().join("|");};
 export function movedRefusal(id,list,move){
   const its=function(x){return x.id===id;},gone=goneRefusal(id,list),was=(list||[]).find(its);
   return function(prev){
     const no=gone(prev);
-    if(no||!was||!givesTables(was)) return no;
-    const b=prev.find(its),sat=!givesTables(b);
+    if(no||!was) return no;
+    const b=prev.find(its),sat=givesTables(was)&&!givesTables(b);
     const theirs=[when,where].filter(function(at){return sat||(at(b)!==at(was)&&(at===when||b._manual||b._locked));});
     if(!theirs.length) return null;
     const to=move(prev).find(its);
