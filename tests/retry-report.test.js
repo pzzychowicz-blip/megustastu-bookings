@@ -215,7 +215,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     // v18.16.0: the report gains an `onLanded` when the edit moved the guest's
     // time (a WhatsApp guest's reply is drafted there); `id` is `editId`, read
     // once above the call.
-    ["the form's edit", "saveBookings(plan.next,false,{subject:id,after:{moved:true},replayRefusal:plan.replayRefusal,onLanded:"],
+    ["the form's edit", "saveBookings(plan.next,false,withMoney({subject:id,after:{moved:true},replayRefusal:plan.replayRefusal,onLanded:"],
     // v18.5.1 (#17): reassign hands over `planReassign`'s transform too, told
     // apart by the error it cleared on the next line; since v18.17.0 (K) its
     // refusal is the toast, the line went, and it is told apart by the flash.
@@ -249,7 +249,7 @@ describe("every single-booking write in App hands saveBookings the report", () =
     expect(APP).toContain("function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}");
   });
   it("statusReport asks of the status, on the list the tap was made on (v19.3.1)", () => {
-    expect(APP).toContain("function statusReport(id,status,more){return Object.assign({subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)},more);}");
+    expect(APP).toContain("function statusReport(id,status,more){return withMoney(Object.assign({subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)},more),function(){return status;});}");
     const row = (o) => ({ id: "a", name: "Olga", time: "19:00", status: "confirmed", history: [], ...o });
     const ask = statusRefusal("a", [row()], "cancelled", { me: "ana@x", roles: [{ uid: "u", email: "ben@x", name: "Ben" }] });
     expect(ask([row({ status: "seated", history: [{ at: "2027-01-15T19:00:00.000Z", by: "ben@x", action: "status → seated" }] })]))

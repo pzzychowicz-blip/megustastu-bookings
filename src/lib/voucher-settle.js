@@ -13,7 +13,7 @@
 // is completed first and the voucher is redeemed only if that write dispatched
 // (the note above `settleVoucher` there says why the two failures are not
 // symmetric). Nothing here writes.
-import { normalizeCode, formatCode, remainingOf, attachedElsewhere, carryTarget } from "./vouchers.js";
+import { normalizeCode, formatCode, money as moneyText, remainingOf, attachedElsewhere, carryTarget } from "./vouchers.js";
 import { hasRealPhone, matchesIdentity } from "./customers.js";
 import { histEntry as defaultHistEntry } from "./booking-logic.js";
 
@@ -66,6 +66,28 @@ export function settleEffects(ctx){
     redeem:!!(code&&amount),
     carry:(code&&b)?carryOffer({b:b,code:code,justRedeemed:amount,bookings:ctx.bookings,vouchersByCode:ctx.vouchersByCode,now:ctx.now}):null
   };
+}
+
+// ── The money and how its booking write ended (v19.3.1) ──────────────────────
+// A write made with no connection is asked about again when it is sent, and can be refused,
+// a completion's or a cancel's as any other. `money` is kept with it, as plain data.
+//   "charge"   redeemed as the completion is dispatched, or a completed visit would read as
+//              not recorded until it lands. Put back, and said, where the booking does not
+//              end completed: nothing on screen offers to give it back from there.
+//   "restore"  given back once the write is in and the booking is not completed.
+export function moneyOn(kind,id,bookings){
+  const b=bookings.find(function(x){return x.id===id;});
+  const code=b?normalizeCode(b.voucherCode):"";
+  return code?{kind:kind,id:id,code:code}:null;
+}
+// → null, or {say}: the booking's redemption goes back on the voucher, and is it said?
+export function moneyAfter(money,landed,status){
+  const completed=landed&&status==="completed";
+  if(money.kind==="charge") return completed?null:{say:true};
+  return landed&&!completed?{say:false}:null;
+}
+export function putBackText(amount,code,currency){
+  return moneyText(amount,currency)+" was put back on voucher "+formatCode(code)+", because the booking was not completed.";
 }
 
 // ── carryOffer ───────────────────────────────────────────────────────────────

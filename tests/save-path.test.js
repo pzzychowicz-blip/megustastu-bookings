@@ -56,6 +56,7 @@ import * as bookingSave from "../src/lib/booking-save.js";
 import * as constants from "../src/lib/constants.js";
 import * as customers from "../src/lib/customers.js";
 import * as vouchers from "../src/lib/vouchers.js";
+import * as voucherSettle from "../src/lib/voucher-settle.js";
 import * as day from "../src/lib/day.js";
 import * as submitGuard from "../src/lib/submitGuard.js";
 import * as recurringLib from "../src/lib/recurring.js";
@@ -81,6 +82,7 @@ const LIB = {
   "constants": constants,
   "customers": customers,
   "vouchers": vouchers,
+  "voucher-settle": voucherSettle,
   "day": day,
   "submitGuard": submitGuard,
   "recurring": recurringLib,
@@ -119,6 +121,9 @@ const APP_SAVE_NAMES = [
   "doSaveEdit", "doSaveNew", "doSave", "openEdit",
   // v19.3.0 (#1): what a new booking's landing sets off, from the data kept beside it.
   "followBooking",
+  // v19.3.1: what hangs on an edit that is refused later. These runs move no money
+  // (tests/late-money.test.js does).
+  "withMoney", "settleMoney",
   "planRefused", "save",
   // v19.3.0 (#2): what Save has to ask first, where both devices changed one field.
   "bothAsk", "answerBoth",
@@ -297,6 +302,7 @@ function appEnv(opts) {
     statusOverrideRef: { current: opts.statusOverride || null },
     formRef: { current: opts.form || null },
     redeemAskedRef: { current: false },
+    moneyRef: { current: null }, putBackVoucher: () => 0, queueMicrotask,
     seatAskedRef: { current: false },
     clearedSeatsRef: { current: null },
     // v19.3.0 (#2): the stored row as the form last showed it (`opts.follow`: with a

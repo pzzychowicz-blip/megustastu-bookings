@@ -73,7 +73,7 @@ import { planDelete, planUndo, planCustomerDelete, withUndoDelta, landedSentence
 import { CONFIRM_MODALS, markArmed, armSettled } from "./lib/arm-guard";
 import { afterIdle } from "./lib/after-frame";
 import { keyHint } from "./lib/shortcuts";
-import { planSettle, settleEffects, carryTransform } from "./lib/voucher-settle";
+import { planSettle, settleEffects, carryTransform, moneyOn, moneyAfter, putBackText } from "./lib/voucher-settle";
 import { useSchemaGate } from "./hooks/useSchemaGate";
 import UpdateRequired from "./components/UpdateRequired";
 import { filterByTags, onlyFinishedMatch } from "./lib/tag-filter";
@@ -1108,6 +1108,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // `finally`, which is what stops a throw in the re-entered action from
   // leaving every future completion un-askable.
   const redeemAskedRef = useRef(false);
+  // v19.3.1: the money that hangs on the booking write being made (`moneyOn`), for its report.
+  const moneyRef = useRef(null);
   // v18.0.0 session 8 (C3): the seat-clash question's own "already asked" ref.
   // Deliberately NOT shared with the one above, which covers two prompts that
   // cannot both be pending: this one CAN be pending alongside a redeem prompt,
@@ -1491,7 +1493,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // stamped onto `issuedBy`/`by` at write time, and `BookingApp` is keyed on
   // uid, so an account switch remounts the subtree rather than needing this to
   // be reactive.
-  const { vouchers, vouchersByCode, vouchersLoaded, saveVouchers, issueVoucher, redeemVoucher, unredeemVoucher, voidVoucher } = useVouchers({
+  const { vouchers, vouchersByCode, vouchersLoaded, saveVouchers, issueVoucher, redeemVoucher, putBackVoucher, voidVoucher } = useVouchers({
     setWriteWarning,
     userEmail: (auth.currentUser && auth.currentUser.email) || "",
     // v18.2.0 phase 81: the activity log's redemptions carry it ("20 €").
@@ -1535,7 +1537,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     saveBookings,saveVouchers,saveWaitlist,saveBlocks,
     skipDay:function(s){addSkipDate(s.ruleId,s.date,true);},
     hold:function(a){if(a.waitlist) holdWaitlistEntry(a.waitlist);},
-    drop:function(a){if(a.waitlist) releaseWaitlistEntry(a.waitlist);},
+    drop:function(a){if(a.waitlist) releaseWaitlistEntry(a.waitlist);if(a.money) actionsRef.current.settleMoney(a.money,false,null);},
     follow:function(a,moved){actionsRef.current.followBooking(a,moved);},
     say:function(told){
       const said=toldSentences(told,actionsRef.current.mergeCtx);
@@ -2583,13 +2585,13 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // up to another device are named in the strip: the form is long closed.
     const id=editId;
     let pill=null;
-    const ok=saveBookings(plan.next,false,{subject:id,after:{moved:true},replayRefusal:plan.replayRefusal,onLanded:function(){
+    const ok=saveBookings(plan.next,false,withMoney({subject:id,after:{moved:true},replayRefusal:plan.replayRefusal,onLanded:function(){
       const end=plan.landed();
       const kept=keptSentence(BOOKING_MERGE,[end.after.name,end.after.time].filter(Boolean).join(", "),end.kept,end.by,mergeCtx);
       if(kept) setWriteWarning(function(was){return withWarning(was,[kept]);});
       const said=draftMoved(id,movedSlot(end.before,end.after));
       if(said&&!noteUndo(pill,said.pill)) flashDragMsg(said.toast,said.good);
-    },onDiscarded:function(){withdrawUndo(pill);}});
+    },onDiscarded:function(){withdrawUndo(pill);}},function(){return plan.landed().after.status;}));
     // WhatsApp sandbox: if this edit came from a modify request's "Apply
     // changes", auto-mark that request handled — but only on a real save.
     wa.completeModifyApply(editId, ok);
@@ -2624,13 +2626,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   function goneReport(id,move){return {subject:id,replayRefusal:(move?movedRefusal:goneRefusal)(id,bookings,move)};}
   // v19.3.1: …and of its status, which another device may have changed since the tap: theirs
   // stays, and the strip names it (`statusRefusal`, lib/outbox.js).
-  function statusReport(id,status,more){return Object.assign({subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)},more);}
+  function statusReport(id,status,more){return withMoney(Object.assign({subject:id,replayRefusal:statusRefusal(id,bookings,status,mergeCtx)},more),function(){return status;});}
   // …and of its delete, which is asked about before it is ever sent, since the server takes
   // any: a booking another device has changed since stays, and the strip says so.
-  function deleteReport(id,more){return Object.assign({subject:id,replayRefusal:deleteRefusal(id,bookings)},more);}
+  function deleteReport(id,more){return withMoney(Object.assign({subject:id,replayRefusal:deleteRefusal(id,bookings)},more),function(){return null;});}
   // What the landing of a booking sets off. `after` is what its save kept beside it: a new
   // booking's (`doSaveNew`), or `moved` for a change of when the guest should come, and
-  // then `row` is the booking {before, after} the write. Each step does nothing the second
+  // then `row` is the booking {before, after} the write; `money` hangs on a
+  // change that an earlier page's entry can lose, so it reads that off `row`. Each step does nothing the second
   // time, because the server can have taken a booking whose answer never arrived.
   function followBooking(after,row){
     if(after.rule&&!recurring.rules.some(function(r){return r.id===after.rule.id;})) addRule(after.rule);
@@ -2645,6 +2648,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // open), link it so the conversation shows the LinkedBookingCard.
       wa.linkBookingByPhone(after.id,after.phone);
     }
+    if(after.money) settleMoney(after.money,true,row?row.after.status:null);
     const said=after.moved&&row?draftMoved(row.after.id,movedSlot(row.before,row.after)):null;
     if(said) flashDragMsg(said.toast,said.good);
   }
@@ -3323,9 +3327,27 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // ONE ref covers both prompts, deliberately: a status change is either INTO
   // `completed` or OUT of it, so the two can never both be pending, and a second
   // ref would be a second thing to keep in step.
-  function withRedeemAsked(fn){
-    redeemAskedRef.current=true;
-    try{ return fn(); } finally { redeemAskedRef.current=false; }
+  function withRedeemAsked(fn,money){
+    redeemAskedRef.current=true;moneyRef.current=money||null;
+    try{ return fn(); } finally { redeemAskedRef.current=false;moneyRef.current=null; }
+  }
+  // v19.3.1: a booking write can go out late and be refused, so its voucher's money hears how
+  // it ended. `after` carries it past a page that closes first (`followBooking`).
+  function withMoney(report,statusOf){
+    const money=moneyRef.current;
+    if(!money) return report;
+    return Object.assign({},report,{after:Object.assign({},report.after,{money:money}),
+      onLanded:function(){if(report.onLanded) report.onLanded();settleMoney(money,true,statusOf());},
+      onDiscarded:function(){if(report.onDiscarded) report.onDiscarded();settleMoney(money,false,null);}});
+  }
+  // In a microtask: what an earlier page left is sent in one go, the booking before its voucher.
+  function settleMoney(money,landed,status){
+    const end=moneyAfter(money,landed,status);
+    if(!end) return;
+    queueMicrotask(function(){
+      const back=putBackVoucher(money.code,money.id);
+      if(back&&end.say) setWriteWarning(function(was){return withWarning(was,[putBackText(back,money.code,generalSettings.currency)]);});
+    });
   }
   // ── v18.0.0 session 8 (C3): the seat-clash prompt ───────────────────────────
   // Same three moves as the voucher prompts: a snapshot goes into the modal
@@ -3485,7 +3507,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       // `redeemVoucher` is idempotent by booking id.
       doSave();
       return !mayDispatch(saveGuardRef.current);
-    });
+    },amount?moneyOn("charge",ask.id,bookings):null);
     // A refused completion has nothing to redeem and nothing to carry from.
     if(!ok) return;
     const after=settleEffects({ask:ask,amount:amount,bookings:bookings,vouchersByCode:vouchersByCode});
@@ -3503,12 +3525,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     const ok=saveBookings(carryTransform(c,getUser(),histEntry),false,goneReport(c.to));
     if(ok) flash("saved");
   }
-  // settleVoucherBack(restore) — the mirror of settleVoucher, and it keeps that
-  // function's hard-won ORDERING: the booking write goes first and the money
-  // moves only if it landed. `saveGuardRef` is what answers "did this save
-  // land" (the v18.0.0 /code-review finding — `doSave` returns nothing), and
-  // `unredeemVoucher` is idempotent by booking id, so an already-DISPATCHED
-  // guard reading true is correct rather than merely tolerable.
+  // settleVoucherBack(restore) — the mirror of settleVoucher: the booking write
+  // goes first and the money moves only once it has LANDED with the booking no
+  // longer completed (v19.3.1, `moneyAfter`). It moved at the dispatch, and a write
+  // refused later left a completed visit with its voucher given back.
   function settleVoucherBack(restore){
     const ask=voucherBack;
     if(!ask) return;
@@ -3517,16 +3537,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   }
   function settleBackAsked(ask,restore){
     if(refused("voucherRedeem",Object.assign({again:later("settleBackAsked",ask,restore)},askAbout(ask.id)))) return;
-    // v18.0.0 session 8 (C6): the code is read BEFORE the write, not after.
-    // The ordering contract is untouched — the booking write still goes first
-    // and the money moves only if it landed — but the DELETE funnel removes the
-    // booking, and a lookup afterwards would find nothing and silently skip the
-    // restore. (It happens to survive today, because this render's `bookings`
-    // closure is not the state the write replaces; that is a property of React
-    // rather than of this function, and too quiet to depend on.)
-    const held=bookings.find(function(x){return x.id===ask.id;});
-    const code=held?normalizeCode(held.voucherCode):"";
-    const ok=withRedeemAsked(function(){
+    // v18.0.0 session 8 (C6): the code is read BEFORE the write (`moneyOn`): the
+    // DELETE funnel removes the booking, and a lookup afterwards finds nothing.
+    withRedeemAsked(function(){
       // FOUR funnels now. `doCancelBooking` is its own door because
       // `updateStatus` hands "cancelled" straight to the confirm and never
       // reaches its own gate; `delBooking` is its own for the same shape — the
@@ -3536,10 +3549,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
       if(ask.from==="cancel") return doCancelBooking(ask.id,ask.noShow);
       if(ask.from!=="form") return updateStatus(ask.id,ask.status);
       doSave();
-      return !mayDispatch(saveGuardRef.current);
-    });
-    if(!ok||!restore) return;
-    if(code) unredeemVoucher(code,ask.id);
+    },restore?moneyOn("restore",ask.id,bookings):null);
   }
   // v18.5.0 (#17): the cancel's money question and its write are `planCancel`
   // (lib/status-change.js). This is THE CANCEL FUNNEL: `updateStatus` hands
@@ -4247,7 +4257,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v19.0.0 phase 10: the rest of what an approval can carry on with (`later`),
     // the rows `laterOn` reads, and the dialog's answer.
     bookings,openNewWith,doSave,saveWalkin,doSaveWalkin,forceReshuffle,delBooking,reassignBooking,assignFromPicker,addBlock,removeBlock,addDraftToWaitlist,addFormToWaitlist,addWalkinToWaitlist,removeWaiting,clearAndSeat,openSettle,settleAsked,carryAsked,settleBackAsked,settingsSave:settingsUndo.save,
-    followBooking,mergeCtx,   // v19.3.0 (#1): useOutbox's
+    settleMoney,followBooking,mergeCtx,   // v19.3.0 (#1): useOutbox's
     waAccept:wa.handleAcceptDraft,waOpenLinked:wa.handleOpenLinkedBooking,waApplyModify:wa.handleApplyModify,approved};
   useLayoutEffect(function(){actionsRef.current=viewActionsRef.current;});
   const [VA]=useState(function(){

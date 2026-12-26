@@ -3201,7 +3201,7 @@ cancelled here, and seated on another device meanwhile, was cancelled on every d
 - `statusRefusal` (`lib/outbox.js`): refused where the status is neither the one the tap was made on nor the one it sets. What this device
   had tapped before stands in the list the tap was made on, so a seat and then a completion both go in. The sentence is the closed app's own
   ("Ana, 20:00: status stayed Seated, because Ben changed it too. Your Cancelled was not saved.").
-- A voucher settled with a completion that does not go in stays settled, as it did where the app was closed.
+- A voucher settled with a completion that does not go in stayed settled until commit 9.
 - "Complete them & seat" was not tried before. It leaves a party alone that is no longer seated, and has a test.
 - `tests/late-taps.test.js` is the 150 cases, both ways to the server, and stays in the suite: a new button that changes one party joins it.
 
@@ -3225,7 +3225,7 @@ and seated, moved, completed or given a deposit on another device meanwhile, was
   Mac: off the screen after 38 ms, and sent after 116.
 - **What is left**: a change that reaches the server while the delete itself is on its way, or a connection that breaks in that tenth of a second
   (the SDK sends it again by itself). Closing it takes a rule for deletes, which has to be published by hand.
-- A voucher given back with a delete that does not go in stays given back, as where the app was closed.
+- A voucher given back with a delete that does not go in stayed given back until commit 9.
 - A row the app has just made lacks a stored one's defaults, so both are read (`sanitize`) before they are compared: a walk-in added and
   deleted behind another delete had stayed.
 - Checked by random mixes of taps, lost wifi, sleep and another device's changes. Of 3,000, the code before sent 219 deletes over a change
@@ -3250,6 +3250,15 @@ on both and the strip saying why. The same two flows fail on v19.3.0. A third de
   "Working offline" notice opened.
 - Not explained: in the very first run the emulator answered its first request with 404, and that flow failed. Not seen again in eight starts
   asked at once, nor in the seven runs after it.
+
+**Commit 9 — the voucher follows the booking** (/code-review). The voucher's money moved as the booking change was sent off, and since commits 1
+and 3 that change can be refused later. A party completed with 20 € off a voucher, and cancelled on another device meanwhile, stayed cancelled
+with the voucher 20 € short, and nothing on screen could give it back.
+- **A charge still goes with the tap**, or a completed visit reads "Voucher not recorded" until it lands. Where the completion does not go in, the
+  money is put back and the strip says so ("20 € was put back on voucher ABCD-2345, because the booking was not completed.").
+- **A voucher given back waits for the landing**, as its comment had said all along, and stays spent where the visit stays completed.
+- The question is `moneyAfter` (`lib/voucher-settle.js`), asked by a status tap, Cancel, Delete and the form (`withMoney`). It is kept with the
+  change on the device, so an app closed in between ends the same. `tests/late-money.test.js` runs App's own functions on the real hooks, both ways.
 
 *Gate (2026-12-26, on `d1f2a463`): build, main entry 625.25 kB / 193.64 kB gz (v19.3.0: 623.41 / 193.09) · 7,002 tests (6,673) · lint 0 errors,
 58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 of 23 (20), and the three new ones 12 times each. Every line that decides

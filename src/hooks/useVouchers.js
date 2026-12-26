@@ -242,7 +242,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
   // the time, and the note it left said the open question was what should happen
   // to the ledger when a completed booking is walked back.
   //
-  // **v18.0.0 phase 6 answers it and `unredeemVoucher` comes back WITH a
+  // **v18.0.0 phase 6 answers it and it comes back (`putBackVoucher`) WITH a
   // caller** (Patryk's call): walking a completed booking back to Confirmed or
   // Seated now ASKS whether to restore the redemption, symmetric with the
   // completion that asked whether to make it. So this is no longer a write path
@@ -260,15 +260,20 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
   // (`<bookingId>_<reversedAt>`) rather than minting a second record of one
   // reversal, which is the same reasoning that puts `Date.now()` outside
   // `redeemVoucher`'s updater above.
-  const unredeemVoucher = useCallback(function (code, bookingId) {
+  // v19.3.1: → what went back, 0 where that booking had taken nothing. It is asked once the
+  // booking write is over, long after the render that asked, so the mirror answers.
+  const putBackVoucher = useCallback(function (code, bookingId) {
     const c = normalizeCode(code);
-    if (!c || !bookingId) return false;
+    const held = vouchersRef.current.find(function (v) { return v.code === c; });
+    const entry = held && held.redemptions && held.redemptions[bookingId];
+    if (!entry) return 0;
     const at = Date.now();
-    return saveVouchers(function (prev) {
+    const ok = saveVouchers(function (prev) {
       return prev.map(function (v) {
         return v.code === c ? removeRedemption(v, bookingId, at, userEmail || "") : v;
       });
     });
+    return ok ? entry.amount : 0;
   }, [saveVouchers, userEmail]);
 
   // ── Voiding ─────────────────────────────────────────────────────────────────
@@ -294,7 +299,7 @@ export function useVouchers({ setWriteWarning, userEmail, currency }) {
     saveVouchers,
     issueVoucher,
     redeemVoucher,
-    unredeemVoucher,
+    putBackVoucher,
     voidVoucher,
   };
 }

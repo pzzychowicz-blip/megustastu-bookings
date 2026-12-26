@@ -255,11 +255,11 @@ describe("App", () => {
   });
   it("hands each save what a later page has to do after it", () => {
     expect(FLAT).toContain("saveBookings(plan.next,false,{subject:plan.id,after:after,onLanded:function(){followBooking(after);}");
-    expect(FLAT).toContain("saveBookings(plan.next,false,{subject:id,after:{moved:true},");
+    expect(FLAT).toContain("saveBookings(plan.next,false,withMoney({subject:id,after:{moved:true},");
     expect(FLAT).toContain("plan&&plan.retime?{after:{moved:true}}:null");
     expect(FLAT).toContain("deleteReport(id,{skip:marks&&plan.skip?plan.skip:null,");
     expect(FLAT).toContain("follow:function(a,moved){actionsRef.current.followBooking(a,moved);}");
-    expect(FLAT).toMatch(/viewActionsRef\.current=\{[^}]*followBooking,mergeCtx,/);
+    expect(FLAT).toMatch(/viewActionsRef\.current=\{[^}]*settleMoney,followBooking,mergeCtx,/);
   });
   it("and never keeps Delete customer, whose erasures would die with the page", () => {
     const fn = liftFunction(APP, "deleteCustomer").replace(/\s+/g, "");
