@@ -72,7 +72,11 @@ import { TL_MOVE, HOUR_PILL, FLAG_PX, TL_NORMAL, TL_LARGE, sizedTo, shortChipFit
 import { useDropHint } from "../hooks/useDropHint"; // v19.3.0
 import { useUnplacedRow } from "../hooks/useUnplacedRow"; // v19.3.0
 import { useRowFit } from "../hooks/useRowFit";
-import { FIT_ROW_MIN } from "../lib/row-fit";
+import { useViewKeys } from "../hooks/useViewKeys";
+import { readingOrder, focusStop } from "../lib/view-keys";
+import { focusedTableOf } from "../lib/keyboard";
+import { keyHint } from "../lib/shortcuts";
+import { FIT_ROW_MIN, stepRow } from "../lib/row-fit";
 import { unplacedOf, primaryGridTable, packLanes, UNPLACED_GAP } from "../lib/unplaced";
 import { rowProbeY } from "../lib/edge-scroll";
 import { everyFrame } from "../lib/after-frame";
@@ -991,6 +995,20 @@ export const TimelineView = memo(function TimelineView({
     cardRef, rowsRef, gridRef: scrollRef, keyBoxRef, keyRef, layout: toolbarFolded
   });
   const sz = sizedTo(textSz, rowH);
+  // v19.3.2 (Patryk): the keys only this view can carry out (lib/view-keys.js). A booking
+  // is selected by its block having the focus, so the ring that shows it is the app's own.
+  useViewKeys("timeline", {
+    move: (down) => {
+      const from = document.activeElement, table = focusedTableOf(from);
+      if (table) { focusStop(readingOrder(cardRef.current.querySelectorAll("[data-table]"), (el) => el.dataset.table), table, down); return; }
+      const on = from && from.closest("[data-bk]");
+      focusStop(readingOrder(scrollRef.current.querySelectorAll('[data-bk] [role="button"]'), (el) => el.closest("[data-bk]").dataset.bk), on && on.dataset.bk, down);
+    },
+    tables: () => { const first = cardRef.current.querySelector("[data-table]"); if (first) first.focus(); },
+    status: (id) => { const b = bookings.find((x) => x.id === id); if (b) setQuickStatus({ booking: b, byKey: true }); },
+    stepRows: (up) => onRowSize(stepRow(sz.rowH, up)),
+    fitRows: pressRow
+  });
   // What the marker was placed against has changed: the day, the grid's width (a
   // zoom is easing), the row's height or text size, or what is booked or blocked under it.
   useEffect(() => {
@@ -1180,7 +1198,13 @@ export const TimelineView = memo(function TimelineView({
               transition: "height " + M.shift + ", background-color " + M.tap
             }}
           >
-            <span className="mgt-hover-scale" style={{
+            {/* v19.3.2: a button for the keyboard too. Not a Tab stop, or thirteen of them
+                stood before the first booking: K comes here and ↑/↓ go through them. */}
+            <span className="mgt-hover-scale" role="button" tabIndex={-1} data-table={id}
+              aria-label={id + ", block this table"} title={"Block table " + id + " for part of the day" + keyHint("tlBlock")}
+              onMouseDown={(e) => { e.preventDefault(); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (onBlock) onBlock(id); } }}
+              style={{
               fontSize: sz.label, fontWeight: FW.semi, padding: "2px 0", borderRadius: R.pill,
               background: hasBlock ? "var(--tl-blocked-badge)" : indoor ? TBL.ind.bg : TBL.out.bg,
               color: hasBlock ? "var(--text-on-accent)" : indoor ? TBL.ind.text : TBL.out.text,
@@ -1483,6 +1507,7 @@ export const TimelineView = memo(function TimelineView({
           onNoShow={onNoShow}
           onUnlock={onUnlock}
           onBookAgain={onBookAgain}
+          startArmed={!!quickStatus.byKey}
           onClose={() => setQuickStatus(null)} />
       ) : null}
     </ModalPresence>

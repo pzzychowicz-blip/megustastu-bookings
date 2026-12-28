@@ -227,6 +227,11 @@
      blue — a veil lightens what is underneath instead of recolouring it.
      Theme-split: darken over a light page, lighten over a dark one. */
   --bg-veil: rgba(0, 0, 0, 0.05);
+  /* v19.3.2 (Patryk): what a wide row's hover fill is mixed with while it is pressed,
+     and how much of it (the .mgt-ac-row press rule). A mix, so a strip keeps its amber
+     or its red. Dark lightens: its hover does, and darker than that is its resting fill. */
+  --press-ink: #2f4468;
+  --press-mix: 15%;
   --bg-soft: rgba(248, 250, 253, 0.95);          /* Section panel */
   --bg-input: rgba(255, 255, 255, 0.5);          /* text inputs / selects */
   /* v18.2.0 (the design critique, X2): an OPAQUE cell for the Week / Month /
@@ -355,6 +360,8 @@
   /* Shadows carrying white inset highlights (dimmed on dark) */
   --shadow-sheet: 0 8px 40px rgba(0, 0, 0, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.8);
   --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.06), inset 0 1px 1px rgba(255, 255, 255, 0.6);
+  /* v19.3.2: a card pushed in. The same two layers, so it eases from the raised one. */
+  --shadow-pressed: 0 0 2px rgba(0, 0, 0, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.6);
   --shadow-input: inset 0 1px 2px rgba(255, 255, 255, 0.6), 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-btn: 0 1px 4px rgba(0, 0, 0, 0.1), inset 0 1px 1px rgba(255, 255, 255, 0.25);
   /* v17.10.1: RAISED, on a fill that does NOT flip with the theme — the
@@ -822,6 +829,8 @@
   --bg-ac-menu: rgba(44, 44, 46, 0.98);          /* v16.4.0: autocomplete dropdown menu — near-opaque */
   --bg-ac-hover: rgba(10, 132, 255, 0.24);       /* v16.4.0: autocomplete row hover tint */
   --bg-veil: rgba(255, 255, 255, 0.07);          /* v17.9.1: see :root */
+  --press-ink: #ffffff;
+  --press-mix: 4%;
   --bg-soft: rgba(255, 255, 255, 0.05);
   --bg-input: rgba(118, 118, 128, 0.24);
   --bg-cal-cell: #3c3c40;                          /* v18.2.0: see :root */
@@ -915,6 +924,7 @@
   --suggest-bg: rgba(34, 93, 47, 0.45); --suggest-border: rgba(134, 239, 172, 0.35);
   --shadow-sheet: 0 8px 40px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.07);
   --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.05);
+  --shadow-pressed: 0 0 2px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.05);
   --shadow-input: inset 0 1px 2px rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-btn: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.1);
   /* v17.10.1: the DROP deepens (it lands on the page); the INSET does
@@ -1193,7 +1203,9 @@ html[data-holding] * {
    for callers that set neither. */
 .mgt-ac-row {
   background-color: var(--row-bg, transparent);
-  transition: background-color var(--t-tap) var(--ease-out);
+  transition: background-color var(--t-tap) var(--ease-out),
+              transform var(--t-tap) var(--ease-out),
+              box-shadow var(--t-tap) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .mgt-ac-row:hover { background-color: var(--row-bg-hover, var(--bg-ac-hover)); }
@@ -1210,6 +1222,19 @@ html[data-holding] * {
    these containers. It should still acknowledge a tap. */
 .mgt-ac-row:active:not(:disabled) {
   background-color: var(--row-bg-hover, var(--bg-ac-hover));
+}
+/* v19.3.2 (Patryk): and the ROW's own press goes a shade past the hover and sinks a
+   hair. The rule above gives a mouse nothing, because it is already hovering the row
+   it presses. Not while a control INSIDE the row is what is pressed: that one answers
+   for itself, and a card that sank with it would say the card was pressed. A sink and
+   never a scale: every point moves the same 1.5px, so no text slides and nothing
+   leaves the finger. A row with a shadow draws it through `--row-lift`, so it goes
+   down with the row. Without color-mix the declaration is dropped and the rule above
+   stands. */
+.mgt-ac-row:active:not(:disabled):not(:has(:is(button, a, input, select, textarea, [role="button"]:not(.mgt-glyph)):active)) {
+  background-color: color-mix(in srgb, var(--row-bg-hover, var(--bg-ac-hover)), var(--press-ink) var(--press-mix));
+  transform: translateY(1.5px);
+  --row-lift: var(--shadow-pressed);
 }
 /* v19.2.0: a List card on its way to a new place (`data-flying`, useFlip). Its fill is
    see-through, so its text and that of the card it crossed were one smudge: for the trip
@@ -1530,11 +1555,18 @@ button, [role="button"]:not(.mgt-glyph) {
      fighting. (The class wins this declaration on hover-scale elements
      anyway — matching it here keeps the other few hundred buttons
      identical to them.) */
-  transition: transform var(--t-tap) var(--ease-out);
+  transition: transform var(--t-tap) var(--ease-out),
+              filter var(--t-tap) var(--ease-out);
 }
+/* v19.3.2 (Patryk): the dip AND the dim, on every button. The dim was .mgt-press's,
+   on 85 of some 370, so Reshuffle and Follow answered one finger two ways on one
+   toolbar; and under a finger the dip alone is hidden. A link drawn as a button
+   (a.mgt-press) had the dim and no dip, so it joins here. */
 button:active:not(:disabled):not(.mgt-nopress),
+a.mgt-press:active,
 [role="button"]:not(.mgt-glyph):active:not(.mgt-nopress) {
   transform: scale(0.96);
+  filter: brightness(0.86);
 }
 /* A hover-lifted button presses from its lifted size, so the dip stays
    proportional instead of jumping down through the resting scale. */
@@ -1566,6 +1598,15 @@ button:active:not(:disabled):not(.mgt-nopress),
 @media (hover: none), (pointer: coarse) {
   .mgt-blk:active:not(.mgt-nopress) { transform: scale(0.96); }
 }
+/* v19.3.2: the block dims as a whole, on a mouse too, because a filter moves nothing
+   and so cannot take the Assign handle from under the pointer. Not while that handle is
+   what is pressed: its icon answers, since the button over it draws nothing itself. The
+   block's inner role="button" box answers with the block, never beside it. A dragged
+   block keeps its status colour (`filter` inline, TimelineBlock). */
+.mgt-blk:active:not(.mgt-nopress):not(:has(button:active)) { filter: brightness(0.86); }
+.mgt-blk [role="button"]:not(.mgt-glyph):active:not(.mgt-nopress) { transform: none; filter: none; }
+.mgt-handle-face > svg { transition: transform var(--t-tap) var(--ease-out); }
+.mgt-blk:has(button:active) .mgt-handle-face > svg { transform: scale(0.8); }
 
 /* v18.3.0 (A7): the Split View divider's touch hit area. The divider takes
    10px of the layout; SplitLayout gives it an empty child reaching 17px into
@@ -1699,6 +1740,13 @@ main:focus { outline: none; }
 }
 /* The ring is the only focus signal; never let a UA default double it. */
 :focus:not(:focus-visible) { outline: none; }
+
+/* v19.3.2 (Patryk): a Timeline block selected with the keyboard. The focus is on the
+   button INSIDE the block, whose box clips, so the ring was never seen: it goes round the
+   whole block, in the accent. The letters (S, C, D) act on this booking and only while it
+   shows. No offset: the top row stands 3px under the grid's own clip. */
+.mgt-blk [role="button"]:focus-visible { outline: none; }
+.mgt-blk:has([role="button"]:focus-visible) { outline: 3px solid var(--accent); z-index: 6; }
 
 /* v18.0.0 session 7: DateField (atoms.jsx) puts a native date input INSIDE a
    pill, so the weekday can sit beside the date. The pill is the control, so

@@ -109,3 +109,26 @@ describe("the Summary's opened body is its own row under the date row", () => {
     expect(App.slice(close, slot), "nothing but the row's close between them").not.toMatch(/<[a-zA-Z]/);
   });
 });
+
+// v19.3.2 (Patryk): the pills came in at their full width, so the Summary beside
+// them jumped 72px in one frame. Each opens in a slot on the Summary's own clock.
+describe("the Today and waitlist pills make their room as they arrive", () => {
+  const row = App.slice(App.indexOf('<nav aria-label="Date" ref={dateNavRef}'), App.indexOf("ref={summarySlotRef}"));
+  it("both sit in a RowSlot with the row's own gap, and none in a Presence", () => {
+    expect(row.match(/<RowSlot show=\{[^}]+\} gap=\{6\} speed="shift">/g)).toHaveLength(2);
+    expect(row).toMatch(/style=\{\{display:"flex",gap:6,/);
+    expect(row).not.toMatch(/<Presence\b/);
+  });
+  it("each passes null while closed, so a leaving waitlist pill never counts 0", () => {
+    expect(row).toMatch(/\{isViewToday\?null:<button/);
+    expect(row).toMatch(/\{dayWaiting\.length>0\?<button[\s\S]*?<\/button>:null\}<\/RowSlot>/);
+  });
+});
+
+describe("today's live numbers fade, and take no room on the way out", () => {
+  it("leaves out of the flow beside the controls, and at once on a line of its own", () => {
+    expect(Summary).toMatch(/<Presence show=\{isToday\} inClass="mgt-appear" outClass="mgt-ghost-out" style=\{isToday \? \(isMobile \? STATUS_PHONE : STATUS\) : beside \? STATUS_LEAVING : STATUS_GONE\}>/);
+    expect(Summary).toMatch(/const STATUS_LEAVING = \{ \.\.\.STATUS, position: "absolute"/);
+    expect(App).toMatch(/beside=\{summaryLine\.same===true\}/);
+  });
+});

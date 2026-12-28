@@ -166,3 +166,19 @@ export function focusedBlockOf(el) {
   const id = blk.getAttribute("data-bk"), tableId = blk.getAttribute("data-tbl");
   return id && tableId ? { id: id, tableId: tableId } : null;
 }
+
+// v19.3.2 (Patryk): the booking SELECTED on the Timeline, whose status the List's letters
+// change: the block with the focus ring on it, in the Unplaced row too. Only while the
+// ring shows: focus can come back to a block unseen after a window closes, and D would
+// then delete a booking nobody can see is chosen.
+export function selectedBlockOf(el) {
+  if (!el || typeof el.closest !== "function" || !el.matches(":focus-visible")) return null;
+  const blk = el.closest("[data-bk]");
+  return blk ? blk.getAttribute("data-bk") : null;
+}
+
+// The table the focus is on, by its name beside the Timeline's row or on the Plan.
+export function focusedTableOf(el) {
+  const t = el && typeof el.closest === "function" ? el.closest("[data-table]") : null;
+  return t ? t.getAttribute("data-table") : null;
+}

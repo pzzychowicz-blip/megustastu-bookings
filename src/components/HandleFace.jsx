@@ -10,7 +10,7 @@ import { AssignIcon } from "./Icons";
 
 export function HandleFace({ show, right, ink, rule }) {
   return (
-    <div aria-hidden="true" style={{
+    <div aria-hidden="true" className="mgt-handle-face" style={{
       position: "absolute", top: 0, bottom: 0, right, width: HANDLE_W, boxSizing: "border-box",
       display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none",
       color: ink, borderLeft: "2px solid " + rule,

@@ -78,7 +78,7 @@ export function FullBar({
         <RowSlot show={notes > 0} gap={SP.base}>{notes > 0 ? (
           <button onClick={onNotes} aria-expanded={notesOpen} className="mgt-hover-scale" style={ROUND}
             aria-label={countLabel(notes, "notice", "notices")}
-            title={notesOpen ? "Fold the notices away again" : "Show the day's notices"}>
+            title={(notesOpen ? "Fold the notices away again" : "Show the day's notices") + keyHint("notices")}>
             <BellIcon size={IC.chrome} />
             <CountBadge n={notes} float background="var(--app-danger-solid)" />
           </button>

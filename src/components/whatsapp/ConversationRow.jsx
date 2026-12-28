@@ -131,7 +131,7 @@ export function ConversationRow({ conv, active, onClick, bookings, contacts, fli
       // inline background beats a stylesheet rule — which is why the class reads
       // --row-bg / --row-bg-hover instead of declaring a background of its own.
       className="mgt-ac-row"
-      style={{ "--row-bg": bg, "--row-bg-hover": bgHover, cursor: "pointer", padding: "12px 14px", borderRadius: R.card, border, marginBottom: 6, boxShadow: (selHi || (active && !selectMode)) ? "var(--wa-row-active-glow)" : "var(--shadow-soft)", opacity: archivedDimming, display: "flex", alignItems: "center", gap: 10 }}
+      style={{ "--row-bg": bg, "--row-bg-hover": bgHover, cursor: "pointer", padding: "12px 14px", borderRadius: R.card, border, marginBottom: 6, boxShadow: (selHi || (active && !selectMode)) ? "var(--wa-row-active-glow)" : "var(--row-lift, var(--shadow-soft))", opacity: archivedDimming, display: "flex", alignItems: "center", gap: 10 }}
     >
       {/* v18.17.0 (Patryk): the checkbox eases in and out with select mode,
           where it appeared and went in one frame and the row's text jumped

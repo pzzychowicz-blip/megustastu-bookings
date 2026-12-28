@@ -53,6 +53,9 @@ import { TimeAxis } from "./TimeAxis"; // v17.5.0: the time-block strip that rep
 import { mkBtn, Reveal, SBadge, SizeRing, ModalPresence, PopupShell, useModalPresence } from "./atoms";
 import { EmptyDay } from "./EmptyDay";
 import { usePlanFit } from "../hooks/usePlanFit"; // v19.1.0: Fit height
+import { useViewKeys } from "../hooks/useViewKeys";
+import { focusStop } from "../lib/view-keys";
+import { focusedTableOf } from "../lib/keyboard";
 import { todayStr } from "../lib/day";
 
 // Neutral (free) table fill — theme tokens, matches the editor's look.
@@ -357,7 +360,22 @@ export const PlanView = memo(function PlanView({
 
   // ── Popups ───────────────────────────────────────────────────────────────────
   const [tablePop, setTablePop] = useState(null);   // table id → booking-list popover
-  const [quick, setQuick] = useState(null);         // booking → QuickStatusPopup
+  // {booking, byKey} → QuickStatusPopup. One state: `byKey` lets the card take a press at
+  // once, and a stale one let the finger that held it open press what lay under it.
+  const [quick, setQuick] = useState(null);
+  // v19.3.2 (Patryk): the keys only this view can carry out (lib/view-keys.js).
+  useViewKeys("plan", {
+    // In the tables' own order, 1 then 2: on a floor no two stand quite in a row.
+    move: (down) => focusStop(Array.from(svgRef.current.querySelectorAll("[data-table]"), (el) => ({ el: el, id: el.getAttribute("data-table") })), focusedTableOf(document.activeElement), down),
+    status: (id) => { const b = targetBookingFor(id); if (b) setQuick({ booking: b, byKey: true }); },
+    // Asked of the time as it is THEN: a held key comes faster than the view draws.
+    step: (dir) => {
+      if (h.closed) return;
+      setSliderTouched(true);
+      setSlider((s) => clampExact(dir < 0 ? (Math.ceil(s / 15) - 1) * 15 : (Math.floor(s / 15) + 1) * 15));
+      reCentre(true);
+    }
+  });
 
   // v18.2.0 phase 57 (round 3's A-2): the table popover, reached from the
   // keyboard. A table is a button (Enter opens this), but the popover is
@@ -670,7 +688,7 @@ export const PlanView = memo(function PlanView({
     pressRef.current = setTimeout(() => {
       pressRef.current = null;
       const b = targetBookingFor(id);
-      if (b) { setTablePop(null); setQuick(b); }
+      if (b) { setTablePop(null); setQuick({ booking: b, byKey: false }); }
     }, 450);
   }
   function clearPress() { if (pressRef.current) { clearTimeout(pressRef.current); pressRef.current = null; } }
@@ -684,7 +702,7 @@ export const PlanView = memo(function PlanView({
       onContextMenu: (ev) => {
         ev.preventDefault(); ev.stopPropagation();
         const b = targetBookingFor(id);
-        if (b) setQuick(b);
+        if (b) setQuick({ booking: b, byKey: false });
       },
     };
   }
@@ -1025,7 +1043,7 @@ export const PlanView = memo(function PlanView({
       <ModalPresence show={!!tablePop}>{popover}</ModalPresence>
       <ModalPresence show={!!quick}>
         {quick ? (
-          <QuickStatusPopup booking={quick} late={late} today={today} nowMins={nowMins} onStatus={onStatus} onNoShow={onNoShow} onUnlock={onUnlock} onBookAgain={onBookAgain} onClose={() => setQuick(null)} />
+          <QuickStatusPopup booking={quick.booking} late={late} today={today} nowMins={nowMins} onStatus={onStatus} onNoShow={onNoShow} onUnlock={onUnlock} onBookAgain={onBookAgain} startArmed={quick.byKey} onClose={() => setQuick(null)} />
         ) : null}
       </ModalPresence>
     </div>

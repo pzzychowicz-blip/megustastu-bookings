@@ -33,6 +33,7 @@ import { FullCardButton } from "./FullCardButton";
 import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { S, BLOCK_BG, BLOCK_INK, STATUS_BTN_BG, STATUS_COLORS, BTN, R, T, FW, IC, SP, M, ROW_FOLD } from "../lib/constants";
 import { useRevealRows } from "../hooks/useRevealRows";
+import { useViewKeys } from "../hooks/useViewKeys";
 import { useLeavingOrder } from "../hooks/useLeavingOrder";
 import { useStatusBeat } from "../hooks/useStatusBeat";
 import { NOT_HELD, drawnList } from "../lib/status-beat";
@@ -173,7 +174,7 @@ const CARD_GAP = SP.mid;
 // border's, which barely shows: at once on the way in, at the end on the way out. An
 // inline transition replaces `.mgt-ac-row`'s, so the hover tint is repeated here.
 // v19.2.0: with the opacity, since a finished card's status shows before it folds.
-const CARD_RIM_IN = "background-color " + M.tap + ", border-color " + M.move + ", opacity " + M.move;
+const CARD_RIM_IN = "background-color " + M.tap + ", transform " + M.tap + ", box-shadow " + M.tap + ", border-color " + M.move + ", opacity " + M.move;
 const CARD_RIM_OUT = CARD_RIM_IN + ", border-width var(--t-move) step-end, padding var(--t-move) step-end";
 // A cell beside the name: as tall as the name's first line, content centred.
 const NAME_CELL = { display: "flex", alignItems: "center", minHeight: NAME_LINE };
@@ -396,6 +397,7 @@ export const ListView = memo(function ListView({
   // v18.2.0: the booking whose ⋯ is open (the quick-status card). Up here with
   // the other hooks, above the empty-day early return (the v16.4.0 rule).
   const [menuFor, setMenuFor] = useState(null);
+  useViewKeys("list", { status: setMenuFor });   // Q (v19.3.2)
   // ── v18.3.2 (O3): a card LEAVES the way it arrives ──────────────────────────
   // A card that left the active list (completed, cancelled, deleted, moved to
   // another day) blinked out while the cards below slid up by FLIP. Now each
@@ -985,8 +987,8 @@ export const ListView = memo(function ListView({
               opacity: (live.status === "completed" || live.status === "cancelled") ? 0.75 : 1,
               // v14.4.0: accent ring marks the keyboard-focused card (List shortcuts).
               boxShadow: b.id === selectedId
-                ? "0 0 0 3px var(--accent), var(--shadow-card)"
-                : "var(--shadow-card)",
+                ? "0 0 0 3px var(--accent), var(--row-lift, var(--shadow-card))"
+                : "var(--row-lift, var(--shadow-card))",
               cursor: "pointer"
             }}
           >

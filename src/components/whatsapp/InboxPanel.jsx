@@ -706,7 +706,7 @@ export function InboxPanel({
         aria-pressed={selectMode}
         aria-label="Select conversations"
         className="mgt-hover-scale mgt-press"
-        style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: selectMode ? "var(--wa-green)" : "transparent", color: selectMode ? "var(--text-on-accent)" : "var(--text-muted)", border: "1px solid " + (selectMode ? "var(--wa-green)" : "var(--border-soft)"), borderRadius: R.pill, padding: "8px", minHeight: 36, minWidth: 36, cursor: "pointer", transition: "background-color " + M.tap + ", color " + M.tap + ", transform " + M.tap }}
+        style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: selectMode ? "var(--wa-green)" : "transparent", color: selectMode ? "var(--text-on-accent)" : "var(--text-muted)", border: "1px solid " + (selectMode ? "var(--wa-green)" : "var(--border-soft)"), borderRadius: R.pill, padding: "8px", minHeight: 36, minWidth: 36, cursor: "pointer", transition: "background-color " + M.tap + ", color " + M.tap + ", transform " + M.tap + ", filter " + M.tap }}
       ><SelectIcon size={IC.chrome} /></button>) : null}</RowSlot>
       {/* v18.17.0 (Patryk): an icon on every screen, where two panes had the
           words beside it. The icon is the list's own: the dot a conversation
@@ -733,7 +733,7 @@ export function InboxPanel({
         // this filter only when none is waiting, which a tooltip cannot say.
         title="Show only conversations that need a response"
         className="mgt-hover-scale mgt-press"
-        style={{ position: "relative", flexShrink: 0, background: needsAction ? "var(--wa-green)" : "transparent", color: needsAction ? "var(--text-on-accent)" : "var(--text-muted)", border: "1px solid " + (needsAction ? "var(--wa-green)" : "var(--border-soft)"), borderRadius: R.pill, padding: "8px", minHeight: 36, minWidth: 36, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", transition: "background-color " + M.tap + ", color " + M.tap + ", border-color " + M.tap + ", transform " + M.tap }}
+        style={{ position: "relative", flexShrink: 0, background: needsAction ? "var(--wa-green)" : "transparent", color: needsAction ? "var(--text-on-accent)" : "var(--text-muted)", border: "1px solid " + (needsAction ? "var(--wa-green)" : "var(--border-soft)"), borderRadius: R.pill, padding: "8px", minHeight: 36, minWidth: 36, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", transition: "background-color " + M.tap + ", color " + M.tap + ", border-color " + M.tap + ", transform " + M.tap + ", filter " + M.tap }}
       >{/* A real 8px dot, not a text ● (the device NotificationStrip uses for a
            section with no icon), the row's size and shape, in the button's ink. */}
         <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: "currentColor", flexShrink: 0 }} />
@@ -798,7 +798,7 @@ export function InboxPanel({
               aria-label="Search conversations"
               title={"Search the conversations" + keyHint("inboxSearch")}
               className="mgt-hover-scale mgt-press"
-              style={{ position: "absolute", left: 0, top: 0, width: 36, height: 36, padding: 0, background: "transparent", border: "none", borderRadius: R.pill, color: "var(--text-muted)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "transform " + M.tap }}
+              style={{ position: "absolute", left: 0, top: 0, width: 36, height: 36, padding: 0, background: "transparent", border: "none", borderRadius: R.pill, color: "var(--text-muted)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "transform " + M.tap + ", filter " + M.tap }}
             ><SearchIcon size={IC.chrome} /></button>
           )}
           <Presence show={!!query} inClass="mgt-appear" outClass="mgt-ghost-out">{query ? <button /* @no-lift transparent, radius-less and absolutely positioned INSIDE the input: the class supplies an opaque --bg-hover-card and no radius (v17.7.0), which is the hard-edged rectangle ConnectionStatus's dot hit — and its scale would be out-specified by this element's own inline translateY(-50%) anyway */ onClick={closeSearch} title="Clear search" className="mgt-press" style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", color: "var(--text-muted)", padding: "2px 6px", lineHeight: 1 }}><CloseIcon size={IC.inline} /></button> : null}</Presence>

@@ -116,7 +116,7 @@ import { useSettingsPanel } from "./hooks/useSettingsPanel";
 // First component file in the codebase using JSX syntax. App.jsx now also
 // uses JSX (Phase C3b) so the original B1 note about RC()-vs-JSX
 // compatibility no longer applies — both files share a single style.
-import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
+import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, RowSlot, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
 // v17.3.4: the two notification-layout render units (state stays in BookingApp).
 import { StatusToasts } from "./components/StatusToasts";
 import { LargerText } from "./components/LargerText";
@@ -508,7 +508,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.3.1"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.3.2"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -1581,9 +1581,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v17.4.0: the general undo (cancel and no-show only until then). What `undoInfo`
   // holds is `armUndo`'s to say; how long it is offered is the hook's.
   const refusalUp = refusalOver(permMsg);
-  const { undoInfo, showUndo, noteUndo, dropUndo, withdrawUndo } = useUndoPill(coversUndo({
+  const undoCovered = coversUndo({
     refusal: refusalUp, reconnected: reconnectShown||outbox.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,
-  }));
+  });
+  const { undoInfo, showUndo, noteUndo, dropUndo, withdrawUndo } = useUndoPill(undoCovered);
   const pendingWaitlistRef = useRef(null); // entry id being converted via Book
   // Derived: bookings with seated-today durations synced to live time.
   // Used by form/walk-in availability checks so they match what bookingsAfterAction
@@ -1600,7 +1601,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const isMobile=winW<600;
   // v18.14.0 (H7): the compact layout, lib/compact-shell.js.
   const compact=isCompact(useWinH(),isMobile);
-  const splitMenuFor = modalOpen.splitmenu || null; // which view's SplitMenu is open
+  const splitMenuFor = modalOpen.splitmenu || null; // which view's SplitMenu is open; {view, byKey} from V
   const setSplitMenuFor = setModalFns.splitmenu;
   // v18.13.2: the shell's preferences and Split View, out of this body. Below
   // `setSplitMenuFor` for `confirmSplit`, above `activeView` for `split`: a hook's
@@ -3234,6 +3235,14 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // here means the whole hook is split-aware without touching each branch.
     view:activeView,setView:setView,goView:pickView,
     full:full,toggleFull:toggleFull,
+    // v19.3.2: G, J, H, ⇧P, U, V, ⇧V and K.
+    notesOpen:notesOpen,setNotesOpen:setNotesOpen,
+    openSpecialDay:openSpecialDay,openPrint:openPrint,
+    // Only while it can be READ: another message stands in its place, or the app is
+    // catching up with the server, which the slot also says before it (StatusToasts).
+    undoShown:!!undoInfo&&!undoCovered&&!resyncing&&loadRetry!=="asking",undoLastAction:undoLastAction,
+    split:split,canSplit:splitEnabled&&!isMobile,swapSides:swapSides,exitSplit:exitSplit,
+    setBlockTarget:setBlockTarget,
     viewDate:viewDate,
     timelineZoom:timelineZoom,setTimelineZoom:setTimelineZoomManual,tlFollowZoom:tlSettings.followZoom,tlMaxZoom:tlSettings.maxZoom,
     followNow:followNow,setFollowNow:setFollowNow,
@@ -4534,6 +4543,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v19.1.0: Settings' tab bar is drawn in its window's pinned header, which is
   // App's, while the bar is the lazy SettingsContent's: the same portal.
   const [settingsTabsSlot,setSettingsTabsSlot]=useState(null);
+  // Above `summaryPanel`, which reads the answer (v19.3.2).
+  const dateRowRef=useRef(null);
+  const dateNavRef=useRef(null);
+  const summarySlotRef=useRef(null);
+  const summaryLine=useSharesLine(dateRowRef,dateNavRef,summarySlotRef);
   const summaryPanel=<Summary
     bookings={bookings}
     date={viewDate}
@@ -4551,6 +4565,8 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     tagList={tagList}
     onEdit={VA.onEdit}
     fit={shellFixed}
+    beside={summaryLine.same===true}
+    isMobile={isMobile}
     onToggle={VA.onSummaryToggle}
     onOpenWeek={VA.onOpenWeek}
     onPrint={VA.onPrint}
@@ -4574,10 +4590,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // exactly as the phone case always said. `same` is null until measured, and
   // the transition switches on only once `settled`, so the first paint never
   // slides 9px in from a guess — see the hook's header.
-  const dateRowRef=useRef(null);
-  const dateNavRef=useRef(null);
-  const summarySlotRef=useRef(null);
-  const summaryLine=useSharesLine(dateRowRef,dateNavRef,summarySlotRef);
   // v18.4.0 (Patryk): when the header's controls do not fit beside the title
   // they take the next line, and there the view switcher keeps the left edge
   // while the actions and the connection dot go to the right one. MEASURED,
@@ -4926,17 +4938,20 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               title={"Every time here is the restaurant's: "+generalSettings.timeZone+", "+offsetLabel(generalSettings.timeZone)+". This device's clock reads differently."}
               /* The row is top-aligned, so the label takes a control's height
                  to sit on the date pill's centre line. */
-              style={{display:"inline-flex",alignItems:"center",minHeight:H.control,fontSize: T.small,fontWeight: FW.semi,color:"var(--text-secondary)",whiteSpace:"nowrap"}}>{clockNote}</span>:null}<Presence show={viewDate!==todayStr()} inClass="mgt-slide-in" outClass="mgt-slide-out" tag="span"><button
+              style={{display:"inline-flex",alignItems:"center",minHeight:H.control,fontSize: T.small,fontWeight: FW.semi,color:"var(--text-secondary)",whiteSpace:"nowrap"}}>{clockNote}</span>:null}{/* v19.3.2 (Patryk): each pill in a RowSlot. In a `Presence` they slid in at
+              their full width, so the Summary beside them jumped 72px in one frame. A
+              slot opens on the Summary's own clock and the two move as one. Null while
+              closed, so what leaves is the last thing it said ("1", never "0"). */}<RowSlot show={!isViewToday} gap={6} speed="shift">{isViewToday?null:<button
               onClick={function(){goToDate(todayStr());}}
               className="mgt-hover-scale"
               title={"Go back to today"+keyHint("today")}
-              style={mkBtn({minHeight:40,padding:"6px 14px",background:BTN.today})}>Today</button></Presence>{/* v16.0.0: waitlist badge — lives in the Today slot (to Today's right when
+              style={mkBtn({minHeight:40,padding:"6px 14px",background:BTN.today})}>Today</button>}</RowSlot>{/* v16.0.0: waitlist badge — lives in the Today slot (to Today's right when
               Today is visible); the flex:1 Summary sibling absorbs the width change.
               Orange = a table currently fits someone waiting; slate = just waiting. */}
-            <Presence show={dayWaiting.length>0} inClass="mgt-slide-in" outClass="mgt-slide-out" tag="span"><button
+            <RowSlot show={dayWaiting.length>0} gap={6} speed="shift">{dayWaiting.length>0?<button
               onClick={function(){setShowWaitlist(true);}}
               aria-label={"Waitlist — "+countLabel(dayWaiting.length,"waiting")+(dayWaitAvail?", a table is free now":"")}
-              title={"Open the day's waitlist"+(dayWaitAvail?": a table is free for someone waiting":"")}
+              title={"Open the day's waitlist"+(dayWaitAvail?": a table is free for someone waiting":"")+keyHint("waitlist")}
               className="mgt-hover-scale"
               /* v17.10.0: the waitlist wears the PENDING amber, not the burnt
                  orange it shared with No show / Reassign / Reshuffle / the swap
@@ -4946,7 +4961,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                  white text is a recorded exemption, extended to this chrome by
                  Patryk after seeing all three candidate treatments side by side
                  in both themes. */
-              style={mkBtn({minHeight:40,padding:"6px 14px",background:dayWaitAvail?BLOCK_BG.pending:BTN.quiet,display:"inline-flex",alignItems:"center",gap:6})}><WaitIcon size={IC.control} />{dayWaiting.length}</button></Presence></div>{/* v18.2.0: the basis is "auto" — the Summary's own ONE-LINE width — where it
+              style={mkBtn({minHeight:40,padding:"6px 14px",background:dayWaitAvail?BLOCK_BG.pending:BTN.quiet,display:"inline-flex",alignItems:"center",gap:6})}><WaitIcon size={IC.control} />{dayWaiting.length}</button>:null}</RowSlot></div>{/* v18.2.0: the basis is "auto" — the Summary's own ONE-LINE width — where it
               was 360 (and "100%" on a phone). A wrapping row breaks on the basis,
               so at 360 the Summary stayed beside the controls from ~680px up even
               when its numbers needed ~600, and its collapsed card went to two
@@ -5069,7 +5084,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         commit — a date change that also brings a clash into view would have one
         overwrite the other inside a single region, and whichever won would be
         arbitrary. Same placement rules: always mounted, outside <main>. */}<div className="mgt-sr-only" role="status" aria-live="polite">{dayAnnounce}</div><ModalPresence show={!!splitMenuFor}>{/* v18.3.0 (M3): it animates out (PopupShell) */}{splitMenuFor?<SplitMenu
-              view={splitMenuFor}
+              view={splitMenuFor.view||splitMenuFor} byKey={!!splitMenuFor.byKey}
               onConfirm={confirmSplit}
               sideBySideOk={splitSideBySideOk}
               onClose={function(){setSplitMenuFor(null);}} />:null}</ModalPresence><ModalPresence show={showForm}>{showForm?<BookingFormModal

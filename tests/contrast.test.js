@@ -1041,6 +1041,9 @@ describe("blue words, and inks at full strength", () => {
           "a Section": section,
           "a quiet button in a Section": over(parse(vars["--bg-stepper"]), section),
           "the Summary card": over(parse(vars["--bg-soft"]), app),
+          // v19.3.2: the Details button while the Summary is open, at rest and hovered.
+          "the lit Details button": over(parse(vars["--bg-ac-hover"]), over(parse(vars["--bg-soft"]), app)),
+          "the lit Details button, strip hovered": over(parse(vars["--bg-ac-hover"]), parse(vars["--bg-hover-card"])),
           "the fullest day of the month": over({ ...parse(vars["--accent"]), a: HEAT }, parse(vars["--bg-cal-cell"])),
         };
         for (const [what, bg] of Object.entries(SURFACES)) {
@@ -1048,6 +1051,18 @@ describe("blue words, and inks at full strength", () => {
           expect(got, `on ${what} (${k}) in ${theme}: ${got}:1`).toBeGreaterThanOrEqual(NEED.label);
         }
       }
+    });
+  }
+
+  // v19.3.2: a pressed row's fill is its hover fill mixed with --press-ink, which no token
+  // names. The quietest ink on the Summary strip and the List card is --text-muted.
+  for (const [theme, vars] of Object.entries(THEMES)) {
+    it(`a pressed row keeps its words readable in ${theme}`, () => {
+      const hover = parse(vars["--bg-hover-card"]), ink = parse(vars["--press-ink"]);
+      const f = parseFloat(vars["--press-mix"]) / 100;
+      const fill = { r: hover.r * (1 - f) + ink.r * f, g: hover.g * (1 - f) + ink.g * f, b: hover.b * (1 - f) + ink.b * f, a: 1 };
+      expect(+ratio(parse(vars["--text-muted"]), fill).toFixed(2)).toBeGreaterThanOrEqual(NEED.label);
+      expect(ratio(hover, fill), "past the hover, or a mouse sees nothing").toBeGreaterThan(1.1);
     });
   }
 

@@ -67,7 +67,7 @@ ownShortcutDocs().forEach(function (sec) { OWN_SECTIONS[sec.title] = sec; });
 // The tab's order. A string is a section drawn from the shortcut table
 // (`shortcutDocs`, lib/shortcuts.js); the rest are the four above.
 const SECTION_ORDER = [
-  "Navigation", "Timeline", "List view", "WhatsApp Inbox", "More popover (Week / Month)",
+  "Navigation", "Timeline", "Selected booking (List and Timeline)", "Plan", "WhatsApp Inbox", "More popover (Week / Month)",
   "Edit / New Booking", "Preferred Table picker", "Manual Table Assignment", "Settings", "Universal",
 ];
 

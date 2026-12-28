@@ -3270,3 +3270,59 @@ where the party sits, for an open app and a closed one.
 *Gate (2026-12-26, on `12baf3e5`): build, main entry 626.49 kB / 194.10 kB gz (v19.3.0: 623.41 / 193.09) · 7,020 tests (6,673) · lint 0 errors,
 58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 (20), all of them 6 times over; 12,000 random mixes. The lines that
 decide something were broken on purpose in a copy, and a test went red each time. Not tried on the restaurant's devices.*
+
+## v19.3.2 — Keyboard reach, one press everywhere, and a Summary that says how to close
+
+**Date:** 2026-12-28 · **Branch:** `feat/v19.3.2-keyboard-press-summary`, cut from v19.3.1 · **Behavioural change:** yes, listed per commit.
+**No** `SCHEMA` raise, rules change or persisted node.
+
+**Commit 1 — the split menu's Back.** Under "Which view goes alongside?" Back was as wide as its own word, under two buttons that share the
+card's width. It takes that whole width now, its chevron and word centred (Patryk). Nothing else in the menu moves.
+
+**Commit 2 — the Summary makes room for Today as Today arrives.** The pill slid in at its full width, so the strip beside it moved 72px in one
+frame, and today's live numbers went in the same frame. Today and the waitlist pill stand in a `RowSlot` each, on `--t-shift`; the numbers fade.
+Measured at 998 × 507: 373 → 445 in 14 drawn steps, and back. On the way out the numbers are out of the flow, or the strip would keep their
+width while Today needs it and drop to a line of its own until the fade ended; where the strip has its own line (a phone) they go at once.
+
+**Commit 3 — the Summary says how to close it.** A bare chevron was the only sign that an open Summary closes, and only the headline and the
+chevron took the press: the live numbers between them tinted and did nothing.
+- One button, "Details", which reads "Hide" and is lit while the Summary is open. Both words share a cell, so it never changes width or place.
+- The whole strip is the toggle, with ONE handler; the button's press reaches it by bubbling. One tab stop where there were two.
+- On a phone the live numbers take a line of their own, so the button stays beside the headline.
+- `tests/time-zones.test.js` pinned the words around Today that commit 2 changed, and was red in that commit; put right here.
+
+**Commit 4 — one press everywhere.** About 290 buttons only dipped and about 85 dipped and darkened (counted from their tags), so Reshuffle and
+Follow answered one finger two ways on one toolbar. Under a wide row hover and press were one colour, so a mouse click showed nothing.
+- Every button dips to 96% and darkens to 86%; so does a link drawn as one, which only darkened. Seven inline transitions gained `filter`.
+- A row's own press mixes its hover fill with `--press-ink` (15% slate in Light, 4% white in Dark), sinks 1.5px and flattens its shadow
+  (`--row-lift`). A mix, so the notices keep their severity colour. Pressing a control inside a row leaves the row as it was.
+- A Timeline block darkens as a whole, on a mouse too, but not while its Assign handle is pressed (its icon answers) and not while dragged.
+- Measured with a real mouse press in Chromium on the app's stylesheet, both themes: eleven presses, each as above.
+
+**Commit 5 — the app without a mouse** (Patryk's picks on the mockup page). Every key is a row of `lib/shortcuts.js`, on the Shortcuts tab and in
+its button's hover description.
+- **⇧+ / ⇧− / ⇧0 are the Timeline's rows**: taller, shorter, fit. App width moved from ⇧+ / ⇧− to > and <. ⇧0 is matched by the physical key, because
+  it types "=" on a Spanish or German keyboard, which is the key for taller rows.
+- **A booking selected on the Timeline answers the List card's letters** (`selected` layer), found with ↑ / ↓ by row and time; Esc lets go. Only while
+  its ring shows. The ring had never been seen on a block: the button that has the focus is clipped by the block's own box. It goes round the block now.
+- **New**: Q status card (all three views), K block a table, V split or close it, ⇧V swap, G waitlist, J notices, H this day's hours, ⇧P print, U undo while
+  its message shows, `,` and `.` the Plan's time, ↑ / ↓ the Plan's tables in number order.
+- `lib/view-keys.js` + `useViewKeys`: a view hands over what only it can do for a key. The table stays pure and gets it as `env.viewDo`.
+- A status card, a table's popover and the split menu keep the arrows and Tab inside (`PopupShell`), and no letter reaches the view behind them: T or D
+  acted on it under an open card. A Tab into a split's pane gives that pane the keyboard; its keys acted on the other one.
+- Not reachable by a key alone: the Plan's zoom and pan, which change only how it is looked at. A drag's two results have A and E.
+- Browser flows: `tests/e2e/keyboard.spec.js`, six flows with no pointer press after the sign-in.
+
+**Commits 6 to 9 — what `/code-review` found**, each held by a browser flow that failed before it.
+- **A held finger's own lift pressed the card it had opened** (older, found by the flow for the next one). `useArmAfterRelease` armed on `pointerup`, and
+  Chromium sends that release a `click` 14ms later, which closed the card or would have pressed the status under it. That one click is dropped.
+- After Q had opened a card on the Plan, a card opened by a hold took presses at once: `byKey` was a state of its own and stayed set. One state now.
+- Closing a form in a split could move the keyboard to the side nobody was working in, because the focus goes back to where it was. Only a Tab moves it now.
+- U took back an earlier action while a refusal or another message stood where Undo had been. It works only while Undo can be seen.
+
+**After the pull request — the browser flows' setup.** In CI the emulator answered 404 to one of the first three requests to put the rules in force, and
+that flow failed after 46ms. Not reproduced here (189 such requests over 11 starts, all 200). `putRules` (`tests/e2e/rig.js`) asks again on that 404
+alone, for ten seconds at most. Nothing the app ships.
+
+*Gate (2026-12-28, commit 9): build, main entry 633.19 kB / 196.38 kB gz (v19.3.1: 626.49 / 194.10) · 7,055 tests · lint 0 errors,
+58 warnings · 0 style breaches · 33 browser flows, all green.*

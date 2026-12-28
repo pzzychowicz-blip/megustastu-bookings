@@ -143,6 +143,10 @@ export function SplitLayout({ dir = "v", ratio = 0.5, onRatio, focused = "a", on
         // Capture phase: a child that stops propagation must not be able to
         // swallow the focus change.
         onPointerDownCapture={() => { if (onFocus) onFocus(key); }}
+        // v19.3.2: a Tab into the pane makes it the keyboard's too, or its keys acted on the other
+        // one. The Tab's own lift, where it landed, and not `focus`: a form that closes gives the
+        // focus back to a card in one pane while the work is in the other.
+        onKeyUpCapture={(e) => { if (e.key === "Tab" && onFocus) onFocus(key); }}
         style={{
           position: "relative",
           flexBasis: (key === "a" ? r : 1 - r) * 100 + "%",
