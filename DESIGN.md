@@ -252,8 +252,7 @@ read its reason before simplifying it.
   of Delete, Cancel booking or Archive keeps `Back` on the left and the action on the right, because the
   right-hand button is what you came for. "Unsaved changes" follows a Back, ✕ or outside tap, perhaps by
   mistake, so there the way back takes the right, in solid blue where the thumb goes for Save, Discard the
-  left in its solid red, and Enter and Escape both keep editing. Log out's question (v19.3.0) is built the same, with Stay on the right, because it is asked only when unsent changes would be lost. Its title names the situation, and its second
-  sentence what the loss costs. The "Couldn't save" banner follows the same rule: Retry on the right, Discard
+  left in its solid red, and Enter and Escape both keep editing. Log out's question (v19.3.0) is built the same, with Stay on the right, because it is asked only when unsent changes would be lost.  The "Couldn't save" banner follows the same rule: Retry on the right, Discard
   on the left in two taps (`PARKED_ARMED_W`), in slate, because a red there would read as cancelling the
   booking.
 - **A surface that carries data is OPAQUE** (v18.2.0). Glass is for chrome: whatever is behind a translucent
@@ -307,8 +306,9 @@ read its reason before simplifying it.
   its own one-line width, so where it does not fit it takes a full-width line underneath: 12px under the
   header, 8px under the controls. The controls' centring on the card (`DATE_CTRL_DROP`, 9px) applies only
   while the Summary is MEASURED on their line (`useSharesLine`). **Its opened body is a row of its own**
-  (v18.14.0): it portals into a slot under the date row, full width, so the lid and the controls hold still
-  and Print and More stay reachable on the tablet.
+  (v18.14.0), full width, so the lid and the controls hold still. **What is open says how to close it**
+  (v19.3.2, Patryk): one button, "Details" or a lit "Hide", in one place at one width; the whole strip takes
+  the press. Today and the waitlist pill make their room on the strip's own clock (`RowSlot`).
 - **The view switcher keeps its own place in the header** (v18.2.0, Patryk). A control that moves because
   something else changed width does not look good in use.
 - **What a decision is about never truncates** (v18.2.0). In a row of "the thing + what you can do to it", the
@@ -632,11 +632,8 @@ read its reason before simplifying it.
     an effect that adds something over one that modifies the colour.
 - **Animate only the range that is VISIBLE** (v17.9.1). Inside a scroll port, **every height at or above the
   port looks identical**, so easing the full change spends its frames below the fold and the card then jumps.
-  `AutoHeight` eases the clamped range `min(prev,cap) → min(next,cap)` and retakes the true height afterwards;
-  when both ends are above the ceiling it takes the new height outright. Both its paths, the content swap and
-  the ResizeObserver, share the pure `clampRange(live, next, cap)`, and `cap` includes the port's `scrollTop`.
-  **When motion reads as a jump, measure what FRACTION of the animated range is on screen before touching the
-  curve or the duration.** Three sub-traps are recorded at the component.
+  `AutoHeight` eases the clamped range (`clampRange(live, next, cap)`, `cap` including the port's `scrollTop`) and retakes the true height afterwards.
+  **When motion reads as a jump, measure what FRACTION of the range is on screen before touching the curve.** Its traps are recorded at the component.
 - **Two shorthand declarations of one property cannot merge, so don't have two** (v17.8.0). `.mgt-hover-scale`
   and `.mgt-press` share ONE `transition` declaration covering every property either animates: as two, the
   later one REPLACED the list and every element with both classes snapped. **An INLINE `transition` is the
@@ -654,12 +651,9 @@ read its reason before simplifying it.
 
 ### Accessibility — the second half of the interface (v17.12.0)
 
-Accessibility defects are the ones nobody sees: they cause no incident, so they generate no lesson, and they
-never entered the loop that earned every other rule in this file. So the standard is **mechanised**:
+Accessibility defects are the ones nobody sees, so the standard is **mechanised**:
 `tests/a11y.test.js` asserts that the wirings below are still there. Three of its rules were learned by
-shipping their violation: the live region, `role="button"` on a container, and `inert` on `<main>`. It reads
-SOURCE, so it cannot claim the app is accessible; it claims these decisions have not been quietly undone,
-which matters because **every one of them is invisible when it is removed.** Anything new is measured live,
+shipping their violation: the live region, `role="button"` on a container, and `inert` on `<main>`. It reads SOURCE: it says these decisions have not been quietly undone, not that the app is accessible. Anything new is measured live,
 and **a finding is a measurement with a date on it**: re-run one taken against an older release before acting
 on it.
 
@@ -702,8 +696,7 @@ on it.
   table tap. Hence `[data-kbd]` (set in `App.jsx` on a Tab or arrow keydown, cleared on `pointerdown`) plus a
   ring on `.mgt-glyph-shape`. **Measure an SVG focus indicator live; do not reason about it.**
 - **Making something focusable makes the browser SCROLL IT INTO VIEW on mousedown, so content must be
-  focusable by keyboard, not by pointer.** Otherwise the element travels out from under the finger between
-  press and release and the click lands somewhere else. `onMouseDown` → `preventDefault()` suppresses **only**
+  focusable by keyboard, not by pointer.** Otherwise it travels out from under the finger and the click lands elsewhere. `onMouseDown` → `preventDefault()` suppresses **only**
   the focus (and native drag/selection): the `click`, the pointer events and keyboard focus are untouched.
   **`ListView`'s card is deliberately NOT given this**, because it also kills text selection and staff select
   the phone number off that card; the card focuses itself with `preventScroll` instead. **A synthetic click
@@ -1152,31 +1145,34 @@ it, and a layout that cannot keep a side may give it up.
 
 ### Press feedback — universal, opt-OUT (v17.8.0)
 
-Every `button` dips to `scale(0.96)` on `:active`; `.mgt-hover-scale` buttons dip to `1.02` from their lifted
-`1.08`, so the travel stays proportional.
+Every `button` dips to `scale(0.96)` and darkens to 86% on `:active` (v19.3.2, Patryk: a finger covers the
+dip); `.mgt-hover-scale` buttons dip to `1.02` from their lifted `1.08`, so the travel stays proportional.
 
-- **The specificity is load-bearing.** `.mgt-hover-scale:hover` is (0,2,0), so a plain `button:active` LOSES
-  and the press is invisible to a mouse, which is always hovering the button it presses. The shipped selector
-  is `button:active:not(:disabled):not(.mgt-nopress)`. Don't "simplify" it.
+- **The specificity is load-bearing.** A plain `button:active` LOSES to `.mgt-hover-scale:hover`, and a mouse
+  is always hovering the button it presses. The shipped selector is
+  `button:active:not(:disabled):not(.mgt-nopress)`. Don't "simplify" it.
+- **An inline `transition` on a button lists `transform` AND `filter`**, or its press snaps
+  (`tests/row-press.test.js`).
 - **`.mgt-nopress` means no transform on press**: for a control that is inert but NOT `disabled` (TableGrid's
   blocked cells), because animating a tap that does nothing is a lie about what happened, and for a wide row,
   below.
 - **iOS needs the touch listener.** Safari only delivers `:active` when a touch listener exists somewhere on
   the document: the empty passive one in `index.html`'s boot script. Remove it and the whole effect silently
   becomes desktop-only.
-- Inline transforms still win by design (a Timeline block's drag, `translateY`). The older `.mgt-press` brightness
-  dim stays and composes, because `filter` and `transform` are orthogonal.
+- Inline transforms still win by design (a Timeline block's drag). `.mgt-press` adds nothing to a `<button>`
+  since v19.3.2; a LINK drawn as one needs it for both halves of the press.
 - **The PLATFORM tap highlight is suppressed, and the app owns 100% of its press feedback** (v17.10.1),
   because Android paints its blue as a rectangle that ignores `border-radius`. So a tap target that is not a
   `<button>` needs the app's own language. `.mgt-ac-row:active` gives a **tint** to containers of controls,
   because **`:active` matches ANCESTORS of the pressed element** and a scale would shrink the card under the
   button being aimed at. `.mgt-blk:active` gives the **dip** to the timeline block and the waitlist ghost,
   which are leaf controls: target that class, not `.mgt-hover-scale`, which several containers carry too.
-- **A WIDE ROW takes the tint, and neither the lift nor the dip** (v18.4.0, Patryk). Both are proportions: at
-  96% a row 1,000px wide pulls its text 20px in from each end and back. So a `<button>` that is a row (it
-  spans its container and you read across it) carries `mgt-ac-row mgt-nopress`, its resting fill in `--row-bg`
-  and its tint in `--row-bg-hover`, with no inline `background`. Compact controls keep the lift and the dip.
-  `tests/row-press.test.js` reads each of those tags.
+- **A WIDE ROW takes the tint, and neither the lift nor the dip** (v18.4.0, Patryk): both are proportions, and
+  at 96% a row 1,000px wide pulls its text 20px in and back. So a `<button>` that is a row carries `mgt-ac-row
+  mgt-nopress`, its resting fill in `--row-bg` and its tint in `--row-bg-hover`, with no inline `background`.
+- **Pressed, a row goes a shade past its hover and sinks 1.5px** (v19.3.2, Patryk), because hover and press
+  were one colour and a mouse saw nothing. Not while a control inside it is the thing pressed. A row's shadow
+  goes through `--row-lift`, so it flattens with it. `tests/row-press.test.js`.
 - **A `Collapsible`'s count and subtitle ease with its body** (v18.4.0): one `Reveal` each on the body's
   clock, the count a horizontal one.
 
@@ -1425,9 +1421,7 @@ it returns six expected lines: the three curve tokens and the scale's own histor
   z-order held until it lands. Not the shadow: a `box-shadow` repaints on every frame it animates, so the drag
   shadow drops on the release frame.
 - **The Plan view's zoom has edges that give, and its resets glide** (v18.3.0; the limits are
-  `lib/plan-zoom.js`). A pinch past 0.5× or 5× RESISTS: it overshoots by at most 25%, keeps following the
-  fingers, and springs back on release about the last midpoint. The wheel keeps the hard stop, because a wheel
-  step has no release. The pan keeps a fifth of the view covered by the room on each axis, with **no
+  `lib/plan-zoom.js`). A pinch past 0.5× or 5× overshoots by at most 25% and springs back on release; the wheel, which has no release, stops hard. The pan keeps a fifth of the view covered by the room on each axis, with **no
   momentum**: a floor plan is placed, not thrown. The spring-back and the resets glide on `--t-shift`, and
   nothing glides during a gesture, where it would lag the finger. **A glide is caught where it is**: a pinch,
   a pan or a wheel step during one reads the drawn transform back and starts from it. The zoom `<g>`'s

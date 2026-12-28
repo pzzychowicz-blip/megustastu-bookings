@@ -3291,5 +3291,13 @@ chevron took the press: the live numbers between them tinted and did nothing.
 - On a phone the live numbers take a line of their own, so the button stays beside the headline.
 - `tests/time-zones.test.js` pinned the words around Today that commit 2 changed, and was red in that commit; put right here.
 
+**Commit 4 — one press everywhere.** About 290 buttons only dipped and about 85 dipped and darkened (counted from their tags), so Reshuffle and
+Follow answered one finger two ways on one toolbar. Under a wide row hover and press were one colour, so a mouse click showed nothing.
+- Every button dips to 96% and darkens to 86%; so does a link drawn as one, which only darkened. Seven inline transitions gained `filter`.
+- A row's own press mixes its hover fill with `--press-ink` (15% slate in Light, 4% white in Dark), sinks 1.5px and flattens its shadow
+  (`--row-lift`). A mix, so the notices keep their severity colour. Pressing a control inside a row leaves the row as it was.
+- A Timeline block darkens as a whole, on a mouse too, but not while its Assign handle is pressed (its icon answers) and not while dragged.
+- Measured with a real mouse press in Chromium on the app's stylesheet, both themes: eleven presses, each as above.
+
 *Gate (2026-12-28, commit 1): build, main entry 626.53 kB / 194.09 kB gz (v19.3.1: 626.49 / 194.10) · 7,020 tests · lint 0 errors,
 58 warnings · 0 style breaches. Browser flows not run yet for this version.*

@@ -363,7 +363,7 @@ export function segStyle(active) {
     // `transform` MUST be listed: these carry .mgt-hover-scale, and an inline
     // `transition` REPLACES the class's, so a list without it snaps the lift
     // (the collision TabBar's own comment recorded when it lost it).
-    transition: "transform " + M.tap + ", background-color " + M.tap + ", color " + M.tap + ", box-shadow " + M.tap
+    transition: "transform " + M.tap + ", background-color " + M.tap + ", color " + M.tap + ", box-shadow " + M.tap + ", filter " + M.tap
   };
 }
 
@@ -2807,7 +2807,7 @@ export function Toggle({ on, onClick, label, description, disabled = false }) {
         // because an INLINE transition beats .mgt-hover-scale's stylesheet one,
         // so omitting it left this button's hover lift with nothing to ease
         // (the same shorthand-collision class as the v17.8.0 hover/press fix).
-        transition: "background-color " + M.move + ", transform " + M.tap + ", opacity " + M.move
+        transition: "background-color " + M.move + ", transform " + M.tap + ", filter " + M.tap + ", opacity " + M.move
       }}
     >
       <div style={{

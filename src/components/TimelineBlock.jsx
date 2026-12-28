@@ -147,7 +147,7 @@ export function TimelineBlock({ b, live = b, quiet = false, flipId, nowMins, tod
         boxShadow: lifted ? "0 10px 24px rgba(0,0,0,0.3)" /* @shadow */ : "var(--shadow-btn-solid)",
         // v17.0.0: while dragging, the inline transform/zIndex/opacity lift the
         // block and follow the pointer (inline transform beats the hover class).
-        ...(lifted ? { transform: tx ? "translateX(" + tx.px + "px)" : "translateY(" + dragDy + "px)", zIndex: 30, opacity: 0.85 } : null),
+        ...(lifted ? { transform: tx ? "translateX(" + tx.px + "px)" : "translateY(" + dragDy + "px)", zIndex: 30, opacity: 0.85, filter: "none" } : null),
         // v18.3.0 (M4): and it stays above the grid until it LANDS. z-index cannot
         // fade, and dropped on the release frame it slid the travelling block
         // under every later row (measured: a refused drop from i1 passed under the

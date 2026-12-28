@@ -1054,6 +1054,18 @@ describe("blue words, and inks at full strength", () => {
     });
   }
 
+  // v19.3.2: a pressed row's fill is its hover fill mixed with --press-ink, which no token
+  // names. The quietest ink on the Summary strip and the List card is --text-muted.
+  for (const [theme, vars] of Object.entries(THEMES)) {
+    it(`a pressed row keeps its words readable in ${theme}`, () => {
+      const hover = parse(vars["--bg-hover-card"]), ink = parse(vars["--press-ink"]);
+      const f = parseFloat(vars["--press-mix"]) / 100;
+      const fill = { r: hover.r * (1 - f) + ink.r * f, g: hover.g * (1 - f) + ink.g * f, b: hover.b * (1 - f) + ink.b * f, a: 1 };
+      expect(+ratio(parse(vars["--text-muted"]), fill).toFixed(2)).toBeGreaterThanOrEqual(NEED.label);
+      expect(ratio(hover, fill), "past the hover, or a mouse sees nothing").toBeGreaterThan(1.1);
+    });
+  }
+
   // Read off the tree, not the text: a style object is any object with a type key in it.
   const styled = [];
   const files = readdirSync("src", { recursive: true }).map(String).filter((f) => /\.jsx?$/.test(f));

@@ -70,7 +70,7 @@ function TemplateChips({ templates, convLang, onInsert, scrollLang }) {
           className="mgt-hover-scale"
           title={"Put the templates into this reply in " + (l === "es" ? "Spanish" : "English")}
           onClick={() => setOutLang(l)}
-          style={{ background: outLang === l ? "var(--accent)" : "transparent", color: outLang === l ? "var(--text-on-accent)" : "var(--text-primary)", border: "none", borderRadius: R.pill, padding: "4px 10px", fontSize: T.small, fontWeight: FW.semi, cursor: "pointer", textTransform: "uppercase", transition: "background-color " + M.tap + ", color " + M.tap + ", transform " + M.tap }}
+          style={{ background: outLang === l ? "var(--accent)" : "transparent", color: outLang === l ? "var(--text-on-accent)" : "var(--text-primary)", border: "none", borderRadius: R.pill, padding: "4px 10px", fontSize: T.small, fontWeight: FW.semi, cursor: "pointer", textTransform: "uppercase", transition: "background-color " + M.tap + ", color " + M.tap + ", transform " + M.tap + ", filter " + M.tap }}
         >{l}</button>
       ))}
     </div>

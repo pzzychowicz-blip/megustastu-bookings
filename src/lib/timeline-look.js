@@ -15,7 +15,7 @@ import { toMins, isReadableBlock } from "./booking-logic";
 // v18.14.0 (correction 24, Patryk): and the warning border, which arrives and leaves
 // with nobody pressing anything, so it takes M.move in both constants.
 const TL_RIM = ", border-width " + M.move + ", border-color " + M.move;
-export const TL_MOVE = "left " + M.shift + ", width " + M.shift + ", height " + M.shift + ", transform " + M.tap + TL_RIM;
+export const TL_MOVE = "left " + M.shift + ", width " + M.shift + ", height " + M.shift + ", transform " + M.tap + ", filter " + M.tap + TL_RIM;
 // v18.3.0 (M4): a RELEASED block travelling home. TL_MOVE's transform runs on
 // M.tap because at rest a transform is the hover lift answering a pointer — but
 // after a drag the same property carries the block back from wherever the
