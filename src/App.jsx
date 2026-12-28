@@ -116,7 +116,7 @@ import { useSettingsPanel } from "./hooks/useSettingsPanel";
 // First component file in the codebase using JSX syntax. App.jsx now also
 // uses JSX (Phase C3b) so the original B1 note about RC()-vs-JSX
 // compatibility no longer applies — both files share a single style.
-import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, Presence, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
+import { DateField, Overlay, ModalTitle, mkBtn, mkSolidBtn, mkDangerConfirm, Reveal, RowSlot, ModalPresence, SlideView, CountBadge, BusyMark } from "./components/atoms";
 // v17.3.4: the two notification-layout render units (state stays in BookingApp).
 import { StatusToasts } from "./components/StatusToasts";
 import { LargerText } from "./components/LargerText";
@@ -4534,6 +4534,11 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v19.1.0: Settings' tab bar is drawn in its window's pinned header, which is
   // App's, while the bar is the lazy SettingsContent's: the same portal.
   const [settingsTabsSlot,setSettingsTabsSlot]=useState(null);
+  // Above `summaryPanel`, which reads the answer (v19.3.2).
+  const dateRowRef=useRef(null);
+  const dateNavRef=useRef(null);
+  const summarySlotRef=useRef(null);
+  const summaryLine=useSharesLine(dateRowRef,dateNavRef,summarySlotRef);
   const summaryPanel=<Summary
     bookings={bookings}
     date={viewDate}
@@ -4551,6 +4556,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     tagList={tagList}
     onEdit={VA.onEdit}
     fit={shellFixed}
+    beside={summaryLine.same===true}
     onToggle={VA.onSummaryToggle}
     onOpenWeek={VA.onOpenWeek}
     onPrint={VA.onPrint}
@@ -4574,10 +4580,6 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // exactly as the phone case always said. `same` is null until measured, and
   // the transition switches on only once `settled`, so the first paint never
   // slides 9px in from a guess — see the hook's header.
-  const dateRowRef=useRef(null);
-  const dateNavRef=useRef(null);
-  const summarySlotRef=useRef(null);
-  const summaryLine=useSharesLine(dateRowRef,dateNavRef,summarySlotRef);
   // v18.4.0 (Patryk): when the header's controls do not fit beside the title
   // they take the next line, and there the view switcher keeps the left edge
   // while the actions and the connection dot go to the right one. MEASURED,
@@ -4926,14 +4928,17 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
               title={"Every time here is the restaurant's: "+generalSettings.timeZone+", "+offsetLabel(generalSettings.timeZone)+". This device's clock reads differently."}
               /* The row is top-aligned, so the label takes a control's height
                  to sit on the date pill's centre line. */
-              style={{display:"inline-flex",alignItems:"center",minHeight:H.control,fontSize: T.small,fontWeight: FW.semi,color:"var(--text-secondary)",whiteSpace:"nowrap"}}>{clockNote}</span>:null}<Presence show={viewDate!==todayStr()} inClass="mgt-slide-in" outClass="mgt-slide-out" tag="span"><button
+              style={{display:"inline-flex",alignItems:"center",minHeight:H.control,fontSize: T.small,fontWeight: FW.semi,color:"var(--text-secondary)",whiteSpace:"nowrap"}}>{clockNote}</span>:null}{/* v19.3.2 (Patryk): each pill in a RowSlot. In a `Presence` they slid in at
+              their full width, so the Summary beside them jumped 72px in one frame. A
+              slot opens on the Summary's own clock and the two move as one. Null while
+              closed, so what leaves is the last thing it said ("1", never "0"). */}<RowSlot show={!isViewToday} gap={6} speed="shift">{isViewToday?null:<button
               onClick={function(){goToDate(todayStr());}}
               className="mgt-hover-scale"
               title={"Go back to today"+keyHint("today")}
-              style={mkBtn({minHeight:40,padding:"6px 14px",background:BTN.today})}>Today</button></Presence>{/* v16.0.0: waitlist badge — lives in the Today slot (to Today's right when
+              style={mkBtn({minHeight:40,padding:"6px 14px",background:BTN.today})}>Today</button>}</RowSlot>{/* v16.0.0: waitlist badge — lives in the Today slot (to Today's right when
               Today is visible); the flex:1 Summary sibling absorbs the width change.
               Orange = a table currently fits someone waiting; slate = just waiting. */}
-            <Presence show={dayWaiting.length>0} inClass="mgt-slide-in" outClass="mgt-slide-out" tag="span"><button
+            <RowSlot show={dayWaiting.length>0} gap={6} speed="shift">{dayWaiting.length>0?<button
               onClick={function(){setShowWaitlist(true);}}
               aria-label={"Waitlist — "+countLabel(dayWaiting.length,"waiting")+(dayWaitAvail?", a table is free now":"")}
               title={"Open the day's waitlist"+(dayWaitAvail?": a table is free for someone waiting":"")}
@@ -4946,7 +4951,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
                  white text is a recorded exemption, extended to this chrome by
                  Patryk after seeing all three candidate treatments side by side
                  in both themes. */
-              style={mkBtn({minHeight:40,padding:"6px 14px",background:dayWaitAvail?BLOCK_BG.pending:BTN.quiet,display:"inline-flex",alignItems:"center",gap:6})}><WaitIcon size={IC.control} />{dayWaiting.length}</button></Presence></div>{/* v18.2.0: the basis is "auto" — the Summary's own ONE-LINE width — where it
+              style={mkBtn({minHeight:40,padding:"6px 14px",background:dayWaitAvail?BLOCK_BG.pending:BTN.quiet,display:"inline-flex",alignItems:"center",gap:6})}><WaitIcon size={IC.control} />{dayWaiting.length}</button>:null}</RowSlot></div>{/* v18.2.0: the basis is "auto" — the Summary's own ONE-LINE width — where it
               was 360 (and "100%" on a phone). A wrapping row breaks on the basis,
               so at 360 the Summary stayed beside the controls from ~680px up even
               when its numbers needed ~600, and its collapsed card went to two

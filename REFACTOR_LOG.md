@@ -3279,5 +3279,10 @@ decide something were broken on purpose in a copy, and a test went red each time
 **Commit 1 — the split menu's Back.** Under "Which view goes alongside?" Back was as wide as its own word, under two buttons that share the
 card's width. It takes that whole width now, its chevron and word centred (Patryk). Nothing else in the menu moves.
 
+**Commit 2 — the Summary makes room for Today as Today arrives.** The pill slid in at its full width, so the strip beside it moved 72px in one
+frame, and today's live numbers went in the same frame. Today and the waitlist pill stand in a `RowSlot` each, on `--t-shift`; the numbers fade.
+Measured at 998 × 507: 373 → 445 in 14 drawn steps, and back. On the way out the numbers are out of the flow, or the strip would keep their
+width while Today needs it and drop to a line of its own until the fade ended; where the strip has its own line (a phone) they go at once.
+
 *Gate (2026-12-28, commit 1): build, main entry 626.53 kB / 194.09 kB gz (v19.3.1: 626.49 / 194.10) · 7,020 tests · lint 0 errors,
 58 warnings · 0 style breaches. Browser flows not run yet for this version.*

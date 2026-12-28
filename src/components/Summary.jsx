@@ -24,7 +24,7 @@ import { createPortal } from "react-dom";
 import { daySummary, countLabel, depositSummary, depositParts, guestsLabel } from "../lib/booking-logic";
 import { BTN, TOTAL_SEATS, hoursFor, R, T, FW, IC, SP, H } from "../lib/constants";
 import { dayNotes } from "../lib/day-notes";
-import { mkBtn, Reveal, TBadge, SizeRing, TurnChevron, textWidth } from "./atoms";
+import { mkBtn, Presence, Reveal, TBadge, SizeRing, TurnChevron, textWidth } from "./atoms";
 import { OptimiserControls } from "./OptimiserControls";
 // v17.9.0: the local `hh` was one of six copies of this label — see lib/time-grid.js.
 import { hourLabel as hh } from "../lib/time-grid";
@@ -216,6 +216,11 @@ const FIT_SCROLL = {
   marginLeft: -SHADOW_REACH, marginRight: -SHADOW_REACH
 };
 
+// Today's live numbers in the headline: at rest, and on their way out.
+const STATUS = { fontSize: T.body, fontWeight: FW.regular, color: "var(--text-muted)", minWidth: 0, textAlign: "right" };
+const STATUS_LEAVING = { ...STATUS, position: "absolute", right: "calc(100% + 8px)", whiteSpace: "nowrap", pointerEvents: "none" };
+const STATUS_GONE = { display: "none" };
+
 // v17.1.0 perf: React.memo — Summary sits in the always-visible date-nav row,
 // so it used to re-render on every BookingApp render. Function props are App's
 // stable VA wrappers; hoursSig/layoutSig are identity-only props that bust the
@@ -224,7 +229,7 @@ const FIT_SCROLL = {
 // v18.18.0: `guestTags` is App's `guestTagMap` memo and `tagList` its state,
 // so both change only with what they read; `onEdit` is `VA.onEdit`; `fit` is a
 // boolean.
-export const Summary = memo(function Summary({ bookings, date, splitHour, shiftsEnabled, isToday, open, freeing, unplacedCount = 0, currency, onToggle, onOpenWeek, onPrint, onSpecialHours, compact = false, showOptimiser = false, reshuffleLit = false, autoOptimizer = true, setAutoOptimizer, onReshuffle , bodySlot = null, guestTags = null, tagList = null, onEdit = null, fit = false}) {
+export const Summary = memo(function Summary({ bookings, date, splitHour, shiftsEnabled, isToday, open, freeing, unplacedCount = 0, currency, onToggle, onOpenWeek, onPrint, onSpecialHours, compact = false, showOptimiser = false, reshuffleLit = false, autoOptimizer = true, setAutoOptimizer, onReshuffle , bodySlot = null, guestTags = null, tagList = null, onEdit = null, fit = false, beside = false}) {
   // v18.18.0: another day opens at its top, its notes first, rather than
   // wherever the last day's panel was scrolled to.
   const scrollRef = useRef(null);
@@ -463,9 +468,15 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
         </button>
         {/* Right cluster — the live status bar (today only) + Week + chevron, right-aligned
             via marginLeft:auto; wraps below the headline as a unit on narrow widths. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", flexShrink: 1, minWidth: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          {isToday ? (
-            <div style={{ fontSize: T.body, fontWeight: FW.regular, color: "var(--text-muted)", minWidth: 0, textAlign: "right" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, position: "relative", marginLeft: "auto", flexShrink: 1, minWidth: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {/* v19.3.2 (Patryk): the live numbers belong to today, and they came and
+              went in one frame. They fade. On the way out they take no room, or the
+              panel would keep its width while the Today button needs it and drop to a
+              line of its own for the length of the fade. Where the panel has a line of
+              its own already (`beside` false: a phone), what is out of the flow would
+              lie over the headline, so there they go at once. */}
+          <Presence show={isToday} inClass="mgt-appear" outClass="mgt-ghost-out" style={isToday ? STATUS : beside ? STATUS_LEAVING : STATUS_GONE}>
+          {isToday ? (<>
               {/* Occupancy metrics stay together as one no-wrap unit (short line). */}
               <span style={{ whiteSpace: "nowrap" }}>
                 <span style={{ fontWeight: FW.bold, color: "var(--status-seated-text)" }}>{s.seated.count}</span> seated
@@ -488,8 +499,8 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
                   {freeing.length > FREEING_SHOWN ? ", +" + (freeing.length - FREEING_SHOWN) : null}
                 </span>
               ) : null}
-            </div>
-          ) : null}
+          </>) : null}
+          </Presence>
           {/* v17.9.0 (Patryk): the More button moved OUT of this header and
               down beside Print in the expanded body. The header is
               the day's numbers plus the control that reveals them; More opens a
