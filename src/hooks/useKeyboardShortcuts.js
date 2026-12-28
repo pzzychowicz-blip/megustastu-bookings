@@ -14,7 +14,7 @@
 // the state/handler it reads as `K.<name>` in the ctx object at the call site.
 
 import { useRef, useEffect } from "react";
-import { isTyping, activatesItself, focusedBlockOf } from "../lib/keyboard";
+import { isTyping, activatesItself, focusedBlockOf, selectedBlockOf, focusedTableOf } from "../lib/keyboard";
 // v16.0.0 follow-up: the ←/→ Settings tab-cycle derives from SETTINGS_TABS (the
 // ONE tab list) so a newly added tab can never be skipped. Never inline ids.
 import { visibleTabs } from "../components/SettingsChrome";
@@ -23,6 +23,7 @@ import { todayStr } from "../lib/day";
 // (`resolveShortcut`), which decides; this hook only carries the decision out.
 // SUMMARY_KEY ("s") and WEEK_KEY ("m") moved there with their rows.
 import { resolveShortcut } from "../lib/shortcuts";
+import { viewKeys } from "../lib/view-keys";
 // WA sandbox: gates the X (simulator) key. It is a build constant, so it is
 // handed to `resolveShortcut` rather than read there — and the I (inbox) key is
 // gated on the whatsapp MODULE, like the toolbar button. Both gates are pinned
@@ -81,6 +82,8 @@ export function useKeyboardShortcuts(ctx){
         // keyboard counterpart of clicking neutral space). LAST, so Esc still
         // closes a modal first when one is up.
         if(K.view==="list"&&K.selectedListId){e.preventDefault();K.setSelectedListId(null);return;}
+        // v19.3.2: the same for what ↑/↓ selected on the Timeline or the Plan.
+        if(focusedBlockOf(e.target)||selectedBlockOf(e.target)||focusedTableOf(e.target)){e.preventDefault();e.target.blur();}
         return;
       }
       // ── Enter: primary action of the topmost modal that HAS one ──
@@ -114,12 +117,19 @@ export function useKeyboardShortcuts(ctx){
       // here. The Settings tab cycle's tab list is passed as a function because
       // `visibleTabs` lives in a component file: it runs over the VISIBLE tabs,
       // with BOTH gates (capability, then module), never the raw list.
-      const found=resolveShortcut({key:k,shiftKey:e.shiftKey},K,{
+      const found=resolveShortcut({key:k,code:e.code,shiftKey:e.shiftKey},K,{
         sandbox:WA_SANDBOX,
         today:todayStr(),
         settingsTabs:function(){return visibleTabs(K.can,K.hasModule).map(function(t){return t.id;});},
         // v18.16.0: the Timeline block under the keyboard's focus, for N.
-        focusedBlock:focusedBlockOf(e.target)
+        focusedBlock:focusedBlockOf(e.target),
+        // v19.3.2: the block with the ring, the table the focus is on, whether a status
+        // card or a popover is up, and what the view and the strip do for a key.
+        selectedBlock:selectedBlockOf(e.target),
+        focusedTable:focusedTableOf(e.target),
+        popup:!!document.querySelector("[data-popup]"),
+        viewDo:viewKeys(K.view),
+        stripDo:viewKeys("strip")
       });
       if(!found) return;
       if(found.prevent) e.preventDefault();

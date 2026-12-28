@@ -23,7 +23,7 @@ import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { useShortViewport } from "../hooks/useShortViewport";
 import { afterFrame, pageHidden } from "../lib/after-frame";
 import { openerFor } from "../lib/focus-return";
-import { raisesKeyboard } from "../lib/keyboard";
+import { raisesKeyboard, nextMenuIndex } from "../lib/keyboard";
 import { lockPageScroll } from "../lib/scroll-lock";
 import { pageW } from "../lib/page-size";
 import { addSheet } from "../lib/sheet-room";
@@ -2407,6 +2407,19 @@ export function ModalPresence({ show, children, outMs = EXIT_MS, handoff = false
 // The no-select trio is on the scrim for the reason QuickStatusPopup gave in
 // v17.16.12: a hold opens this, the finger is still down, and the scrim is most
 // of the screen. A scrim is never a copy target.
+// v19.3.2: the keys inside a popup: the arrows, and Tab round and round, through its
+// buttons. It hangs at the end of <body>, so a Tab past its last button left the page.
+const POPUP_NEXT = { ArrowRight: "ArrowDown", ArrowLeft: "ArrowUp" };
+function popupKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key === "Tab" ? (e.shiftKey ? "ArrowUp" : "ArrowDown") : POPUP_NEXT[e.key] || e.key;
+  const stops = Array.from(e.currentTarget.querySelectorAll("button:not([disabled])"));
+  const to = nextMenuIndex(stops.indexOf(document.activeElement), key, stops.length);
+  if (to === null) return;
+  e.preventDefault();
+  stops[to].focus();
+}
+
 export function PopupShell({ onScrimClick, cardRef, cardStyle, children }) {
   const { leaving } = useModalPresence();
   const underLock = useContext(UnderLockContext);
@@ -2429,6 +2442,7 @@ export function PopupShell({ onScrimClick, cardRef, cardStyle, children }) {
       <div
         ref={cardRef}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={popupKey}
         className={leaving ? "mgt-card-out" : "mgt-card-in"}
         style={Object.assign({}, cardStyle, { pointerEvents: off })}
       >

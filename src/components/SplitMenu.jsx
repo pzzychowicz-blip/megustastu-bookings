@@ -38,7 +38,7 @@
 // was close, reopen and start again. Back sits UNDER the row, so the two view
 // buttons are where they were. v19.3.2 (Patryk): as wide as the two above it.
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { BTN, S, R, T, FW, IC, H } from "../lib/constants";
 import { useArmAfterRelease } from "../hooks/useArmAfterRelease";
 import { mkBtn, PopupShell, useModalPresence } from "./atoms";
@@ -52,7 +52,7 @@ const ORDER = ["timeline", "list", "plan"];
 // When it is false the menu does not silently drop the option, it shows it
 // refused with the reason: a control that vanishes teaches nothing, and the
 // answer here depends on a setting the user can change.
-export function SplitMenu({ view, onConfirm, onClose, sideBySideOk = true }) {
+export function SplitMenu({ view, onConfirm, onClose, sideBySideOk = true, byKey = false }) {
   const [step, setStep] = useState(1);   // 1 = direction, 2 = second view
   const [dir, setDir] = useState(null);
   // v17.16.12: opened by a 450ms press-and-hold on a view button, as a centred
@@ -60,12 +60,25 @@ export function SplitMenu({ view, onConfirm, onClose, sideBySideOk = true }) {
   // otherwise pick a direction or dismiss the menu. Inert until that release.
   // Same defect and same fix as QuickStatusPopup, which this shell is copied
   // from; the two share the mechanism rather than each carrying a copy of it.
-  const armed = useArmAfterRelease();
+  // v19.3.2: V opens it with no finger down, and its first button takes the focus, on
+  // the second step too.
+  const armedByRelease = useArmAfterRelease();
+  const armed = byKey || armedByRelease;
+  const cardRef = useRef(null);
   // v18.3.0 (M3): true while the wrapping ModalPresence plays the exit; every
   // button refuses then, as it does before the opening finger lifts.
   // Picking the second view hands off to the split: `skipExit()` first (atoms).
   const { leaving, skipExit } = useModalPresence();
   const live = armed && !leaving;
+  useEffect(() => {
+    if (!byKey || leaving) return undefined;
+    const opener = document.activeElement;
+    return () => { if (opener && document.contains(opener)) opener.focus({ preventScroll: true }); };
+  }, [byKey, leaving]);
+  useEffect(() => {
+    const first = byKey && !leaving && cardRef.current && cardRef.current.querySelector("button:not([disabled])");
+    if (first) first.focus({ preventScroll: true });
+  }, [byKey, leaving, step]);
   if (!view) return null;
 
   const others = ORDER.filter((v) => v !== view);
@@ -87,6 +100,7 @@ export function SplitMenu({ view, onConfirm, onClose, sideBySideOk = true }) {
   return (
     <PopupShell
       onScrimClick={() => { if (live) onClose(); }}
+      cardRef={cardRef}
       cardStyle={{
         background: "var(--tl-popup-bg)", borderRadius: R.sheet,
         border: "1px solid " + S.border,

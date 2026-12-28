@@ -27,6 +27,7 @@ import { BTN, T, IC, H } from "../lib/constants";
 import { mkBtn, Presence, SEG_TRACK, SegLabel, segStyle } from "./atoms";
 import { beginHold } from "../lib/holdSelection";
 import { VIEWS, VIEW_WORD, VIEW_KEY } from "../lib/views";
+import { keyHint } from "../lib/shortcuts";
 import { SPLIT_NARROW_TEXT } from "../hooks/useShellPrefs";
 import { FullCardButton } from "./FullCardButton";
 import { CloseIcon, SplitSideIcon, SplitStackIcon, SwapIcon } from "./Icons";
@@ -154,7 +155,7 @@ export function ViewSwitcher({
           aria-pressed={isActive(v)}
           aria-current={isFocusedPaneView(v) ? "true" : undefined}
           // v18.18.0 (Part 2): the split gesture is named only where it works.
-          title={gesturesOn ? "Show the " + VIEW_WORD[v] + "; right-click or hold to add it to a split view" + VIEW_KEY[v] : "Show the " + VIEW_WORD[v] + VIEW_KEY[v]}
+          title={gesturesOn ? "Show the " + VIEW_WORD[v] + VIEW_KEY[v] + "; right-click or hold to add it to a split view" + keyHint("split") : "Show the " + VIEW_WORD[v] + VIEW_KEY[v]}
           style={Object.assign(
             segStyle(isActive(v)),
             { textTransform: "capitalize", minHeight: H.chrome, padding: "6px 14px" },
@@ -172,7 +173,7 @@ export function ViewSwitcher({
       <Presence show={!!split} inClass="mgt-slide-in" outClass="mgt-slide-out" tag="span">
         <span style={{ display: "inline-flex", gap: 6 }}>
           <button className="mgt-hover-scale" onClick={onSwapSides}
-            title="Swap the two views" aria-label="Swap the two views"
+            title={"Swap the two views" + keyHint("splitSwap")} aria-label="Swap the two views"
             style={toolBtn()}><SwapIcon size={IC.chrome} /></button>
           {/* aria-disabled, never disabled: a tap has to arrive to be answered.
               Dimmed as the split menu's refused direction is. */}
@@ -181,7 +182,7 @@ export function ViewSwitcher({
             aria-label="Change split direction" aria-disabled={tools.canTurn ? undefined : "true"}
             style={toolBtn(tools.canTurn ? null : { opacity: 0.45, cursor: "default" })}>{side ? <SplitStackIcon size={IC.chrome} /> : <SplitSideIcon size={IC.chrome} />}</button>
           <button className="mgt-hover-scale" onClick={onExitSplit}
-            title="Leave split view" aria-label="Leave split view"
+            title={"Leave split view" + keyHint("split")} aria-label="Leave split view"
             style={toolBtn({ background: BTN.quiet })}><CloseIcon size={IC.control} /></button>
           <FullCardButton split onPress={onFull} />
         </span>

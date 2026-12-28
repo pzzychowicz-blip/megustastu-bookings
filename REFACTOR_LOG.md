@@ -3299,5 +3299,19 @@ Follow answered one finger two ways on one toolbar. Under a wide row hover and p
 - A Timeline block darkens as a whole, on a mouse too, but not while its Assign handle is pressed (its icon answers) and not while dragged.
 - Measured with a real mouse press in Chromium on the app's stylesheet, both themes: eleven presses, each as above.
 
-*Gate (2026-12-28, commit 1): build, main entry 626.53 kB / 194.09 kB gz (v19.3.1: 626.49 / 194.10) · 7,020 tests · lint 0 errors,
-58 warnings · 0 style breaches. Browser flows not run yet for this version.*
+**Commit 5 — the app without a mouse** (Patryk's picks on the mockup page). Every key is a row of `lib/shortcuts.js`, on the Shortcuts tab and in
+its button's hover description.
+- **⇧+ / ⇧− / ⇧0 are the Timeline's rows**: taller, shorter, fit. App width moved from ⇧+ / ⇧− to > and <. ⇧0 is matched by the physical key, because
+  it types "=" on a Spanish or German keyboard, which is the key for taller rows.
+- **A booking selected on the Timeline answers the List card's letters** (`selected` layer), found with ↑ / ↓ by row and time; Esc lets go. Only while
+  its ring shows. The ring had never been seen on a block: the button that has the focus is clipped by the block's own box. It goes round the block now.
+- **New**: Q status card (all three views), K block a table, V split or close it, ⇧V swap, G waitlist, J notices, H this day's hours, ⇧P print, U undo while
+  its message shows, `,` and `.` the Plan's time, ↑ / ↓ the Plan's tables in number order.
+- `lib/view-keys.js` + `useViewKeys`: a view hands over what only it can do for a key. The table stays pure and gets it as `env.viewDo`.
+- A status card, a table's popover and the split menu keep the arrows and Tab inside (`PopupShell`), and no letter reaches the view behind them: T or D
+  acted on it under an open card. A Tab into a split's pane gives that pane the keyboard; its keys acted on the other one.
+- Not reachable by a key alone: the Plan's zoom and pan, which change only how it is looked at. A drag's two results have A and E.
+- Browser flows: `tests/e2e/keyboard.spec.js`, six flows with no pointer press after the sign-in.
+
+*Gate (2026-12-28, commit 5): build, main entry 632.79 kB / 196.26 kB gz (v19.3.1: 626.49 / 194.10) · 7,055 tests · lint 0 errors,
+58 warnings · 0 style breaches · 29 browser flows, all green.*

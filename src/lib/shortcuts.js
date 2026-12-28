@@ -45,6 +45,12 @@
 // `today` (the wall clock's date, asked once per key) and `settingsTabs`, a
 // function giving the visible Settings tab ids — the hook supplies it from
 // `visibleTabs`, which lives in a component file this module must not import.
+// v19.3.2: what the hook reads off the page (`selectedBlock`, `focusedTable`, `popup`),
+// and `viewDo` / `stripDo`, what the view on screen and the notification strip can do for
+// a key (lib/view-keys.js), null while they are not there.
+//
+// `codes` names a PHYSICAL key, for the one row a layout moves: ⇧0 types ")" on a US
+// keyboard and "=" on a Spanish or German one, where "=" is the key for taller rows.
 
 import { VIEW_ORDER } from "./constants";
 import { stepDate } from "./day";
@@ -64,10 +70,17 @@ const TAKEN = { prevent: true, act: null };
 const SWALLOW = null;
 
 const editing = (K) => (K.editId ? K.bookings.find((b) => b.id === K.editId) : undefined);
-const selected = (K) => {
+// The booking the letters act on: the List's selected card, or (v19.3.2, Patryk) the
+// Timeline's block with the ring round it.
+const selected = (K, env) => {
+  if (K.view === "timeline") return env.selectedBlock ? (K.bookings || []).find((b) => b.id === env.selectedBlock) : null;
   const list = K.listDay || [];
   return K.selectedListId ? list.find((b) => b.id === K.selectedListId) : null;
 };
+const isSel = (K, ev, env) => !!selected(K, env);
+// Something the view on screen does by itself.
+const inView = (act) => (K, ev, env) => (env.viewDo ? hit(() => act(env.viewDo, ev, env)) : SWALLOW);
+const moveIn = inView((v, ev) => v.move(ev.key === "ArrowDown"));
 const isToday = (K, env) => K.viewDate === env.today;
 
 // T / L / P. App's `pickView` (K.goView) is the one place that knows the split
@@ -112,12 +125,12 @@ export const SHORTCUT_GATES = {
 
 export const SHORTCUT_LAYERS = [
   // ── Global, even over a modal (v16.4.0): they never close what is open ──────
-  // Shift +/− is matched on every key value the physical keys give under Shift
-  // across layouts: US "+", ES/DE "*", and "_" everywhere.
   { name: "always", rows: [
     { id: "darkMode", keys: ["d"], shift: true, caps: ["⇧D"], label: "Toggle dark / light mode", run: () => hit((K) => K.onToggleDark()) },
-    { id: "widthUp", keys: ["+", "=", "*"], shift: true, caps: ["⇧+"], label: "Adjust app width (±50 px)", run: () => hit((K) => K.onSetAppWidth(K.appWidth + 50)) },
-    { id: "widthDown", keys: ["_", "-"], shift: true, caps: ["⇧−"], label: "Adjust app width (±50 px)", run: () => hit((K) => K.onSetAppWidth(K.appWidth - 50)) },
+    // v19.3.2 (Patryk): on ⇧+ and ⇧− until the Timeline's rows took those. No `shift`:
+    // < has a key of its own on a Spanish or German keyboard.
+    { id: "widthUp", keys: [">"], caps: [">"], label: "Adjust app width (±50 px)", run: () => hit((K) => K.onSetAppWidth(K.appWidth + 50)) },
+    { id: "widthDown", keys: ["<"], caps: ["<"], label: "Adjust app width (±50 px)", run: () => hit((K) => K.onSetAppWidth(K.appWidth - 50)) },
     { id: "help", keys: ["?"], caps: ["?"], label: "Show this help", run: () => hit((K) => K.setShowSettings(true)) },
   ] },
 
@@ -162,15 +175,15 @@ export const SHORTCUT_LAYERS = [
   ] },
 
   // ── Everything below is suppressed while ANY modal is open ──────────────────
-  { name: "search", stop: (K) => !!K.anyModal, rows: [
+  // v19.3.2: and while a status card or a table's popover is, which are not modals: its
+  // own buttons have the keys, and a letter acted on the view behind it.
+  { name: "search", stop: (K, env) => !!(K.anyModal || env.popup), rows: [
     { id: "find", keys: ["/"], caps: ["/"], label: "Find a booking (any date)", run: () => hit((K) => K.setShowSearch(true)) },
   ] },
 
-  // ── List view: ↑/↓ move the focus ring, the letters act on the focused card ─
-  // Ahead of the global letters, so D deletes only while a card is focused and
-  // S seats it rather than toggling the Summary.
+  // ── List view: ↑/↓ move the focus ring ──────────────────────────────────────
   { name: "list", active: (K) => K.view === "list", rows: [
-    { id: "listMove", keys: ["ArrowDown", "ArrowUp"], caps: ["↑", "↓"], label: "Select previous / next booking", run: (K, ev) => {
+    { id: "listMove", keys: ["ArrowDown", "ArrowUp"], caps: ["↑", "↓"], label: "Select previous / next booking (List)", run: (K, ev) => {
       const list = K.listDay || [];
       if (!list.length) return TAKEN;
       const down = ev.key === "ArrowDown";
@@ -179,36 +192,44 @@ export const SHORTCUT_LAYERS = [
       const id = list[ni].id;
       return hit((K2) => { K2.setSelectedListId(id); K2.bumpListFocus(); });
     } },
-    { id: "listAssign", keys: ["a"], caps: ["A"], label: "Assign tables", when: (K) => !!selected(K), run: (K) => { const sel = selected(K); return hit((K2) => K2.setManualTarget(sel.id)); } },
-    { id: "listEdit", keys: ["e"], caps: ["E"], label: "Edit booking", when: (K) => !!selected(K), run: (K) => { const sel = selected(K); return hit((K2) => K2.openEdit(sel)); } },
+  ] },
+
+  // ── The selected booking: a List card, or a Timeline block with the ring on it ─
+  // Ahead of the global letters, so D deletes only while one is selected and S
+  // seats it rather than toggling the Summary.
+  { name: "selected", active: (K) => K.view === "list" || K.view === "timeline", rows: [
+    // v19.3.2: the card a hold or a right-click opens, for the statuses with no letter.
+    { id: "statusCard", keys: ["q"], caps: ["Q"], label: "Status card (every status)", when: isSel, run: (K, ev, env) => { const sel = selected(K, env); return inView((v) => v.status(sel.id))(K, ev, env); } },
+    { id: "listAssign", keys: ["a"], caps: ["A"], label: "Assign tables", when: isSel, run: (K, ev, env) => { const sel = selected(K, env); return hit((K2) => K2.setManualTarget(sel.id)); } },
+    { id: "listEdit", keys: ["e"], caps: ["E"], label: "Edit booking", when: isSel, run: (K, ev, env) => { const sel = selected(K, env); return hit((K2) => K2.openEdit(sel)); } },
     // A PENDING card can only be confirmed or cancelled, so S and C do nothing
     // on it; and S does nothing on a day whose close has passed, where the
     // auto-complete would flip the booking straight back (`seatingClosed`, the
     // predicate the popup, the List card and the edit form ask).
-    { id: "listSeat", keys: ["s"], caps: ["S"], label: "Mark seated", when: (K) => !!selected(K), run: (K) => {
-      const sel = selected(K);
+    { id: "listSeat", keys: ["s"], caps: ["S"], label: "Mark seated", when: isSel, run: (K, ev, env) => {
+      const sel = selected(K, env);
       if (sel.status === "pending" || seatingClosed(sel.date, K.today, K.nowMins)) return TAKEN;
       return hit((K2) => K2.updateStatus(sel.id, "seated"));
     } },
     // v18.4.5: C before ⇧C, the order the Shortcuts tab lists them in (the tab
     // is drawn from these rows). The first matching row decides, so the plain
     // row says "no Shift" itself where it used to rely on ⇧C standing above it.
-    { id: "listComplete", keys: ["c"], caps: ["C"], label: "Mark completed", when: (K, ev) => !ev.shiftKey && !!selected(K), run: (K) => {
-      const sel = selected(K);
+    { id: "listComplete", keys: ["c"], caps: ["C"], label: "Mark completed", when: (K, ev, env) => !ev.shiftKey && !!selected(K, env), run: (K, ev, env) => {
+      const sel = selected(K, env);
       if (sel.status === "pending") return TAKEN;
       return hit((K2) => K2.updateStatus(sel.id, "completed"));
     } },
-    { id: "listCancel", keys: ["c"], shift: true, caps: ["⇧C"], label: "Cancel booking", when: (K) => !!selected(K), run: (K) => { const sel = selected(K); return hit((K2) => K2.updateStatus(sel.id, "cancelled")); } },
-    // v18.19.0: B books the selected guest again (a seated or completed card,
+    { id: "listCancel", keys: ["c"], shift: true, caps: ["⇧C"], label: "Cancel booking", when: isSel, run: (K, ev, env) => { const sel = selected(K, env); return hit((K2) => K2.updateStatus(sel.id, "cancelled")); } },
+    // v18.19.0: B books the selected guest again (a seated or completed booking,
     // `bookAgainOffered`, the answer every Book again door asks); on any other
-    // card the key is taken and does nothing, as S is on a pending one.
-    { id: "listBookAgain", keys: ["b"], caps: ["B"], label: "Book again (seated / completed)", when: (K) => !!selected(K), run: (K) => {
-      const sel = selected(K);
+    // the key is taken and does nothing, as S is on a pending one.
+    { id: "listBookAgain", keys: ["b"], caps: ["B"], label: "Book again (seated / completed)", when: isSel, run: (K, ev, env) => {
+      const sel = selected(K, env);
       if (!bookAgainOffered(sel)) return TAKEN;
       return hit((K2) => K2.bookAgain(sel));
     } },
     // Through App's `requestDelete`, which carries the bookingDelete gate.
-    { id: "listDelete", keys: ["d"], caps: ["D"], label: "Delete booking", when: (K) => !!selected(K), run: (K) => { const sel = selected(K); return hit((K2) => K2.requestDelete(sel.id)); } },
+    { id: "listDelete", keys: ["d"], caps: ["D"], label: "Delete booking", when: isSel, run: (K, ev, env) => { const sel = selected(K, env); return hit((K2) => K2.requestDelete(sel.id)); } },
   ] },
 
   // ── Global ─────────────────────────────────────────────────────────────────
@@ -217,6 +238,8 @@ export const SHORTCUT_LAYERS = [
     { id: "viewList", keys: ["l"], caps: ["L"], label: "List view", run: () => goView("list") },
     // v19.1.0: before the Timeline's F, whose row does not look at Shift.
     { id: "fullCard", keys: ["f"], shift: true, caps: ["⇧F"], label: "Fill the screen with the view, or leave full screen", run: () => hit((K) => K.toggleFull()) },
+    // v19.3.2: before P, whose row does not look at Shift.
+    { id: "print", keys: ["p"], shift: true, caps: ["⇧P"], label: "Print the day", run: () => hit((K) => K.openPrint()) },
     { id: "viewPlan", keys: ["p"], caps: ["P"], label: "Plan (floor) view", run: () => goView("plan") },
     { id: "today", keys: ["d"], caps: ["D"], label: "Jump to today", run: (K, ev, env) => hit((K2) => K2.goToDate(env.today)) },
     { id: "prevDay", keys: ["ArrowLeft"], caps: ["←"], label: "Previous / next day", run: () => hit((K) => K.goToDate(stepDate(K.viewDate, -1))) },
@@ -227,17 +250,18 @@ export const SHORTCUT_LAYERS = [
     // else. `env.focusedBlock` is the hook's reading of the DOM.
     { id: "newAfter", keys: ["n"], caps: ["N"], label: "New booking after the focused one (Timeline)", when: (K, ev, env) => K.view === "timeline" && !!env.focusedBlock, run: (K, ev, env) => hit((K2) => K2.openNewAfter(env.focusedBlock.id, env.focusedBlock.tableId)) },
     { id: "newBooking", keys: ["n"], caps: ["N"], label: "New booking", run: () => hit((K) => K.openNew()) },
-    // v18.19.0: with a Timeline block focused, B books that guest again (seated or
-    // completed, `bookAgainOffered`). Taken and ignored on any other block, so it
-    // never falls through to a global B.
-    { id: "bookAgainFocused", keys: ["b"], caps: ["B"], label: "Book again: the focused booking (Timeline, seated / completed)", when: (K, ev, env) => K.view === "timeline" && !!env.focusedBlock, run: (K, ev, env) => {
-      const b = (K.bookings || []).find((x) => x.id === env.focusedBlock.id);
-      if (!bookAgainOffered(b)) return TAKEN;
-      return hit((K2) => K2.bookAgain(b));
-    } },
     { id: "walkin", keys: ["w"], caps: ["W"], label: "Walk-in", run: () => hit((K) => K.openWalkin()) },
     { id: "summary", keys: [SUMMARY_KEY], caps: ["S"], label: "Toggle Summary panel", run: () => hit((K) => K.setSummaryOpen((o) => !o)) },
     { id: "more", keys: [WEEK_KEY], caps: ["M"], label: "Open More (Week / Month)", run: () => hit((K) => K.setShowWeek(true)) },
+    // ── v19.3.2 (Patryk): what only a pointer, or many Tabs, could reach ──
+    { id: "waitlist", keys: ["g"], caps: ["G"], label: "Waitlist", run: () => hit((K) => K.setShowWaitlist(true)) },
+    { id: "notices", keys: ["j"], caps: ["J"], label: "Open or fold the notices", run: (K, ev, env) => (K.full ? hit((K2) => K2.setNotesOpen(!K2.notesOpen)) : env.stripDo ? hit(() => env.stripDo.toggle()) : SWALLOW) },
+    // Through App's one door, which says no to whoever may not change the hours.
+    { id: "dayHours", keys: ["h"], caps: ["H"], label: "Hours for this day", run: () => hit((K) => K.openSpecialDay(K.viewDate)) },
+    { id: "undo", keys: ["u"], caps: ["U"], label: "Undo the last action (while its message shows)", run: (K) => (K.undoInfo ? hit((K2) => K2.undoLastAction()) : SWALLOW) },
+    // The two that need Split View on, and the room for it: a phone has none.
+    { id: "splitSwap", keys: ["v"], shift: true, caps: ["⇧V"], label: "Swap the two views of a split", run: (K) => (K.split ? hit((K2) => K2.swapSides()) : SWALLOW) },
+    { id: "split", keys: ["v"], caps: ["V"], label: "Split the screen, or close the split", run: (K) => (K.split ? hit((K2) => K2.exitSplit()) : K.canSplit ? hit((K2) => K2.setSplitMenuFor({ view: K2.view, byKey: true })) : SWALLOW) },
     // I opens the WhatsApp inbox: gated on the MODULE, like the toolbar button.
     { id: "inbox", keys: ["i"], caps: ["I"], label: "Open WhatsApp inbox", gate: "whatsapp", run: () => hit((K) => K.setShowInbox(true)) },
     // X opens the simulator: sandbox builds only.
@@ -250,6 +274,18 @@ export const SHORTCUT_LAYERS = [
   // `reshuffleOffer`, so the key and the button cannot disagree. All three take
   // the key either way.
   { name: "timeline", active: (K) => K.view === "timeline", rows: [
+    // v19.3.2 (Patryk): ↑/↓ select, by the block's own focus; the letters are in the
+    // `selected` layer. After K with nothing selected they go through the tables' names.
+    { id: "tlMove", keys: ["ArrowDown", "ArrowUp"], caps: ["↑", "↓"], label: "Select previous / next booking", run: moveIn },
+    { id: "tlBlock", keys: ["k"], caps: ["K"], label: "Block a table: the selected booking's, or pick one with ↑ ↓ and Enter", run: (K, ev, env) => {
+      const id = (env.focusedBlock && env.focusedBlock.tableId) || env.focusedTable;
+      return id ? hit((K2) => K2.setBlockTarget(id)) : inView((v) => v.tables())(K, ev, env);
+    } },
+    // The rows' height, on the zoom's keys with Shift, so above it. Matched on what
+    // those keys give under Shift: US "+", ES and DE "*", and "_" everywhere.
+    { id: "rowFit", keys: ["0"], codes: ["Digit0"], shift: true, caps: ["⇧0"], label: "Fit the rows to the screen, or normal height", run: inView((v) => v.fitRows()) },
+    { id: "rowTaller", keys: ["+", "=", "*"], shift: true, caps: ["⇧+"], label: "Taller / shorter rows", run: inView((v) => v.stepRows(true)) },
+    { id: "rowShorter", keys: ["_", "-"], shift: true, caps: ["⇧−"], label: "Taller / shorter rows", run: inView((v) => v.stepRows(false)) },
     { id: "follow", keys: ["f"], caps: ["F"], label: "Toggle Follow (today only)", run: (K, ev, env) => {
       if (!isToday(K, env)) return SWALLOW;
       return hit((K2) => {
@@ -257,7 +293,7 @@ export const SHORTCUT_LAYERS = [
         else K2.setFollowNow(false);
       });
     } },
-    { id: "zoomIn", keys: ["+", "="], caps: ["="], label: "Zoom in (unshifted — ⇧+ is app width)", run: () => hit((K) => K.setTimelineZoom((z) => Math.min(K.tlMaxZoom, z + 0.5))) },
+    { id: "zoomIn", keys: ["+", "="], caps: ["="], label: "Zoom in (unshifted — ⇧+ is taller rows)", run: () => hit((K) => K.setTimelineZoom((z) => Math.min(K.tlMaxZoom, z + 0.5))) },
     { id: "zoomOut", keys: ["-"], caps: ["−"], label: "Zoom out", run: () => hit((K) => K.setTimelineZoom((z) => Math.max(1, z - 0.5))) },
     { id: "zoomReset", keys: ["0"], caps: ["0"], label: "Reset zoom to 1×", run: () => hit((K) => { K.setTimelineZoom(1); K.setFollowNow(false); }) },
     { id: "optimiser", keys: ["o"], caps: ["O"], label: "Toggle Optimiser (today)", run: (K, ev, env) => (isToday(K, env) ? hit((K2) => K2.setAutoOptimizer((p) => !p)) : SWALLOW) },
@@ -266,6 +302,16 @@ export const SHORTCUT_LAYERS = [
     // shows, whatever the Optimiser switch says.
     { id: "reshuffle", keys: ["r"], caps: ["R"], label: "Reshuffle (today and later days)", run: (K, ev, env) => (reshuffleOffer({ viewDate: K.viewDate, today: env.today, autoOptimizer: K.autoOptimizer }) ? hit((K2) => K2.openReshuffle()) : SWALLOW) },
   ] },
+
+  // ── Plan only (v19.3.2, Patryk) ────────────────────────────────────────────
+  // Enter on a table is the glyph's own, and opens its bookings.
+  { name: "plan", active: (K) => K.view === "plan", rows: [
+    { id: "planMove", keys: ["ArrowDown", "ArrowUp"], caps: ["↑", "↓"], label: "Select previous / next table (Enter opens it)", run: moveIn },
+    { id: "planEarlier", keys: [","], caps: [","], label: "15 minutes earlier / later", run: inView((v) => v.step(-1)) },
+    { id: "planLater", keys: ["."], caps: ["."], label: "15 minutes earlier / later", run: inView((v) => v.step(1)) },
+    { id: "planStatus", keys: ["q"], caps: ["Q"], label: "Status card of the selected table's booking", run: (K, ev, env) => (env.focusedTable ? inView((v) => v.status(env.focusedTable))(K, ev, env) : SWALLOW) },
+    { id: "planBlock", keys: ["k"], caps: ["K"], label: "Block the selected table", run: (K, ev, env) => (env.focusedTable ? hit((K2) => K2.setBlockTarget(env.focusedTable)) : SWALLOW) },
+  ] },
 ];
 
 function keyOf(ev) {
@@ -273,16 +319,16 @@ function keyOf(ev) {
   return typeof k === "string" && k.length === 1 ? k.toLowerCase() : k;
 }
 
-// ev: { key, shiftKey }. See the header for K, env and the answer.
+// ev: { key, code, shiftKey }. See the header for K, env and the answer.
 export function resolveShortcut(ev, K, env) {
   const key = keyOf(ev);
   for (let i = 0; i < SHORTCUT_LAYERS.length; i++) {
     const layer = SHORTCUT_LAYERS[i];
-    if (layer.stop && layer.stop(K)) return null;
+    if (layer.stop && layer.stop(K, env)) return null;
     if (layer.active && !layer.active(K)) continue;
     for (let j = 0; j < layer.rows.length; j++) {
       const row = layer.rows[j];
-      if (!row.keys.includes(key)) continue;
+      if (!row.keys.includes(key) && !(row.codes && row.codes.includes(ev.code))) continue;
       if (row.shift && !ev.shiftKey) continue;
       if (row.gate && !SHORTCUT_GATES[row.gate](K, env)) continue;
       if (row.when && !row.when(K, ev, env)) continue;
@@ -305,7 +351,8 @@ export function resolveShortcut(ev, K, env) {
 const DOC_SECTIONS = [
   { title: "Navigation", layers: ["global", "search", "always"] },
   { title: "Timeline", layers: ["timeline"] },
-  { title: "List view", layers: ["list"] },
+  { title: "Selected booking (List and Timeline)", layers: ["list", "selected"] },
+  { title: "Plan", layers: ["plan"] },
   { title: "Edit / New Booking", layers: ["form"] },
   { title: "Preferred Table picker", layers: ["prefpicker"] },
   { title: "Settings", layers: ["settings"] },
@@ -380,7 +427,7 @@ export const OWN_SHORTCUT_SECTIONS = [
     { id: "settingsUndo", caps: ["Ctrl+Z", "⌘Z"], label: "Undo the last change in Settings" },
   ] },
   { title: "Universal", rows: [
-    { id: "close", caps: ["Esc"], label: "Close current window (or leave full screen, or clear the List selection)" },
+    { id: "close", caps: ["Esc"], label: "Close current window (or leave full screen, or clear the selection)" },
     { id: "confirm", caps: ["Enter"], label: "Confirm primary action" },
   ] },
 ];

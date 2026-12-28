@@ -1600,7 +1600,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const isMobile=winW<600;
   // v18.14.0 (H7): the compact layout, lib/compact-shell.js.
   const compact=isCompact(useWinH(),isMobile);
-  const splitMenuFor = modalOpen.splitmenu || null; // which view's SplitMenu is open
+  const splitMenuFor = modalOpen.splitmenu || null; // which view's SplitMenu is open; {view, byKey} from V
   const setSplitMenuFor = setModalFns.splitmenu;
   // v18.13.2: the shell's preferences and Split View, out of this body. Below
   // `setSplitMenuFor` for `confirmSplit`, above `activeView` for `split`: a hook's
@@ -3234,6 +3234,12 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // here means the whole hook is split-aware without touching each branch.
     view:activeView,setView:setView,goView:pickView,
     full:full,toggleFull:toggleFull,
+    // v19.3.2: G, J, H, ⇧P, U, V, ⇧V and K.
+    notesOpen:notesOpen,setNotesOpen:setNotesOpen,
+    openSpecialDay:openSpecialDay,openPrint:openPrint,
+    undoInfo:undoInfo,undoLastAction:undoLastAction,
+    split:split,canSplit:splitEnabled&&!isMobile,swapSides:swapSides,exitSplit:exitSplit,
+    setBlockTarget:setBlockTarget,
     viewDate:viewDate,
     timelineZoom:timelineZoom,setTimelineZoom:setTimelineZoomManual,tlFollowZoom:tlSettings.followZoom,tlMaxZoom:tlSettings.maxZoom,
     followNow:followNow,setFollowNow:setFollowNow,
@@ -4942,7 +4948,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
             <RowSlot show={dayWaiting.length>0} gap={6} speed="shift">{dayWaiting.length>0?<button
               onClick={function(){setShowWaitlist(true);}}
               aria-label={"Waitlist — "+countLabel(dayWaiting.length,"waiting")+(dayWaitAvail?", a table is free now":"")}
-              title={"Open the day's waitlist"+(dayWaitAvail?": a table is free for someone waiting":"")}
+              title={"Open the day's waitlist"+(dayWaitAvail?": a table is free for someone waiting":"")+keyHint("waitlist")}
               className="mgt-hover-scale"
               /* v17.10.0: the waitlist wears the PENDING amber, not the burnt
                  orange it shared with No show / Reassign / Reshuffle / the swap
@@ -5075,7 +5081,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
         commit — a date change that also brings a clash into view would have one
         overwrite the other inside a single region, and whichever won would be
         arbitrary. Same placement rules: always mounted, outside <main>. */}<div className="mgt-sr-only" role="status" aria-live="polite">{dayAnnounce}</div><ModalPresence show={!!splitMenuFor}>{/* v18.3.0 (M3): it animates out (PopupShell) */}{splitMenuFor?<SplitMenu
-              view={splitMenuFor}
+              view={splitMenuFor.view||splitMenuFor} byKey={!!splitMenuFor.byKey}
               onConfirm={confirmSplit}
               sideBySideOk={splitSideBySideOk}
               onClose={function(){setSplitMenuFor(null);}} />:null}</ModalPresence><ModalPresence show={showForm}>{showForm?<BookingFormModal

@@ -371,14 +371,14 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
             {onSpecialHours ? (
               <button
                 onClick={onSpecialHours}
-                title="Give this day hours of its own, or close it"
+                title={"Give this day hours of its own, or close it" + keyHint("dayHours")}
                 className="mgt-hover-scale mgt-press"
                 style={mkBtn({ fontSize: T.body, minHeight: H.compact, padding: "4px 12px", background: BTN.quiet })}>Hours for this day</button>
             ) : null}
             {onPrint ? (
               <button
                 onClick={onPrint}
-                title="Print the day sheet, the timeline or both"
+                title={"Print the day sheet, the timeline or both" + keyHint("print")}
                 className="mgt-hover-scale mgt-press"
                 style={mkBtn({ fontSize: T.body, minHeight: 32, padding: "4px 12px", background: BTN.quiet, display: "inline-flex", alignItems: "center", gap: 6 })}><PrintIcon size={IC.control} />Print</button>
             ) : null}

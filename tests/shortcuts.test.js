@@ -43,7 +43,7 @@ function ctx(state) {
 // Press a key: what was prevented, and what was called.
 function press(key, state, opts) {
   const { K, calls } = ctx(state);
-  const found = resolveShortcut({ key, shiftKey: !!(opts && opts.shift) }, K, Object.assign({}, ENV, opts && opts.env));
+  const found = resolveShortcut({ key, code: opts && opts.code, shiftKey: !!(opts && opts.shift) }, K, Object.assign({}, ENV, opts && opts.env));
   if (found && found.act) found.act(K);
   return { prevented: !!(found && found.prevent), calls, none: found === null };
 }
@@ -66,7 +66,7 @@ describe("the shortcut table", () => {
   });
 
   it("a key nobody owns is not prevented", () => {
-    expect(press("q").none).toBe(true);
+    expect(press("y").none).toBe(true);
     expect(press("Tab").none).toBe(true);
   });
 
@@ -76,15 +76,20 @@ describe("the shortcut table", () => {
   });
 });
 
-describe("global over a modal: Shift+D, Shift +/−, ?", () => {
+describe("global over a modal: Shift+D, < and >, ?", () => {
   const overModal = { anyModal: true, topModalId: "history" };
   it("Shift+D toggles the theme with a modal open; plain D does not reach 'today' there", () => {
     expect(press("D", overModal, { shift: true }).calls).toEqual([["onToggleDark"]]);
     expect(press("d", overModal).none).toBe(true);
   });
-  it("Shift with + = * widens the app and Shift with _ - narrows it, on every layout's key", () => {
-    ["+", "=", "*"].forEach((k) => expect(press(k, overModal, { shift: true }).calls).toEqual([["onSetAppWidth", 1250]]));
-    ["_", "-"].forEach((k) => expect(press(k, overModal, { shift: true }).calls).toEqual([["onSetAppWidth", 1150]]));
+  it("> widens the app and < narrows it, with Shift (US) or without (the ES and DE key)", () => {
+    [true, false].forEach((shift) => {
+      expect(press(">", overModal, { shift }).calls).toEqual([["onSetAppWidth", 1250]]);
+      expect(press("<", overModal, { shift }).calls).toEqual([["onSetAppWidth", 1150]]);
+    });
+  });
+  it("⇧+ and ⇧− are the Timeline's rows now: nothing over a modal", () => {
+    ["+", "*", "_", "-"].forEach((k) => expect(press(k, overModal, { shift: true }).none, k).toBe(true));
   });
   it("? opens Settings over anything", () => {
     expect(press("?", overModal).calls).toEqual([["setShowSettings", true]]);
@@ -281,14 +286,14 @@ describe("global keys", () => {
     expect([on("k").prevented, on("k").calls]).toEqual([true, []]);
     expect(press("b", { view: "list", listDay }).calls).toEqual([]);
   });
-  it("B on a focused Timeline block books that guest again, seated or completed only", () => {
+  it("B on a selected Timeline block books that guest again, seated or completed only", () => {
     const bookings = [booking("s", { status: "seated" }), booking("k", { status: "confirmed" })];
-    const at = (id, view) => press("b", { view: view || "timeline", bookings }, { env: { focusedBlock: { id, tableId: "4" } } });
+    const at = (id, view) => press("b", { view: view || "timeline", bookings }, { env: { selectedBlock: id } });
     expect(at("s").calls).toEqual([["bookAgain", bookings[0]]]);
     expect([at("k").prevented, at("k").calls]).toEqual([true, []]);
     // a block has focus only in the Timeline, and a modal stops it like every global key
     expect(at("s", "plan").calls).toEqual([]);
-    expect(press("b", { bookings, anyModal: true, topModalId: "week" }, { env: { focusedBlock: { id: "s", tableId: "4" } } }).calls).toEqual([]);
+    expect(press("b", { bookings, anyModal: true, topModalId: "week" }, { env: { selectedBlock: "s" } }).calls).toEqual([]);
   });
   it("…and never through a modal, like the plain N", () => {
     expect(press("n", { anyModal: true, topModalId: "week" }, { env: { focusedBlock: { id: "b7", tableId: "5" } } }).calls).toEqual([]);
@@ -306,6 +311,113 @@ describe("global keys", () => {
   it("X opens the simulator only in a sandbox build — the module does not open it", () => {
     expect(press("x", {}, { env: { sandbox: true } }).calls).toEqual([["setShowSim", true]]);
     expect(press("x", { hasModule: () => true }).none).toBe(true);
+  });
+});
+
+// ── v19.3.2 (Patryk): the app without a mouse ───────────────────────────────
+describe("a booking selected on the Timeline answers the List card's letters", () => {
+  const bookings = [booking("b"), booking("p", { status: "pending" })];
+  const on = (key, id, opts) => press(key, { bookings }, Object.assign({}, opts, { env: { selectedBlock: id } }));
+  it("A, E, S, C, ⇧C and D act on it", () => {
+    expect(on("a", "b").calls).toEqual([["setManualTarget", "b"]]);
+    expect(on("e", "b").calls).toEqual([["openEdit", bookings[0]]]);
+    expect(on("s", "b").calls).toEqual([["updateStatus", "b", "seated"]]);
+    expect(on("c", "b").calls).toEqual([["updateStatus", "b", "completed"]]);
+    expect(on("c", "b", { shift: true }).calls).toEqual([["updateStatus", "b", "cancelled"]]);
+    expect(on("d", "b").calls).toEqual([["requestDelete", "b"]]);
+  });
+  it("a pending one takes S and C and does nothing, as on a card", () => {
+    for (const k of ["s", "c"]) expect([on(k, "p").prevented, on(k, "p").calls]).toEqual([true, []]);
+  });
+  it("with none selected S is the Summary and D is today, whatever has the focus unseen", () => {
+    const env = { focusedBlock: { id: "b", tableId: "5" }, selectedBlock: null };
+    expect(press("s", { bookings }, { env }).calls[0][0]).toBe("setSummaryOpen");
+    expect(press("d", { bookings }, { env }).calls).toEqual([["goToDate", TODAY]]);
+  });
+  it("the List's own selection means nothing on the Timeline, nor a block's on the Plan", () => {
+    expect(press("d", { bookings, listDay: bookings, selectedListId: "b" }).calls).toEqual([["goToDate", TODAY]]);
+    expect(press("d", { view: "plan", bookings }, { env: { selectedBlock: "b" } }).calls).toEqual([["goToDate", TODAY]]);
+  });
+});
+
+describe("the keys a view carries out itself", () => {
+  // Every answer of a view, recorded beside App's.
+  const withView = (key, state, opts) => {
+    const did = [];
+    const viewDo = new Proxy({}, { get: (t, name) => (...a) => { did.push([name, ...a]); } });
+    const r = press(key, state, Object.assign({}, opts, { env: Object.assign({ viewDo }, opts && opts.env) }));
+    return Object.assign(r, { did });
+  };
+  it("⇧+ and ⇧− step the rows on every layout's key, and the plain ones still zoom", () => {
+    for (const k of ["+", "=", "*"]) expect(withView(k, {}, { shift: true }).did, k).toEqual([["stepRows", true]]);
+    for (const k of ["_", "-"]) expect(withView(k, {}, { shift: true }).did, k).toEqual([["stepRows", false]]);
+    expect(withView("+").calls[0][0]).toBe("setTimelineZoom");
+    expect(withView("+", { view: "plan" }, { shift: true }).none).toBe(true);
+  });
+  it("⇧0 fits the rows by the KEY pressed: it types ) in the US, and in Spain the = that means taller", () => {
+    for (const k of [")", "=", "0"]) expect(withView(k, {}, { shift: true, code: "Digit0" }).did, k).toEqual([["fitRows"]]);
+    expect(withView("0", {}, { code: "Digit0" }).calls[0]).toEqual(["setTimelineZoom", 1]);
+  });
+  it("↑ and ↓ select on the Timeline and on the Plan", () => {
+    for (const view of ["timeline", "plan"]) {
+      expect(withView("ArrowDown", { view }).did).toEqual([["move", true]]);
+      expect(withView("ArrowUp", { view }).did).toEqual([["move", false]]);
+    }
+  });
+  it("Q opens the status card of the selected booking or table, and is nobody's without one", () => {
+    const bookings = [booking("b")];
+    expect(withView("q", { bookings }, { env: { selectedBlock: "b" } }).did).toEqual([["status", "b"]]);
+    expect(withView("q", { view: "list", listDay: bookings, selectedListId: "b" }).did).toEqual([["status", "b"]]);
+    expect(withView("q", { view: "plan" }, { env: { focusedTable: "7" } }).did).toEqual([["status", "7"]]);
+    for (const view of ["timeline", "list", "plan"]) expect(withView("q", { view }).none, view).toBe(true);
+  });
+  it("K blocks the selected booking's table, or goes to the tables' names to pick one", () => {
+    expect(withView("k", {}, { env: { focusedBlock: { id: "b", tableId: "5" } } }).calls).toEqual([["setBlockTarget", "5"]]);
+    expect(withView("k", {}, { env: { focusedTable: "6" } }).calls).toEqual([["setBlockTarget", "6"]]);
+    expect(withView("k").did).toEqual([["tables"]]);
+    expect(withView("k", { view: "plan" }, { env: { focusedTable: "7" } }).calls).toEqual([["setBlockTarget", "7"]]);
+    expect(withView("k", { view: "plan" }).none).toBe(true);
+  });
+  it(", and . move the Plan's time and nothing elsewhere", () => {
+    expect(withView(",", { view: "plan" }).did).toEqual([["step", -1]]);
+    expect(withView(".", { view: "plan" }).did).toEqual([["step", 1]]);
+    expect(withView(".").none).toBe(true);
+  });
+  it("a view that is not there does nothing", () => {
+    expect(press("ArrowDown").none).toBe(true);
+    expect(press("+", {}, { shift: true }).none).toBe(true);
+  });
+});
+
+describe("G, J, H, ⇧P, U, V", () => {
+  it("G is the waitlist, H the day's hours, and ⇧P prints where P is the Plan", () => {
+    expect(press("g").calls).toEqual([["setShowWaitlist", true]]);
+    expect(press("h", { viewDate: "2027-01-02" }).calls).toEqual([["openSpecialDay", "2027-01-02"]]);
+    expect(press("p", {}, { shift: true }).calls).toEqual([["openPrint"]]);
+    expect(press("p").calls).toEqual([["goView", "plan"]]);
+  });
+  it("J folds the strip, or the notices behind the full screen's bell, and is nobody's with no strip", () => {
+    let n = 0;
+    press("j", { full: false }, { env: { stripDo: { toggle: () => { n++; } } } });
+    expect(n).toBe(1);
+    expect(press("j", { full: true, notesOpen: false }).calls).toEqual([["setNotesOpen", true]]);
+    expect(press("j", { full: true, notesOpen: true }).calls).toEqual([["setNotesOpen", false]]);
+    expect(press("j", { full: false }).none).toBe(true);
+  });
+  it("U takes back what the pill names, and nothing once it has gone", () => {
+    expect(press("u", { undoInfo: { snapshots: [] } }).calls).toEqual([["undoLastAction"]]);
+    expect(press("u", { undoInfo: null }).none).toBe(true);
+  });
+  it("V opens the split menu for the view on screen, closes a split, and ⇧V swaps its sides", () => {
+    expect(press("v", { split: null, canSplit: true }).calls).toEqual([["setSplitMenuFor", { view: "timeline", byKey: true }]]);
+    expect(press("v", { split: null, canSplit: false }).none).toBe(true);
+    expect(press("v", { split: { a: "timeline", b: "list" }, canSplit: true }).calls).toEqual([["exitSplit"]]);
+    expect(press("v", { split: { a: "timeline", b: "list" } }, { shift: true }).calls).toEqual([["swapSides"]]);
+    expect(press("v", { split: null, canSplit: true }, { shift: true }).none).toBe(true);
+  });
+  it("with a status card or a table's popover up, no letter reaches the view behind it", () => {
+    for (const k of ["d", "s", "t", "n", "g", "u", "k", "ArrowDown", "ArrowLeft"]) expect(press(k, { undoInfo: {}, bookings: [booking("b")] }, { env: { popup: true, selectedBlock: "b" } }).none, k).toBe(true);
+    expect(press("D", {}, { shift: true, env: { popup: true } }).calls).toEqual([["onToggleDark"]]);
   });
 });
 
@@ -377,8 +489,12 @@ describe("the hook carries the decision out and decides nothing itself", () => {
     expect(hook).toMatch(/settingsTabs:function\(\)\{return visibleTabs\(K\.can,K\.hasModule\)/);
     expect(hook).toContain("if(typing) return;");
   });
-  it("…and the Timeline block under the focus, read off the event's target", () => {
+  it("…and what is under the focus, read off the event's target, with the view's own answers", () => {
     expect(hook).toContain("focusedBlock:focusedBlockOf(e.target)");
+    expect(hook).toContain("selectedBlock:selectedBlockOf(e.target)");
+    expect(hook).toContain("focusedTable:focusedTableOf(e.target)");
+    expect(hook).toContain("viewDo:viewKeys(K.view)");
+    expect(hook).toContain('popup:!!document.querySelector("[data-popup]")');
   });
 });
 
@@ -398,10 +514,10 @@ describe("every key in the table is listed on the Shortcuts tab", () => {
   // or a gated key is listed wherever the ungated one is.
   it("a gated row does not join an ungated line with the same label", () => {
     const global = SHORTCUT_LAYERS.find((l) => l.name === "global");
-    global.rows.push({ keys: ["q"], caps: ["Q"], label: "Jump to today", gate: "whatsapp", run: () => null });
+    global.rows.push({ keys: ["y"], caps: ["Y"], label: "Jump to today", gate: "whatsapp", run: () => null });
     try {
       const lines = shortcutDocs().find((d) => d.title === "Navigation").rows.filter((r) => r.label === "Jump to today");
-      expect(lines.map((r) => [r.keys, r.when])).toEqual([[["D"], undefined], [["Q"], "whatsapp"]]);
+      expect(lines.map((r) => [r.keys, r.when])).toEqual([[["D"], undefined], [["Y"], "whatsapp"]]);
     } finally { global.rows.pop(); }
   });
 
@@ -423,7 +539,8 @@ describe("every key in the table is listed on the Shortcuts tab", () => {
   it("rows sharing a label are one line: the two arrows, the two app-width keys", () => {
     const nav = docs.find((d) => d.title === "Navigation").rows;
     expect(nav.find((r) => r.label === "Previous / next day").keys).toEqual(["←", "→"]);
-    expect(nav.find((r) => r.label === "Adjust app width (±50 px)").keys).toEqual(["⇧+", "⇧−"]);
+    expect(nav.find((r) => r.label === "Adjust app width (±50 px)").keys).toEqual([">", "<"]);
+    expect(docs.find((d) => d.title === "Timeline").rows.find((r) => r.label === "Taller / shorter rows").keys).toEqual(["⇧+", "⇧−"]);
     expect(new Set(nav.map((r) => r.label)).size).toBe(nav.length);
   });
 

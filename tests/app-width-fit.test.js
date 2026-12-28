@@ -35,7 +35,7 @@ describe("the switch", () => {
     expect(read).not.toContain("mgt-appwidth\"");
     expect(read).not.toContain("storedAppWidth");
   });
-  it("goes off when a width is set by hand: the stepper and ⇧+ / ⇧− both reach onSetAppWidth", () => {
+  it("goes off when a width is set by hand: the stepper and > / < both reach onSetAppWidth", () => {
     const set = hook.slice(hook.indexOf("function onSetAppWidth("), hook.indexOf("function onToggleAppWidthFit("));
     expect(set).toContain("if(appWidthFit) storeFitOff();");
     const shortcuts = code("lib/shortcuts.js");

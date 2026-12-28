@@ -8,6 +8,7 @@ import { BTN, IC, T } from "../lib/constants";
 import { mkBtn } from "./atoms";
 import { RowHeightIcon } from "./Icons";
 import { stepRow } from "../lib/row-fit";
+import { keyHint } from "../lib/shortcuts";
 
 // As wide as "96px", so a − or + that changes the words leaves both buttons where the
 // thumb is (TimelineZoomControls' LEVEL, for the same reason).
@@ -20,7 +21,7 @@ export function TimelineRowControls({ rowH, fit, canFit, onRowSize, onPress }) {
       <button
         onClick={() => onRowSize(stepRow(rowH, false))}
         aria-label="Shorter rows"
-        title="Make the rows shorter, to see more tables"
+        title={"Make the rows shorter, to see more tables" + keyHint("rowShorter")}
         className="mgt-hover-scale mgt-press"
         style={mkBtn({ minHeight: 36, minWidth: 36, padding: "4px 10px", fontSize: T.title, background: BTN.quiet })}
       >
@@ -29,7 +30,7 @@ export function TimelineRowControls({ rowH, fit, canFit, onRowSize, onPress }) {
       <button
         onClick={onPress}
         aria-label={word + (canFit && !fit ? " (fit the rows to the screen)" : " (normal row height)")}
-        title={canFit && !fit ? "Fit the rows to the screen" : "Put the rows back to their normal height"}
+        title={(canFit && !fit ? "Fit the rows to the screen" : "Put the rows back to their normal height") + keyHint("rowFit")}
         className="mgt-hover-scale mgt-press"
         style={mkBtn({ minHeight: 36, padding: "4px 10px", fontSize: T.small, background: BTN.quiet, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4 })}
       >
@@ -39,7 +40,7 @@ export function TimelineRowControls({ rowH, fit, canFit, onRowSize, onPress }) {
       <button
         onClick={() => onRowSize(stepRow(rowH, true))}
         aria-label="Taller rows"
-        title="Make the rows taller, to read them more easily"
+        title={"Make the rows taller, to read them more easily" + keyHint("rowTaller")}
         className="mgt-hover-scale mgt-press"
         style={mkBtn({ minHeight: 36, minWidth: 36, padding: "4px 10px", fontSize: T.title, background: BTN.quiet })}
       >

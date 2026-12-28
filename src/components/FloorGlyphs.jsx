@@ -81,6 +81,7 @@ export function TableGlyph({ id, entry, fill, stroke, strokeWidth = 2, strokeDas
       className={live ? "mgt-glyph" : undefined}
       role={activatable ? "button" : undefined}
       tabIndex={activatable ? 0 : undefined}
+      data-table={activatable ? id : undefined}
       aria-label={activatable ? (ariaLabel || ("Table " + label)) : undefined}
       onKeyDown={activatable ? function(e){
         if (e.key !== "Enter" && e.key !== " ") return;

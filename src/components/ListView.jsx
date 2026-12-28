@@ -33,6 +33,7 @@ import { FullCardButton } from "./FullCardButton";
 import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { S, BLOCK_BG, BLOCK_INK, STATUS_BTN_BG, STATUS_COLORS, BTN, R, T, FW, IC, SP, M, ROW_FOLD } from "../lib/constants";
 import { useRevealRows } from "../hooks/useRevealRows";
+import { useViewKeys } from "../hooks/useViewKeys";
 import { useLeavingOrder } from "../hooks/useLeavingOrder";
 import { useStatusBeat } from "../hooks/useStatusBeat";
 import { NOT_HELD, drawnList } from "../lib/status-beat";
@@ -396,6 +397,7 @@ export const ListView = memo(function ListView({
   // v18.2.0: the booking whose ⋯ is open (the quick-status card). Up here with
   // the other hooks, above the empty-day early return (the v16.4.0 rule).
   const [menuFor, setMenuFor] = useState(null);
+  useViewKeys("list", { status: setMenuFor });   // Q (v19.3.2)
   // ── v18.3.2 (O3): a card LEAVES the way it arrives ──────────────────────────
   // A card that left the active list (completed, cancelled, deleted, moved to
   // another day) blinked out while the cards below slid up by FLIP. Now each

@@ -36,6 +36,8 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Reveal } from "./atoms";
 import { reduceMotionOn } from "../lib/reduce-motion";
 import { useRevealRows } from "../hooks/useRevealRows";
+import { useViewKeys } from "../hooks/useViewKeys";
+import { keyHint } from "../lib/shortcuts";
 import { R, M, T, FW, IC } from "../lib/constants";
 import { ChevronDownIcon } from "./Icons";
 
@@ -114,6 +116,10 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
     setFolded(false);
     if (!byHand && lines <= collapseMax) setOpen(true);
   }
+
+  function toggleLid() { setByHand(true); setOpen(!open); }
+  // v19.3.2: J. The focus goes to the lid, so the next Tab is the first notice.
+  useViewKeys("strip", { toggle: function () { toggleLid(); if (lidRef.current) lidRef.current.focus(); } });
 
   // ── Sections ease in and out, on the same lifecycle their ROWS already use ──
   // Without this a resolved notification vanished mid-frame and everything below
@@ -321,10 +327,10 @@ export function NotificationStrip({ sections, collapseMax = 2, lidIcon = null, s
     }}>
       <button /* @no-lift full-width lid row — a 1.08 lift clips inside the pane, per the Collapsible header */
         ref={lidRef}
-        onClick={function () { setByHand(true); setOpen(!open); }}
+        onClick={toggleLid}
         aria-expanded={open}
         aria-label={open ? "Collapse notifications" : "Expand notifications"}
-        title="Show or hide every notification for this day"
+        title={"Show or hide every notification for this day" + keyHint("notices")}
         // No press-scale: this is a full-width strip header, and a 0.96 dip on
         // something that spans the viewport reads as the page flinching.
         /* v17.9.1 (Patryk): the lid takes the shared row tint. It spans the

@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "../scripts/strip-comments.mjs";
-import { activatesItself, isTyping, stepPress, liftPress, raisesKeyboard, focusedBlockOf } from "../src/lib/keyboard.js";
+import { activatesItself, isTyping, stepPress, liftPress, raisesKeyboard, focusedBlockOf, selectedBlockOf, focusedTableOf } from "../src/lib/keyboard.js";
 
 function el(tagName, attrs = {}) {
   return {
@@ -269,5 +269,21 @@ describe("focusedBlockOf — the Timeline block under the keyboard's focus", () 
     expect(focusedBlockOf(null)).toBeNull();
     expect(focusedBlockOf({})).toBeNull();
     expect(focusedBlockOf(globalThis)).toBeNull();
+  });
+});
+
+// v19.3.2 (Patryk): the letters change the booking the ring is round, and only then.
+describe("selectedBlockOf — the block that shows the focus ring", () => {
+  const at = (ring, id) => ({ matches: (s) => s === ":focus-visible" && ring, closest: (s) => (s === "[data-bk]" && id ? { getAttribute: () => id } : null) });
+  it("is the block's booking while the ring shows, and nothing when the focus is unseen", () => {
+    expect(selectedBlockOf(at(true, "b1"))).toBe("b1");
+    expect(selectedBlockOf(at(false, "b1"))).toBeNull();
+    expect(selectedBlockOf(at(true, null))).toBeNull();
+    for (const el of [null, {}, globalThis]) expect(selectedBlockOf(el)).toBeNull();
+  });
+  it("focusedTableOf is the table named beside a row or drawn on the Plan", () => {
+    expect(focusedTableOf({ closest: (s) => (s === "[data-table]" ? { getAttribute: () => "7" } : null) })).toBe("7");
+    expect(focusedTableOf({ closest: () => null })).toBeNull();
+    expect(focusedTableOf(globalThis)).toBeNull();
   });
 });

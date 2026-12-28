@@ -1741,6 +1741,13 @@ main:focus { outline: none; }
 /* The ring is the only focus signal; never let a UA default double it. */
 :focus:not(:focus-visible) { outline: none; }
 
+/* v19.3.2 (Patryk): a Timeline block selected with the keyboard. The focus is on the
+   button INSIDE the block, whose box clips, so the ring was never seen: it goes round the
+   whole block, in the accent. The letters (S, C, D) act on this booking and only while it
+   shows. No offset: the top row stands 3px under the grid's own clip. */
+.mgt-blk [role="button"]:focus-visible { outline: none; }
+.mgt-blk:has([role="button"]:focus-visible) { outline: 3px solid var(--accent); z-index: 6; }
+
 /* v18.0.0 session 7: DateField (atoms.jsx) puts a native date input INSIDE a
    pill, so the weekday can sit beside the date. The pill is the control, so
    the ring belongs on it: the input's own ring is hidden, and the rule above's

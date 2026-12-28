@@ -383,7 +383,8 @@ read its reason before simplifying it.
   ring lands on the page and not on the control's own fill. No inner hairline: inline `boxShadow` beats it on
   most controls. The offset needs 2px of room, so a control flush inside an `overflow: hidden` scroller has
   its ring clipped, and takes the hover-lift's `padding-inline` gutters. **Nothing else in the app may wear a
-  plain outline**, or it reads as focus.
+  plain outline**, or it reads as focus. A Timeline block wears its button's ring itself, in the accent (v19.3.2, Patryk): it is
+  the selected booking, which S, C and D change.
   - **A control whose pill is a WRAPPER takes the ring on the wrapper** (v18.0.0). `.mgt-datefield` hides the
     native input's ring and draws the same one on the wrapper through `:has(input:focus-visible)`. Both halves
     or neither: hiding one without drawing the other leaves no focus signal at all. Both sit inside
