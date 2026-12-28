@@ -22,7 +22,7 @@
 import { useMemo, useRef, useEffect, memo } from "react";
 import { createPortal } from "react-dom";
 import { daySummary, countLabel, depositSummary, depositParts, guestsLabel } from "../lib/booking-logic";
-import { BTN, TOTAL_SEATS, hoursFor, R, T, FW, IC, SP, H } from "../lib/constants";
+import { BTN, TOTAL_SEATS, hoursFor, R, T, FW, IC, SP, H, M } from "../lib/constants";
 import { dayNotes } from "../lib/day-notes";
 import { mkBtn, Presence, Reveal, TBadge, SizeRing, TurnChevron, textWidth } from "./atoms";
 import { OptimiserControls } from "./OptimiserControls";
@@ -216,10 +216,16 @@ const FIT_SCROLL = {
   marginLeft: -SHADOW_REACH, marginRight: -SHADOW_REACH
 };
 
+// The Details button while the Summary is open: lit, since it is what closes it.
+const OPEN_LOOK = { background: "var(--bg-ac-hover)", color: "var(--accent-text)", border: "1px solid transparent" };
+
 // Today's live numbers in the headline: at rest, and on their way out.
 const STATUS = { fontSize: T.body, fontWeight: FW.regular, color: "var(--text-muted)", minWidth: 0, textAlign: "right" };
 const STATUS_LEAVING = { ...STATUS, position: "absolute", right: "calc(100% + 8px)", whiteSpace: "nowrap", pointerEvents: "none" };
 const STATUS_GONE = { display: "none" };
+// A phone: the numbers on a line of their own, under the headline and the button.
+const STATUS_PHONE = { ...STATUS, order: 1, flexBasis: "100%", textAlign: "left", paddingBottom: SP.tight };
+const CLUSTER_PHONE = { display: "contents" };
 
 // v17.1.0 perf: React.memo — Summary sits in the always-visible date-nav row,
 // so it used to re-render on every BookingApp render. Function props are App's
@@ -229,7 +235,7 @@ const STATUS_GONE = { display: "none" };
 // v18.18.0: `guestTags` is App's `guestTagMap` memo and `tagList` its state,
 // so both change only with what they read; `onEdit` is `VA.onEdit`; `fit` is a
 // boolean.
-export const Summary = memo(function Summary({ bookings, date, splitHour, shiftsEnabled, isToday, open, freeing, unplacedCount = 0, currency, onToggle, onOpenWeek, onPrint, onSpecialHours, compact = false, showOptimiser = false, reshuffleLit = false, autoOptimizer = true, setAutoOptimizer, onReshuffle , bodySlot = null, guestTags = null, tagList = null, onEdit = null, fit = false, beside = false}) {
+export const Summary = memo(function Summary({ bookings, date, splitHour, shiftsEnabled, isToday, open, freeing, unplacedCount = 0, currency, onToggle, onOpenWeek, onPrint, onSpecialHours, compact = false, showOptimiser = false, reshuffleLit = false, autoOptimizer = true, setAutoOptimizer, onReshuffle , bodySlot = null, guestTags = null, tagList = null, onEdit = null, fit = false, beside = false, isMobile = false}) {
   // v18.18.0: another day opens at its top, its notes first, rather than
   // wherever the last day's panel was scrolled to.
   const scrollRef = useRef(null);
@@ -407,32 +413,32 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
          (measured `rgba(0, 0, 0, 0)`). A custom property is only a value; the
          rule that reads it is what paints. */
       className="mgt-ac-row"
+      /* v19.3.2 (Patryk): the whole strip opens and closes it. Its numbers used to
+         tint under the pointer and do nothing. The Details button has no handler of
+         its own: a press on it, and its Enter and Space, arrive here by bubbling, so
+         one press can never toggle twice (AlertPanel's header, for its reason). */
+      onClick={onToggle}
+      title={"Show or hide the day's numbers and notes" + keyHint("summary")}
       style={{
+        cursor: "pointer", WebkitUserSelect: "none", userSelect: "none",
         "--row-bg": "var(--bg-soft)",
         "--row-bg-hover": "var(--bg-hover-card)",
         border: "1px solid var(--border-soft)",
         borderRadius: R.card,
-        boxShadow: "var(--shadow-soft)",
+        boxShadow: "var(--row-lift, var(--shadow-soft))",
         overflow: "hidden",
         // v18.14.0 (H7): on a short screen the card is the date controls' height,
         // which is also what leaves their 9px drop nothing to centre against.
         ...(compact ? { minHeight: H.control, boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center" } : null)
       }}
     >
-      {/* Header — the headline toggles the body (click or the `s` shortcut), and
-          the chevron on the right does the same thing. Two separate buttons
-          rather than one wrapping the row, so we never nest a <button> inside a
-          <button>. (The More button lived here until v17.9.0 — see the note at
-          its new home in the expanded body.) */}
+      {/* Header: the headline, today's live numbers, and the button that says what a
+          press does. Until v19.3.2 the headline was a button and a bare chevron at the
+          end was another, two tab stops for one action, and nothing on an open Summary
+          said where to close it (Patryk). On a phone the numbers take the second line
+          (`order`), so the button keeps the headline's. */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: compact ? "0 14px" : "10px 14px", flexWrap: "wrap" }}>
-        <button /* @no-lift pre-existing, not reviewed for v18.0.0 */
-          onClick={onToggle}
-          aria-expanded={open}
-          title={"Show or hide the day's numbers and notes" + keyHint("summary")}
-          /* v18.4.0 (Patryk): no press dip, Collapsible's reason: this button
-             is the width of the headline, and at 96% its text slid inward and
-             back on every tap. The panel's own tint answers the press. */
-          className="mgt-nopress"
+        <div
           style={{
             // v18.2.0: basis "auto" (its own content), where it was 200px over
             // ~138px of "14 covers  7 bookings". The date row decides whether
@@ -443,14 +449,11 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
             // included) the panel sat beside the controls as the two-line card
             // the slot's own rule exists to prevent. It still grows to fill.
             flex: "1 1 auto", minWidth: 0, boxSizing: "border-box", padding: 0,
-            // v17.8.0: the box was only as tall as its text line — 17px — even
-            // though it is the whole "tap to see the day" target. Wide enough
-            // to hit horizontally, but 17px is thin for a thumb. 36 to match the
-            // controls beside it (44 made the summary card visibly taller than
-            // the date row for no gain — it is already 400px+ wide).
+            // 36 to match the controls beside it: 44 made the card visibly taller than the
+            // date row (v17.8.0).
             minHeight: 36,
             display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
-            background: "transparent", border: "none", cursor: "pointer", textAlign: "left"
+            textAlign: "left"
           }}
         >
           <span style={{ fontSize: T.lead, fontWeight: FW.bold, color: "var(--accent-text)" }}>{coversLabel(s.totalCovers)}</span>
@@ -465,17 +468,17 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
               {Math.max(s.totalBookings - unplacedCount, 0) + " of " + s.totalBookings + " on the grid"}
             </span>
           ) : null}
-        </button>
-        {/* Right cluster — the live status bar (today only) + Week + chevron, right-aligned
-            via marginLeft:auto; wraps below the headline as a unit on narrow widths. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, position: "relative", marginLeft: "auto", flexShrink: 1, minWidth: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+        </div>
+        {/* Right cluster: the live numbers (today only) and the Details button, at the
+            right; it wraps below the headline as a unit. A phone lays the two out itself. */}
+        <div style={isMobile ? CLUSTER_PHONE : { display: "flex", alignItems: "center", gap: 8, position: "relative", marginLeft: "auto", flexShrink: 1, minWidth: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
           {/* v19.3.2 (Patryk): the live numbers belong to today, and they came and
               went in one frame. They fade. On the way out they take no room, or the
               panel would keep its width while the Today button needs it and drop to a
               line of its own for the length of the fade. Where the panel has a line of
               its own already (`beside` false: a phone), what is out of the flow would
               lie over the headline, so there they go at once. */}
-          <Presence show={isToday} inClass="mgt-appear" outClass="mgt-ghost-out" style={isToday ? STATUS : beside ? STATUS_LEAVING : STATUS_GONE}>
+          <Presence show={isToday} inClass="mgt-appear" outClass="mgt-ghost-out" style={isToday ? (isMobile ? STATUS_PHONE : STATUS) : beside ? STATUS_LEAVING : STATUS_GONE}>
           {isToday ? (<>
               {/* Occupancy metrics stay together as one no-wrap unit (short line). */}
               <span style={{ whiteSpace: "nowrap" }}>
@@ -512,17 +515,20 @@ export const Summary = memo(function Summary({ bookings, date, splitHour, shifts
               It is therefore only visible while the summary is expanded, which
               Patryk chose knowingly: the `M` shortcut still opens the popover
               from anywhere, and that is the path staff use. */}
-          <button /* @no-lift pre-existing, not reviewed for v18.0.0 */
-            onClick={onToggle}
-            aria-label={open ? "Collapse summary" : "Expand summary"}
+          <button
+            aria-expanded={open}
+            aria-label={(open ? "Hide" : "Details") + ", the day's summary"}
             title={"Show or hide the day's numbers and notes" + keyHint("summary")}
-            style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: T.small, color: "var(--text-muted)", fontWeight: FW.bold, flexShrink: 0,
-              /* v17.8.0: was padding "4px 2px", giving a 13x21px hit area — the
-                 smallest target in the app, on the control that opens the day's
-                 numbers. The glyph is unchanged; only the box around it grew. */
-              padding: 0, width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center" }}
+            className="mgt-hover-scale mgt-press"
+            style={mkBtn({ minHeight: H.compact, padding: "4px 8px 4px 12px", fontSize: T.body, flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 4, background: BTN.quiet, ...(open ? OPEN_LOOK : null) })}
           >
-            <TurnChevron open={open} flip />
+            {/* Both words in one cell, so the button keeps its width and its place under
+                the finger, and the next press undoes the last. */}
+            <span style={{ display: "inline-grid", justifyItems: "center" }}>
+              <span aria-hidden={open} style={{ gridArea: "1 / 1", opacity: open ? 0 : 1, transition: "opacity " + M.move }}>Details</span>
+              <span aria-hidden={!open} style={{ gridArea: "1 / 1", opacity: open ? 1 : 0, transition: "opacity " + M.move }}>Hide</span>
+            </span>
+            <TurnChevron open={open} flip size={IC.inline} />
           </button>
         </div>
       </div>

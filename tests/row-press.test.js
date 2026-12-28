@@ -55,10 +55,16 @@ describe("a wide row tints on press and does not move", () => {
     });
   }
 
-  it("the Summary's headline button does not dip either", () => {
-    const tag = tagWith(read("src/components/Summary.jsx"), "aria-expanded={open}");
-    expect(tag, "the headline button").not.toBeNull();
-    expect(tag).toMatch(/className="mgt-nopress"/);
+  // v19.3.2 (Patryk): the whole strip is the toggle, and one button says so.
+  it("the Summary strip toggles once, whatever part of it is pressed", () => {
+    const src = read("src/components/Summary.jsx");
+    expect(src.match(/onClick=\{onToggle\}/g), "one handler: a second one on the button would toggle twice").toHaveLength(1);
+    const strip = src.slice(src.indexOf('className="mgt-ac-row"\n'), src.indexOf("onClick={onToggle}") + 20);
+    expect(strip.length, "the handler is on the tinted strip").toBeLessThan(400);
+    const tag = tagWith(src, "aria-expanded={open}");
+    expect(tag).not.toBeNull();
+    expect(tag).not.toMatch(/onClick/);
+    expect(tag).toMatch(/aria-label=\{\(open \? "Hide" : "Details"\) \+ /);
   });
 
   it("the press rules still honour the opt-out", () => {

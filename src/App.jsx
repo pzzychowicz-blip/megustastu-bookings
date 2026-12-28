@@ -4557,6 +4557,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     onEdit={VA.onEdit}
     fit={shellFixed}
     beside={summaryLine.same===true}
+    isMobile={isMobile}
     onToggle={VA.onSummaryToggle}
     onOpenWeek={VA.onOpenWeek}
     onPrint={VA.onPrint}

@@ -127,7 +127,7 @@ describe("the Today and waitlist pills make their room as they arrive", () => {
 
 describe("today's live numbers fade, and take no room on the way out", () => {
   it("leaves out of the flow beside the controls, and at once on a line of its own", () => {
-    expect(Summary).toMatch(/<Presence show=\{isToday\} inClass="mgt-appear" outClass="mgt-ghost-out" style=\{isToday \? STATUS : beside \? STATUS_LEAVING : STATUS_GONE\}>/);
+    expect(Summary).toMatch(/<Presence show=\{isToday\} inClass="mgt-appear" outClass="mgt-ghost-out" style=\{isToday \? \(isMobile \? STATUS_PHONE : STATUS\) : beside \? STATUS_LEAVING : STATUS_GONE\}>/);
     expect(Summary).toMatch(/const STATUS_LEAVING = \{ \.\.\.STATUS, position: "absolute"/);
     expect(App).toMatch(/beside=\{summaryLine\.same===true\}/);
   });

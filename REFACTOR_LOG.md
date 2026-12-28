@@ -3284,5 +3284,12 @@ frame, and today's live numbers went in the same frame. Today and the waitlist p
 Measured at 998 × 507: 373 → 445 in 14 drawn steps, and back. On the way out the numbers are out of the flow, or the strip would keep their
 width while Today needs it and drop to a line of its own until the fade ended; where the strip has its own line (a phone) they go at once.
 
+**Commit 3 — the Summary says how to close it.** A bare chevron was the only sign that an open Summary closes, and only the headline and the
+chevron took the press: the live numbers between them tinted and did nothing.
+- One button, "Details", which reads "Hide" and is lit while the Summary is open. Both words share a cell, so it never changes width or place.
+- The whole strip is the toggle, with ONE handler; the button's press reaches it by bubbling. One tab stop where there were two.
+- On a phone the live numbers take a line of their own, so the button stays beside the headline.
+- `tests/time-zones.test.js` pinned the words around Today that commit 2 changed, and was red in that commit; put right here.
+
 *Gate (2026-12-28, commit 1): build, main entry 626.53 kB / 194.09 kB gz (v19.3.1: 626.49 / 194.10) · 7,020 tests · lint 0 errors,
 58 warnings · 0 style breaches. Browser flows not run yet for this version.*

@@ -1041,6 +1041,9 @@ describe("blue words, and inks at full strength", () => {
           "a Section": section,
           "a quiet button in a Section": over(parse(vars["--bg-stepper"]), section),
           "the Summary card": over(parse(vars["--bg-soft"]), app),
+          // v19.3.2: the Details button while the Summary is open, at rest and hovered.
+          "the lit Details button": over(parse(vars["--bg-ac-hover"]), over(parse(vars["--bg-soft"]), app)),
+          "the lit Details button, strip hovered": over(parse(vars["--bg-ac-hover"]), parse(vars["--bg-hover-card"])),
           "the fullest day of the month": over({ ...parse(vars["--accent"]), a: HEAT }, parse(vars["--bg-cal-cell"])),
         };
         for (const [what, bg] of Object.entries(SURFACES)) {

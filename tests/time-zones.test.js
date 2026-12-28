@@ -135,6 +135,8 @@ describe("the header's note is drawn from the setting, beside the date", () => {
     // Right after the date controls' <nav>, ahead of Today, so it sits by the date.
     const nav = A.indexOf('</nav><div style={{display:"flex",gap:6,alignItems:"center",transform:dateCtrlShift,transition:dateCtrlMotion}}>{clockNote?<span');
     expect(nav).toBeGreaterThan(-1);
-    expect(A.indexOf("{clockNote}</span>:null}<Presence show={viewDate!==todayStr()}")).toBeGreaterThan(nav);
+    const note = A.indexOf("{clockNote}</span>:null}");
+    expect(note).toBeGreaterThan(nav);
+    expect(A.indexOf("<RowSlot show={!isViewToday}")).toBeGreaterThan(note);
   });
 });
