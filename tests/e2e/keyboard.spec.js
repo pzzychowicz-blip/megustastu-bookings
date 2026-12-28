@@ -1,6 +1,6 @@
 // tests/e2e/keyboard.spec.js — v19.3.2 (Patryk): the app without a mouse. Not one press in
 // here comes from a pointer, once the tablet is signed in.
-import { test, expect, party, block, dialog, message } from "./rig.js";
+import { test, expect, party, answer, block, dialog, finger, message } from "./rig.js";
 
 const three = {
   a: party("a", "Ariadna Puig", { time: "18:00", tables: ["3"] }),

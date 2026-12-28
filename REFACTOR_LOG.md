@@ -3313,5 +3313,9 @@ its button's hover description.
 - Not reachable by a key alone: the Plan's zoom and pan, which change only how it is looked at. A drag's two results have A and E.
 - Browser flows: `tests/e2e/keyboard.spec.js`, six flows with no pointer press after the sign-in.
 
+**Commits 6 to 9 — what `/code-review` found**, each held by a browser flow that failed before it.
+- **A held finger's own lift pressed the card it had opened** (older, found by the flow for the next one). `useArmAfterRelease` armed on `pointerup`, and
+  Chromium sends that release a `click` 14ms later, which closed the card or would have pressed the status under it. That one click is dropped.
+
 *Gate (2026-12-28, commit 5): build, main entry 632.79 kB / 196.26 kB gz (v19.3.1: 626.49 / 194.10) · 7,055 tests · lint 0 errors,
 58 warnings · 0 style breaches · 29 browser flows, all green.*

@@ -41,31 +41,54 @@
 import { useEffect, useState } from "react";
 
 const BACKSTOP_MS = 10000;
+// v19.3.2: the release can bring a `click` of its own, about 14ms after its `pointerup`
+// (Chromium, a hold shorter than its own long press). The surface has armed by then, so the
+// click closed the card, or pressed the status under the finger. It is dropped here: the one
+// click before the next press begins, and none later than this.
+const OWN_CLICK_MS = 400;
 
 export function useArmAfterRelease() {
   const [armed, setArmed] = useState(false);
   useEffect(function () {
     let done = false;
     let timer = 0;
+    let clickTimer = 0;
     function arm() {
       if (done) return;
       done = true;
       setArmed(true);
       remove();
     }
+    function dropClick(e) {
+      if (!e.detail) return;             // a key's, or assistive tech's
+      e.stopPropagation();
+      e.preventDefault();
+      letClicks();
+    }
+    function letClicks() {
+      clearTimeout(clickTimer);
+      window.removeEventListener("click", dropClick, true);
+      window.removeEventListener("pointerdown", letClicks, true);
+    }
+    function lifted() {
+      window.addEventListener("click", dropClick, true);
+      window.addEventListener("pointerdown", letClicks, true);
+      clickTimer = setTimeout(letClicks, OWN_CLICK_MS);
+      arm();
+    }
     function remove() {
       clearTimeout(timer);
-      window.removeEventListener("pointerup", arm, true);
+      window.removeEventListener("pointerup", lifted, true);
       window.removeEventListener("pointercancel", arm, true);
       window.removeEventListener("pointerdown", arm, true);
     }
     // Capture phase: the release must arm the surface even when it lands on a
     // child that stops propagation (the card's own `stopPropagation`).
-    window.addEventListener("pointerup", arm, true);
+    window.addEventListener("pointerup", lifted, true);
     window.addEventListener("pointercancel", arm, true);
     window.addEventListener("pointerdown", arm, true);
     timer = setTimeout(arm, BACKSTOP_MS);
-    return remove;
+    return function () { remove(); letClicks(); };
   }, []);
   return armed;
 }
