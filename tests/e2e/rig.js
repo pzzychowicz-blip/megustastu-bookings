@@ -33,12 +33,26 @@ async function ask(url, options) {
   return answer.json();
 }
 
+// The rules, put in force. An emulator that has only just started answered 404 to one of the
+// first three (CI, 2026-12-28), and the flow failed before its page was open. So a 404 HERE is
+// asked again, for ten seconds at most. This is the setup: a flow is never tried twice, and
+// what `openPlace` asks next is what says the rules are there.
+async function putRules(ns) {
+  const end = Date.now() + 10000;
+  for (;;) {
+    const answer = await fetch(DATABASE + "/.settings/rules.json?ns=" + ns, { method: "PUT", headers: OWNER, body: RULES });
+    if (answer.ok) return;
+    if (answer.status !== 404 || Date.now() > end) throw new Error("the emulator took no rules for " + ns + ": " + answer.status + " " + await answer.text());
+    await new Promise((again) => setTimeout(again, 250));
+  }
+}
+
 // ── The restaurant ───────────────────────────────────────────────────────────
 let made = 0;
 async function openPlace(worker) {
   const ns = "e2e-" + worker + "-" + process.pid + "-" + (++made);
   const url = (path) => DATABASE + "/" + path + ".json?ns=" + ns;
-  await ask(DATABASE + "/.settings/rules.json?ns=" + ns, { method: "PUT", headers: OWNER, body: RULES });
+  await putRules(ns);
   // A database with no rules answers everybody, and every flow would pass on it.
   if ((await fetch(url("bookings"))).status !== 401) throw new Error("the database rules are not in force in " + ns);
   return {

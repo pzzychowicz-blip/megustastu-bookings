@@ -3320,5 +3320,9 @@ its button's hover description.
 - Closing a form in a split could move the keyboard to the side nobody was working in, because the focus goes back to where it was. Only a Tab moves it now.
 - U took back an earlier action while a refusal or another message stood where Undo had been. It works only while Undo can be seen.
 
+**After the pull request — the browser flows' setup.** In CI the emulator answered 404 to one of the first three requests to put the rules in force, and
+that flow failed after 46ms. Not reproduced here (189 such requests over 11 starts, all 200). `putRules` (`tests/e2e/rig.js`) asks again on that 404
+alone, for ten seconds at most. Nothing the app ships.
+
 *Gate (2026-12-28, commit 9): build, main entry 633.19 kB / 196.38 kB gz (v19.3.1: 626.49 / 194.10) · 7,055 tests · lint 0 errors,
 58 warnings · 0 style breaches · 33 browser flows, all green.*
