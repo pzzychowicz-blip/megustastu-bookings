@@ -160,3 +160,27 @@ for (const first of ["", " after Q has opened one too"]) test("a card opened by 
   await seated.tap();                                   // and the next press is a press
   await status(place, "a").toBe("seated");
 });
+
+test("in a split the keys stay with the side worked in when a form closes, and a Tab takes them across", async ({ place, device }) => {
+  await place.seed({ bookings: three });
+  const page = await device(), k = page.keyboard;
+  await expect(block(page, "Ariadna Puig")).toBeVisible();
+  await k.press("v");
+  await page.getByRole("button", { name: "Top and bottom" }).press("Enter");
+  await page.getByRole("button", { name: "List", exact: true }).last().press("Enter");
+  const side = (name) => page.getByRole("group", { name: "View" }).getByRole("button", { name, exact: true });
+  const card = page.getByRole("listitem").filter({ hasText: "Carla Font" });
+  await card.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await k.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(card).toBeFocused();
+  await expect(side("list")).toHaveAttribute("aria-current", "true");
+  await block(page, "Ariadna Puig").click();             // a press here leaves the focus on the card
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await k.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.waitForTimeout(400);
+  await expect(side("timeline")).toHaveAttribute("aria-current", "true");
+  await card.focus();
+  await k.press("Tab");
+  await expect(side("list")).toHaveAttribute("aria-current", "true");
+});
