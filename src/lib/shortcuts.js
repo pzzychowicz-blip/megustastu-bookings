@@ -258,7 +258,7 @@ export const SHORTCUT_LAYERS = [
     { id: "notices", keys: ["j"], caps: ["J"], label: "Open or fold the notices", run: (K, ev, env) => (K.full ? hit((K2) => K2.setNotesOpen(!K2.notesOpen)) : env.stripDo ? hit(() => env.stripDo.toggle()) : SWALLOW) },
     // Through App's one door, which says no to whoever may not change the hours.
     { id: "dayHours", keys: ["h"], caps: ["H"], label: "Hours for this day", run: () => hit((K) => K.openSpecialDay(K.viewDate)) },
-    { id: "undo", keys: ["u"], caps: ["U"], label: "Undo the last action (while its message shows)", run: (K) => (K.undoInfo ? hit((K2) => K2.undoLastAction()) : SWALLOW) },
+    { id: "undo", keys: ["u"], caps: ["U"], label: "Undo the last action (while its message shows)", run: (K) => (K.undoShown ? hit((K2) => K2.undoLastAction()) : SWALLOW) },
     // The two that need Split View on, and the room for it: a phone has none.
     { id: "splitSwap", keys: ["v"], shift: true, caps: ["⇧V"], label: "Swap the two views of a split", run: (K) => (K.split ? hit((K2) => K2.swapSides()) : SWALLOW) },
     { id: "split", keys: ["v"], caps: ["V"], label: "Split the screen, or close the split", run: (K) => (K.split ? hit((K2) => K2.exitSplit()) : K.canSplit ? hit((K2) => K2.setSplitMenuFor({ view: K2.view, byKey: true })) : SWALLOW) },

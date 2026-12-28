@@ -404,9 +404,9 @@ describe("G, J, H, ⇧P, U, V", () => {
     expect(press("j", { full: true, notesOpen: true }).calls).toEqual([["setNotesOpen", false]]);
     expect(press("j", { full: false }).none).toBe(true);
   });
-  it("U takes back what the pill names, and nothing once it has gone", () => {
-    expect(press("u", { undoInfo: { snapshots: [] } }).calls).toEqual([["undoLastAction"]]);
-    expect(press("u", { undoInfo: null }).none).toBe(true);
+  it("U takes back what the pill names, and nothing once it has gone or a message covers it", () => {
+    expect(press("u", { undoShown: true }).calls).toEqual([["undoLastAction"]]);
+    expect(press("u", { undoShown: false }).none).toBe(true);
   });
   it("V opens the split menu for the view on screen, closes a split, and ⇧V swaps its sides", () => {
     expect(press("v", { split: null, canSplit: true }).calls).toEqual([["setSplitMenuFor", { view: "timeline", byKey: true }]]);
@@ -416,7 +416,7 @@ describe("G, J, H, ⇧P, U, V", () => {
     expect(press("v", { split: null, canSplit: true }, { shift: true }).none).toBe(true);
   });
   it("with a status card or a table's popover up, no letter reaches the view behind it", () => {
-    for (const k of ["d", "s", "t", "n", "g", "u", "k", "ArrowDown", "ArrowLeft"]) expect(press(k, { undoInfo: {}, bookings: [booking("b")] }, { env: { popup: true, selectedBlock: "b" } }).none, k).toBe(true);
+    for (const k of ["d", "s", "t", "n", "g", "u", "k", "ArrowDown", "ArrowLeft"]) expect(press(k, { undoShown: true, bookings: [booking("b")] }, { env: { popup: true, selectedBlock: "b" } }).none, k).toBe(true);
     expect(press("D", {}, { shift: true, env: { popup: true } }).calls).toEqual([["onToggleDark"]]);
   });
 });

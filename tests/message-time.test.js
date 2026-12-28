@@ -298,7 +298,7 @@ describe("coversUndo: what stands in the Undo pill's place", () => {
   it("App asks it of the very states it draws", () => {
     const code = appCode();
     expect(code).toContain("const refusalUp = refusalOver(permMsg);");
-    expect(code).toMatch(/useUndoPill\(coversUndo\(\{\s+refusal: refusalUp, reconnected: reconnectShown\|\|outbox\.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,\s+\}\)\);/);
+    expect(code).toMatch(/const undoCovered = coversUndo\(\{\s+refusal: refusalUp, reconnected: reconnectShown\|\|outbox\.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,\s+\}\);\s+const \{[^}]+\} = useUndoPill\(undoCovered\);/);
     const drawn = code.slice(code.indexOf("<StatusToasts"), code.indexOf("/>", code.indexOf("<StatusToasts")));
     for (const prop of ["syncFix", "waitAddedShown", "dragMsg", "reshuffled", "undoInfo"]) expect(drawn).toContain(prop + "={" + prop + "}");
     expect(drawn).toContain("refusal={refusalUp}");

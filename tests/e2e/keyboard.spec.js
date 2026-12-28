@@ -184,3 +184,20 @@ test("in a split the keys stay with the side worked in when a form closes, and a
   await k.press("Tab");
   await expect(side("list")).toHaveAttribute("aria-current", "true");
 });
+
+test("U does nothing while another message stands where Undo was", async ({ place, device }) => {
+  await place.seed({ bookings: three });
+  const page = await device(), k = page.keyboard;
+  await k.press("ArrowDown"); await has(page, "Ariadna Puig");
+  await k.press("Shift+C");
+  await answer(page.getByRole("dialog").getByRole("button", { name: /^(Yes|Cancel booking|Confirm)/ }).first());
+  await status(place, "a").toBe("cancelled");
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  await k.press("Shift+D");                             // Automatic dark mode refuses it, in the same place
+  await expect(message(page, /Dark mode follows this device/)).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  await k.press("u");
+  await page.waitForTimeout(500);
+  await status(place, "a").toBe("cancelled");
+});

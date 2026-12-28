@@ -1581,9 +1581,10 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   // v17.4.0: the general undo (cancel and no-show only until then). What `undoInfo`
   // holds is `armUndo`'s to say; how long it is offered is the hook's.
   const refusalUp = refusalOver(permMsg);
-  const { undoInfo, showUndo, noteUndo, dropUndo, withdrawUndo } = useUndoPill(coversUndo({
+  const undoCovered = coversUndo({
     refusal: refusalUp, reconnected: reconnectShown||outbox.sent>0, syncFix, waitAdded: waitAddedShown, dragMsg, reshuffled,
-  }));
+  });
+  const { undoInfo, showUndo, noteUndo, dropUndo, withdrawUndo } = useUndoPill(undoCovered);
   const pendingWaitlistRef = useRef(null); // entry id being converted via Book
   // Derived: bookings with seated-today durations synced to live time.
   // Used by form/walk-in availability checks so they match what bookingsAfterAction
@@ -3237,7 +3238,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     // v19.3.2: G, J, H, ⇧P, U, V, ⇧V and K.
     notesOpen:notesOpen,setNotesOpen:setNotesOpen,
     openSpecialDay:openSpecialDay,openPrint:openPrint,
-    undoInfo:undoInfo,undoLastAction:undoLastAction,
+    // Only while it can be READ: another message stands in its place, or the app is
+    // catching up with the server, which the slot also says before it (StatusToasts).
+    undoShown:!!undoInfo&&!undoCovered&&!resyncing&&loadRetry!=="asking",undoLastAction:undoLastAction,
     split:split,canSplit:splitEnabled&&!isMobile,swapSides:swapSides,exitSplit:exitSplit,
     setBlockTarget:setBlockTarget,
     viewDate:viewDate,
