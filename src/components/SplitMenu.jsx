@@ -36,7 +36,7 @@
 // action, and two solid blues side by side leave nothing to stand out.
 // Step 2 also has a way back, so a wrong direction is one tap to fix where it
 // was close, reopen and start again. Back sits UNDER the row, so the two view
-// buttons are where they were.
+// buttons are where they were. v19.3.2 (Patryk): as wide as the two above it.
 
 import { useState } from "react";
 import { BTN, S, R, T, FW, IC, H } from "../lib/constants";
@@ -120,7 +120,7 @@ export function SplitMenu({ view, onConfirm, onClose, sideBySideOk = true }) {
           </div>
           <button type="button" className="mgt-hover-scale"
             title="Go back to choosing how to split the screen"
-            style={mkBtn({ background: BTN.quiet, minHeight: H.touch, padding: "6px 14px", marginTop: 8, fontSize: T.small, display: "inline-flex", alignItems: "center", gap: 4 })}
+            style={mkBtn({ background: BTN.quiet, minHeight: H.touch, padding: "6px 14px", marginTop: 8, width: "100%", fontSize: T.small, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4 })}
             onClick={() => { if (live) { setStep(1); setDir(null); } }}><ChevronLeftIcon size={IC.inline} />Back</button>
         </>
       )}

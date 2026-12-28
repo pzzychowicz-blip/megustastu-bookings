@@ -3270,3 +3270,14 @@ where the party sits, for an open app and a closed one.
 *Gate (2026-12-26, on `12baf3e5`): build, main entry 626.49 kB / 194.10 kB gz (v19.3.0: 623.41 / 193.09) · 7,020 tests (6,673) · lint 0 errors,
 58 warnings · 0 style breaches. Rules suite 377 (376). Browser flows 23 (20), all of them 6 times over; 12,000 random mixes. The lines that
 decide something were broken on purpose in a copy, and a test went red each time. Not tried on the restaurant's devices.*
+
+## v19.3.2 — Keyboard reach, one press everywhere, and a Summary that says how to close
+
+**Date:** 2026-12-28 · **Branch:** `feat/v19.3.2-keyboard-press-summary`, cut from v19.3.1 · **Behavioural change:** yes, listed per commit.
+**No** `SCHEMA` raise, rules change or persisted node.
+
+**Commit 1 — the split menu's Back.** Under "Which view goes alongside?" Back was as wide as its own word, under two buttons that share the
+card's width. It takes that whole width now, its chevron and word centred (Patryk). Nothing else in the menu moves.
+
+*Gate (2026-12-28, commit 1): build, main entry 626.53 kB / 194.09 kB gz (v19.3.1: 626.49 / 194.10) · 7,020 tests · lint 0 errors,
+58 warnings · 0 style breaches. Browser flows not run yet for this version.*
