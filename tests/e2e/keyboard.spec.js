@@ -136,3 +136,27 @@ test("V splits the screen and closes it, and G, H, J and ⇧P open what they nam
   await expect(lid).toHaveAttribute("aria-expanded", open === "true" ? "false" : "true");
   await k.press("h"); await expect(page.getByRole("dialog")).toBeVisible();
 });
+
+// ── What the review of v19.3.2 found ─────────────────────────────────────────
+for (const first of ["", " after Q has opened one too"]) test("a card opened by a hold on the Plan is not pressed by the finger lifting," + (first || " the first time"), async ({ place, device }) => {
+  await place.seed({ bookings: { a: party("a", "Ariadna Puig", { time: "18:00", tables: ["1"] }) } });
+  const page = await device(), k = page.keyboard;
+  await k.press("p");
+  const table = page.getByRole("button", { name: /^Table 1, Ariadna Puig/ });
+  await expect(table).toBeVisible();
+  const seated = page.getByRole("button", { name: "seated", exact: true });
+  if (first) {
+    await k.press("ArrowDown"); await k.press("q");
+    await expect(seated).toBeFocused();
+    await k.press("Escape"); await expect(seated).toHaveCount(0);
+  }
+  const at = await table.boundingBox(), f = await finger(page);
+  await f.down(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(seated).toBeVisible();
+  await f.up();
+  await page.waitForTimeout(600);
+  await expect(seated).toBeVisible();
+  await status(place, "a").toBe("confirmed");
+  await seated.tap();                                   // and the next press is a press
+  await status(place, "a").toBe("seated");
+});

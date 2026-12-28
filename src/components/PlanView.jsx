@@ -360,13 +360,14 @@ export const PlanView = memo(function PlanView({
 
   // ── Popups ───────────────────────────────────────────────────────────────────
   const [tablePop, setTablePop] = useState(null);   // table id → booking-list popover
-  const [quick, setQuick] = useState(null);         // booking → QuickStatusPopup
-  const [quickByKey, setQuickByKey] = useState(false);
+  // {booking, byKey} → QuickStatusPopup. One state: `byKey` lets the card take a press at
+  // once, and a stale one let the finger that held it open press what lay under it.
+  const [quick, setQuick] = useState(null);
   // v19.3.2 (Patryk): the keys only this view can carry out (lib/view-keys.js).
   useViewKeys("plan", {
     // In the tables' own order, 1 then 2: on a floor no two stand quite in a row.
     move: (down) => focusStop(Array.from(svgRef.current.querySelectorAll("[data-table]"), (el) => ({ el: el, id: el.getAttribute("data-table") })), focusedTableOf(document.activeElement), down),
-    status: (id) => { const b = targetBookingFor(id); if (b) { setQuickByKey(true); setQuick(b); } },
+    status: (id) => { const b = targetBookingFor(id); if (b) setQuick({ booking: b, byKey: true }); },
     // Asked of the time as it is THEN: a held key comes faster than the view draws.
     step: (dir) => {
       if (h.closed) return;
@@ -687,7 +688,7 @@ export const PlanView = memo(function PlanView({
     pressRef.current = setTimeout(() => {
       pressRef.current = null;
       const b = targetBookingFor(id);
-      if (b) { setTablePop(null); setQuick(b); }
+      if (b) { setTablePop(null); setQuick({ booking: b, byKey: false }); }
     }, 450);
   }
   function clearPress() { if (pressRef.current) { clearTimeout(pressRef.current); pressRef.current = null; } }
@@ -701,7 +702,7 @@ export const PlanView = memo(function PlanView({
       onContextMenu: (ev) => {
         ev.preventDefault(); ev.stopPropagation();
         const b = targetBookingFor(id);
-        if (b) { setQuickByKey(false); setQuick(b); }
+        if (b) setQuick({ booking: b, byKey: false });
       },
     };
   }
@@ -1042,7 +1043,7 @@ export const PlanView = memo(function PlanView({
       <ModalPresence show={!!tablePop}>{popover}</ModalPresence>
       <ModalPresence show={!!quick}>
         {quick ? (
-          <QuickStatusPopup booking={quick} late={late} today={today} nowMins={nowMins} onStatus={onStatus} onNoShow={onNoShow} onUnlock={onUnlock} onBookAgain={onBookAgain} startArmed={quickByKey} onClose={() => setQuick(null)} />
+          <QuickStatusPopup booking={quick.booking} late={late} today={today} nowMins={nowMins} onStatus={onStatus} onNoShow={onNoShow} onUnlock={onUnlock} onBookAgain={onBookAgain} startArmed={quick.byKey} onClose={() => setQuick(null)} />
         ) : null}
       </ModalPresence>
     </div>
