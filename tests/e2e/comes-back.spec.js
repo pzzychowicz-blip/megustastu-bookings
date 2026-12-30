@@ -1,5 +1,6 @@
-// tests/e2e/comes-back.spec.js — v19.3.3 (Patryk): the List comes back where it was left.
-import { test, expect, party, signIn, ready } from "./rig.js";
+// tests/e2e/comes-back.spec.js — v19.3.3 (Patryk): the List comes back where it was left,
+// and a booking's note is read whole.
+import { test, expect, party, dialog, signIn, ready } from "./rig.js";
 
 const names = ["Ariadna Puig", "Ben Soler", "Carla Font", "Dani Roca", "Eva Mas", "Ferran Gil", "Gemma Pol", "Hugo Vila", "Iris Camps"];
 const nine = Object.fromEntries(names.map((name, i) => ["p" + i, party("p" + i, name, { time: "19:00", tables: [String(i + 1)] })]));
@@ -45,3 +46,28 @@ for (const [shell, off, waiting, go] of [
     }
   });
 }
+
+test("a note's box is as tall as its text, and what is typed stays in sight", async ({ place, device }) => {
+  const long = "Celiac and a severe nut allergy, please tell the kitchen before anything is ordered. ".repeat(8).trim();
+  await place.seed({ bookings: { a: party("a", "Ariadna Puig", { time: "19:00", tables: ["3"], notes: long }) } });
+  const page = await device();
+  await view(page, "List");
+  await card(page, "Ariadna Puig").getByText("Ariadna Puig").click();
+  const notes = dialog(page, "Edit booking").getByLabel("Notes");
+  const hidden = () => notes.evaluate((el) => el.scrollHeight - el.clientHeight);
+  const tall = async () => (await notes.boundingBox()).height;
+  await expect(notes).toHaveValue(long);
+  expect(await hidden()).toBe(0);
+  const whole = await tall();
+  await notes.fill("");
+  const empty = await tall();
+  expect(whole).toBeGreaterThan(empty * 2);
+  // Typed line by line, as a person does: the line being written is never under the buttons.
+  await notes.click();
+  for (let i = 1; i <= 9; i++) await page.keyboard.type("line " + i + "\n");
+  await page.waitForTimeout(500);
+  expect(await hidden()).toBe(0);
+  const save = await dialog(page, "Edit booking").getByRole("button", { name: "Save booking" }).boundingBox();
+  const box = await notes.boundingBox();
+  expect(box.y + box.height - 11, "the last line's foot").toBeLessThanOrEqual(save.y);
+});

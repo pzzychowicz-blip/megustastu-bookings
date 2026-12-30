@@ -3327,9 +3327,9 @@ alone, for ten seconds at most. Nothing the app ships.
 *Gate (2026-12-28, commit 9): build, main entry 633.19 kB / 196.38 kB gz (v19.3.1: 626.49 / 194.10) · 7,055 tests · lint 0 errors,
 58 warnings · 0 style breaches · 33 browser flows, all green.*
 
-## v19.3.3 — The List keeps its place
+## v19.3.3 — The List keeps its place, and a note is read whole
 
-**Date:** 2026-12-30 · **Branch:** `fix/v19.3.3-list-place-notes-height`, cut from v19.3.2 · **Behavioural change:** yes (Patryk).
+**Date:** 2026-12-30 · **Branch:** `fix/v19.3.3-list-place-notes-height`, cut from v19.3.2 · **Behavioural change:** yes, both below (Patryk).
 **No** `SCHEMA` raise, rules change or persisted node.
 
 **The List comes back where it was left**, from the Plan as from the Timeline. The views take turns in one scroller and nothing remembered the
@@ -3342,4 +3342,13 @@ Plan fitted to the screen, and at 300 through the Timeline only because its rows
 - With neither Fit height nor Lock navigation the whole page scrolls and the view buttons go up with the header, so there only the keys leave a
   scrolled List.
 
-**Tests:** `tests/keep-place.test.js`, and three browser flows in `tests/e2e/comes-back.spec.js`, each red with the change switched off.
+**A booking's Notes box is as tall as its text**, in the booking form and the walk-in (`mkNotesArea`): two lines when there is little in it, the
+same 62px as before, and every line of a long note without scrolling inside the box. CSS `field-sizing`, so the form opens at its height. The
+corner to drag it by is gone, since it could only hide text again; a browser without the property keeps the old box, corner included.
+
+Seen on the iOS 27.3 simulator as well, with the keyboard up: the line being written stays above the buttons.
+
+**Tests:** `tests/keep-place.test.js`, and four browser flows in `tests/e2e/comes-back.spec.js`, each red with the change it holds switched off.
+
+*Gate (2026-12-30): build, main entry 633.66 kB / 196.64 kB gz (v19.3.2: 633.19 / 196.38) · 7,060 tests (7,055) · lint 0 errors, 58 warnings ·
+0 style breaches · 37 browser flows (33), all green. Not tried on the restaurant's devices.*

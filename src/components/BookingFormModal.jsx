@@ -75,7 +75,7 @@ import { WEEKDAY_LONG, formatDay } from "../lib/day";
 import { isPastDay } from "../lib/day-turn";
 import { stepPress } from "../lib/keyboard";
 import { normalizePhone, formatPhone, hasRealPhone, customerIndex, searchCustomers, searchGuestsByName, matchCustomerFor, identityKey, findPhoneOverlaps, regularChipLabel, DEFAULT_REGULAR_MIN } from "../lib/customers";
-import { ALERT_TONES, BusyMark, Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkArea, mkSel, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence } from "./atoms";
+import { ALERT_TONES, BusyMark, Overlay, ModalTitle, Fld, DateField, InlineAlert, OutlineChip, Section, RowSlot, TurnChevron, Toggle, mkInp, mkNotesArea, mkSel, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence } from "./atoms";
 import { AvailLine } from "./AvailLine";
 import { ChangedLine } from "./ChangedLine";
 import { TimeChip } from "./TimeChip";
@@ -1217,7 +1217,7 @@ export function BookingFormModal({
           placeholder="Allergies, special requests..."
           title="Anything staff should know: allergies, requests; shown when the party is seated"
           className="mgt-hover-scale"
-          style={mkArea()} />;}}</Fld>{/* v18.5.0: the tags, under the notes they take over from. A kind with
+          style={mkNotesArea()} />;}}</Fld>{/* v18.5.0: the tags, under the notes they take over from. A kind with
           no tags in the list (Settings → Customers → Tags) is not drawn. */}{guestTagChoices.length?<Fld label="Guest tags"><TagChips
           tags={guestTagChoices}
           on={guestTagsOn}

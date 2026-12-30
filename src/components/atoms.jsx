@@ -140,6 +140,17 @@ export function mkArea() {
   return { ...mkInp(), height: "auto", borderRadius: R.inset, resize: "vertical", alignContent: "center" };
 }
 
+// v19.3.3 (Patryk): a booking's Notes, in the booking form and the walk-in: as tall as
+// what is written in it, so a long note is read whole and never scrolled inside its box.
+// The browser does it (`field-sizing`), in the layout itself, so the form opens at its
+// height and grows with the typing. It stops reading `rows`, so the two empty lines are
+// the `minHeight`: two lines, the padding and the border. No corner to drag, which could
+// only hide text again. A browser without it keeps `mkArea`, corner included.
+const FITS_TEXT = typeof CSS !== "undefined" && !!CSS.supports && CSS.supports("field-sizing", "content");
+export function mkNotesArea() {
+  return FITS_TEXT ? { ...mkArea(), fieldSizing: "content", minHeight: "calc(2lh + 22px)", resize: "none" } : mkArea();
+}
+
 // v17.8.0 — the dropdown mkInp. v19.0.0 (Patryk): it draws its OWN chevron. The
 // browser's arrow was padded left of the pill's curve with `paddingRight`, which
 // only some engines read: in Chrome on the Mac it stayed 5px from the edge at any
