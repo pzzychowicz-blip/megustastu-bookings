@@ -21,6 +21,7 @@ import { isIn, guestsLabel } from "../lib/booking-logic";
 import { weekdayShort } from "../lib/day";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { useShortViewport } from "../hooks/useShortViewport";
+import { caretLine } from "../lib/caret-line";
 import { afterFrame, pageHidden } from "../lib/after-frame";
 import { openerFor } from "../lib/focus-return";
 import { raisesKeyboard, nextMenuIndex } from "../lib/keyboard";
@@ -138,6 +139,17 @@ export function mkArea() {
   // textarea is sized by its `rows`, and 44 would crop every one of them to a
   // single line while still LOOKING like a deliberate compact field.
   return { ...mkInp(), height: "auto", borderRadius: R.inset, resize: "vertical", alignContent: "center" };
+}
+
+// v19.3.3 (Patryk): a booking's Notes, in the booking form and the walk-in: as tall as
+// what is written in it, so a long note is read whole and never scrolled inside its box.
+// The browser does it (`field-sizing`), in the layout itself, so the form opens at its
+// height and grows with the typing. It stops reading `rows`, so the two empty lines are
+// the `minHeight`: two lines, the padding and the border. No corner to drag, which could
+// only hide text again. A browser without it keeps `mkArea`, corner included.
+const FITS_TEXT = typeof CSS !== "undefined" && !!CSS.supports && CSS.supports("field-sizing", "content");
+export function mkNotesArea() {
+  return FITS_TEXT ? { ...mkArea(), fieldSizing: "content", minHeight: "calc(2lh + 22px)", resize: "none" } : mkArea();
 }
 
 // v17.8.0 — the dropdown mkInp. v19.0.0 (Patryk): it draws its OWN chevron. The
@@ -503,12 +515,16 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // phone's sheet that part starts BEHIND the strip over the top edge (`sheetEdge`) once the
 // title has folded, so the label goes under the strip, not under the edge: at 8px its
 // letters lost their tops (Patryk's iPhone, in Chrome, whose keyboard shortens the page).
+// A note taller than the room there is (`mkNotesArea`) goes as much further as its cursor's
+// line needs, or the line somebody tapped is under the buttons.
 function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }
 function fieldToTop(sc, el) {
   const strip = sc.parentElement.querySelector(".mgt-sheet-edge");
   const top = Math.max(sc.getBoundingClientRect().top + SP.base, strip ? strip.getBoundingClientRect().bottom + SP.tight : 0);
   const d = fieldBox(el).getBoundingClientRect().top - top;
-  if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
+  const line = caretLine(el);
+  const by = line ? Math.max(d, line.bottom - sc.getBoundingClientRect().bottom + SP.base) : d;
+  if (Math.abs(by) > 1) sc.scrollTo({ top: sc.scrollTop + by, behavior: reduceMotionOn() ? "auto" : "smooth" });
 }
 
 // v19.1.0 (the review, A6): what the exit starts from. The keyframes began at a window in

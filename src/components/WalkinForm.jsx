@@ -47,7 +47,7 @@ import {
   getKitchenLoad, findKitchenFriendlyTimes, startingPhrase,
   comboCapBest, nowTime, guestsLabel, countLabel, togglePick
 } from "../lib/booking-logic";
-import { Overlay, ModalTitle, Section, Fld, InlineAlert, mkInp, mkArea, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence, OutlineChip } from "./atoms";
+import { Overlay, ModalTitle, Section, Fld, InlineAlert, mkInp, mkNotesArea, mkBtn, mkSolidBtn, AutoHeight, Reveal, Presence, OutlineChip } from "./atoms";
 import { AvailLine } from "./AvailLine";
 import { AlertPanel } from "./AlertPanel";
 import { NOTIF_GUTTER, NOTIF_PAD_X } from "./NotificationStrip";
@@ -572,7 +572,7 @@ export function WalkinForm({
               placeholder="Special requests..."
               title="Anything staff should know about this party: allergies, requests"
               className="mgt-hover-scale"
-              style={mkArea()}
+              style={mkNotesArea()}
             />
           )}</Fld>
         </div>

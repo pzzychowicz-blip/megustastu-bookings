@@ -508,7 +508,7 @@ const __APP_SIGNATURE__={
   // (`18.4.4-sandbox`). The suffix is the boot banner's only way to say which
   // deployment you are looking at; SANDBOX_DEPLOY folds to false in production,
   // so the restaurant's bundle holds the bare number.
-  version:"19.3.2"+(SANDBOX_DEPLOY?"-sandbox":""),
+  version:"19.3.3"+(SANDBOX_DEPLOY?"-sandbox":""),
   author:"Patryk Zychowicz",
   contact:"pz.zychowicz@gmail.com",
   copyright:"© 2026 Patryk Zychowicz. All rights reserved.",
@@ -905,6 +905,9 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
   const timelineScrollRef=useRef(0);
   // v18.2.0: the date TimelineView last auto-placed its scroll for (see there).
   const timelineScrollDateRef=useRef(null);
+  // v19.3.3: where the List was left, for its return (useKeepPlace), and in `req` the last
+  // focus request it scrolled to.
+  const listPlaceRef=useRef({});
   const [followNow, setFollowNow] = useState(false);
   // ── v17.14.0: the modal stack ───────────────────────────────────────────────
   // ONE ordered stack (src/hooks/useModalStack.js) replacing eighteen
@@ -4485,6 +4488,7 @@ export function BookingApp({uid, locked, pinOn, pinHeld, pinOnline, onDraft}){
     onBookAgain={VA.onBookAgain}
     selectedId={selectedListId}
     focusReq={listFocusReq}
+    placeRef={listPlaceRef}
     onSelect={VA.onSelect}
     showFinished={showFinished}
     onToggleFinished={VA.onToggleFinished}

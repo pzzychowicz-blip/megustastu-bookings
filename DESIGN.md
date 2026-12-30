@@ -62,7 +62,7 @@ read its reason before simplifying it.
   a phone's own pad size, because they are pressed in fours, standing, often with wet hands.
 - **`mkInp` pins `height: H.touch`, so every single-line form control is exactly 44** (v18.0.0). Browsers give
   each input type its own intrinsic height (42 to 46px), so a row lined up only by accident of which types sat
-  in it. `mkArea` returns `height` to `auto`, since a textarea is sized by its `rows`. The steppers stay at
+  in it. `mkArea` returns `height` to `auto`, since a textarea is sized by its `rows` (a booking's Notes by its text: `mkNotesArea`). The steppers stay at
   `H.control` (40) beside a 44 field: raising them was offered and declined.
 - **`--rim-solid` / `--rim-solid-strong` are the hairline white edge on a theme-INVARIANT solid fill**
   (v17.13.0): a `BLOCK_BG` block, an `--app-*-solid` button, a `BTN.*` pill. `RIM_SOLID` is the whole

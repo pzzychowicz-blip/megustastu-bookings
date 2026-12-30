@@ -36,6 +36,7 @@ import { useRevealRows } from "../hooks/useRevealRows";
 import { useViewKeys } from "../hooks/useViewKeys";
 import { useLeavingOrder } from "../hooks/useLeavingOrder";
 import { useStatusBeat } from "../hooks/useStatusBeat";
+import { useKeepPlace } from "../hooks/useKeepPlace";
 import { NOT_HELD, drawnList } from "../lib/status-beat";
 import { toMins, toTime, isLocked, statusOrder, lateMins, liveBarDur, stayedMins, describeBooking, nextStatusOf, bookAgainOffered, countLabel, offZone, offZoneLabel } from "../lib/booking-logic";
 import { formatCode, normalizeCode, isUnsettled, money } from "../lib/vouchers";
@@ -298,6 +299,9 @@ function cardActionsOf(b, late, today, nowMins) {
   return { next: next, noShow: late[b.id] === "noshow", again: !next && bookAgainOffered(b) };
 }
 
+// For a List with no parent to remember its place: the design kit's (.design-sync).
+const NO_PLACE = { current: {} };
+
 // v17.1.0 perf: React.memo — all function props are App's stable VA wrappers,
 // data props change identity only on real change (memoized in BookingApp).
 export const ListView = memo(function ListView({
@@ -309,7 +313,7 @@ export const ListView = memo(function ListView({
   // v18.19.0: Book again — the ⋯ card's button and a completed card's slot
   // (App's VA.onBookAgain).
   onBookAgain = null,
-  selectedId = null, onSelect = () => {}, focusReq = 0,
+  selectedId = null, onSelect = () => {}, focusReq = 0, placeRef = NO_PLACE,
   // v18.0.0: code -> voucher, so a card can say whether an attached voucher is
   // still unsettled. A STABLE object from App's memo, per the React.memo rule.
   vouchersByCode = {},
@@ -430,6 +434,7 @@ export const ListView = memo(function ListView({
   // v17.3.1: the List's own root — the scroll-into-view lookup below is scoped
   // to it (TimelineView tags its blocks with the same data-flip-id values).
   const rootRef = useRef(null);
+  useKeepPlace(rootRef, placeRef, date);   // back where it was, from any view (v19.3.3)
 
   // v16.0.0: repeat no-show offender map (2+ past no-shows on this phone,
   // counted across ALL dates — the full bookings prop, not just `day`).
@@ -486,6 +491,7 @@ export const ListView = memo(function ListView({
     function go() {
       const el = findCard();
       if (el) el.scrollIntoView({ block: "center", behavior: behavior });
+      placeRef.current.req = focusReq;
     }
     // v17.12.0: the selection also takes REAL DOM focus, once, on the first
     // pass. Before this, ↑/↓ moved a clearly-drawn 3px ring while
@@ -527,8 +533,12 @@ export const ListView = memo(function ListView({
     }
     focusOnce();
     const focusRetry = setTimeout(focusOnce, 120);
-    const raf = requestAnimationFrame(go);
-    const timers = [120, 300, 550, 850].map(function (ms) { return setTimeout(go, ms); });
+    // v19.3.3: a request already answered is the List coming back from another view. The
+    // card takes the focus again; the page stays where it was left. Noted in `go`, not
+    // here: StrictMode runs this effect twice, and the second run has to scroll.
+    const back = placeRef.current.req === focusReq;
+    const raf = back ? 0 : requestAnimationFrame(go);
+    const timers = back ? [] : [120, 300, 550, 850].map(function (ms) { return setTimeout(go, ms); });
     return function () { cancelAnimationFrame(raf); clearTimeout(focusRetry); timers.forEach(clearTimeout); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a request, not the selection: every bump sets selectedId in the same batch, and watching it would scroll a card somebody clicked out from under the finger (above)
   }, [focusReq]);
