@@ -3326,3 +3326,20 @@ alone, for ten seconds at most. Nothing the app ships.
 
 *Gate (2026-12-28, commit 9): build, main entry 633.19 kB / 196.38 kB gz (v19.3.1: 626.49 / 194.10) · 7,055 tests · lint 0 errors,
 58 warnings · 0 style breaches · 33 browser flows, all green.*
+
+## v19.3.3 — The List keeps its place
+
+**Date:** 2026-12-30 · **Branch:** `fix/v19.3.3-list-place-notes-height`, cut from v19.3.2 · **Behavioural change:** yes (Patryk).
+**No** `SCHEMA` raise, rules change or persisted node.
+
+**The List comes back where it was left**, from the Plan as from the Timeline. The views take turns in one scroller and nothing remembered the
+List's place in it: a view shorter than the scroll it was given cut it off. Measured on DEV at 998 × 640: left at 300, back at 107 through a
+Plan fitted to the screen, and at 300 through the Timeline only because its rows were tall enough (460 came back as 388).
+- `useKeepPlace` (new) reads the place as the List leaves and puts it back before the first paint, for the same date only. It is the List's
+  distance from the top of its scroller, not the scroller's number, because the notification strip above it can have another height by then.
+- A card selected with the keys takes the focus again on the way back and no longer pulls the page to itself; a new request (↑ / ↓, a search)
+  still scrolls. The Timeline and the Plan open as before.
+- With neither Fit height nor Lock navigation the whole page scrolls and the view buttons go up with the header, so there only the keys leave a
+  scrolled List.
+
+**Tests:** `tests/keep-place.test.js`, and three browser flows in `tests/e2e/comes-back.spec.js`, each red with the change switched off.
