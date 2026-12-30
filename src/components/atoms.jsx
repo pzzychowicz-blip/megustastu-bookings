@@ -21,6 +21,7 @@ import { isIn, guestsLabel } from "../lib/booking-logic";
 import { weekdayShort } from "../lib/day";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { useShortViewport } from "../hooks/useShortViewport";
+import { caretLine } from "../lib/caret-line";
 import { afterFrame, pageHidden } from "../lib/after-frame";
 import { openerFor } from "../lib/focus-return";
 import { raisesKeyboard, nextMenuIndex } from "../lib/keyboard";
@@ -514,12 +515,16 @@ const TOP_ANCHOR = "max(0px, calc(5dvh - 12px))";
 // phone's sheet that part starts BEHIND the strip over the top edge (`sheetEdge`) once the
 // title has folded, so the label goes under the strip, not under the edge: at 8px its
 // letters lost their tops (Patryk's iPhone, in Chrome, whose keyboard shortens the page).
+// A note taller than the room there is (`mkNotesArea`) goes as much further as its cursor's
+// line needs, or the line somebody tapped is under the buttons.
 function fieldBox(el) { return el.closest("[" + FLD_ATTR + "]") || el; }
 function fieldToTop(sc, el) {
   const strip = sc.parentElement.querySelector(".mgt-sheet-edge");
   const top = Math.max(sc.getBoundingClientRect().top + SP.base, strip ? strip.getBoundingClientRect().bottom + SP.tight : 0);
   const d = fieldBox(el).getBoundingClientRect().top - top;
-  if (Math.abs(d) > 1) sc.scrollTo({ top: sc.scrollTop + d, behavior: reduceMotionOn() ? "auto" : "smooth" });
+  const line = caretLine(el);
+  const by = line ? Math.max(d, line.bottom - sc.getBoundingClientRect().bottom + SP.base) : d;
+  if (Math.abs(by) > 1) sc.scrollTo({ top: sc.scrollTop + by, behavior: reduceMotionOn() ? "auto" : "smooth" });
 }
 
 // v19.1.0 (the review, A6): what the exit starts from. The keyframes began at a window in

@@ -71,3 +71,30 @@ test("a note's box is as tall as its text, and what is typed stays in sight", as
   const box = await notes.boundingBox();
   expect(box.y + box.height - 11, "the last line's foot").toBeLessThanOrEqual(save.y);
 });
+
+// The tablet's keyboard leaves 289 of its 507px (useShortViewport.js), and a note is then
+// taller than what is left of the form.
+test("the line tapped in a long note stays in sight when the keyboard comes up", async ({ place, device }) => {
+  const long = Array.from({ length: 14 }, (_, i) => "line " + (i + 1)).join("\n");
+  await place.seed({ bookings: { a: party("a", "Ariadna Puig", { time: "19:00", tables: ["3"], notes: long }) } });
+  const page = await device();
+  await view(page, "List");
+  await card(page, "Ariadna Puig").getByText("Ariadna Puig").click();
+  const notes = dialog(page, "Edit booking").getByLabel("Notes");
+  const row = 20;   // one line of the box
+  for (const line of [14, 1, 8]) {
+    await notes.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await notes.click({ position: { x: 30, y: 11 + row * (line - 0.5) } });
+    expect(await notes.evaluate((el) => el.value.slice(0, el.selectionStart).split("\n").length)).toBe(line);
+    await page.setViewportSize({ width: 998, height: 289 });
+    await page.waitForTimeout(1200);
+    const box = await notes.boundingBox();
+    const save = await dialog(page, "Edit booking").getByRole("button", { name: "Save booking" }).boundingBox();
+    const top = box.y + 11 + row * (line - 1);
+    expect(top, "line " + line + "'s head").toBeGreaterThanOrEqual(0);
+    expect(top + row, "line " + line + "'s foot").toBeLessThanOrEqual(save.y);
+    await notes.blur();
+    await page.setViewportSize({ width: 998, height: 507 });
+    await page.waitForTimeout(500);
+  }
+});

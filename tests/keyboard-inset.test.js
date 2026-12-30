@@ -271,6 +271,8 @@ describe("v18.4.0: a footed dialog makes room while a field is typed into on a s
     expect(Atoms).toContain('const strip = sc.parentElement.querySelector(".mgt-sheet-edge");');
     expect(Atoms).toContain("const top = Math.max(sc.getBoundingClientRect().top + SP.base, strip ? strip.getBoundingClientRect().bottom + SP.tight : 0);");
     expect(Atoms).toContain("const d = fieldBox(el).getBoundingClientRect().top - top;");
+    // v19.3.3: and a note taller than the room goes on to its cursor's line, never short of it.
+    expect(Atoms).toContain("const by = line ? Math.max(d, line.bottom - sc.getBoundingClientRect().bottom + SP.base) : d;");
     expect(Atoms).toMatch(/behavior: reduceMotionOn\(\) \? "auto" : "smooth"/);
     expect(Atoms).toMatch(/\{\.\.\.\{ \[FLD_ATTR\]: "" \}\}\s*role=\{single \? undefined : "group"\}/);
   });

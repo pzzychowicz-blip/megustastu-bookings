@@ -3348,7 +3348,10 @@ corner to drag it by is gone, since it could only hide text again; a browser wit
 
 Seen on the iOS 27.3 simulator as well, with the keyboard up: the line being written stays above the buttons.
 
-**Tests:** `tests/keep-place.test.js`, and four browser flows in `tests/e2e/comes-back.spec.js`, each red with the change it holds switched off.
+**What `/code-review` found:** with the tablet's keyboard up a long note is taller than what is left of the form, and `fieldToTop` put the note's
+top in view, so a line tapped near its end stood under the buttons (110px, at 998 × 289). It goes on to the cursor's line now (`lib/caret-line.js`).
 
-*Gate (2026-12-30): build, main entry 633.66 kB / 196.64 kB gz (v19.3.2: 633.19 / 196.38) · 7,060 tests (7,055) · lint 0 errors, 58 warnings ·
-0 style breaches · 37 browser flows (33), all green. Not tried on the restaurant's devices.*
+**Tests:** `tests/keep-place.test.js`, and five browser flows in `tests/e2e/comes-back.spec.js`, each red with the change it holds switched off.
+
+*Gate (2026-12-30): build, main entry 633.66 kB / 196.63 kB gz (v19.3.2: 633.19 / 196.38) · 7,060 tests (7,055) · lint 0 errors, 58 warnings ·
+0 style breaches · 38 browser flows (33), all green. Not tried on the restaurant's devices.*
